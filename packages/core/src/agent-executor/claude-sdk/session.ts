@@ -40,7 +40,9 @@ function isUuid(value: string): value is Uuid {
 /** How long `close()` waits for spawned Claude Code processes: the SDK's grace, then the group stop. */
 const ENGINE_EXIT_WAIT_MS = 10_000;
 
-async function waitForEngineExits(exits: ReadonlySet<Promise<void>>): Promise<void> {
+export async function waitForClaudeSdkEngineExits(
+  exits: ReadonlySet<Promise<void>>,
+): Promise<void> {
   if (exits.size === 0) return;
   await raceAbort(Promise.all(exits), AbortSignal.timeout(ENGINE_EXIT_WAIT_MS)).catch(() => {
     throw new Error(
@@ -253,13 +255,14 @@ export async function openClaudeSdkSession(
     },
   });
 
-  if (hasDelegationVerification(config.verifyDelegation)) {
+  if (hasDelegationVerification(config.verifyDelegation) || config.wrapCommand !== undefined) {
     try {
       await ensureQuery(true);
     } catch (error) {
       shutdown(error);
       linked.abort();
       linked.release();
+      await waitForClaudeSdkEngineExits(engineExits).catch(() => undefined);
       throw error;
     }
   }
@@ -321,7 +324,7 @@ export async function openClaudeSdkSession(
       linked.release();
       // Stop and wait, like every engine: a process this driver spawned is gone when close
       // resolves. One the SDK spawned itself gives no handle to wait on.
-      await waitForEngineExits(engineExits);
+      await waitForClaudeSdkEngineExits(engineExits);
     },
   };
 }

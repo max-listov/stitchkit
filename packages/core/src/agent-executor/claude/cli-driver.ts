@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AgentEngineDriver } from '../engine';
+import { assertEngineWrapCommand, type EngineProcessWrapCommand } from '../engine-process';
 import type { ExecutorDriverCapabilities, PlanLimits } from '../hello';
 import { validateImageOptions } from '../image-input';
 import { type ExecutorProfileConfig, engineProfile } from '../profile';
@@ -63,6 +64,11 @@ export interface ClaudeCliDriverConfig {
   /** The executor's own environment, read for the allowlist. Default `process.env`. */
   ambient?: Readonly<Record<string, string | undefined>> | undefined;
   /**
+   * Optional command wrapper (for example `createProcessSandbox(...).wrapCommand`) invoked before
+   * spawning Claude CLI processes for sessions and `info()` / `status()` probes.
+   */
+  wrapCommand?: EngineProcessWrapCommand | undefined;
+  /**
    * Receives every failure of a host callback the driver contained: `hook` is the option that
    * threw or rejected (`'onStartupPhase'`). Without this option such failures are contained and
    * dropped; a handler that itself throws is ignored.
@@ -81,6 +87,7 @@ export function createClaudeCliDriver(
   config: ClaudeCliDriverConfig = {},
 ): AgentEngineDriver & { readonly capabilities: ExecutorDriverCapabilities } {
   validateImageOptions(config);
+  assertEngineWrapCommand(config.wrapCommand, 'createClaudeCliDriver');
   const executable = config.executable ?? 'claude';
   const prefix = config.prefixArgs ?? [];
   const ambient = config.ambient ?? process.env;
@@ -103,7 +110,14 @@ export function createClaudeCliDriver(
   };
 
   const cli = (profile: ExecutorProfileConfig, args: string[]) =>
-    runEngineCli({ executable, prefix, args, profile, ambient });
+    runEngineCli({
+      executable,
+      prefix,
+      args,
+      profile,
+      ambient,
+      ...(config.wrapCommand !== undefined && { wrapCommand: config.wrapCommand }),
+    });
 
   return {
     engine: 'claude-cli',
@@ -183,6 +197,7 @@ export function createClaudeCliDriver(
           limits,
           ...(config.resolveFile !== undefined && { resolveFile: config.resolveFile }),
           ...(config.maxImageBytes !== undefined && { maxImageBytes: config.maxImageBytes }),
+          ...(config.wrapCommand !== undefined && { wrapCommand: config.wrapCommand }),
           ...(config.onObserverError !== undefined && {
             onObserverError: config.onObserverError,
           }),

@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { abortReason } from '../../internal/abort-race';
 import type { AgentEngineSession, AgentEngineTurn } from '../engine';
-import { ENGINE_LINE_BYTES, type EngineProcess, spawnEngineProcess } from '../engine-process';
+import {
+  ENGINE_LINE_BYTES,
+  type EngineProcess,
+  type EngineProcessWrapCommand,
+  resolveWrappedEngineCommand,
+  spawnEngineProcess,
+} from '../engine-process';
 import {
   holdEngineRequest,
   interruptEngineTurn,
@@ -169,6 +175,7 @@ export async function openClaudeSession(
     permissionMode: string;
     ambient: Readonly<Record<string, string | undefined>>;
     limits: Map<string, PlanLimits>;
+    wrapCommand?: EngineProcessWrapCommand;
     onObserverError?: ObserverErrorHandler;
   },
   input: {
@@ -192,29 +199,37 @@ export async function openClaudeSession(
   emitStartupPhase(input.onStartupPhase, 'spawning', config.onObserverError);
   try {
     linked.signal.throwIfAborted();
+    const rawArgs = [
+      ...prefix,
+      '-p',
+      '--input-format',
+      'stream-json',
+      '--output-format',
+      'stream-json',
+      '--include-partial-messages',
+      '--replay-user-messages',
+      '--verbose',
+      '--permission-prompts',
+      'host',
+      '--permission-prompt-tool',
+      'stdio',
+      '--permission-mode',
+      config.permissionMode,
+      ...(resume ? ['--resume', sessionId] : ['--session-id', sessionId]),
+      ...(config.model !== undefined ? ['--model', config.model] : []),
+    ];
+    const wrapped = await resolveWrappedEngineCommand(
+      { executable, args: rawArgs, cwd: input.cwd, env, signal: linked.signal },
+      config.wrapCommand,
+      'createClaudeCliDriver',
+      linked.signal,
+    );
+    linked.signal.throwIfAborted();
     engine = spawnEngineProcess({
-      executable,
-      args: [
-        ...prefix,
-        '-p',
-        '--input-format',
-        'stream-json',
-        '--output-format',
-        'stream-json',
-        '--include-partial-messages',
-        '--replay-user-messages',
-        '--verbose',
-        '--permission-prompts',
-        'host',
-        '--permission-prompt-tool',
-        'stdio',
-        '--permission-mode',
-        config.permissionMode,
-        ...(resume ? ['--resume', sessionId] : ['--session-id', sessionId]),
-        ...(config.model !== undefined ? ['--model', config.model] : []),
-      ],
-      cwd: input.cwd,
-      env,
+      executable: wrapped.executable,
+      args: wrapped.args,
+      cwd: wrapped.cwd,
+      env: wrapped.env,
       signal: linked.signal,
       maxLineBytes: CLAUDE_CLI_MAX_LINE_BYTES,
     });

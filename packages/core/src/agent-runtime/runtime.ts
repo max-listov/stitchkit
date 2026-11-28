@@ -203,7 +203,7 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
   invocations?: {
     ledger: ModelInvocationLedger;
     trace(input: {
-      context: CONTEXT;
+      context: NoInfer<CONTEXT>;
       conversationId: string;
       run: AgentRun;
     }): ModelInvocationTrace | Promise<ModelInvocationTrace>;
@@ -220,22 +220,25 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
         signal?: AbortSignal;
       }) => LocalStepDurability);
   models: {
-    preflight?(input: { context: CONTEXT; conversationId: string }): void | Promise<void>;
+    preflight?(input: {
+      context: NoInfer<CONTEXT>;
+      conversationId: string;
+    }): void | Promise<void>;
     resolve(input: {
-      context: CONTEXT;
+      context: NoInfer<CONTEXT>;
       conversationId: string;
       run: AgentRun;
       snapshot: AgentSnapshot;
     }): AgentResolvedModel | Promise<AgentResolvedModel>;
   };
   prompt(input: {
-    context: CONTEXT;
+    context: NoInfer<CONTEXT>;
     signal: AbortSignal;
     event: 'session.started' | 'turn.started';
     model: AgentResolvedModel;
     snapshot: AgentSnapshot;
   }): ComposedAgentPrompt | Promise<ComposedAgentPrompt>;
-  tools(input: AgentRuntimeRunContext<CONTEXT>): TOOLS | Promise<TOOLS>;
+  tools(input: AgentRuntimeRunContext<NoInfer<CONTEXT>>): TOOLS | Promise<TOOLS>;
   runs?: {
     key?(input: AgentRuntimeInput): string;
     inputPolicy?: AgentInputPolicy | ((input: AgentRuntimeInput) => AgentInputPolicy);
@@ -267,11 +270,11 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
      * Prepare each provider step. Throw `AgentContextOverflowError` when the
      * application can prove the assembled step exceeds the model budget.
      */
-    prepareStep?: AgentRuntimePrepareStep<CONTEXT, TOOLS>;
+    prepareStep?: AgentRuntimePrepareStep<NoInfer<CONTEXT>, NoInfer<TOOLS>>;
     /** First-class hook to rewrite an inactive, unknown or invalid tool call before execution. */
     repairToolCall?: AgentToolCallRepairFunction;
-    stopPolicies?: readonly AgentRuntimeStopPolicy<CONTEXT>[];
-    toolApproval?: AgentToolApprovalConfiguration<TOOLS, CONTEXT>;
+    stopPolicies?: readonly AgentRuntimeStopPolicy<NoInfer<CONTEXT>>[];
+    toolApproval?: AgentToolApprovalConfiguration<NoInfer<TOOLS>, NoInfer<CONTEXT>>;
     /** Enables WebCrypto HMAC-SHA256 binding between approval request and exact tool call/input. */
     toolApprovalSecret?: string | Uint8Array;
     /** Retry provider stream failures only before any tool call in that attempt. */
@@ -281,7 +284,7 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
     /** Maximum terminal continuations allowed when `protocol.acceptTerminal` returns `continue`. Default 3. */
     maxContinuations?: number;
     /** Whole-step policy hook invoked once all tool calls on a step are parsed and validated. */
-    beforeStepToolCalls?: AgentStepToolCallBatchHook<CONTEXT>;
+    beforeStepToolCalls?: AgentStepToolCallBatchHook<NoInfer<CONTEXT>>;
     /** Invoked when a provider attempt is discarded for retry, with its failure reason and any billed usage. */
     onAttemptDiscarded?(input: {
       readonly attempt: number;
@@ -300,13 +303,13 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
       conversationId: string;
       store: AgentRuntimeStore;
       signal: AbortSignal;
-      context: CONTEXT;
+      context: NoInfer<CONTEXT>;
       model: AgentModelDescriptor;
-      tools: TOOLS;
+      tools: NoInfer<TOOLS>;
     }): AgentCompactionResult | Promise<AgentCompactionResult>;
     project?(
       messages: readonly AgentMessage[],
-      context: { readonly tools: TOOLS },
+      context: { readonly tools: NoInfer<TOOLS> },
     ): AgentModelMessage[] | Promise<AgentModelMessage[]>;
     resolveFile?: AgentHistoryProjectionOptions['resolveFile'];
     resolveToolModelOutput?: AgentHistoryProjectionOptions['resolveToolModelOutput'];
@@ -334,7 +337,9 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
    * hook adds its time to every step. Throws and timeouts never fail the run
    * and are reported through `onStepSpendError` and `observe`.
    */
-  onStepSpend?(input: AgentStepSpend & AgentRuntimeRunContext<CONTEXT>): void | Promise<void>;
+  onStepSpend?(
+    input: AgentStepSpend & AgentRuntimeRunContext<NoInfer<CONTEXT>>,
+  ): void | Promise<void>;
   /**
    * Diagnostic callback invoked when `onStepSpend` throws or exceeds its timeout. Awaited
    * up to the same `stepSpendTimeoutMs`; a throw or timeout of its own is carried on the

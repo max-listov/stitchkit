@@ -41,15 +41,18 @@ export const ProcessSandboxUnixSocketSchema = z
 /** Explicit Unix socket bind definition inferred from {@link ProcessSandboxUnixSocketSchema}. */
 export type ProcessSandboxUnixSocket = z.infer<typeof ProcessSandboxUnixSocketSchema>;
 
-function normalizeAbsolute(path: string): string {
-  return posix.normalize(path);
+export function normalizeAbsolute(path: string): string {
+  const normalized = posix.normalize(path);
+  return normalized.length > 1 && normalized.endsWith('/')
+    ? normalized.slice(0, -1)
+    : normalized;
 }
 
 /**
  * Resolve symlinks on `path`, or on its deepest existing ancestor when the leaf does not exist
  * on disk yet. Falls back to the normalized path when no ancestor can be resolved.
  */
-function resolveRealOrAncestor(path: string): string {
+export function resolveRealOrAncestor(path: string): string {
   const normalized = normalizeAbsolute(path);
   let cursor = normalized;
   const tail: string[] = [];

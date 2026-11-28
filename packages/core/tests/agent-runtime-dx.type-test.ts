@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type { AcpDriverConfig } from '../src/entrypoints/agent-executor/acp';
+import type { ClaudeCliDriverConfig } from '../src/entrypoints/agent-executor/claude';
+import type { ClaudeSdkDriverConfig } from '../src/entrypoints/agent-executor/claude-sdk';
 import type { CodexDriverConfig } from '../src/entrypoints/agent-executor/codex';
 import {
   type AgentGeneratedFile,
@@ -18,6 +20,7 @@ import {
   createMemoryAgentRuntimeStore,
   defineAgentProtocol,
   streamComplete,
+  structuredCompaction,
   wrapModelDriver,
 } from '../src/entrypoints/agent-runtime';
 import type { AnthropicRequestPolicy } from '../src/entrypoints/agent-runtime/anthropic';
@@ -258,14 +261,16 @@ createAgentRuntime({
   },
 });
 
-// 5. Structural cross-module compatibility: ProcessSandbox.wrapCommand -> ACP & Codex; DeviceRelayAgent.getState -> DevicePresenceRelayAdapter.
+// 5. Structural cross-module compatibility: ProcessSandbox.wrapCommand -> all 4 agent-executor drivers; DeviceRelayAgent.getState -> DevicePresenceRelayAdapter.
 const acpWrap: AcpDriverConfig['wrapCommand'] = sandbox.wrapCommand;
 const codexWrap: CodexDriverConfig['wrapCommand'] = sandbox.wrapCommand;
+const claudeSdkWrap: ClaudeSdkDriverConfig['wrapCommand'] = sandbox.wrapCommand;
+const claudeCliWrap: ClaudeCliDriverConfig['wrapCommand'] = sandbox.wrapCommand;
 const presenceGetState: DevicePresenceRelayAdapterConfig<
   Record<string, never>,
   string
 >['getState'] = relayAgent.getState;
-void [acpWrap, codexWrap, presenceGetState];
+void [acpWrap, codexWrap, claudeSdkWrap, claudeCliWrap, presenceGetState];
 
 // 6. defineAgentTool({ output }) with .transform() / .default(): execute returns z.input, toModelOutput receives z.output.
 const transformedOutputTool = defineAgentTool({
@@ -610,3 +615,159 @@ async function checkOpenRouterCatalogDx(
   void [badCacheOptions, asyncCache, loaded, endpointSummary];
 }
 void checkOpenRouterCatalogDx;
+
+// 15. createAgentRuntime & createHeadlessAgentHarness preserve narrow CONTEXT and TOOLS inference with structuredCompaction and generic stopPolicies.
+const sharedCompactor = structuredCompaction({
+  schema: z.object({ summaryText: z.string() }),
+  keepRecentTurns: 2,
+  threshold: () => false,
+  summarize: () => ({ summaryText: 'ok' }),
+  createSummaryMessage: ({ conversationId, summary }) => ({
+    schemaVersion: 1,
+    id: 'sum-1',
+    conversationId,
+    role: 'summary',
+    status: 'committed',
+    parts: [{ type: 'text', text: summary.summaryText }],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }),
+});
+
+const genericStopPolicy: AgentRuntimeStopPolicy = {
+  name: 'generic-stop',
+  when: ({ steps }) => steps.length > 10,
+};
+
+createAgentRuntime({
+  protocol: defineAgentProtocol({
+    context: z.object({ userId: z.string(), isAdmin: z.boolean() }),
+    inputMetadata: z.object({}),
+  }),
+  store: createMemoryAgentRuntimeStore(),
+  models: {
+    preflight: ({ context }) => {
+      const uid: string = context.userId;
+      void uid;
+    },
+    resolve: ({ context }) => {
+      const uid: string = context.userId;
+      // @ts-expect-error — context is narrowed from protocol, not unknown or any.
+      const bad = context.missingField;
+      void [uid, bad];
+      return {
+        descriptor: {
+          provider: 'test',
+          modelId: 'm',
+          contextWindow: 128_000,
+          capabilities: ['tools'],
+        },
+        driver,
+      };
+    },
+  },
+  prompt: ({ context }) => {
+    const admin: boolean = context.isAdmin;
+    // @ts-expect-error — prompt context is narrowed from protocol.
+    const bad = context.nonexistent;
+    void [admin, bad];
+    return {
+      instructions: 'hi',
+      sections: [],
+      instructionTokens: { provenance: 'unavailable' },
+      contextDecision: 'unavailable',
+    };
+  },
+  tools: ({ context }) => {
+    const uid: string = context.userId;
+    void uid;
+    return { deleteFile };
+  },
+  loop: {
+    prepareStep: ({ context }) => {
+      const uid: string = context.userId;
+      void uid;
+      return undefined;
+    },
+    stopPolicies: [genericStopPolicy],
+    beforeStepToolCalls: ({ context }) => {
+      const admin: boolean = context.isAdmin;
+      void admin;
+      return undefined;
+    },
+    toolApproval: {
+      deleteFile: (input, { runtimeContext }) => {
+        const path: string = input.path;
+        const uid: string = runtimeContext.userId;
+        // @ts-expect-error — TOOLS is not widened to AgentToolSet by structuredCompaction.
+        const badInput = input.bogusField;
+        void [path, uid, badInput];
+        return 'approved';
+      },
+    },
+  },
+  history: {
+    compact: sharedCompactor,
+  },
+  onStepSpend: ({ context }) => {
+    const uid: string = context.userId;
+    void uid;
+  },
+});
+
+createHeadlessAgentHarness({
+  protocol: defineAgentProtocol({
+    context: z.object({ userId: z.string(), workspaceId: z.string() }),
+    inputMetadata: z.object({}),
+  }),
+  store: createMemoryAgentRuntimeStore(),
+  models: {
+    resolve: ({ context }) => {
+      const ws: string = context.workspaceId;
+      void ws;
+      return {
+        descriptor: {
+          provider: 'test',
+          modelId: 'm',
+          contextWindow: 128_000,
+          capabilities: ['tools'],
+        },
+        driver,
+      };
+    },
+  },
+  resources: {
+    load: ({ context }) => {
+      const uid: string = context.userId;
+      void uid;
+      return { resources: [], diagnostics: [] };
+    },
+  },
+  promptBudget: ({ context, contextWindow }) => {
+    const ws: string = context.workspaceId;
+    void ws;
+    return {
+      contextWindow,
+      reservedOutput: 512,
+      toolSchemas: { provenance: 'unavailable' },
+      attachments: { provenance: 'unavailable' },
+      providerOverhead: { provenance: 'unavailable' },
+    };
+  },
+  tools: ({ context }) => {
+    const uid: string = context.userId;
+    void uid;
+    return { deleteFile };
+  },
+  loop: {
+    prepareStep: ({ context }) => {
+      const ws: string = context.workspaceId;
+      void ws;
+      return undefined;
+    },
+    stopPolicies: [genericStopPolicy],
+  },
+  history: {
+    compact: sharedCompactor,
+  },
+});

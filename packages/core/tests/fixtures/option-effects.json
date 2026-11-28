@@ -2084,6 +2084,9 @@
     "ambient": {
       "test": "the Claude CLI driver passes the engine conformance kit"
     },
+    "wrapCommand": {
+      "test": "ClaudeCliDriverConfig.wrapCommand wraps CLI session and probes, preserves clean close(), and fails closed on SANDBOX_UNAVAILABLE"
+    },
     "resolveFile": {
       "test": "Claude CLI encodes ordered text+image blocks, preserves plain-text string, and refuses before send"
     },
@@ -2254,6 +2257,9 @@
     },
     "spawnClaudeCodeProcess": {
       "test": "forwards host launch and delegation options to query, refuses non-empty supportedDialogKinds without onUserDialog, and supports forkSession"
+    },
+    "wrapCommand": {
+      "test": "ClaudeSdkDriverConfig.wrapCommand wraps Claude Code startup, preserves providerPid and clean close(), wraps probeCapabilities, and fails closed on SANDBOX_UNAVAILABLE"
     },
     "onProviderPid": {
       "test": "forwards host launch and delegation options to query, refuses non-empty supportedDialogKinds without onUserDialog, and supports forkSession"

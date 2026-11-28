@@ -11,6 +11,7 @@ import {
   createProcessSandbox,
   SandboxError,
 } from '../../src/entrypoints/agent-runtime/sandbox';
+import { isZombieProcessSync } from '../../src/internal/process-identity';
 import { reapAfterEachTest } from '../support/process-reaper';
 
 reapAfterEachTest();
@@ -38,10 +39,12 @@ const bwrapSupported =
 function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
-    return true;
   } catch {
     return false;
   }
+  // Under PR_SET_CHILD_SUBREAPER (test-leak-gate.ts), an exited grandchild stays
+  // as an unreaped zombie until the test process exits, and kill(pid, 0) still succeeds.
+  return !isZombieProcessSync(pid);
 }
 
 describe('agent-executor wrapCommand hook', () => {

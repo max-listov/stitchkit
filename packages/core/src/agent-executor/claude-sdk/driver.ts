@@ -18,6 +18,7 @@ import type {
 import type { ClaudeRuntimeEvent } from '../claude/events';
 import { findTranscriptInput } from '../claude/transcript';
 import type { AgentEngineDriver, AgentEngineSession } from '../engine';
+import type { EngineProcessWrapCommand } from '../engine-process';
 import type { ExecutorDriverCapabilities, PlanLimits } from '../hello';
 import { type ExecutorProfileConfig, engineProfile } from '../profile';
 import type { ExecutorStartupPhase } from '../vocabulary';
@@ -180,9 +181,16 @@ export interface ClaudeSdkDriverConfig {
   /**
    * Custom process spawner forwarded to the SDK; wrapped to observe `providerPid` when present.
    * The host owns what it spawns: `session.close()` asks such a process to stop but does not
-   * wait for it.
+   * wait for it. Cannot be combined with `wrapCommand`.
    */
   spawnClaudeCodeProcess?: Options['spawnClaudeCodeProcess'] | undefined;
+  /**
+   * Optional command wrapper (for example `createProcessSandbox(...).wrapCommand`) invoked before
+   * spawning Claude Code through `stitchkit/process`, preserving `providerPid`, `ownerLoss: 'terminate'`
+   * and `session.close()` teardown. Runs eagerly at `open()` and during `probeCapabilities()`,
+   * failing closed if wrapping throws or rejects. Cannot be combined with `spawnClaudeCodeProcess`.
+   */
+  wrapCommand?: EngineProcessWrapCommand | undefined;
   /**
    * Invoked with the engine's PID whenever a query spawns it. Without `spawnClaudeCodeProcess` the
    * driver spawns Claude Code itself through `stitchkit/process` — no shell, its own process group,

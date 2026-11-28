@@ -1,11 +1,12 @@
-import { realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { SandboxError } from './sandbox-contract';
 import {
+  normalizeAbsolute,
   type ProcessSandboxCommandSpec,
   type ProcessSandboxSpec,
   ProcessSandboxSpecSchema,
   resolveProcessSandboxEnv,
+  resolveRealOrAncestor,
 } from './sandbox-process-spec';
 
 const DEFAULT_SANDBOX_EXEC = '/usr/bin/sandbox-exec';
@@ -15,13 +16,10 @@ function escapeSeatbeltString(value: string): string {
 }
 
 function uniqueVariants(path: string): string[] {
-  const set = new Set<string>([path]);
-  try {
-    const resolved = realpathSync(path);
-    if (resolved.length > 0) set.add(resolved);
-  } catch {
-    // Path may not exist yet on host (for example when generating a profile cross-platform).
-  }
+  const raw = normalizeAbsolute(path);
+  const set = new Set<string>([raw]);
+  const resolved = resolveRealOrAncestor(raw);
+  if (resolved.length > 0) set.add(normalizeAbsolute(resolved));
   return [...set];
 }
 
@@ -48,10 +46,11 @@ function allowWriteSubpaths(
  *   `/dev/{null,zero,tty,dtracehelper}`, `privateTmpDir`, `workspace` (under `workspace-strict`),
  *   `homeDir`, `writableDirs`, and explicitly declared `unixSockets`.
  * - **Default-allow reads with explicit `denyPaths`**: `(allow default)` permits host reads
- *   required by dyld/system frameworks and provider binaries while `denyPaths` denies both
- *   `file-read*` and `file-write*`. Unlike Linux `bwrap` (mount-namespace allowlist), callers on
- *   macOS MUST list sensitive host paths (control sockets, sibling workspaces, host secrets) in
- *   `denyPaths`.
+ *   required by dyld/system frameworks and provider binaries while `denyPaths` denies
+ *   `file-read*`, `file-write*`, `network-outbound` (`remote unix-socket`), and
+ *   `network-bind`/`network-inbound` (`local unix-socket`) — including under `network: 'allow'`.
+ *   Unlike Linux `bwrap` (mount-namespace allowlist), callers on macOS MUST list sensitive host
+ *   paths (control sockets, sibling workspaces, host secrets) in `denyPaths`.
  * - **No mount remapping**: macOS Seatbelt cannot bind-mount a Unix socket to a different path;
  *   supplying `unixSockets[].mountPath !== hostPath` fails closed with `SANDBOX_UNAVAILABLE`.
  */
@@ -109,18 +108,6 @@ export function buildSeatbeltProfile(spec: ProcessSandboxSpec): string {
     }
   }
 
-  // Explicit denyPaths always win over earlier allows (including control sockets and sibling dirs).
-  if (parsed.denyPaths !== undefined && parsed.denyPaths.length > 0) {
-    for (const denied of parsed.denyPaths) {
-      for (const variant of uniqueVariants(denied)) {
-        const escaped = escapeSeatbeltString(variant);
-        lines.push(
-          `(deny file-read* file-write* (literal "${escaped}") (subpath "${escaped}"))`,
-        );
-      }
-    }
-  }
-
   if ((parsed.network ?? 'deny') === 'deny') {
     lines.push('(deny network*)');
     if (parsed.unixSockets !== undefined && parsed.unixSockets.length > 0) {
@@ -130,6 +117,28 @@ export function buildSeatbeltProfile(spec: ProcessSandboxSpec): string {
             `(allow network-outbound (remote unix-socket (path-literal "${escapeSeatbeltString(variant)}")))`,
           );
         }
+      }
+    }
+  }
+
+  // Explicit denyPaths always win over earlier allows across both file I/O and Unix sockets
+  // (including under network: 'allow', where connect()/bind() on Unix sockets are network ops).
+  if (parsed.denyPaths !== undefined && parsed.denyPaths.length > 0) {
+    const deniedEmitted = new Set<string>();
+    for (const denied of parsed.denyPaths) {
+      for (const variant of uniqueVariants(denied)) {
+        if (deniedEmitted.has(variant)) continue;
+        deniedEmitted.add(variant);
+        const escaped = escapeSeatbeltString(variant);
+        lines.push(
+          `(deny file-read* file-write* (literal "${escaped}") (subpath "${escaped}"))`,
+        );
+        lines.push(
+          `(deny network-outbound (remote unix-socket (path-literal "${escaped}")) (remote unix-socket (subpath "${escaped}")))`,
+        );
+        lines.push(
+          `(deny network-bind network-inbound (local unix-socket (path-literal "${escaped}")) (local unix-socket (subpath "${escaped}")))`,
+        );
       }
     }
   }

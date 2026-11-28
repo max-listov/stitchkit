@@ -15,6 +15,17 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+### Added
+
+- `stitchkit/agent-executor/claude-sdk`, `stitchkit/agent-executor/claude` — added `wrapCommand?: EngineProcessWrapCommand` to `ClaudeSdkDriverConfig` and `ClaudeCliDriverConfig` for full driver parity with `AcpDriverConfig` and `CodexDriverConfig`. In `createClaudeSdkDriver`, `wrapCommand` runs inside `spawnOwnedClaudeCode` before spawning Claude Code (both at `open()` and during `probeCapabilities()`), preserves `providerPid`, `ownerLoss: 'terminate'`, and `session.close()` teardown, fails closed without spawning an unwrapped process on error (such as `SandboxError('SANDBOX_UNAVAILABLE')`), and refuses combination with `spawnClaudeCodeProcess`. Added a mechanical driver-parity test ensuring every `agent-executor` process spawn routes through `resolveWrappedEngineCommand`.
+
+### Fixed
+
+- `stitchkit/agent-runtime/sandbox` — `buildSeatbeltProfile` now emits `(deny network-outbound (remote unix-socket ...))` and `(deny network-bind network-inbound (local unix-socket ...))` for every `denyPaths` entry (including symlink-resolved ancestor paths) ordered after `unixSockets` rules, blocking `connect()` and `bind()` to denied Unix domain sockets under macOS Seatbelt even when `network: 'allow'` while keeping allowed `unixSockets` outside `denyPaths` reachable.
+  **Affects:** `stitchkit/agent-runtime/sandbox` buildSeatbeltProfile, createProcessSandbox
+- `stitchkit/agent-runtime`, `stitchkit/agent-runtime/harness` — wrapped non-source `CONTEXT` and `TOOLS` callback positions in `AgentRuntimeConfig` and `HeadlessAgentHarnessConfig` with `NoInfer<...>` so `protocol` remains the sole inference site for `CONTEXT` and `tools` remains the sole inference site for `TOOLS`; passing `structuredCompaction(...)` in `history.compact` or a generic `AgentRuntimeStopPolicy` in `loop.stopPolicies` no longer widens `context` to `unknown` (`TS18046`) or widens `TOOLS` to `AgentToolSet` without explicit generic arguments.
+  **Affects:** `stitchkit/agent-runtime` AgentRuntimeConfig, createAgentRuntime; `stitchkit/agent-runtime/harness` HeadlessAgentHarnessConfig, createHeadlessAgentHarness
+
 ## [0.134.0] - 2026-11-28
 
 ### ⚠️ Breaking changes

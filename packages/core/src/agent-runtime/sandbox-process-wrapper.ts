@@ -147,7 +147,8 @@ export async function probeProcessSandbox(
 /**
  * Create a reusable fail-closed OS process sandbox wrapper for long-lived streaming stdio/IPC
  * processes (`workspace-strict` or `workspace-readonly`). Its `wrapCommand` method plugs directly
- * into `AcpDriverConfig.wrapCommand` and `CodexDriverConfig.wrapCommand`.
+ * into `AcpDriverConfig.wrapCommand`, `CodexDriverConfig.wrapCommand`,
+ * `ClaudeSdkDriverConfig.wrapCommand`, and `ClaudeCliDriverConfig.wrapCommand`.
  *
  * On Linux (`bwrap`), only explicitly mounted paths exist inside the mount namespace; on macOS
  * Seatbelt (`sandbox-exec`), writes are denied by default while reads remain allowed except for

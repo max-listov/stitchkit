@@ -313,9 +313,9 @@ jobs:
           name: darwin-contained-files-${{ matrix.arch }}
           path: packages/core/native
       - run: bun --filter stitchkit build
-      - name: Darwin service host and unix socket tests on APFS
+      - name: Darwin service host, unix socket, and Seatbelt sandbox tests on APFS
         working-directory: packages/core
-        run: bun test --timeout 30000 tests/service-host-macos-darwin.test.ts tests/unix-socket-ownership.test.ts tests/unix-socket-lock.test.ts tests/unix-socket-lock-owner.test.ts tests/unix-client-transport.test.ts tests/unix-socket-birth.test.ts tests/directory-appearance.test.ts tests/host-unix-channel.test.ts tests/cli-local-app.test.ts
+        run: bun test --timeout 30000 tests/service-host-macos-darwin.test.ts tests/unix-socket-ownership.test.ts tests/unix-socket-lock.test.ts tests/unix-socket-lock-owner.test.ts tests/unix-client-transport.test.ts tests/unix-socket-birth.test.ts tests/directory-appearance.test.ts tests/host-unix-channel.test.ts tests/cli-local-app.test.ts tests/long-lived-process-sandbox.test.ts
       - name: Codex control RPC over direct and aliased APFS sockets
         working-directory: packages/core
         run: bun test --timeout 30000 -t 'Unix socket target inspection' tests/agent-executor/codex-typed-contracts-and-symlinks.test.ts

@@ -136,10 +136,11 @@ be refused explicitly by the backend.
 
 ## Long-lived process sandbox (`createProcessSandbox`)
 
-When isolating a long-lived streaming stdio or IPC engine process (such as Codex or an ACP agent)
-that must keep its real host workspace path and streaming pipes, use `createProcessSandbox` and
-`probeProcessSandbox`. Its `wrapCommand` method matches `AcpDriverConfig.wrapCommand` and
-`CodexDriverConfig.wrapCommand` structurally:
+When isolating a long-lived streaming stdio or IPC engine process (Codex, ACP, Claude SDK, or
+Claude CLI) that must keep its real host workspace path and streaming pipes, use
+`createProcessSandbox` and `probeProcessSandbox`. Its `wrapCommand` method matches
+`AcpDriverConfig.wrapCommand`, `CodexDriverConfig.wrapCommand`, `ClaudeSdkDriverConfig.wrapCommand`,
+and `ClaudeCliDriverConfig.wrapCommand` structurally:
 
 ```ts
 import { createProcessSandbox, probeProcessSandbox } from 'stitchkit/agent-runtime/sandbox';
@@ -180,6 +181,9 @@ const driver = createCodexDriver({ wrapCommand: sandbox.wrapCommand });
     (`workspace-strict`), `homeDir`, `writableDirs`, and explicitly allowed `unixSockets` (with
     `workspace` denied for writes in `workspace-readonly`, and explicit socket allows ordered after
     that deny and before `denyPaths`). Reads remain permitted by default for macOS frameworks and
-    binaries except paths listed in `denyPaths`, so callers on macOS must explicitly add control
-    sockets, sibling workspaces, and host secrets to `denyPaths`. Seatbelt cannot remap Unix socket
-    paths: supplying `mountPath !== hostPath` fails closed with `SANDBOX_UNAVAILABLE`.
+    binaries except paths listed in `denyPaths`, where Seatbelt denies `file-read*`, `file-write*`,
+    `network-outbound` (`remote unix-socket`), and `network-bind`/`network-inbound` (`local
+    unix-socket`) across both lexical and symlink-resolved ancestor paths — even when `network` is
+    `'allow'` — so callers on macOS must explicitly add control sockets, sibling workspaces, and
+    host secrets to `denyPaths`. Seatbelt cannot remap Unix socket paths: supplying `mountPath !==
+    hostPath` fails closed with `SANDBOX_UNAVAILABLE`.

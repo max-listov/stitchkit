@@ -13,6 +13,8 @@ import { type ExecutorProfileConfig, engineEnvironment, engineProfile } from '..
 import { normalizeClaudeSdkUsageRead, unpublishedClaudeSdkUsageRead } from './controls';
 import type { ClaudeSdkDriverConfig, ClaudeSdkRun, ClaudeSdkUsageRead } from './driver';
 import { closeQuerySafely } from './query-loop';
+import { buildClaudeSdkSpawnHook } from './query-options';
+import { waitForClaudeSdkEngineExits } from './session';
 
 const DEFAULT_PROBE_TIMEOUT_MS = 30_000;
 
@@ -67,8 +69,22 @@ function buildProbeOptions(input: {
   cwd: string;
   env: Record<string, string>;
   abortController: AbortController;
+  signal: AbortSignal;
+  trackExit: (exited: Promise<void>) => void;
+  trackWrapSettled: (settled: Promise<void>) => void;
 }): Options {
   const { config } = input;
+  // Never fire session-level `onProviderPid` for a non-inference capability probe,
+  // while still honoring `wrapCommand` (or a host's `spawnClaudeCodeProcess`).
+  const probeConfig: ClaudeSdkDriverConfig = { ...config, onProviderPid: undefined };
+  const spawnHook = buildClaudeSdkSpawnHook({
+    config: probeConfig,
+    signal: input.signal,
+    recordPid: () => undefined,
+    onPidExit: () => undefined,
+    trackExit: input.trackExit,
+    trackWrapSettled: input.trackWrapSettled,
+  });
   return {
     cwd: input.cwd,
     env: input.env,
@@ -89,9 +105,7 @@ function buildProbeOptions(input: {
     ...(config.settingSources !== undefined && { settingSources: config.settingSources }),
     ...(config.extraArgs !== undefined && { extraArgs: config.extraArgs }),
     ...(config.stderr !== undefined && { stderr: config.stderr }),
-    ...(config.spawnClaudeCodeProcess !== undefined && {
-      spawnClaudeCodeProcess: config.spawnClaudeCodeProcess,
-    }),
+    ...(spawnHook !== undefined && { spawnClaudeCodeProcess: spawnHook }),
   };
 }
 
@@ -127,6 +141,8 @@ export async function probeClaudeSdkCapabilities(
         deadlineSignal.addEventListener('abort', onDeadlineAbort, { once: true });
       }
       let query: ClaudeSdkRun | undefined;
+      const probeExits = new Set<Promise<void>>();
+      const wrapSettlements: Promise<void>[] = [];
       try {
         query = config.query({
           prompt: createNeverYieldingPrompt(probeAbort.signal),
@@ -135,8 +151,17 @@ export async function probeClaudeSdkCapabilities(
             cwd: input.cwd,
             env,
             abortController: probeAbort,
+            signal: deadlineSignal,
+            trackExit: (exited) => {
+              probeExits.add(exited);
+              void exited.then(() => probeExits.delete(exited));
+            },
+            trackWrapSettled: (settled) => wrapSettlements.push(settled),
           }),
         });
+        if (wrapSettlements.length > 0) {
+          await raceAbort(Promise.all(wrapSettlements), deadlineSignal);
+        }
         const initFn = query.initializationResult;
         const modelsFn = query.supportedModels;
         const commandsFn = query.supportedCommands;
@@ -193,6 +218,7 @@ export async function probeClaudeSdkCapabilities(
         deadlineSignal.removeEventListener('abort', onDeadlineAbort);
         if (!probeAbort.signal.aborted) probeAbort.abort();
         closeQuerySafely(query, config.onObserverError);
+        await waitForClaudeSdkEngineExits(probeExits).catch(() => undefined);
       }
     },
   );

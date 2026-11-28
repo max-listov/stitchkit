@@ -594,4 +594,121 @@ describe('structured agent compaction', () => {
       notes: ['pass-1', 'pass-2'],
     });
   });
+
+  test('createAgentRuntime with structuredCompaction preserves narrow CONTEXT and TOOLS inference across callbacks without explicit generics', async () => {
+    const store = createMemoryAgentRuntimeStore();
+    const seenWorkspaces: string[] = [];
+
+    const compact = structuredCompaction({
+      schema: z.object({ text: z.string() }),
+      keepRecentTurns: 2,
+      threshold: () => false,
+      summarize: () => ({ text: 'summary' }),
+      createSummaryMessage: ({ conversationId, summary }) =>
+        AgentMessageSchema.parse({
+          schemaVersion: 1,
+          id: 'sum-infer-1',
+          conversationId,
+          role: 'summary',
+          status: 'committed',
+          parts: [{ type: 'text', text: summary.text }],
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        }),
+    });
+
+    const driver = createScriptedModelDriver({
+      provider: 'test',
+      modelId: 'm-infer',
+      steps: [
+        [
+          { type: 'text-delta', id: 't', delta: 'inferred-ok' },
+          {
+            type: 'finish',
+            finishReason: 'stop',
+            usage: {
+              inputTokens: { value: 4, provenance: 'provider-reported' },
+              outputTokens: { value: 2, provenance: 'provider-reported' },
+            },
+          },
+        ],
+      ],
+    });
+
+    const runtime = createAgentRuntime({
+      protocol: defineAgentProtocol({
+        context: z.object({ workspaceId: z.string(), isAdmin: z.boolean() }),
+        inputMetadata: z.object({}),
+      }),
+      store,
+      models: {
+        resolve: ({ context }) => {
+          seenWorkspaces.push(`resolve:${context.workspaceId}`);
+          return {
+            descriptor: {
+              provider: 'test',
+              modelId: 'm-infer',
+              contextWindow: 32_000,
+              capabilities: ['tools'],
+            },
+            driver,
+          };
+        },
+      },
+      prompt: ({ context }) => {
+        seenWorkspaces.push(`prompt:${context.workspaceId}:${String(context.isAdmin)}`);
+        return {
+          instructions: 'sys',
+          sections: [],
+          instructionTokens: { provenance: 'unavailable' },
+          contextDecision: 'unavailable',
+        };
+      },
+      tools: ({ context }) => {
+        seenWorkspaces.push(`tools:${context.workspaceId}`);
+        return {
+          search: defineAgentTool({
+            description: 'search',
+            input: z.object({ query: z.string() }),
+            execute: async ({ query }) => query,
+          }),
+        };
+      },
+      loop: {
+        prepareStep: ({ context }) => {
+          seenWorkspaces.push(`prepare:${context.workspaceId}`);
+          return undefined;
+        },
+        toolApproval: {
+          search: (input, { runtimeContext }) => {
+            const q: string = input.query;
+            const ws: string = runtimeContext.workspaceId;
+            return q.length > 0 && ws.length > 0 ? 'approved' : 'denied';
+          },
+        },
+      },
+      history: { compact },
+      onStepSpend: ({ context }) => {
+        seenWorkspaces.push(`spend:${context.workspaceId}`);
+      },
+    });
+
+    const res = await runtime.submit({
+      conversationId: 'conv-infer',
+      idempotencyKey: 'k-infer',
+      context: { workspaceId: 'ws-narrow', isAdmin: true },
+      parts: [{ type: 'text', text: 'hello' }],
+      metadata: {},
+    }).result;
+    await runtime.close();
+
+    expect(res.reason).toBe('success');
+    expect(seenWorkspaces).toEqual([
+      'resolve:ws-narrow',
+      'tools:ws-narrow',
+      'prompt:ws-narrow:true',
+      'prepare:ws-narrow',
+      'spend:ws-narrow',
+    ]);
+  });
 });

@@ -332,6 +332,7 @@ describe('CI evidence parity', () => {
     expect(CI).toContain('runner: macos-15-intel');
     expect(CI).toContain('node packages/core/scripts/build-contained-files-native.mjs');
     expect(CI).toContain('bun run contained-files-packed-lane');
+    expect(CI).toContain('tests/long-lived-process-sandbox.test.ts');
   });
 
   test('universal execution depends on one shared archive and both native architectures', () => {

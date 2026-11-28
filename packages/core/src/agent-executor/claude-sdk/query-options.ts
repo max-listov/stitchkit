@@ -2,6 +2,7 @@ import type { Options, SpawnedProcess } from '@anthropic-ai/claude-agent-sdk';
 import { abortReason, raceAbort } from '../../internal/abort-race';
 import { assertTimerMs, withSignalDeadline } from '../../internal/deadline';
 import { isPositiveSafeInteger } from '../../internal/positive-integer';
+import { assertEngineWrapCommand } from '../engine-process';
 import { validateImageOptions } from '../image-input';
 import { reportObserverError } from '../session-primitives';
 import type { ClaudeSdkFlagSettings } from './controls';
@@ -19,6 +20,12 @@ const FLAG_SETTINGS_REPLAY_TIMEOUT_MS = 30_000;
 /** Eagerly validate driver configuration before any session or query starts. */
 export function validateClaudeSdkConfig(config: ClaudeSdkDriverConfig): void {
   validateImageOptions(config);
+  assertEngineWrapCommand(config.wrapCommand, 'createClaudeSdkDriver');
+  if (config.wrapCommand !== undefined && config.spawnClaudeCodeProcess !== undefined) {
+    throw new TypeError(
+      '[stitchkit] createClaudeSdkDriver: wrapCommand cannot be combined with spawnClaudeCodeProcess',
+    );
+  }
   if (
     config.supportedDialogKinds !== undefined &&
     config.supportedDialogKinds.length > 0 &&
@@ -89,25 +96,35 @@ export function readPositivePid(spawned: unknown): number | undefined {
 }
 
 /**
- * Wrap or create `spawnClaudeCodeProcess` when either custom spawning or PID observation is
- * requested. The driver's own spawner goes through `stitchkit/process` (`spawnOwnedClaudeCode`),
+ * Wrap or create `spawnClaudeCodeProcess` when custom spawning, `wrapCommand`, or PID observation
+ * is requested. The driver's own spawner goes through `stitchkit/process` (`spawnOwnedClaudeCode`),
  * and its process's exit is handed to `trackExit` so `close()` can wait for it; a host's own
  * spawner owns its processes, and `close()` only asks them to stop.
  */
-function buildSpawnHook(
-  config: ClaudeSdkDriverConfig,
-  recordPid: (pid: number | undefined) => void,
-  onPidExit: (pid: number) => void,
-  trackExit: (exited: Promise<void>) => void,
-): Options['spawnClaudeCodeProcess'] | undefined {
+export function buildClaudeSdkSpawnHook(input: {
+  readonly config: ClaudeSdkDriverConfig;
+  readonly signal?: AbortSignal | undefined;
+  readonly recordPid: (pid: number | undefined) => void;
+  readonly onPidExit: (pid: number) => void;
+  readonly trackExit: (exited: Promise<void>) => void;
+  readonly trackWrapSettled: (settled: Promise<void>) => void;
+}): Options['spawnClaudeCodeProcess'] | undefined {
+  const { config, recordPid, onPidExit, trackExit, trackWrapSettled } = input;
   const custom = config.spawnClaudeCodeProcess;
-  if (custom === undefined && config.onProviderPid === undefined) return undefined;
+  if (
+    custom === undefined &&
+    config.onProviderPid === undefined &&
+    config.wrapCommand === undefined
+  )
+    return undefined;
   if (custom === undefined) {
     return (spawnOpts) => {
       let leader: number | undefined;
       const owned: { process?: SpawnedProcess } = {};
       const spawned = spawnOwnedClaudeCode(spawnOpts, {
         onStderr: config.stderr,
+        ...(config.wrapCommand !== undefined && { wrapCommand: config.wrapCommand }),
+        ...(input.signal !== undefined && { signal: input.signal }),
         onLeader: (pid) => {
           leader = pid;
           recordPid(pid);
@@ -126,6 +143,7 @@ function buildSpawnHook(
         if (leader !== undefined) onPidExit(leader);
       });
       trackExit(spawned.exited);
+      trackWrapSettled(spawned.wrapSettled);
       return spawned.process;
     };
   }
@@ -158,6 +176,7 @@ export function buildClaudeSdkQueryOptions(input: {
   config: ClaudeSdkDriverConfig;
   cwd: string;
   env: Record<string, string>;
+  signal?: AbortSignal | undefined;
   canUseTool: NonNullable<Options['canUseTool']>;
   sessionId: string;
   resume: boolean;
@@ -168,9 +187,17 @@ export function buildClaudeSdkQueryOptions(input: {
   recordPid: (pid: number | undefined) => void;
   onPidExit: (pid: number) => void;
   trackExit: (exited: Promise<void>) => void;
+  trackWrapSettled: (settled: Promise<void>) => void;
 }): Options {
   const { config } = input;
-  const spawnHook = buildSpawnHook(config, input.recordPid, input.onPidExit, input.trackExit);
+  const spawnHook = buildClaudeSdkSpawnHook({
+    config,
+    ...(input.signal !== undefined && { signal: input.signal }),
+    recordPid: input.recordPid,
+    onPidExit: input.onPidExit,
+    trackExit: input.trackExit,
+    trackWrapSettled: input.trackWrapSettled,
+  });
   return {
     cwd: input.cwd,
     env: input.env,

@@ -1,4 +1,5 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
+import { raceAbort } from '../../internal/abort-race';
 import { loseEngineTurn } from '../engine-requests';
 import type { PlanLimits } from '../hello';
 import {
@@ -55,6 +56,7 @@ async function launchSingleSdkQuery(input: {
   emitStartupPhase(input.onStartupPhase, 'spawning', input.config.onObserverError);
   input.ensureAlive();
   const pushed = pushablePrompt();
+  const wrapSettlements: Promise<void>[] = [];
   let query: ClaudeSdkRun;
   try {
     query = input.config.query({
@@ -63,6 +65,7 @@ async function launchSingleSdkQuery(input: {
         config: input.config,
         cwd: input.cwd,
         env: input.env,
+        signal: input.signal,
         canUseTool: input.canUseTool,
         sessionId: input.sessionId,
         resume: input.resume,
@@ -77,6 +80,7 @@ async function launchSingleSdkQuery(input: {
         recordPid: input.recordPid,
         onPidExit: input.onPidExit,
         trackExit: input.trackExit,
+        trackWrapSettled: (settled) => wrapSettlements.push(settled),
       }),
     });
   } catch (error) {
@@ -119,6 +123,9 @@ async function launchSingleSdkQuery(input: {
   };
   input.setInFlightClose(closeHandle);
   try {
+    if (wrapSettlements.length > 0) {
+      await raceAbort(Promise.all(wrapSettlements), input.signal);
+    }
     if (hasDelegationVerification(input.config.verifyDelegation)) {
       emitStartupPhase(input.onStartupPhase, 'verifying', input.config.onObserverError);
       await verifyClaudeSdkDelegation(query, input.config.verifyDelegation, input.signal);

@@ -159,17 +159,26 @@ describe('long-lived OS process sandbox', () => {
       '(allow file-read* file-write* (literal "/Users/example-user/space-a/mcp.sock"))';
     const denyControlRule =
       '(deny file-read* file-write* (literal "/Users/example-user/state/control/api.sock") (subpath "/Users/example-user/state/control/api.sock"))';
+    const denyControlSockOutbound =
+      '(deny network-outbound (remote unix-socket (path-literal "/Users/example-user/state/control/api.sock")) (remote unix-socket (subpath "/Users/example-user/state/control/api.sock")))';
+    const denyControlSockBind =
+      '(deny network-bind network-inbound (local unix-socket (path-literal "/Users/example-user/state/control/api.sock")) (local unix-socket (subpath "/Users/example-user/state/control/api.sock")))';
+    const allowSockNetworkRule =
+      '(allow network-outbound (remote unix-socket (path-literal "/Users/example-user/space-a/mcp.sock")))';
     expect(roProfile).toContain(denyWsRule);
     expect(roProfile).toContain(allowSockRule);
     expect(roProfile).toContain(denyControlRule);
-    // SBPL is last-match-wins: explicit socket allow must follow workspace-readonly deny and precede denyPaths.
+    expect(roProfile).toContain(denyControlSockOutbound);
+    expect(roProfile).toContain(denyControlSockBind);
+    // SBPL is last-match-wins: explicit socket allows follow workspace-readonly/network denies and precede denyPaths.
     expect(roProfile.indexOf(allowSockRule)).toBeGreaterThan(roProfile.indexOf(denyWsRule));
     expect(roProfile.indexOf(denyControlRule)).toBeGreaterThan(
       roProfile.indexOf(allowSockRule),
     );
     expect(roProfile).toContain('(deny network*)');
-    expect(roProfile).toContain(
-      '(allow network-outbound (remote unix-socket (path-literal "/Users/example-user/space-a/mcp.sock")))',
+    expect(roProfile).toContain(allowSockNetworkRule);
+    expect(roProfile.indexOf(denyControlSockOutbound)).toBeGreaterThan(
+      roProfile.indexOf(allowSockNetworkRule),
     );
 
     const strictProfile = buildSeatbeltProfile({
@@ -204,6 +213,82 @@ describe('long-lived OS process sandbox', () => {
         ],
       }),
     ).toThrow(/cannot remap Unix socket mountPath/);
+  });
+
+  test('buildSeatbeltProfile denies Unix socket connect and bind inside denyPaths under network allow, resolves symlink ancestors, and preserves allowed unixSockets', async () => {
+    const allowNetProfile = buildSeatbeltProfile({
+      profile: 'workspace-strict',
+      workspace: '/Users/example-user/space-a',
+      denyPaths: [
+        '/Users/example-user/state/control/api.sock',
+        '/Users/example-user/state/control/',
+      ],
+      unixSockets: [{ hostPath: '/Users/example-user/space-a/mcp.sock' }],
+      network: 'allow',
+    });
+
+    expect(allowNetProfile).not.toContain('(deny network*)');
+    expect(allowNetProfile).toContain(
+      '(deny network-outbound (remote unix-socket (path-literal "/Users/example-user/state/control/api.sock")) (remote unix-socket (subpath "/Users/example-user/state/control/api.sock")))',
+    );
+    expect(allowNetProfile).toContain(
+      '(deny network-bind network-inbound (local unix-socket (path-literal "/Users/example-user/state/control/api.sock")) (local unix-socket (subpath "/Users/example-user/state/control/api.sock")))',
+    );
+    // Trailing slashes are stripped so subpath/path-literal match both the directory and children cleanly.
+    expect(allowNetProfile).toContain(
+      '(deny network-outbound (remote unix-socket (path-literal "/Users/example-user/state/control")) (remote unix-socket (subpath "/Users/example-user/state/control")))',
+    );
+    expect(allowNetProfile).not.toContain('/Users/example-user/state/control/"');
+    expect(allowNetProfile).not.toContain(
+      '(deny network-outbound (remote unix-socket (path-literal "/Users/example-user/space-a/mcp.sock"))',
+    );
+
+    // Overlapping unixSockets inside denyPaths lose to denyPaths even under network: 'deny'.
+    const overlapProfile = buildSeatbeltProfile({
+      profile: 'workspace-strict',
+      workspace: '/Users/example-user/space-a',
+      denyPaths: ['/Users/example-user/state/control'],
+      unixSockets: [
+        { hostPath: '/Users/example-user/space-a/mcp.sock' },
+        { hostPath: '/Users/example-user/state/control/api.sock' },
+      ],
+      network: 'deny',
+    });
+    const allowedOverlapRule =
+      '(allow network-outbound (remote unix-socket (path-literal "/Users/example-user/state/control/api.sock")))';
+    const deniedDirRule =
+      '(deny network-outbound (remote unix-socket (path-literal "/Users/example-user/state/control")) (remote unix-socket (subpath "/Users/example-user/state/control")))';
+    expect(overlapProfile).toContain(allowedOverlapRule);
+    expect(overlapProfile).toContain(deniedDirRule);
+    expect(overlapProfile.indexOf(deniedDirRule)).toBeGreaterThan(
+      overlapProfile.indexOf(allowedOverlapRule),
+    );
+
+    // Ancestor symlink resolution covers denyPaths even before the socket file exists on disk.
+    const root = await mkdtemp(join(tmpdir(), 'sk-sb-sym-'));
+    try {
+      const realState = join(root, 'real-state');
+      const linkState = join(root, 'link-state');
+      await mkdir(realState, { recursive: true });
+      await symlink(realState, linkState);
+      const futureSocketViaLink = join(linkState, 'control', 'api.sock');
+      const futureSocketReal = join(realState, 'control', 'api.sock');
+
+      const symlinkProfile = buildSeatbeltProfile({
+        profile: 'workspace-strict',
+        workspace: join(root, 'ws'),
+        denyPaths: [futureSocketViaLink],
+        network: 'allow',
+      });
+      expect(symlinkProfile).toContain(
+        `(deny network-outbound (remote unix-socket (path-literal "${futureSocketViaLink}")) (remote unix-socket (subpath "${futureSocketViaLink}")))`,
+      );
+      expect(symlinkProfile).toContain(
+        `(deny network-outbound (remote unix-socket (path-literal "${futureSocketReal}")) (remote unix-socket (subpath "${futureSocketReal}")))`,
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   test('refuses symlink writableDirs and privateTmpDir that resolve into workspace under workspace-readonly, and cancels aborted probes promptly', async () => {
@@ -572,7 +657,7 @@ describe('long-lived OS process sandbox', () => {
     });
   });
 
-  describe.skipIf(!seatbeltSupported)('real macOS Seatbelt read-only isolation', () => {
+  describe.skipIf(!seatbeltSupported)('real macOS Seatbelt isolation', () => {
     test('workspace-readonly reads workspace and refuses writes to workspace under sandbox-exec', async () => {
       const root = await mkdtemp(join(tmpdir(), 'sk-seatbelt-ro-'));
       const workspace = join(root, 'ws');
@@ -602,6 +687,90 @@ describe('long-lived OS process sandbox', () => {
         expect(res.exitCode).toBe(42);
         expect(new TextDecoder().decode(res.stdout).trim()).toBe('MAC_RO_CONTENT');
       } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    test('workspace-strict with network allow blocks connect() to Unix sockets inside denyPaths while allowing sockets outside denyPaths under sandbox-exec', async () => {
+      // Keep paths short so Unix socket paths stay well under macOS SUN_LEN (104 bytes).
+      const root = await mkdtemp(join(tmpdir(), 'sk-sb-'));
+      const workspace = join(root, 'ws');
+      const controlDir = join(root, 'c');
+      const dirDeniedSock = join(controlDir, 'a.sock');
+      const exactDeniedSock = join(root, 'e.sock');
+      const allowedSock = join(root, 'ok.sock');
+      const secretFile = join(controlDir, 's.txt');
+      const dirDeniedServer = createServer((socket) => {
+        socket.end('DIR_DENIED_PONG\n');
+      });
+      const exactDeniedServer = createServer((socket) => {
+        socket.end('EXACT_DENIED_PONG\n');
+      });
+      const allowedServer = createServer((socket) => {
+        socket.end('ALLOWED_PONG\n');
+      });
+      try {
+        await mkdir(workspace, { recursive: true });
+        await mkdir(controlDir, { recursive: true });
+        await writeFile(secretFile, 'HOST_CONTROL_SECRET');
+        await listenUnixSocket(dirDeniedServer, dirDeniedSock);
+        await listenUnixSocket(exactDeniedServer, exactDeniedSock);
+        await listenUnixSocket(allowedServer, allowedSock);
+
+        const sandbox = createProcessSandbox({
+          profile: 'workspace-strict',
+          workspace,
+          denyPaths: [controlDir, exactDeniedSock],
+          unixSockets: [{ hostPath: allowedSock }],
+          network: 'allow',
+        });
+
+        const probeScript = [
+          'import { readFileSync } from "node:fs";',
+          'import { createConnection } from "node:net";',
+          'function tryConnect(target) {',
+          '  return new Promise((resolve) => {',
+          '    const sock = createConnection(target);',
+          '    let data = "";',
+          '    sock.on("data", (chunk) => { data += chunk.toString(); });',
+          '    sock.on("end", () => resolve({ ok: true, data: data.trim() }));',
+          '    sock.on("error", (err) => resolve({ ok: false, code: err.code ?? err.message }));',
+          '  });',
+          '}',
+          'let fileCode = "READ_OK";',
+          'try { readFileSync(process.argv[4], "utf8"); } catch (err) { fileCode = err.code ?? String(err); }',
+          'const [dirSock, exactSock, okSock] = await Promise.all([',
+          '  tryConnect(process.argv[1]),',
+          '  tryConnect(process.argv[2]),',
+          '  tryConnect(process.argv[3]),',
+          ']);',
+          'console.log(JSON.stringify({ dirSock, exactSock, okSock, fileCode }));',
+        ].join('\n');
+
+        const wrapped = await sandbox.wrapCommand({
+          executable: process.execPath,
+          args: ['-e', probeScript, dirDeniedSock, exactDeniedSock, allowedSock, secretFile],
+          cwd: workspace,
+          env: { PATH: '/usr/bin:/bin' },
+        });
+        const res = await runWrapped(wrapped);
+        expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
+        const report = JSON.parse(new TextDecoder().decode(res.stdout).trim()) as {
+          dirSock: { ok: boolean; code?: string; data?: string };
+          exactSock: { ok: boolean; code?: string; data?: string };
+          okSock: { ok: boolean; code?: string; data?: string };
+          fileCode: string;
+        };
+        expect(report.dirSock.ok).toBe(false);
+        expect(['EPERM', 'EACCES']).toContain(report.dirSock.code ?? '');
+        expect(report.exactSock.ok).toBe(false);
+        expect(['EPERM', 'EACCES']).toContain(report.exactSock.code ?? '');
+        expect(['EPERM', 'EACCES']).toContain(report.fileCode);
+        expect(report.okSock).toEqual({ ok: true, data: 'ALLOWED_PONG' });
+      } finally {
+        dirDeniedServer.close();
+        exactDeniedServer.close();
+        allowedServer.close();
         await rm(root, { recursive: true, force: true });
       }
     });

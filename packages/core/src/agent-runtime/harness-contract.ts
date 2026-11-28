@@ -75,22 +75,22 @@ export interface HeadlessAgentModelResolver<CONTEXT> {
 
 export interface HeadlessAgentHarnessConfig<CONTEXT, TOOLS extends AgentToolSet = AgentToolSet>
   extends Omit<AgentRuntimeConfig<CONTEXT, TOOLS>, 'models' | 'prompt' | 'tools'> {
-  models: HeadlessAgentModelResolver<CONTEXT>;
+  models: HeadlessAgentModelResolver<NoInfer<CONTEXT>>;
   resources: {
     load(input: {
-      context: CONTEXT;
+      context: NoInfer<CONTEXT>;
       signal: AbortSignal;
       model: AgentResolvedModel;
       snapshot: AgentSnapshot;
     }): AgentHarnessResourceResult | Promise<AgentHarnessResourceResult>;
     onDiagnostics?(input: {
-      context: CONTEXT;
+      context: NoInfer<CONTEXT>;
       diagnostics: readonly AgentHarnessResourceDiagnostic[];
     }): void | Promise<void>;
   };
-  tools(input: AgentRuntimeRunContext<CONTEXT>): TOOLS | Promise<TOOLS>;
+  tools(input: AgentRuntimeRunContext<NoInfer<CONTEXT>>): TOOLS | Promise<TOOLS>;
   promptBudget(input: {
-    context: CONTEXT;
+    context: NoInfer<CONTEXT>;
     contextWindow: number;
   }): AgentPromptBudget | Promise<AgentPromptBudget>;
   estimateResourceTokens?(text: string): AgentTokenCount | Promise<AgentTokenCount>;
