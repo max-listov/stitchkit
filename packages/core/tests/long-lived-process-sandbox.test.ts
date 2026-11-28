@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:net';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { createConnection, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { buildLinuxBubblewrapArgs } from '../src/agent-runtime/sandbox-process-linux';
@@ -271,8 +271,9 @@ describe('long-lived OS process sandbox', () => {
       const linkState = join(root, 'link-state');
       await mkdir(realState, { recursive: true });
       await symlink(realState, linkState);
+      const realStateCanonical = await realpath(realState);
       const futureSocketViaLink = join(linkState, 'control', 'api.sock');
-      const futureSocketReal = join(realState, 'control', 'api.sock');
+      const futureSocketReal = join(realStateCanonical, 'control', 'api.sock');
 
       const symlinkProfile = buildSeatbeltProfile({
         profile: 'workspace-strict',
@@ -717,6 +718,35 @@ describe('long-lived OS process sandbox', () => {
         await listenUnixSocket(exactDeniedServer, exactDeniedSock);
         await listenUnixSocket(allowedServer, allowedSock);
 
+        const probeUnixSocketDirect = (
+          target: string,
+        ): Promise<{ ok: boolean; code?: string; data?: string }> =>
+          new Promise((resolve) => {
+            const sock = createConnection(target);
+            let data = '';
+            sock.on('data', (chunk) => {
+              data += chunk.toString();
+            });
+            sock.on('end', () => resolve({ ok: true, data: data.trim() }));
+            sock.on('error', (err: NodeJS.ErrnoException) =>
+              resolve({ ok: false, code: err.code ?? err.message }),
+            );
+          });
+
+        // Unsandboxed negative control before Seatbelt: all three sockets are live and reachable.
+        expect(await probeUnixSocketDirect(dirDeniedSock)).toEqual({
+          ok: true,
+          data: 'DIR_DENIED_PONG',
+        });
+        expect(await probeUnixSocketDirect(exactDeniedSock)).toEqual({
+          ok: true,
+          data: 'EXACT_DENIED_PONG',
+        });
+        expect(await probeUnixSocketDirect(allowedSock)).toEqual({
+          ok: true,
+          data: 'ALLOWED_PONG',
+        });
+
         const sandbox = createProcessSandbox({
           profile: 'workspace-strict',
           workspace,
@@ -726,8 +756,8 @@ describe('long-lived OS process sandbox', () => {
         });
 
         const probeScript = [
-          'import { readFileSync } from "node:fs";',
-          'import { createConnection } from "node:net";',
+          'const { readFileSync } = require("node:fs");',
+          'const { createConnection } = require("node:net");',
           'function tryConnect(target) {',
           '  return new Promise((resolve) => {',
           '    const sock = createConnection(target);',
@@ -737,36 +767,80 @@ describe('long-lived OS process sandbox', () => {
           '    sock.on("error", (err) => resolve({ ok: false, code: err.code ?? err.message }));',
           '  });',
           '}',
-          'let fileCode = "READ_OK";',
-          'try { readFileSync(process.argv[4], "utf8"); } catch (err) { fileCode = err.code ?? String(err); }',
-          'const [dirSock, exactSock, okSock] = await Promise.all([',
-          '  tryConnect(process.argv[1]),',
-          '  tryConnect(process.argv[2]),',
-          '  tryConnect(process.argv[3]),',
-          ']);',
-          'console.log(JSON.stringify({ dirSock, exactSock, okSock, fileCode }));',
+          '(async () => {',
+          '  let fileCode = "READ_OK";',
+          '  try { readFileSync(process.argv[4], "utf8"); } catch (err) { fileCode = err.code ?? String(err); }',
+          '  const [dirSock, exactSock, okSock] = await Promise.all([',
+          '    tryConnect(process.argv[1]),',
+          '    tryConnect(process.argv[2]),',
+          '    tryConnect(process.argv[3]),',
+          '  ]);',
+          '  console.log(JSON.stringify({ dirSock, exactSock, okSock, fileCode }));',
+          '})();',
         ].join('\n');
 
-        const wrapped = await sandbox.wrapCommand({
-          executable: process.execPath,
-          args: ['-e', probeScript, dirDeniedSock, exactDeniedSock, allowedSock, secretFile],
-          cwd: workspace,
-          env: { PATH: '/usr/bin:/bin' },
-        });
-        const res = await runWrapped(wrapped);
-        expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
-        const report = JSON.parse(new TextDecoder().decode(res.stdout).trim()) as {
+        type SeatbeltSocketProbeReport = {
           dirSock: { ok: boolean; code?: string; data?: string };
           exactSock: { ok: boolean; code?: string; data?: string };
           okSock: { ok: boolean; code?: string; data?: string };
           fileCode: string;
         };
-        expect(report.dirSock.ok).toBe(false);
-        expect(['EPERM', 'EACCES']).toContain(report.dirSock.code ?? '');
-        expect(report.exactSock.ok).toBe(false);
-        expect(['EPERM', 'EACCES']).toContain(report.exactSock.code ?? '');
-        expect(['EPERM', 'EACCES']).toContain(report.fileCode);
-        expect(report.okSock).toEqual({ ok: true, data: 'ALLOWED_PONG' });
+
+        const runProbeWith = async (
+          executable: string,
+        ): Promise<SeatbeltSocketProbeReport> => {
+          const wrapped = await sandbox.wrapCommand({
+            executable,
+            args: [
+              '-e',
+              probeScript,
+              '--',
+              dirDeniedSock,
+              exactDeniedSock,
+              allowedSock,
+              secretFile,
+            ],
+            cwd: workspace,
+            env: { PATH: '/usr/bin:/bin' },
+          });
+          const res = await runWrapped(wrapped);
+          expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
+          return JSON.parse(
+            new TextDecoder().decode(res.stdout).trim(),
+          ) as SeatbeltSocketProbeReport;
+        };
+
+        // Under Bun 1.4.5, uSockets maps syscall connect(AF_UNIX) EPERM to ECONNREFUSED,
+        // while pre/post unsandboxed probes prove both denied listeners stayed live.
+        const bunReport = await runProbeWith(process.execPath);
+        expect(bunReport.dirSock.ok).toBe(false);
+        expect(['EPERM', 'EACCES', 'ECONNREFUSED']).toContain(bunReport.dirSock.code ?? '');
+        expect(bunReport.exactSock.ok).toBe(false);
+        expect(['EPERM', 'EACCES', 'ECONNREFUSED']).toContain(bunReport.exactSock.code ?? '');
+        expect(['EPERM', 'EACCES']).toContain(bunReport.fileCode);
+        expect(bunReport.okSock).toEqual({ ok: true, data: 'ALLOWED_PONG' });
+
+        // When Node is present (including Darwin CI), verify raw kernel EPERM/EACCES directly.
+        const nodeExecutable = Bun.which('node');
+        if (nodeExecutable !== null) {
+          const nodeReport = await runProbeWith(nodeExecutable);
+          expect(nodeReport.dirSock.ok).toBe(false);
+          expect(['EPERM', 'EACCES']).toContain(nodeReport.dirSock.code ?? '');
+          expect(nodeReport.exactSock.ok).toBe(false);
+          expect(['EPERM', 'EACCES']).toContain(nodeReport.exactSock.code ?? '');
+          expect(['EPERM', 'EACCES']).toContain(nodeReport.fileCode);
+          expect(nodeReport.okSock).toEqual({ ok: true, data: 'ALLOWED_PONG' });
+        }
+
+        // Unsandboxed post-check: both denied sockets remained live throughout the test.
+        expect(await probeUnixSocketDirect(dirDeniedSock)).toEqual({
+          ok: true,
+          data: 'DIR_DENIED_PONG',
+        });
+        expect(await probeUnixSocketDirect(exactDeniedSock)).toEqual({
+          ok: true,
+          data: 'EXACT_DENIED_PONG',
+        });
       } finally {
         dirDeniedServer.close();
         exactDeniedServer.close();
