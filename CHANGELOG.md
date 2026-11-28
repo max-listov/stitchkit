@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.134.1] - 2026-11-28
+
 ### Added
 
 - `stitchkit/agent-executor/claude-sdk`, `stitchkit/agent-executor/claude` — added `wrapCommand?: EngineProcessWrapCommand` to `ClaudeSdkDriverConfig` and `ClaudeCliDriverConfig` for full driver parity with `AcpDriverConfig` and `CodexDriverConfig`. In `createClaudeSdkDriver`, `wrapCommand` runs inside `spawnOwnedClaudeCode` before spawning Claude Code (both at `open()` and during `probeCapabilities()`), preserves `providerPid`, `ownerLoss: 'terminate'`, and `session.close()` teardown, fails closed without spawning an unwrapped process on error (such as `SandboxError('SANDBOX_UNAVAILABLE')`), and refuses combination with `spawnClaudeCodeProcess`. Added a mechanical driver-parity test ensuring every `agent-executor` process spawn routes through `resolveWrappedEngineCommand`.

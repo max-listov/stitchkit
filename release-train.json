@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "releases": [
     {
-      "target": "create-stitchkit",
-      "version": "0.9.0"
+      "target": "core",
+      "version": "0.134.1"
     }
   ]
 }
