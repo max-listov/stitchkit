@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.134.2] - 2026-11-29
+
 ### Changed
 
 - Standardized Stitch family naming across `stitchkit` docs, guides, API reference, CLI upgrade output, error messages, and comments to `StitchKit` / `stitchkit` (zero single-capital `Stitchkit` forms), normalized `DEFAULT_CORS_ALLOW_HEADERS` to emit lowercase `x-stitchkit-timeout-ms` (`DEADLINE_BUDGET_HEADER`, case-insensitive per RFC 9110), and added a mechanical casing regression test in `packages/core/tests/current-docs.test.ts`. Persisted macOS `Info.plist` key `BUNDLE_SPEC_DIGEST_PLIST_KEY` (`StitchkitBundleSpecDigest`) remains unchanged to preserve live bundle idempotency.
