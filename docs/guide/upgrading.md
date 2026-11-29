@@ -1,6 +1,6 @@
 # Upgrading stitchkit
 
-## Unreleased migration: explicit-deadline-propagation-and-peer-free-toolkit
+## Released migration: 0.135.0
 
 ### explicit-deadline-propagation
 

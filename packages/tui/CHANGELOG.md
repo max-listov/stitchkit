@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.5.9] - 2026-11-29
+
+### Changed
+
+- `stitchkit-tui` accepts `stitchkit@^0.135.0` as its peer, so a project installing both gets one copy of `stitchkit`.
+
 ## [0.5.8] - 2026-11-29
 
 ### Changed

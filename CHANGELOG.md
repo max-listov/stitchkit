@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.135.0] - 2026-11-29
+
 ### ⚠️ Breaking changes
 
 **Who must act:** applications relying on `timeout` / `endpoint.timeout` implicitly sending `x-stitchkit-timeout-ms` without `propagateDeadline: true`, callers of `toolkit.mountAgent(...)` on `createToolkit()` from `stitchkit/tools/toolkit`, and callers of `evaluateOpenRouterModelAdmission` / `listOpenRouterModels` / `resolveOpenRouterModelCeiling` relying on `maxPromptUsdPerMillion` rejecting cache-write prices or ignoring conditional prompt tiers. All other applications need no code changes.
