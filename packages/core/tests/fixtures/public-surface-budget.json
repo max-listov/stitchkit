@@ -16,7 +16,7 @@
     "stitchkit/agent-runtime/coding-tools": 10,
     "stitchkit/agent-runtime/harness": 31,
     "stitchkit/agent-runtime/openai": 8,
-    "stitchkit/agent-runtime/openrouter": 60,
+    "stitchkit/agent-runtime/openrouter": 109,
     "stitchkit/agent-runtime/postgres": 7,
     "stitchkit/agent-runtime/sandbox": 45,
     "stitchkit/agent-runtime/sqlite/bun": 9,

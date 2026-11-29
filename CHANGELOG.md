@@ -15,6 +15,12 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+### Added
+
+- `stitchkit/agent-runtime/openrouter` — exported canonical `OPENROUTER_API_BASE_URL` (`https://openrouter.ai/api/v1`) and `OpenRouterFetch` (reused by `OpenRouterProviderSettings['fetch']`), added generic non-chat HTTP transport helpers (`openRouterRequestJson`, `openRouterRequestStream`) with strict relative-path and `baseUrl` validation, `redirect: 'error'` plus defense-in-depth redirect refusal, bounded error/response bodies, `AgentProviderError` classification, open-phase stream timeouts, and `generationId` / `requestId` / BYOK-aware `costUsd` extraction.
+- `stitchkit/agent-runtime/openrouter` — added typed non-chat modality clients: `openRouterSystemOne` (`POST /systemone`), `openRouterAudioTranscription` (`POST /audio/transcriptions` via base64 JSON, remote URL, or `FormData` multipart upload), `openRouterAudioSpeech` (`POST /audio/speech` streaming audio), `openRouterGenerateImages` (`POST /images`), `openRouterSubmitVideo` / `openRouterGetVideo` / `openRouterDownloadVideo` (`/videos` submit, poll, and stream download), `openRouterEmbeddings` (`POST /embeddings`), and `openRouterRerank` (`POST /rerank`).
+- `stitchkit/agent-runtime/openrouter` — added optional `baseUrl` override support across `openRouterSpendProvider`, `createOpenRouterSpendReconciler`, `openRouterModelCatalog`, `loadOpenRouterCatalogSnapshot`, `fetchOpenRouterModelEndpoints`, and `createOpenRouterCatalogCache`; upgraded `openRouterSpendProvider` and `normalizeOpenRouterUsage` to extract `x-generation-id` response headers, `generation_id`, `usage.input_tokens` / `usage.output_tokens`, and `usage.seconds` (`workUnit: 'seconds'`).
+
 ## [0.135.0] - 2026-11-29
 
 ### ⚠️ Breaking changes

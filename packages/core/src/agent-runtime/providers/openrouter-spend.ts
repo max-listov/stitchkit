@@ -1,26 +1,82 @@
 import { z } from 'zod';
 import { assertTimerMs } from '../../internal/deadline';
-import { openAiCompatibleUsage } from '../../spend/facts';
+import { isRecord } from '../../internal/typed';
+import { openAiCompatibleUsage, type SpendFactsReader } from '../../spend/facts';
 import type { SpendProvider } from '../../spend/gateway';
 import type { SpendReconciler } from '../../spend/reconcile';
-import type { SpendRecord } from '../../spend/schemas';
+import type { SpendFacts, SpendRecord } from '../../spend/schemas';
 import {
+  nonEmptyTrimmed,
   type OpenRouterCatalogFetch,
   OpenRouterHttpError,
   openRouterJson,
   withOpenRouterTimeout,
 } from './openrouter-models';
+import { resolveOpenRouterUrl, validateOpenRouterBaseUrl } from './openrouter-url';
 
-/** OpenRouter as a `stitchkit/spend` gateway provider: its origin, its key, its usage format. */
+const Count = z.int().nonnegative();
+const NonNegativeFinite = z.number().nonnegative();
+
+function readOptional<T>(schema: z.ZodType<T>, value: unknown): T | undefined {
+  if (value === undefined || value === null) return undefined;
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+const openRouterSpendFacts: SpendFactsReader = {
+  headers(headers) {
+    const generationId = nonEmptyTrimmed(headers.get('x-generation-id'));
+    return generationId !== undefined ? { providerRequestId: generationId } : {};
+  },
+  event(value) {
+    const base: Partial<SpendFacts> = openAiCompatibleUsage.event?.(value) ?? {};
+    const { providerRequestId: rawId, ...restBase } = base;
+    if (!isRecord(value)) return restBase;
+    const trimmedRawId = nonEmptyTrimmed(rawId);
+    const generationId =
+      nonEmptyTrimmed(
+        typeof value.generation_id === 'string' ? value.generation_id : undefined,
+      ) ?? (trimmedRawId?.startsWith('gen-') ? trimmedRawId : undefined);
+    const usage = isRecord(value.usage) ? value.usage : undefined;
+    const inputDetails =
+      usage && isRecord(usage.input_tokens_details) ? usage.input_tokens_details : undefined;
+    const outputDetails =
+      usage && isRecord(usage.output_tokens_details) ? usage.output_tokens_details : undefined;
+    const inputTokens = restBase.inputTokens ?? readOptional(Count, usage?.input_tokens);
+    const outputTokens = restBase.outputTokens ?? readOptional(Count, usage?.output_tokens);
+    const cacheReadTokens =
+      restBase.cacheReadTokens ?? readOptional(Count, inputDetails?.cached_tokens);
+    const cacheWriteTokens =
+      restBase.cacheWriteTokens ?? readOptional(Count, inputDetails?.cache_write_tokens);
+    const reasoningTokens =
+      restBase.reasoningTokens ?? readOptional(Count, outputDetails?.reasoning_tokens);
+    const seconds = readOptional(NonNegativeFinite, usage?.seconds);
+    return {
+      ...restBase,
+      ...(generationId !== undefined && { providerRequestId: generationId }),
+      ...(inputTokens !== undefined && { inputTokens }),
+      ...(outputTokens !== undefined && { outputTokens }),
+      ...(cacheReadTokens !== undefined && { cacheReadTokens }),
+      ...(cacheWriteTokens !== undefined && { cacheWriteTokens }),
+      ...(reasoningTokens !== undefined && { reasoningTokens }),
+      ...(seconds !== undefined && { workUnit: 'seconds', workAmount: seconds }),
+    };
+  },
+};
+
+/** OpenRouter as a `stitchkit/spend` gateway provider: its origin, its key, and chat + non-chat usage facts. */
 export function openRouterSpendProvider(options: {
   /** Read per call, so a rotated key needs no restart. */
   apiKey: () => string | Promise<string>;
+  /** Optional OpenRouter API root override (defaults to `OPENROUTER_API_BASE_URL`); its origin is trusted. */
+  baseUrl?: string;
 }): SpendProvider {
+  const origin = validateOpenRouterBaseUrl(options.baseUrl).origin;
   return {
     name: 'openrouter',
-    origin: 'https://openrouter.ai',
+    origin,
     headers: async () => ({ authorization: `Bearer ${await options.apiKey()}` }),
-    facts: openAiCompatibleUsage,
+    facts: openRouterSpendFacts,
   };
 }
 
@@ -48,17 +104,19 @@ export function createOpenRouterSpendReconciler(options: {
    * function when keys differ per space or per caller.
    */
   apiKey: string | ((record: SpendRecord) => string | Promise<string>);
+  /** Optional OpenRouter API root override (defaults to `OPENROUTER_API_BASE_URL`). */
+  baseUrl?: string;
   fetcher?: OpenRouterCatalogFetch;
   timeoutMs?: number;
 }): SpendReconciler {
   const fetcher = options.fetcher ?? fetch;
   const timeoutMs = options.timeoutMs ?? 10_000;
   assertTimerMs('timeoutMs', timeoutMs);
+  validateOpenRouterBaseUrl(options.baseUrl);
   return async (record) => {
     const id = record.receipt?.facts.providerRequestId;
     if (id === undefined) return { costStatus: 'unknown', failureCode: 'no-generation-id' };
-    const url = new URL('https://openrouter.ai/api/v1/generation');
-    url.searchParams.set('id', id);
+    const url = resolveOpenRouterUrl(options.baseUrl, '/generation', { id });
     let body: unknown;
     try {
       const apiKey =

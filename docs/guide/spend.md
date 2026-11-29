@@ -136,7 +136,23 @@ test('every model call goes through the spend gateway', async () => {
     root: 'src',
     policy: {
       modules: [
-        { module: 'stitchkit/agent-runtime/openrouter', symbols: ['openRouterProvider'] },
+        {
+          module: 'stitchkit/agent-runtime/openrouter',
+          symbols: [
+            'openRouterProvider',
+            'openRouterRequestJson',
+            'openRouterRequestStream',
+            'openRouterSystemOne',
+            'openRouterAudioTranscription',
+            'openRouterAudioSpeech',
+            'openRouterGenerateImages',
+            'openRouterSubmitVideo',
+            'openRouterGetVideo',
+            'openRouterDownloadVideo',
+            'openRouterEmbeddings',
+            'openRouterRerank',
+          ],
+        },
         { module: 'stitchkit/agent-runtime/openai', symbols: ['openAiProvider'] },
         { module: 'stitchkit/agent-runtime/anthropic', symbols: ['anthropicProvider'] },
       ],

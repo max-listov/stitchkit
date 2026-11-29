@@ -77,6 +77,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     delays: `runtime close forceTimeoutMs: ${RULE}`,
   },
   'agent-runtime/providers/openrouter-models.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
+  'agent-runtime/providers/openrouter-stream.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
   'agent-runtime/run-store-retry.ts': { calls: 1, delays: 'constant retry table' },
   'agent-runtime/runtime-internals.ts': {
     calls: 2,

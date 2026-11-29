@@ -260,6 +260,17 @@ const COVERED: Record<string, string> = {
   OpenRouterCatalogCacheOptions: 'entrypoints/agent-runtime/openrouter.ts',
   OpenRouterModelCatalogOptions: 'entrypoints/agent-runtime/openrouter.ts',
   OpenRouterModelFilter: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterTransportOptions: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterRequestJsonOptions: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterRequestStreamOptions: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterSystemOneInput: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterAudioTranscriptionInput: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterAudioSpeechInput: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterImageGenerationInput: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterVideoSubmitInput: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterVideoJobInput: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterEmbeddingsInput: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterRerankInput: 'entrypoints/agent-runtime/openrouter.ts',
 };
 
 const EntrySchema = z.union([

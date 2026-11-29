@@ -16,6 +16,18 @@ export {
   OpenRouterModelAdmissionSchema,
 } from '../../agent-runtime/providers/openrouter-admission';
 export {
+  type OpenRouterAudioSource,
+  type OpenRouterAudioSpeechInput,
+  type OpenRouterAudioSpeechResult,
+  type OpenRouterAudioTranscriptionInput,
+  type OpenRouterAudioTranscriptionResponse,
+  OpenRouterAudioTranscriptionResponseSchema,
+  type OpenRouterAudioTranscriptionResult,
+  type OpenRouterSpeechFormat,
+  openRouterAudioSpeech,
+  openRouterAudioTranscription,
+} from '../../agent-runtime/providers/openrouter-audio';
+export {
   fetchOpenRouterModelEndpoints,
   loadOpenRouterCatalogSnapshot,
   type OpenRouterCatalogSnapshot,
@@ -50,6 +62,30 @@ export {
   resolveOpenRouterModelCeiling,
   summarizeOpenRouterEndpoints,
 } from '../../agent-runtime/providers/openrouter-catalog-query';
+export {
+  type OpenRouterFetch,
+  type OpenRouterHttpMethod,
+  type OpenRouterJsonResponse,
+  type OpenRouterRequestJsonOptions,
+  type OpenRouterTransportOptions,
+  openRouterRequestJson,
+} from '../../agent-runtime/providers/openrouter-http';
+export {
+  type OpenRouterImageGenerationInput,
+  type OpenRouterImageGenerationResponse,
+  OpenRouterImageGenerationResponseSchema,
+  type OpenRouterImageGenerationResult,
+  type OpenRouterVideoJobInput,
+  type OpenRouterVideoStatusResponse,
+  type OpenRouterVideoStatusResult,
+  type OpenRouterVideoSubmitInput,
+  type OpenRouterVideoSubmitResponse,
+  type OpenRouterVideoSubmitResult,
+  openRouterDownloadVideo,
+  openRouterGenerateImages,
+  openRouterGetVideo,
+  openRouterSubmitVideo,
+} from '../../agent-runtime/providers/openrouter-media';
 export { OpenRouterHttpError } from '../../agent-runtime/providers/openrouter-models';
 export {
   type OpenRouterMaxPrice,
@@ -63,6 +99,16 @@ export {
 } from '../../agent-runtime/providers/openrouter-options';
 export { normalizeOpenRouterUsage } from '../../agent-runtime/providers/openrouter-response';
 export {
+  type OpenRouterEmbeddingsInput,
+  type OpenRouterEmbeddingsResponse,
+  type OpenRouterEmbeddingsResult,
+  type OpenRouterRerankInput,
+  type OpenRouterRerankResponse,
+  type OpenRouterRerankResult,
+  openRouterEmbeddings,
+  openRouterRerank,
+} from '../../agent-runtime/providers/openrouter-retrieval';
+export {
   createMemoryOpenRouterRouteStore,
   createOpenRouterRouteResolver,
   type OpenRouterRoutePin,
@@ -74,3 +120,20 @@ export {
   createOpenRouterSpendReconciler,
   openRouterSpendProvider,
 } from '../../agent-runtime/providers/openrouter-spend';
+export {
+  type OpenRouterRequestStreamOptions,
+  type OpenRouterStreamResponse,
+  openRouterRequestStream,
+} from '../../agent-runtime/providers/openrouter-stream';
+export {
+  type OpenRouterSystemOneInput,
+  type OpenRouterSystemOneQuestion,
+  type OpenRouterSystemOneResponse,
+  OpenRouterSystemOneResponseSchema,
+  type OpenRouterSystemOneResult,
+  openRouterSystemOne,
+} from '../../agent-runtime/providers/openrouter-systemone';
+export {
+  OPENROUTER_API_BASE_URL,
+  type OpenRouterQueryParams,
+} from '../../agent-runtime/providers/openrouter-url';

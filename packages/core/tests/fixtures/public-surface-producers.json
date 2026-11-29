@@ -277,9 +277,19 @@
     "AgentHarnessRealtimeBinding": ["bindAgentHarnessRealtime"]
   },
   "stitchkit/agent-runtime/openrouter": {
+    "OpenRouterAudioSpeechResult": ["openRouterAudioSpeech"],
+    "OpenRouterAudioTranscriptionResult": ["openRouterAudioTranscription"],
     "OpenRouterCatalogCache": ["createOpenRouterCatalogCache"],
+    "OpenRouterEmbeddingsResult": ["openRouterEmbeddings"],
+    "OpenRouterImageGenerationResult": ["openRouterGenerateImages"],
+    "OpenRouterJsonResponse": ["openRouterRequestJson"],
+    "OpenRouterRerankResult": ["openRouterRerank"],
     "OpenRouterRouteResolver": ["createOpenRouterRouteResolver"],
-    "OpenRouterRouteStore": ["createMemoryOpenRouterRouteStore"]
+    "OpenRouterRouteStore": ["createMemoryOpenRouterRouteStore"],
+    "OpenRouterStreamResponse": ["openRouterDownloadVideo", "openRouterRequestStream"],
+    "OpenRouterSystemOneResult": ["openRouterSystemOne"],
+    "OpenRouterVideoStatusResult": ["openRouterGetVideo"],
+    "OpenRouterVideoSubmitResult": ["openRouterSubmitVideo"]
   },
   "stitchkit/agent-executor": {
     "DispatchOutcome": ["dispatchTurn"],

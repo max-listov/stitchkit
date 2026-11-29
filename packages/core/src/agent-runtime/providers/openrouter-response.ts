@@ -64,8 +64,14 @@ export function normalizeOpenRouterUsageDetails(
 ): OpenAiChatUsageResult {
   const source = isRecord(usage) ? (recordField(usage, 'raw') ?? usage) : {};
   const metaUsage = readMetadataUsageRecord(metadata);
-  const prompt = recordField(source, 'prompt_tokens_details') ?? {};
-  const completion = recordField(source, 'completion_tokens_details') ?? {};
+  const prompt =
+    recordField(source, 'prompt_tokens_details') ??
+    recordField(source, 'input_tokens_details') ??
+    {};
+  const completion =
+    recordField(source, 'completion_tokens_details') ??
+    recordField(source, 'output_tokens_details') ??
+    {};
   const rawCostDetails =
     recordField(source, 'cost_details') ??
     (metaUsage ? recordField(metaUsage, 'cost_details') : undefined);
@@ -97,8 +103,8 @@ export function normalizeOpenRouterUsageDetails(
   }
 
   const normalizedUsage = buildProviderUsage({
-    inputTokens: reportedInt(source.prompt_tokens),
-    outputTokens: reportedInt(source.completion_tokens),
+    inputTokens: reportedInt(source.prompt_tokens ?? source.input_tokens),
+    outputTokens: reportedInt(source.completion_tokens ?? source.output_tokens),
     reasoningTokens: reportedInt(completion.reasoning_tokens),
     cacheReadTokens: reportedInt(prompt.cached_tokens),
     cacheWriteTokens: reportedInt(prompt.cache_write_tokens),

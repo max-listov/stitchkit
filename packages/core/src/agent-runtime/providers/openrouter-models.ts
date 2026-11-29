@@ -4,6 +4,7 @@ import { readBoundedBody } from '../../internal/bounded-body';
 import { assertTimerMs } from '../../internal/deadline';
 import { isPositiveSafeInteger } from '../../internal/positive-integer';
 import { isRecord } from '../../internal/typed';
+import { resolveOpenRouterUrl } from './openrouter-url';
 
 /** OpenRouter's `/models` row: the one parser the catalog and the snapshot share. */
 export const OpenRouterModelSchema = z
@@ -219,13 +220,14 @@ export function usd(value: string | null | undefined): number | undefined {
 const MODEL_ID = /^~?[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/i;
 
 /** Build the validated OpenRouter `/models/{author}/{slug}/endpoints` URL. */
-export function openRouterEndpointsUrl(modelId: string): URL {
+export function openRouterEndpointsUrl(modelId: string, baseUrl?: string): URL {
   if (!MODEL_ID.test(modelId) || modelId.includes('..')) {
     throw new TypeError(`Not an OpenRouter model id: ${modelId}`);
   }
   const [author = '', slug = ''] = modelId.split('/');
-  return new URL(
-    `https://openrouter.ai/api/v1/models/${encodeURIComponent(author)}/${encodeURIComponent(slug)}/endpoints`,
+  return resolveOpenRouterUrl(
+    baseUrl,
+    `/models/${encodeURIComponent(author)}/${encodeURIComponent(slug)}/endpoints`,
   );
 }
 

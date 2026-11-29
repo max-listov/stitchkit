@@ -144,12 +144,35 @@ export interface OpenRouterWirePolicy {
   readonly cacheControl?: AgentCacheControl;
 }
 
+/** Validate and project `OpenRouterProviderRouting` into OpenRouter snake_case wire fields. */
+export function serializeOpenRouterProviderRouting(
+  raw: OpenRouterProviderRouting,
+): Record<string, unknown> | undefined {
+  const routing = OpenRouterProviderRoutingSchema.parse(raw);
+  const wire: Record<string, unknown> = {
+    ...(routing.order && { order: routing.order }),
+    ...(routing.only && { only: routing.only }),
+    ...(routing.ignore && { ignore: routing.ignore }),
+    ...(routing.allowFallbacks !== undefined && { allow_fallbacks: routing.allowFallbacks }),
+    ...(routing.requireParameters !== undefined && {
+      require_parameters: routing.requireParameters,
+    }),
+    ...(routing.dataCollection && { data_collection: routing.dataCollection }),
+    ...(routing.zdr !== undefined && { zdr: routing.zdr }),
+    ...(routing.sort && { sort: routing.sort }),
+    ...(routing.quantizations && { quantizations: routing.quantizations }),
+  };
+  return Object.keys(wire).length > 0 ? wire : undefined;
+}
+
 /** Validate and project `OpenRouterRequestPolicy` into OpenRouter wire fields. */
 export function resolveOpenRouterWirePolicy(
   raw: OpenRouterRequestPolicy,
 ): OpenRouterWirePolicy {
   const policy = OpenRouterRequestPolicySchema.parse(raw);
-  const routing = policy.provider;
+  const routing = policy.provider
+    ? serializeOpenRouterProviderRouting(policy.provider)
+    : undefined;
   const price = policy.maxPrice;
   const maxPrice = price && {
     ...(price.promptUsdPerMillion !== undefined && { prompt: price.promptUsdPerMillion }),
@@ -160,21 +183,9 @@ export function resolveOpenRouterWirePolicy(
     ...(price.imageUsd !== undefined && { image: price.imageUsd }),
   };
   const provider =
-    routing || maxPrice
+    routing || (maxPrice && Object.keys(maxPrice).length > 0)
       ? {
-          ...(routing?.order && { order: routing.order }),
-          ...(routing?.only && { only: routing.only }),
-          ...(routing?.ignore && { ignore: routing.ignore }),
-          ...(routing?.allowFallbacks !== undefined && {
-            allow_fallbacks: routing.allowFallbacks,
-          }),
-          ...(routing?.requireParameters !== undefined && {
-            require_parameters: routing.requireParameters,
-          }),
-          ...(routing?.dataCollection && { data_collection: routing.dataCollection }),
-          ...(routing?.zdr !== undefined && { zdr: routing.zdr }),
-          ...(routing?.sort && { sort: routing.sort }),
-          ...(routing?.quantizations && { quantizations: routing.quantizations }),
+          ...routing,
           ...(maxPrice && Object.keys(maxPrice).length > 0 && { max_price: maxPrice }),
         }
       : undefined;

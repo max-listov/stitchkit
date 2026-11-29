@@ -18,6 +18,7 @@ import {
   assertValidOpenRouterEndpointsFor,
   assertValidStaticOpenRouterApiKey,
 } from './openrouter-models';
+import { validateOpenRouterBaseUrl } from './openrouter-url';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_FRESH_MS = 15 * 60_000;
@@ -174,6 +175,7 @@ function validateCacheOptions(options: OpenRouterCatalogCacheOptions): {
     assertPositiveSafeInteger('maxResponseBytes', options.maxResponseBytes, RangeError);
   }
   assertValidStaticOpenRouterApiKey(options.apiKey);
+  validateOpenRouterBaseUrl(options.baseUrl);
   assertValidOpenRouterEndpointsFor(options.endpointsFor);
   return {
     timeoutMs,

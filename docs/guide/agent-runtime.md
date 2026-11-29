@@ -225,6 +225,32 @@ const base = openAiProvider({ apiKey: env.OPENAI_API_KEY }).create('gpt-5')
 const guarded = composeModelDrivers(base, [admissionDecorator, telemetryDecorator])
 ```
 
+### OpenRouter non-chat endpoints and shared transport
+
+`stitchkit/agent-runtime/openrouter` also exports the canonical `OPENROUTER_API_BASE_URL`
+(`https://openrouter.ai/api/v1`), `OpenRouterFetch`, generic non-chat transport helpers
+(`openRouterRequestJson` and `openRouterRequestStream`), and typed modality clients — all
+peer-free, Web Fetch-clean, redirect-safe (`redirect: 'error'` plus response-level refusal), and
+compatible with `gateway.fetchFor('openrouter')` and custom `baseUrl` overrides:
+
+- **Decision models (`POST /systemone`):** `openRouterSystemOne` sends `noul`, `choice`, and
+  `score` questions over text or structured `state` and returns calibrated probability answers plus
+  `generationId` and `costUsd`.
+- **Audio (`POST /audio/transcriptions` and `POST /audio/speech`):** `openRouterAudioTranscription`
+  accepts `audio: { kind: 'base64' | 'url' | 'file' }` (JSON or automatic `FormData` multipart
+  without manual `Content-Type`), `verbose_json`, `timestampGranularities`, and `diarize`;
+  `openRouterAudioSpeech` streams synthesized audio bytes (`ReadableStream<Uint8Array>`).
+- **Images & Video (`POST /images` and `/videos`):** `openRouterGenerateImages` targets OpenRouter's
+  Unified Image API (`b64_json` or signed `url`), while `openRouterSubmitVideo`,
+  `openRouterGetVideo`, and `openRouterDownloadVideo` cover the async submit → poll → stream
+  download lifecycle.
+- **Embeddings & Rerank (`POST /embeddings`, `POST /rerank`):** `openRouterEmbeddings` and
+  `openRouterRerank` provide typed RAG vector and rescoring calls.
+- **Any other OpenRouter API v1 endpoint:** `openRouterRequestJson` (with optional Zod `schema`) and
+  `openRouterRequestStream` (with open-phase `timeoutMs` disarmed once 2xx headers arrive) handle
+  management or future endpoints (`/credits`, `/key`, `/responses`, `/images/models`, `/videos/models`)
+  without custom wrappers.
+
 ### OpenRouter catalog snapshots, pricing ceilings, and cache
 
 `stitchkit/agent-runtime/openrouter` also provides a peer-free, Web Fetch-clean catalog layer for

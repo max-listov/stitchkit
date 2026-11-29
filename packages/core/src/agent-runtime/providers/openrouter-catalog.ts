@@ -18,6 +18,7 @@ import {
   usdPerMillion,
   withOpenRouterTimeout,
 } from './openrouter-models';
+import { resolveOpenRouterUrl, validateOpenRouterBaseUrl } from './openrouter-url';
 
 const Price = z.number().nonnegative();
 const NonNegativeMetric = z.number().nonnegative();
@@ -152,6 +153,8 @@ export type OpenRouterCatalogSnapshot = z.infer<typeof OpenRouterCatalogSnapshot
 export interface OpenRouterSnapshotOptions {
   /** Static API key or per-request resolver; omit to fetch the public catalog without `Authorization`. */
   readonly apiKey?: string | (() => string | Promise<string>);
+  /** OpenRouter API v1 root URL override (defaults to `OPENROUTER_API_BASE_URL`). */
+  readonly baseUrl?: string;
   readonly fetcher?: OpenRouterCatalogFetch;
   /** Per request. Default 10 s. */
   readonly timeoutMs?: number;
@@ -232,7 +235,8 @@ export async function fetchOpenRouterModelEndpoints(
   options: Omit<OpenRouterSnapshotOptions, 'endpointsFor' | 'concurrency'> = {},
 ): Promise<OpenRouterEndpoint[]> {
   assertValidStaticOpenRouterApiKey(options.apiKey);
-  const url = openRouterEndpointsUrl(modelId);
+  validateOpenRouterBaseUrl(options.baseUrl);
+  const url = openRouterEndpointsUrl(modelId, options.baseUrl);
   const parsed = OpenRouterEndpointsResponseSchema.parse(
     await withOpenRouterTimeout(options.timeoutMs ?? 10_000, options.signal, (signal) =>
       openRouterJson({
@@ -283,13 +287,14 @@ export async function loadOpenRouterCatalogSnapshot(
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16)
     throw new RangeError('concurrency must be an integer from 1 to 16');
   assertValidStaticOpenRouterApiKey(options.apiKey);
+  validateOpenRouterBaseUrl(options.baseUrl);
   assertValidOpenRouterEndpointsFor(options.endpointsFor);
   const observedAt = (options.now?.() ?? new Date()).toISOString();
   const listing = OpenRouterModelsResponseSchema.parse(
     await withOpenRouterTimeout(options.timeoutMs ?? 10_000, options.signal, (signal) =>
       openRouterJson({
         fetcher: options.fetcher ?? fetch,
-        url: new URL('https://openrouter.ai/api/v1/models'),
+        url: resolveOpenRouterUrl(options.baseUrl, '/models'),
         ...(options.apiKey !== undefined && { apiKey: options.apiKey }),
         signal,
         ...(options.maxResponseBytes !== undefined && { maxBytes: options.maxResponseBytes }),

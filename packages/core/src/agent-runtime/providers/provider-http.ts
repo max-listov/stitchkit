@@ -231,6 +231,77 @@ async function readErrorBodyPrefix(
   return { text, truncated: result.kind === 'over-limit' };
 }
 
+/** Read a trimmed non-empty request id from `x-request-id` or `request-id`. */
+export function extractProviderRequestId(headers: Headers): string | undefined {
+  for (const key of ['x-request-id', 'request-id']) {
+    const value = headers.get(key)?.trim();
+    if (value && value.length > 0) return value;
+  }
+  return undefined;
+}
+
+export interface BuildProviderHttpErrorInput {
+  readonly provider: string;
+  readonly response: Response;
+  readonly signal: AbortSignal;
+  readonly parseError: (
+    payload: unknown,
+    rawText: string,
+    status: number,
+  ) => ParsedProviderError;
+  readonly maxErrorBytes?: number;
+}
+
+/**
+ * Read a bounded error body prefix from a non-2xx provider response and build
+ * a redacted `AgentProviderError` with retry headers and structured metadata.
+ */
+export async function buildProviderHttpError(
+  input: BuildProviderHttpErrorInput,
+): Promise<AgentProviderError> {
+  const { response, signal } = input;
+  const requestId = extractProviderRequestId(response.headers);
+  const retryAfterMs = parseRetryAfterMs(response.headers);
+  const responseHeaders = headersToRecord(response.headers);
+  const shouldRetryHeader = response.headers.get('x-should-retry')?.trim().toLowerCase();
+  const retryableOverride = shouldRetryHeader === 'false' ? false : undefined;
+  const maxErrorBytes = input.maxErrorBytes ?? DEFAULT_MAX_ERROR_BODY_BYTES;
+  const prefix = await readErrorBodyPrefix(response, maxErrorBytes, signal);
+  const truncationNote = prefix.truncated ? ` [truncated after ${maxErrorBytes} bytes]` : '';
+  const rawText = prefix.truncated ? `${prefix.text}${truncationNote}` : prefix.text;
+  let parsed: unknown;
+  if (!prefix.truncated && prefix.text.length > 0) {
+    try {
+      parsed = JSON.parse(prefix.text);
+    } catch {
+      parsed = undefined;
+    }
+  }
+  const details = input.parseError(parsed, rawText, response.status);
+  const redactedMessage = redactProviderFailureText(
+    details.message || `${input.provider} HTTP ${response.status}`,
+  );
+  const redactedBody =
+    rawText.length > 0
+      ? prefix.truncated
+        ? `${redactProviderFailureText(prefix.text, Math.max(64, 4096 - truncationNote.length))}${truncationNote}`
+        : redactProviderFailureText(rawText, 4096)
+      : undefined;
+  return new AgentProviderError(redactedMessage, {
+    provider: input.provider,
+    statusCode: response.status,
+    ...(details.code !== undefined && { code: details.code }),
+    ...(details.errorType !== undefined && { errorType: details.errorType }),
+    ...(details.failureReason !== undefined && { failureReason: details.failureReason }),
+    ...(details.metadata !== undefined && { metadata: details.metadata }),
+    ...(requestId !== undefined && { requestId }),
+    ...(retryAfterMs !== undefined && { retryAfterMs }),
+    ...(retryableOverride !== undefined && { retryable: retryableOverride }),
+    responseHeaders,
+    ...(redactedBody !== undefined && { responseBody: redactedBody }),
+  });
+}
+
 /**
  * Issue one streaming POST request to a model provider with strict security and memory bounds:
  * - `redirect: 'error'` so API keys are never forwarded across origins,
@@ -269,50 +340,18 @@ export async function postProviderStream(
     input.signal.throwIfAborted();
   }
 
-  const requestId =
-    response.headers.get('x-request-id') ?? response.headers.get('request-id') ?? undefined;
-  const retryAfterMs = parseRetryAfterMs(response.headers);
-  const responseHeaders = headersToRecord(response.headers);
-  const shouldRetryHeader = response.headers.get('x-should-retry')?.trim().toLowerCase();
-  const retryableOverride = shouldRetryHeader === 'false' ? false : undefined;
-
   if (!response.ok) {
-    const maxErrorBytes = input.maxErrorBytes ?? DEFAULT_MAX_ERROR_BODY_BYTES;
-    const prefix = await readErrorBodyPrefix(response, maxErrorBytes, input.signal);
-    const truncationNote = prefix.truncated ? ` [truncated after ${maxErrorBytes} bytes]` : '';
-    const rawText = prefix.truncated ? `${prefix.text}${truncationNote}` : prefix.text;
-    let parsed: unknown;
-    if (!prefix.truncated && prefix.text.length > 0) {
-      try {
-        parsed = JSON.parse(prefix.text);
-      } catch {
-        parsed = undefined;
-      }
-    }
-    const details = input.parseError(parsed, rawText, response.status);
-    const redactedMessage = redactProviderFailureText(
-      details.message || `${input.provider} HTTP ${response.status}`,
-    );
-    const redactedBody =
-      rawText.length > 0
-        ? prefix.truncated
-          ? `${redactProviderFailureText(prefix.text, Math.max(64, 4096 - truncationNote.length))}${truncationNote}`
-          : redactProviderFailureText(rawText, 4096)
-        : undefined;
-    throw new AgentProviderError(redactedMessage, {
+    throw await buildProviderHttpError({
       provider: input.provider,
-      statusCode: response.status,
-      ...(details.code !== undefined && { code: details.code }),
-      ...(details.errorType !== undefined && { errorType: details.errorType }),
-      ...(details.failureReason !== undefined && { failureReason: details.failureReason }),
-      ...(details.metadata !== undefined && { metadata: details.metadata }),
-      ...(requestId !== undefined && { requestId }),
-      ...(retryAfterMs !== undefined && { retryAfterMs }),
-      ...(retryableOverride !== undefined && { retryable: retryableOverride }),
-      responseHeaders,
-      ...(redactedBody !== undefined && { responseBody: redactedBody }),
+      response,
+      signal: input.signal,
+      parseError: input.parseError,
+      ...(input.maxErrorBytes !== undefined && { maxErrorBytes: input.maxErrorBytes }),
     });
   }
+
+  const requestId = extractProviderRequestId(response.headers);
+  const responseHeaders = headersToRecord(response.headers);
 
   const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
   if (contentType.includes('application/json')) {

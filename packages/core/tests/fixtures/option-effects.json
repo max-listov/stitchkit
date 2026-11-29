@@ -3397,6 +3397,9 @@
     "apiKey": {
       "test": "the snapshot sends the key, stamps its time, runs endpoint requests at most concurrency at once"
     },
+    "baseUrl": {
+      "test": "catalog loaders and cache honor baseUrl override and validate it eagerly"
+    },
     "concurrency": {
       "test": "the snapshot sends the key, stamps its time, runs endpoint requests at most concurrency at once"
     },
@@ -4891,6 +4894,9 @@
     "apiKey": {
       "test": "hydrates from pluggable store, tolerates corrupted/failing store reads and writes, and passes snapshot options through"
     },
+    "baseUrl": {
+      "test": "catalog loaders and cache honor baseUrl override and validate it eagerly"
+    },
     "concurrency": {
       "test": "validates timer, concurrency and maxResponseBytes options eagerly before any fetch or store read"
     },
@@ -4925,6 +4931,9 @@
   "OpenRouterModelCatalogOptions": {
     "apiKey": {
       "test": "openRouterModelCatalog accepts optional and dynamic apiKey factories and AgentModelProviderOptionsSchema handles optional undefined fields"
+    },
+    "baseUrl": {
+      "test": "catalog loaders and cache honor baseUrl override and validate it eagerly"
     },
     "fetcher": {
       "test": "keeps the complete popularity order and joins sourced benchmark facts"
@@ -4966,6 +4975,577 @@
     },
     "tools": {
       "test": "findOpenRouterModel and listOpenRouterModels support every lookup and filter criterion"
+    }
+  },
+  "OpenRouterTransportOptions": {
+    "apiKey": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "baseUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "fetch": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "signal": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "timeoutMs": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    }
+  },
+  "OpenRouterRequestJsonOptions": {
+    "apiKey": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "baseUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "body": {
+      "test": "handles explicit method, URLSearchParams query, zero cost, non-object JSON, and absent auth"
+    },
+    "fetch": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "maxResponseBytes": {
+      "test": "handles unexpected HTML 200, empty body, invalid JSON, schema failure, and maxResponseBytes"
+    },
+    "method": {
+      "test": "handles explicit method, URLSearchParams query, zero cost, non-object JSON, and absent auth"
+    },
+    "path": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "query": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "schema": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "signal": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "timeoutMs": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    }
+  },
+  "OpenRouterRequestStreamOptions": {
+    "apiKey": {
+      "test": "disarms open-phase timeoutMs after 2xx headers arrive and cancels body when caller signal aborts"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "baseUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "body": {
+      "test": "disarms open-phase timeoutMs after 2xx headers arrive and cancels body when caller signal aborts"
+    },
+    "fetch": {
+      "test": "disarms open-phase timeoutMs after 2xx headers arrive and cancels body when caller signal aborts"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "method": {
+      "test": "disarms open-phase timeoutMs after 2xx headers arrive and cancels body when caller signal aborts"
+    },
+    "path": {
+      "test": "disarms open-phase timeoutMs after 2xx headers arrive and cancels body when caller signal aborts"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "query": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "signal": {
+      "test": "disarms open-phase timeoutMs after 2xx headers arrive and cancels body when caller signal aborts"
+    },
+    "timeoutMs": {
+      "test": "disarms open-phase timeoutMs after 2xx headers arrive and cancels body when caller signal aborts"
+    }
+  },
+  "OpenRouterSystemOneInput": {
+    "apiKey": {
+      "test": "sends typed questions (noul/choice/score), provider routing, extraBody and parses answers + metadata"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "baseUrl": {
+      "test": "sends typed questions (noul/choice/score), provider routing, extraBody and parses answers + metadata"
+    },
+    "extraBody": {
+      "test": "sends typed questions (noul/choice/score), provider routing, extraBody and parses answers + metadata"
+    },
+    "fetch": {
+      "test": "sends typed questions (noul/choice/score), provider routing, extraBody and parses answers + metadata"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "maxResponseBytes": {
+      "test": "handles unexpected HTML 200, empty body, invalid JSON, schema failure, and maxResponseBytes"
+    },
+    "model": {
+      "test": "sends typed questions (noul/choice/score), provider routing, extraBody and parses answers + metadata"
+    },
+    "provider": {
+      "test": "sends typed questions (noul/choice/score), provider routing, extraBody and parses answers + metadata"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "questions": {
+      "test": "sends typed questions (noul/choice/score), provider routing, extraBody and parses answers + metadata"
+    },
+    "signal": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "state": {
+      "test": "sends typed questions (noul/choice/score), provider routing, extraBody and parses answers + metadata"
+    },
+    "timeoutMs": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    }
+  },
+  "OpenRouterAudioTranscriptionInput": {
+    "apiKey": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "audio": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "baseUrl": {
+      "test": "openRouterSpendProvider supports baseUrl override and extracts x-generation-id, input_tokens/output_tokens, and usage.seconds"
+    },
+    "diarize": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "extraBody": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "fetch": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "language": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "maxResponseBytes": {
+      "test": "handles unexpected HTML 200, empty body, invalid JSON, schema failure, and maxResponseBytes"
+    },
+    "model": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "prompt": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "provider": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "responseFormat": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "signal": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "temperature": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    },
+    "timeoutMs": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "timestampGranularities": {
+      "test": "supports base64 JSON, URL JSON, and multipart FormData file upload without manual Content-Type"
+    }
+  },
+  "OpenRouterAudioSpeechInput": {
+    "apiKey": {
+      "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "baseUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "extraBody": {
+      "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    },
+    "fetch": {
+      "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "input": {
+      "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "model": {
+      "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    },
+    "provider": {
+      "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "responseFormat": {
+      "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    },
+    "signal": {
+      "test": "disarms open-phase timeoutMs after 2xx headers arrive and cancels body when caller signal aborts"
+    },
+    "speed": {
+      "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    },
+    "timeoutMs": {
+      "test": "disarms open-phase timeoutMs after 2xx headers arrive and cancels body when caller signal aborts"
+    },
+    "voice": {
+      "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    }
+  },
+  "OpenRouterImageGenerationInput": {
+    "apiKey": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "aspectRatio": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "baseUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "extraBody": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "fetch": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "inputReferences": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "maxResponseBytes": {
+      "test": "handles unexpected HTML 200, empty body, invalid JSON, schema failure, and maxResponseBytes"
+    },
+    "model": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "n": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "prompt": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "provider": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "resolution": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "responseFormat": {
+      "test": "calls POST /images and parses generated media + cost"
+    },
+    "signal": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "timeoutMs": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    }
+  },
+  "OpenRouterVideoSubmitInput": {
+    "apiKey": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "aspectRatio": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "baseUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "callbackUrl": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "duration": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "extraBody": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "fetch": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "frameImages": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "generateAudio": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "inputReferences": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "maxResponseBytes": {
+      "test": "handles unexpected HTML 200, empty body, invalid JSON, schema failure, and maxResponseBytes"
+    },
+    "model": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "prompt": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "provider": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "resolution": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "signal": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "timeoutMs": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    }
+  },
+  "OpenRouterVideoJobInput": {
+    "apiKey": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "baseUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "fetch": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "jobId": {
+      "test": "supports async video submit, poll, download, and rejects jobId traversal"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "maxResponseBytes": {
+      "test": "handles unexpected HTML 200, empty body, invalid JSON, schema failure, and maxResponseBytes"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "signal": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "timeoutMs": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    }
+  },
+  "OpenRouterEmbeddingsInput": {
+    "apiKey": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "baseUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "dimensions": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "encodingFormat": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "extraBody": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "fetch": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "input": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "maxResponseBytes": {
+      "test": "handles unexpected HTML 200, empty body, invalid JSON, schema failure, and maxResponseBytes"
+    },
+    "model": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "provider": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "signal": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "timeoutMs": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "user": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    }
+  },
+  "OpenRouterRerankInput": {
+    "apiKey": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "appName": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "appUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "baseUrl": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "documents": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "extraBody": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "fetch": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "headers": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "maxErrorBytes": {
+      "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
+    },
+    "maxResponseBytes": {
+      "test": "handles unexpected HTML 200, empty body, invalid JSON, schema failure, and maxResponseBytes"
+    },
+    "model": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "provider": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "providerApiKeys": {
+      "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
+    },
+    "query": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
+    },
+    "signal": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "timeoutMs": {
+      "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "topN": {
+      "test": "calls POST /embeddings and POST /rerank cleanly"
     }
   }
 }

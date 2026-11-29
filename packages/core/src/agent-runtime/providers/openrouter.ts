@@ -11,6 +11,7 @@ import {
   type OpenRouterBenchmarkFetchOutcome,
   openRouterCapabilities,
 } from './openrouter-benchmarks';
+import { buildOpenRouterBaseHeaders, type OpenRouterFetch } from './openrouter-http';
 import {
   assertValidStaticOpenRouterApiKey,
   nonEmptyTrimmed,
@@ -29,6 +30,11 @@ import {
 } from './openrouter-options';
 import { normalizeOpenRouterUsageDetails, parseOpenRouterError } from './openrouter-response';
 import { openRouterSessionKey } from './openrouter-route';
+import {
+  OPENROUTER_API_BASE_URL,
+  resolveOpenRouterUrl,
+  validateOpenRouterBaseUrl,
+} from './openrouter-url';
 import { openRouterAllowsInlineCacheControl } from './provider-cache';
 import {
   assertNoExtraBodyClash,
@@ -44,12 +50,12 @@ import {
 
 export type { OpenRouterCatalogFetch } from './openrouter-models';
 
-const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
-
 const EMPTY_WIRE_POLICY: OpenRouterWirePolicy = { looseTools: false };
 
 export interface OpenRouterModelCatalogOptions {
   apiKey?: string | (() => string | Promise<string>);
+  /** OpenRouter API v1 root URL override (defaults to `OPENROUTER_API_BASE_URL`). */
+  baseUrl?: string;
   fetcher?: OpenRouterCatalogFetch;
   timeoutMs?: number;
   now?: () => Date;
@@ -89,17 +95,21 @@ export function openRouterModelCatalog(options: OpenRouterModelCatalogOptions = 
   const timeoutMs = options.timeoutMs ?? 10_000;
   assertTimerMs('timeoutMs', timeoutMs);
   assertValidStaticOpenRouterApiKey(options.apiKey);
+  validateOpenRouterBaseUrl(options.baseUrl);
   return {
     async load(input = {}) {
-      const modelsUrl = new URL('https://openrouter.ai/api/v1/models');
-      modelsUrl.searchParams.set('supported_parameters', 'tools');
-      modelsUrl.searchParams.set('output_modalities', 'text');
-      modelsUrl.searchParams.set('sort', 'top-weekly');
-      const artificialUrl = new URL('https://openrouter.ai/api/v1/benchmarks');
-      artificialUrl.searchParams.set('source', 'artificial-analysis');
-      const designUrl = new URL('https://openrouter.ai/api/v1/benchmarks');
-      designUrl.searchParams.set('source', 'design-arena');
-      designUrl.searchParams.set('arena', 'agents');
+      const modelsUrl = resolveOpenRouterUrl(options.baseUrl, '/models', {
+        supported_parameters: 'tools',
+        output_modalities: 'text',
+        sort: 'top-weekly',
+      });
+      const artificialUrl = resolveOpenRouterUrl(options.baseUrl, '/benchmarks', {
+        source: 'artificial-analysis',
+      });
+      const designUrl = resolveOpenRouterUrl(options.baseUrl, '/benchmarks', {
+        source: 'design-arena',
+        arena: 'agents',
+      });
       const [modelsRaw, artificialResult, designResult] = await withOpenRouterTimeout(
         timeoutMs,
         input.signal,
@@ -187,7 +197,7 @@ export interface OpenRouterProviderSettings {
   readonly appName?: string;
   readonly appUrl?: string;
   readonly providerApiKeys?: Readonly<Record<string, string>>;
-  readonly fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  readonly fetch?: OpenRouterFetch;
   readonly extraBody?: Readonly<Record<string, unknown>>;
 }
 
@@ -206,20 +216,6 @@ export interface OpenRouterProviderAccess {
    * 256 characters), unless its policy pins `provider.order`.
    */
   sessionPerConversation?: boolean;
-}
-
-function buildBaseHeaders(
-  settings: OpenRouterProviderSettings,
-  apiKey: string,
-): Record<string, string> {
-  return {
-    authorization: `Bearer ${apiKey}`,
-    ...(settings.appUrl !== undefined && { 'HTTP-Referer': settings.appUrl }),
-    ...(settings.appName !== undefined && { 'X-OpenRouter-Title': settings.appName }),
-    ...(settings.providerApiKeys !== undefined && {
-      'X-Provider-API-Keys': JSON.stringify(settings.providerApiKeys),
-    }),
-  };
 }
 
 function buildOpenRouterRequestBody(input: {
@@ -287,7 +283,7 @@ export function openRouterProvider(
       ? resolveOpenRouterWirePolicy(access.defaultPolicy)
       : EMPTY_WIRE_POLICY;
   const endpoint = joinProviderUrl(
-    settings.baseUrl ?? DEFAULT_OPENROUTER_BASE_URL,
+    settings.baseUrl ?? OPENROUTER_API_BASE_URL,
     '/chat/completions',
   );
   const policyOf = (modelId: string): OpenRouterWirePolicy => {
@@ -313,7 +309,7 @@ export function openRouterProvider(
           const response = await postProviderStream({
             provider: 'openrouter',
             url: endpoint,
-            headers: buildBaseHeaders(settings, apiKey),
+            headers: buildOpenRouterBaseHeaders(settings, apiKey),
             ...(settings.headers !== undefined && { extraHeaders: settings.headers }),
             ...(request.headers !== undefined && { requestHeaders: request.headers }),
             body,
