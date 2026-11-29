@@ -1,7 +1,7 @@
-# Stitchkit Agent
+# StitchKit Agent
 
 A small, real terminal coding agent. The official TUI package owns terminal interaction while
-Stitchkit owns durable messages, runs, direct typed tools, approvals, recovery and resources.
+StitchKit owns durable messages, runs, direct typed tools, approvals, recovery and resources.
 
 ## Start
 
@@ -23,7 +23,7 @@ you are leaving.
 ## Shape
 
 - `stitchkit.agent.ts` — the small, typed composition point for theme, catalog and runtime policy.
-- `src/runtime.ts` — host policy and composition of published Stitchkit primitives.
+- `src/runtime.ts` — host policy and composition of published StitchKit primitives.
 - `stitchkit-tui` — commands, transcript, model/session pickers and local attach protocol.
 - `instructions/` — eager instructions with explicit provenance.
 - `skills/*/SKILL.md` — lazily discoverable skills read through the direct `read_resource` tool.

@@ -18,29 +18,29 @@ lower-level surfaces.
 
 | Concern | Owner | Source of truth |
 |---|---|---|
-| Canonical message/run shapes | Stitchkit | Zod schemas in `packages/core/src/agent-runtime/schemas.ts` |
-| Transition validation, revisions, idempotency and compaction replacement | Stitchkit | reducer in `store-reducer.ts` |
+| Canonical message/run shapes | StitchKit | Zod schemas in `packages/core/src/agent-runtime/schemas.ts` |
+| Transition validation, revisions, idempotency and compaction replacement | StitchKit | reducer in `store-reducer.ts` |
 | Atomicity and durable rows | application adapter | one `AgentRuntimeStoreDriver.transaction` over head, runs, admissions and history; read access may borrow a coherent snapshot without reserving the writer slot |
-| Process-local queue, interrupt, supersede and settlement | Stitchkit | `coordinator.ts` |
+| Process-local queue, interrupt, supersede and settlement | StitchKit | `coordinator.ts` |
 | Distributed ownership | application adapter | lease plus optional monotonic `fencingToken` persisted with the run |
 | Model allowlist/default | application | registry declarations (`AgentModelDriverFactory`) and selection policy |
 | Provider wire transport & usage normalization | peer-free provider leaf or `ai-sdk` adapter | `openrouter`, `openai`, `anthropic` over shared `provider-*` transport; optional `agent-runtime/ai-sdk` leaf (`fromAiSdkModel`, `fromAiSdkTools`) |
-| Tool projection & definition | Stitchkit core (`stitchkit/tools`) | `mountAgentTools` and `defineAgentTool` over neutral `agent-parts/model.ts`; `mountAgent` in `stitchkit/tools/agent` adapts `AgentToolSet` for AI SDK loops |
-| Prompt order/budget and whole-turn slicing | Stitchkit | `prompt.ts` |
+| Tool projection & definition | StitchKit core (`stitchkit/tools`) | `mountAgentTools` and `defineAgentTool` over neutral `agent-parts/model.ts`; `mountAgent` in `stitchkit/tools/agent` adapts `AgentToolSet` for AI SDK loops |
+| Prompt order/budget and whole-turn slicing | StitchKit | `prompt.ts` |
 | Domain prompt text and tools | application | typed callbacks |
-| Headless resource composition and applied profile evidence | Stitchkit facade | `agent-runtime/harness` over the same runtime |
-| Resource discovery and containment | Stitchkit optional leaf | explicit roots, shared contained walker and bounded lazy reads |
+| Headless resource composition and applied profile evidence | StitchKit facade | `agent-runtime/harness` over the same runtime |
+| Resource discovery and containment | StitchKit optional leaf | explicit roots, shared contained walker and bounded lazy reads |
 | Resource trust, root IDs and precedence | application/host | declared roots and provenance policy |
 | Coding-tool authorization and concrete limits | application/host | `agent-runtime/coding-tools` configuration |
-| Native command launch, drain, cancellation and settlement | neutral Stitchkit owner | `process/command-owner.ts`; structural host launchers use its internal transport adapter |
+| Native command launch, drain, cancellation and settlement | neutral StitchKit owner | `process/command-owner.ts`; structural host launchers use its internal transport adapter |
 | Coding command previews, artifacts and descendant policy | agent-runtime | `coding-shell-process.ts` composes the neutral owner; sandbox admission tracks its shutdown barrier |
-| Control protocol, leases and pure view projection | Stitchkit optional leaf | harness and browser-safe schemas/reducer |
-| Process placement, restart, control transport/authentication and OS isolation | external supervisor | outside Stitchkit |
+| Control protocol, leases and pure view projection | StitchKit optional leaf | harness and browser-safe schemas/reducer |
+| Process placement, restart, control transport/authentication and OS isolation | external supervisor | outside StitchKit |
 | External effect idempotency | application | stable run/call identity and business transaction |
-| Canonical application events | Stitchkit | `events.ts` |
+| Canonical application events | StitchKit | `events.ts` |
 | Transport, replay buffer and UI | application | publisher/sink adapter |
 | Official terminal host composition | generated Agent starter | OpenTUI view over canonical harness snapshots/events; no second loop |
-| Operator telemetry | Stitchkit protocol plus application sink | `observability.ts` |
+| Operator telemetry | StitchKit protocol plus application sink | `observability.ts` |
 
 No state mutation has two owners. History adapters expose storage primitives; they cannot perform an
 independent run transition around the reducer.

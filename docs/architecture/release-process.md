@@ -158,7 +158,7 @@ commit by anything but `prepare` is refused, never overwritten.
   on, which breaks `instanceof` across the package boundary.
 
 The package versions never need to match. A framework release must not silently advance or publish
-the starter; a starter release must target a Stitchkit range that already exists on npm — and its
+the starter; a starter release must target a StitchKit range that already exists on npm — and its
 **lockfile must resolve the newest published version that range allows**, which is a gate
 (`scripts/starter-lockfile.ts`), not a habit. 0.4.1 shipped a `^0.60.0` range over a lockfile
 pinning 0.60.0 on the day 0.60.1 existed: every manifest read as correct and a real scaffold

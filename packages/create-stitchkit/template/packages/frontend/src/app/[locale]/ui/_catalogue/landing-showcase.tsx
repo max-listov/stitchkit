@@ -153,7 +153,7 @@ export function PricingSection() {
 export function LandingFooter() {
   return (
     <footer className='flex flex-col gap-3 border-t border-border py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between'>
-      <span>{appIdentity.name} · Built with Stitchkit</span>
+      <span>{appIdentity.name} · Built with StitchKit</span>
       <span>Contracts · UI · Realtime · Tools</span>
     </footer>
   );

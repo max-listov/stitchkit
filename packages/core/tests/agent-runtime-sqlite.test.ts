@@ -510,7 +510,7 @@ describe('SQLite agent-runtime store', () => {
     `);
     unknown.close();
     expect(() => createBunSqliteAgentRuntimeStore({ filename: unknownPath })).toThrow(
-      'Unsupported Stitchkit agent-runtime SQLite schema version 99',
+      'Unsupported StitchKit agent-runtime SQLite schema version 99',
     );
     const verifyUnknown = new Database(unknownPath, { readwrite: true });
     expect(verifyUnknown.query('SELECT id FROM application_rows').get()).toEqual({

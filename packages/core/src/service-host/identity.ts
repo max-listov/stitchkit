@@ -171,7 +171,7 @@ function decodeProcCmdline(bytes: Uint8Array): string[] {
 
 /**
  * Create the default process-identity adapter backed by Linux `/proc` and
- * Stitchkit's `observeProcessInstance` / `probeProcessOwner`. A `socketPath` check needs
+ * StitchKit's `observeProcessInstance` / `probeProcessOwner`. A `socketPath` check needs
  * iproute2 `ss` at `/usr/bin/ss` or `/usr/sbin/ss`; it never looks `ss` up on `PATH`.
  */
 export function createDefaultProcessIdentityAdapter(

@@ -92,7 +92,7 @@ event there with a named Zod schema for its tuple — the scaffold ships no
 realtime module, so this step introduces it rather than assuming it. The server emits after the domain change succeeds; the frontend cache
 bridge reacts by updating or invalidating the status query. Keep handshake auth,
 authorization and room membership in the application. Socket.IO delivery,
-reconnection, retained subscriptions and validation belong to Stitchkit.
+reconnection, retained subscriptions and validation belong to StitchKit.
 
 The starter advances its single `catalog.stitchkit` target only after the
 required framework release exists. Do not copy a framework adapter into the
@@ -136,5 +136,5 @@ only for user-visible behavior. Finish with the commands in root `AGENTS.md`.
 Application-owned: domain policy, persistence, auth decisions, rooms, cache
 semantics and presentation. Framework-owned: contract routing, validation,
 normalized errors, transport lifecycle, tool discovery and Socket.IO wrappers.
-When the framework-owned layer is missing a generic capability, fix Stitchkit
+When the framework-owned layer is missing a generic capability, fix StitchKit
 and upgrade this application's one catalog target after that release exists.

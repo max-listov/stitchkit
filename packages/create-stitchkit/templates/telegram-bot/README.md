@@ -1,6 +1,6 @@
-# Stitchkit Telegram Bot
+# StitchKit Telegram Bot
 
-A long-polling Telegram bot assembled from Stitchkit primitives. The product is
+A long-polling Telegram bot assembled from StitchKit primitives. The product is
 `src/handlers.ts`; everything else is the assembly every bot needs and none
 should write again.
 

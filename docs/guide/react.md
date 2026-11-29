@@ -1,6 +1,6 @@
 ---
 title: React Query policy
-description: One request-local server client, one browser singleton and explicit retry rules for Stitchkit API errors
+description: One request-local server client, one browser singleton and explicit retry rules for StitchKit API errors
 type: guide
 status: active
 created: 2026-09-06

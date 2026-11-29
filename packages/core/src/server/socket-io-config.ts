@@ -5,7 +5,7 @@ import type { z } from 'zod';
 /**
  * How this project loads its optional Socket.IO peers.
  *
- * Stitchkit resolves them through a variable rather than a literal
+ * StitchKit resolves them through a variable rather than a literal
  * `import('socket.io')`, deliberately: a consumer bundling an unrelated
  * `stitchkit/server` export must not have to resolve peers it never uses, and
  * `@socket.io/bun-engine` is Bun-only, so a top-level value import would break

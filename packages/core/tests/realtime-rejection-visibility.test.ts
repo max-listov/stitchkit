@@ -186,7 +186,7 @@ describe('a schema rejection is visible to the sender', () => {
       const rejection = failure instanceof RealtimeRequestRejectedError ? failure : null;
       expect(rejection?.reason).toBe('invalid-arguments');
       expect(rejection?.event).toBe('replicate');
-      // The peer's own issues travel with it, already flattened by Stitchkit's
+      // The peer's own issues travel with it, already flattened by StitchKit's
       // normaliser: `path: "0.v"` says "the first payload's generation field"
       // outright. That is what replaces the documented recipe of inspecting a
       // `ZodError`'s internals — three conditions about somebody else's object

@@ -296,7 +296,7 @@ of git.
 ### Injecting another transport's failure policy
 
 `classify(error)` returns the public `TelegramBroadcastFailure` union. It lets
-an application use its own client without adding that SDK to Stitchkit:
+an application use its own client without adding that SDK to StitchKit:
 
 ```ts
 const report = await runTelegramBroadcast({

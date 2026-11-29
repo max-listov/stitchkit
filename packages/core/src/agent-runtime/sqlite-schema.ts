@@ -31,8 +31,8 @@ const TABLES = [
 ];
 
 /**
- * Create Stitchkit's schema without claiming an application's tables or SQLite user_version.
- * An orphaned partial Stitchkit schema is refused rather than destructively repaired.
+ * Create StitchKit's schema without claiming an application's tables or SQLite user_version.
+ * An orphaned partial StitchKit schema is refused rather than destructively repaired.
  */
 export function initializeAgentRuntimeSqlite(database: SqliteDatabase): void {
   // The table list is read inside the write transaction: read before it, a
@@ -48,7 +48,7 @@ export function initializeAgentRuntimeSqlite(database: SqliteDatabase): void {
       .map((row) => TableRowSchema.parse(row).name);
     const hasMeta = existing.includes('stitchkit_agent_runtime_meta');
     if (!hasMeta && existing.length > 0) {
-      throw new Error('Refusing an unversioned partial Stitchkit agent-runtime SQLite schema');
+      throw new Error('Refusing an unversioned partial StitchKit agent-runtime SQLite schema');
     }
     database.exec(`
       CREATE TABLE IF NOT EXISTS stitchkit_agent_runtime_meta (
@@ -84,13 +84,13 @@ export function initializeAgentRuntimeSqlite(database: SqliteDatabase): void {
       }
       if (version !== SCHEMA_VERSION) {
         throw new Error(
-          `Unsupported Stitchkit agent-runtime SQLite schema version ${version}; expected ${SCHEMA_VERSION}`,
+          `Unsupported StitchKit agent-runtime SQLite schema version ${version}; expected ${SCHEMA_VERSION}`,
         );
       }
       const missingTables = TABLES.filter((table) => !existing.includes(table));
       if (missingTables.length > 0) {
         throw new Error(
-          `Refusing a partial Stitchkit agent-runtime SQLite schema; missing ${missingTables.join(', ')}`,
+          `Refusing a partial StitchKit agent-runtime SQLite schema; missing ${missingTables.join(', ')}`,
         );
       }
       initializeSqliteConversationPurge(database);
@@ -98,7 +98,7 @@ export function initializeAgentRuntimeSqlite(database: SqliteDatabase): void {
       return;
     }
     if (existing.some((table) => table !== 'stitchkit_agent_runtime_meta')) {
-      throw new Error('Refusing an unversioned partial Stitchkit agent-runtime SQLite schema');
+      throw new Error('Refusing an unversioned partial StitchKit agent-runtime SQLite schema');
     }
 
     database.exec(`

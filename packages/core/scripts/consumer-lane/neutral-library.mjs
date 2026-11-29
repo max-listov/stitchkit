@@ -188,7 +188,7 @@ for (const asset of native?.assets ?? []) {
       }),
     );
     run('bunx', ['tsc', '--project', 'tsconfig.json'], consumer);
-    return `neutral library runtime/types: ok (${seen.size} declaration files; no Stitchkit/ky install)`;
+    return `neutral library runtime/types: ok (${seen.size} declaration files; no StitchKit/ky install)`;
   } finally {
     rmSync(root, { recursive: true, force: true });
     for (const name of ['files', 'primitives', 'process'])

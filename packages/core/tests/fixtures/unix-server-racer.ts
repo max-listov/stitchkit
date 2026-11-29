@@ -1,5 +1,5 @@
 // Helper child process for multi-process unix socket startup race tests.
-// Starts a Stitchkit server on STITCHKIT_TEST_UNIX_PATH, reports outcome as one
+// Starts a StitchKit server on STITCHKIT_TEST_UNIX_PATH, reports outcome as one
 // JSON line on stdout, serves GET /who until stdin closes, then shuts down.
 import { lstatSync } from 'node:fs';
 import { z } from 'zod';

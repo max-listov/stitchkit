@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEADLINE_BUDGET_HEADER } from '../../internal/deadline-budget';
 
 /** Static Cross-Origin Resource Sharing (CORS) header configuration for a handler. */
 export interface CorsConfig {
@@ -136,11 +137,10 @@ export function deniedRequestCors(
  * - `traceparent` / `tracestate` — W3C Trace Context, what
  *   `createHttpClient({ trace: true })` emits on every request; without it that
  *   feature dies on the cross-origin preflight.
- * - `X-Stitchkit-Timeout-Ms` — relative remaining deadline budget propagated by
- *   `createClient` / `createHttpClient`.
+ * - `x-stitchkit-timeout-ms` — relative remaining deadline budget propagated by
+ *   `createClient` / `createHttpClient` (`DEADLINE_BUDGET_HEADER`).
  */
-export const DEFAULT_CORS_ALLOW_HEADERS =
-  'Content-Type, Authorization, X-Trace-Id, traceparent, tracestate, X-Stitchkit-Timeout-Ms';
+export const DEFAULT_CORS_ALLOW_HEADERS = `Content-Type, Authorization, X-Trace-Id, traceparent, tracestate, ${DEADLINE_BUDGET_HEADER}`;
 
 /**
  * The default `Access-Control-Expose-Headers`. Without it a cross-origin

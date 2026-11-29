@@ -259,7 +259,7 @@ export function DemoModal() {
               MCP, Agent and CLI surfaces reuse the service runner and validation.
             </TabsContent>
             <TabsContent className='pt-5 text-sm text-muted-foreground' value='realtime'>
-              Socket.IO events update the TanStack Query cache through Stitchkit.
+              Socket.IO events update the TanStack Query cache through StitchKit.
             </TabsContent>
           </Tabs>
         </div>

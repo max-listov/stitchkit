@@ -54,7 +54,13 @@ const runtime = createAgentRuntime({
    - `anthropicProvider` from `stitchkit/agent-runtime/anthropic`
 2. Replace `fromAiSdkTools(mountAgent(...))` with `mountAgentTools(...)` from `stitchkit/tools`, and replace custom AI SDK `tool(...)` declarations with `defineAgentTool(...)` from `stitchkit/tools`.
 3. Replace direct `generateText` / `generateObject` helper calls with `completeText` / `completeObject` from `stitchkit/agent-runtime`, and replace `wrapLanguageModel` middleware with `wrapModelDriver` / `composeModelDrivers`.
-4. Remove `ai` and `@openrouter/ai-sdk-provider` from `package.json` if nothing else in your project uses `stitchkit/tools/agent` or `stitchkit/agent-runtime/ai-sdk`.
+4. Check for every remaining `ai`-requiring `stitchkit` entrypoint — `stitchkit/tools/agent`, `stitchkit/tools/toolkit`, and `stitchkit/agent-runtime/ai-sdk` — before removing `ai` and `@openrouter/ai-sdk-provider` from `package.json`:
+   - `stitchkit/tools/toolkit` (`createToolkit`) deliberately requires **both** `@modelcontextprotocol/server` and `ai` because it composes the MCP server factories and AI SDK `mountAgent` together (ADR 0284). Keeping a `stitchkit/tools/toolkit` import after removing `ai` fails clean installs and bundling (`Could not resolve: "ai"`).
+   - If you used `createToolkit<AppContext>()` without AI SDK `mountAgent`, replace it with the narrow entrypoints directly:
+     - MCP servers (`createMcpHandler`, `buildMcpServer`, `mountMcp`, `createStdioMcpServer`) → import from `stitchkit/tools/mcp` (requires only `@modelcontextprotocol/server`) and annotate the `context` factory return type (`context: (auth): AppContext => ({ ... })`).
+     - Peer-free agent tools (`mountAgentTools`, `defineAgentTool`) → import from `stitchkit/tools` (zero optional peers).
+     - CLI (`createCli`, `createCliInvoker`) → import from `stitchkit/cli` (zero optional peers; annotate `context: (auth): AppContext => ({ ... })`).
+   - Once no imports of `stitchkit/tools/agent`, `stitchkit/tools/toolkit`, or `stitchkit/agent-runtime/ai-sdk` remain (`rg "stitchkit/(tools/agent|tools/toolkit|agent-runtime/ai-sdk)" .`), remove `ai` and `@openrouter/ai-sdk-provider` from `package.json`.
 
 ```ts
 // After (Step 2: completely peer-free)
@@ -2177,7 +2183,7 @@ succeeds, its result stays on stdout, stderr names the refusal and the exit is n
    A JS bundle uses `delivery: 'companion'`; every shape is in the [native I/O guide](./native-io.md). Search pattern:
    `createCli` with a `download` option in a project that runs `bun build` for macOS.
 2. On Windows, run the download through Linux or macOS, or read the URLs from the operation's
-   JSON result and fetch them yourself. Stitchkit offers no weaker path on that platform.
+   JSON result and fetch them yourself. StitchKit offers no weaker path on that platform.
 3. A download now replaces a file rather than rewriting it. Give the process write permission on
    the output directory, and do not point it at a bind-mounted file: that refuses with `EBUSY`. A
    replaced file belongs to the process user, and a read-only file is replaced like any other.
@@ -2599,7 +2605,7 @@ pipes drain.
 read `asset.sourcePath`, hash the addon themselves, switch over the refusal `state`/`code`, pass a
 `platform` other than the literal `'darwin'`, or parse `node_modules/stitchkit/native-assets.json`.
 
-The package now publishes the `size` and SHA256 of each Darwin addon, computed when Stitchkit is
+The package now publishes the `size` and SHA256 of each Darwin addon, computed when StitchKit is
 built, in `native-assets.json` at `formatVersion: 2`. `createNativePackaging` reads each selected
 addon once, compares it with that digest and returns the verified bytes. An installed addon that
 differs refuses with `NATIVE_ASSET_DIGEST_MISMATCH`.
@@ -3874,7 +3880,7 @@ If you operate a built-in SQLite store file:
 
 1. Back the file up. The first open by 0.86.0 migrates it to schema 2 in one
    transaction and there is no way back: a 0.85.x package refuses a migrated
-   file with `Unsupported Stitchkit agent-runtime SQLite schema version 2`.
+   file with `Unsupported StitchKit agent-runtime SQLite schema version 2`.
 2. Check the build for FTS5 before deploying:
 
    ```sql
@@ -6093,7 +6099,7 @@ runtime callback arguments; only `.withOptions` reads `ClientRequestOptions`.
 ### HTTP auth moves to the pre-body `authorize` phase
 
 Move the HTTP wiring of `createAuthHook` from `beforeHandle` to `authorize`.
-This lets Stitchkit reject an unauthorized JSON or multipart request after path
+This lets StitchKit reject an unauthorized JSON or multipart request after path
 parameter validation but before reading a body chunk. Keep application
 preconditions that depend on validated input in `beforeHandle`.
 
@@ -6236,7 +6242,7 @@ collected tool logs from stdout.
 
 ### MCP TypeScript SDK v2 and protocol `2026-07-28`
 
-This is a hard cut: there is one Stitchkit API and no v1 aliases. Applications
+This is a hard cut: there is one StitchKit API and no v1 aliases. Applications
 that expose MCP install the split server package; applications that implement an
 MCP host or run client E2E install the split client package.
 
@@ -6312,7 +6318,7 @@ modern-only. This is not a stateful compatibility transport.
 
 #### Output shape depends on the negotiated protocol era
 
-Stitchkit always validates the handler result against the declared output
+StitchKit always validates the handler result against the declared output
 schema. The negotiated MCP era determines only its wire representation:
 
 | Negotiated era | Non-object `structuredContent` |
@@ -6377,7 +6383,7 @@ mountOAuthProvider({
 A URL client id must be HTTPS and serve a document whose `client_id` exactly
 matches that URL, with explicit `redirect_uris` and
 `token_endpoint_auth_method: 'none'`. Do not keep a consumer-side metadata
-fetcher or DCR fallback; Stitchkit owns SSRF-safe resolution and caching.
+fetcher or DCR fallback; StitchKit owns SSRF-safe resolution and caching.
 
 Multi-round input is opt-in on the operation and does not change Agent, CLI or
 ordinary HTTP handlers:
@@ -6497,7 +6503,7 @@ summarizeTransports(surface)
 `ToolNameEntry` adds `kind: 'contract' | 'runtime'`. `TransportSummary` is now
 `{ contractServices, runtimeTools, totals, sources }`; replace `services` and
 `perService` reads with the explicit counts and mixed-source breakdown. There
-is no positional overload and no `buildRuntimeToolManifest`: Stitchkit owns the
+is no positional overload and no `buildRuntimeToolManifest`: StitchKit owns the
 combined order, transport filtering, canonical presentation schema and
 cross-origin collision checks.
 
@@ -6565,7 +6571,7 @@ createMcpHandler({
 ```
 
 Keep direct `services(auth)` / `runtimeTools(auth)` only for genuinely
-unbounded definitions; Stitchkit intentionally does not cache arbitrary auth
+unbounded definitions; StitchKit intentionally does not cache arbitrary auth
 values.
 
 Contract success bodies are now determined by the presence of `output`, not by
@@ -6738,7 +6744,7 @@ mountable.argumentSchema     // executable CLI argument adapter only
 
 Contract and native handlers keep their original Zod schemas; MCP and agent SDK
 adapters now forward raw arguments so defaults, coercions, refinements and
-transforms execute exactly once inside Stitchkit. There are no compatibility
+transforms execute exactly once inside StitchKit. There are no compatibility
 exports for `flattenDiscriminatedUnion`, `flattenUnionsDeep` or
 `MountableTool.schema`. → ADR 0050
 

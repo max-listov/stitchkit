@@ -15,6 +15,17 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+### Changed
+
+- Standardized Stitch family naming across `stitchkit` docs, guides, API reference, CLI upgrade output, error messages, and comments to `StitchKit` / `stitchkit` (zero single-capital `Stitchkit` forms), normalized `DEFAULT_CORS_ALLOW_HEADERS` to emit lowercase `x-stitchkit-timeout-ms` (`DEADLINE_BUDGET_HEADER`, case-insensitive per RFC 9110), and added a mechanical casing regression test in `packages/core/tests/current-docs.test.ts`. Persisted macOS `Info.plist` key `BUNDLE_SPEC_DIGEST_PLIST_KEY` (`StitchkitBundleSpecDigest`) remains unchanged to preserve live bundle idempotency.
+
+### Fixed
+
+- `stitchkit/server` — `dispatchEndpoint` now disarms the open-phase deadline timer (`method.timeout` and inbound `x-stitchkit-timeout-ms`) as soon as a streaming endpoint handler returns its `AsyncIterable` instead of keeping the timer armed across the open stream lifetime, keeps `ctx.signal` linked directly to `req.signal` (client disconnect), managed shutdown, and `stream.lifetimeMs` without leaking listeners, switches `ctx.remainingTimeoutMs` to `stream.lifetimeMs` (or `undefined`) after open, closes a late-returned iterable with `408 REQUEST_TIMEOUT` if the open deadline expired before the handler returned, and preserves `ctx.signal` client-disconnect forwarding on `rawResponse: true` responses with a body after disarming the open timer.
+  **Affects:** `stitchkit/server` createHandler, createServer
+- `stitchkit/tools/toolkit` — updated the `0.134.0` peer-free migration guide (`docs/guide/upgrading.md` and generated `llms/upgrading-*.txt` slices), `docs/guide/cli.md`, `docs/guide/getting-started.md`, and `docs/api/reference.md` to explicitly list `stitchkit/tools/toolkit` alongside `stitchkit/tools/agent` and `stitchkit/agent-runtime/ai-sdk` as `ai`-requiring entrypoints under ADR 0284, document the direct MCP-only and peer-free replacements (`stitchkit/tools/mcp`, `stitchkit/tools`, `stitchkit/cli`), and lock the `ai` optional-peer documentation list against `OPTIONAL_PEER_MATRIX` with regression tests.
+  **Affects:** `stitchkit/tools/toolkit` createToolkit
+
 ## [0.134.1] - 2026-11-28
 
 ### Added

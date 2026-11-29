@@ -1,5 +1,5 @@
 /**
- * Real Next.js 16 App Router regression for Stitchkit's per-call Ky fetch
+ * Real Next.js 16 App Router regression for StitchKit's per-call Ky fetch
  * adapter. Runs under Node against the packed local package.
  */
 import assert from 'node:assert/strict';

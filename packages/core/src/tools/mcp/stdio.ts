@@ -30,7 +30,7 @@ export interface McpStdioHandle {
 
 /**
  * Serve one dual-era MCP connection over process stdio. The official SDK owns
- * opening-era negotiation and transport shutdown; Stitchkit owns the surface.
+ * opening-era negotiation and transport shutdown; StitchKit owns the surface.
  */
 export async function createStdioMcpServer<TAuth>(
   config: StdioMcpServerConfig<TAuth>,

@@ -205,7 +205,7 @@ export class GrammyWebhookUnavailableError extends AppError<'GRAMMY_WEBHOOK_NOT_
 
 /**
  * Create a managed admission gate around an injected grammY webhook bot.
- * HTTP parsing, webhook hosting and Telegram payload persistence remain outside Stitchkit.
+ * HTTP parsing, webhook hosting and Telegram payload persistence remain outside StitchKit.
  */
 export function createGrammyWebhookResource<C extends Context>(
   config: GrammyWebhookResourceConfig<C>,

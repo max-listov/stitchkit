@@ -71,7 +71,7 @@ describe('stitchkit upgrade', () => {
       join(dir, 'changelog.md'),
     ]);
     expect(code).toBe(0);
-    expect(output).toContain('# Stitchkit upgrade 0.1.0 → 0.3.0');
+    expect(output).toContain('# StitchKit upgrade 0.1.0 → 0.3.0');
     expect(output).toContain('Rename oldThing to newThing');
     // The additive release in the range is not a migration step.
     expect(output).not.toContain('## 0.2.0');

@@ -478,7 +478,7 @@ describe('SQLite rollback error preservation', () => {
     try {
       partial.exec('CREATE TABLE stitchkit_agent_runtime_heads (conversation_id TEXT)');
       expect(() => initializeAgentRuntimeSqlite(partial)).toThrow(
-        'Refusing an unversioned partial Stitchkit agent-runtime SQLite schema',
+        'Refusing an unversioned partial StitchKit agent-runtime SQLite schema',
       );
       // If ROLLBACK had not run, opening a new transaction would fail with "cannot start a transaction within a transaction".
       partial.exec('BEGIN IMMEDIATE');

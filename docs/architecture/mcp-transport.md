@@ -11,7 +11,7 @@ updated: 2026-08-09
 
 ## Ownership
 
-Stitchkit owns the contract/runtime tool runner and creates a fresh SDK server
+StitchKit owns the contract/runtime tool runner and creates a fresh SDK server
 for each HTTP request or stdio connection. The official
 `@modelcontextprotocol/server` v2 factories own JSON-RPC parsing, protocol-era
 negotiation, cancellation and transport shutdown.
@@ -23,7 +23,7 @@ returns an `McpStdioHandle`; stdout belongs exclusively to JSON-RPC.
 
 ## State boundary
 
-HTTP is always request-isolated. Stitchkit keeps no protocol session map, event
+HTTP is always request-isolated. StitchKit keeps no protocol session map, event
 store, session id, resumable SSE cursor or auth value between requests. Prepared
 static/finite descriptors are immutable and may be shared; server, auth-derived
 context, lifecycle and tool-call context are fresh. Arbitrary auth-dependent

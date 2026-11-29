@@ -24,7 +24,7 @@ export const NativeLayoutSchema = z.strictObject({
   assets: z.strictObject({ arm64: RelativePathSchema, x64: RelativePathSchema }),
 });
 
-/** One published addon: its package path and the size and SHA256 of the bytes Stitchkit built. */
+/** One published addon: its package path and the size and SHA256 of the bytes StitchKit built. */
 export const NativeAssetEntrySchema = z.strictObject({
   path: RelativePathSchema,
   size: z.int().nonnegative(),
@@ -38,7 +38,7 @@ export const NativeAssetEntrySchema = z.strictObject({
  */
 export const NativeAssetManifestSchema = z.strictObject({
   formatVersion: z.literal(2, {
-    error: 'Native asset manifest formatVersion must be 2 for this Stitchkit',
+    error: 'Native asset manifest formatVersion must be 2 for this StitchKit',
   }),
   loader: RelativePathSchema,
   assets: z.strictObject({

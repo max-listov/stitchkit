@@ -1,6 +1,6 @@
 ---
 title: Generic application primitives
-description: Declare lifecycle, access, exact values, audit, delivery and exports without moving application infrastructure into Stitchkit.
+description: Declare lifecycle, access, exact values, audit, delivery and exports without moving application infrastructure into StitchKit.
 type: guide
 status: active
 created: 2026-09-01
@@ -48,7 +48,7 @@ an immutable branded value; `transition()` produces the next one. `availableTran
 
 `defineOwnerScope` resolves one owner from authenticated identity. Reading across owners is a
 separate `acrossAllOwners(identity)` call and permission. Pass the resulting branded `OwnerScope`
-to the data adapter. This proves the scope was explicit; Stitchkit cannot prove what SQL an
+to the data adapter. This proves the scope was explicit; StitchKit cannot prove what SQL an
 arbitrary adapter emits. `scanOwnerFilterRisks` maps existing caller-named manual filters before a
 migration.
 

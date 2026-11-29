@@ -115,7 +115,7 @@ The previous reader closes only after its in-flight lookups finish.
 
 Use `GeoIpReaderLoader` when the database is not MaxMind-compatible. `revision`
 must identify the complete input generation and return `null` when it cannot be
-read. `open` returns a reader for exactly that revision. Stitchkit serializes
+read. `open` returns a reader for exactly that revision. StitchKit serializes
 reloads, swaps generations and owns their close lifecycle.
 
 Download schedules, licenses, database paths, attribution persistence and

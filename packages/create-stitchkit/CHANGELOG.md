@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to **create-stitchkit** are documented here. The scaffolder
-has its own version and release line; the Stitchkit range tested by its template
+has its own version and release line; the StitchKit range tested by its template
 is declared in the template root catalog.
 
 A release that changes the generated project in a way an existing project must
@@ -11,6 +11,10 @@ has to happen — including the steps that touch a running machine — is in
 step is overwritten by the next release.
 
 ## [Unreleased]
+
+### Changed
+
+- Standardized all `StitchKit` branding across package metadata, CLI help text, generated app identity (`StitchKit Starter`), starter UI pages/catalogue, agent/telegram-bot templates, and guides to two-capital `StitchKit` / lowercase `stitchkit`.
 
 ## [0.9.0] - 2026-11-28
 

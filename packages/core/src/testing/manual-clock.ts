@@ -3,7 +3,7 @@
  *
  * Time stands still until the test moves it, and due timers fire strictly in deadline order
  * (ties in scheduling order), so "retry after 5 s" runs in milliseconds and the same way every
- * time. It satisfies every timer boundary Stitchkit accepts: `ManagedScheduleClock`,
+ * time. It satisfies every timer boundary StitchKit accepts: `ManagedScheduleClock`,
  * `DurabilityClock`, `RevisionSignalClock` and `BoundedAdmissionClock`.
  *
  * Between firings the clock yields to the **real event loop** (`setImmediate` turns), not just to

@@ -213,7 +213,7 @@ bound observes the same drain under its own limit rather than starting another.
 Passing no bound keeps the previous behaviour exactly, including the identical
 returned promise.
 
-Stitchkit manages only in-process delivery. If process-crash durability matters,
+StitchKit manages only in-process delivery. If process-crash durability matters,
 make `write` enqueue into a consumer-owned durable outbox and let that adapter
 own retry, replay and storage policy:
 
@@ -501,7 +501,7 @@ locally; you do not need to change `NODE_ENV` or deploy.
 Every response the stitchkit handler produces carries the resolved id as
 **`x-request-id`**. With `cors` configured it is in the default
 `Access-Control-Expose-Headers`, so a browser client can read it and quote it in
-a bug report. Stitchkit browser clients retain it as `ApiError.traceId` on
+a bug report. StitchKit browser clients retain it as `ApiError.traceId` on
 response-backed failures. Note the deliberate asymmetry: inbound the id may arrive as
 `X-Trace-Id` *or* `X-Request-Id`; outbound there is one name and no alias.
 
@@ -553,7 +553,7 @@ cross-origin `trace: true` client works out of the box. If you set a custom
 the preflight will reject the trace header.
 
 MCP tools use the same context. On a modern HTTP or stdio `tools/call`, the
-official SDK exposes W3C propagation values from request `_meta`; Stitchkit
+official SDK exposes W3C propagation values from request `_meta`; StitchKit
 continues a valid `_meta.traceparent` before validation, lifecycle and hooks.
 If MCP metadata omits `traceparent`, an HTTP call keeps its ambient HTTP trace
 and a stdio call starts a new root. If the key is present but malformed or

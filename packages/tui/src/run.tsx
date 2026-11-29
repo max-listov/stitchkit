@@ -162,7 +162,7 @@ export async function runAgentTui<CONTEXT>(
         workspace={workspace}
         {...(config.statusLine !== undefined && { statusLine: config.statusLine })}
         sessionId={host.sessionId}
-        title={config.title ?? 'Stitchkit agent'}
+        title={config.title ?? 'StitchKit agent'}
         onConversationChange={async (conversationId, reason) => {
           const previousConversationId = hostConversationId;
           await host.setConversationId(conversationId);

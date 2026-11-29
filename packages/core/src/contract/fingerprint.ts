@@ -118,7 +118,7 @@ export function fingerprintOperations(
 
 /**
  * The fingerprint of the operations a client of these contracts can call —
- * every endpoint HTTP carries. Stitchkit computes it; what a difference means
+ * every endpoint HTTP carries. StitchKit computes it; what a difference means
  * is the application's decision.
  */
 export function contractFingerprint(

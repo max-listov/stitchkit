@@ -17,7 +17,7 @@ export interface ContractIdentity {
 
 /**
  * Read the server's contract fingerprint in one call and return it beside the
- * client's own. A difference is a value to act on, never a throw: Stitchkit
+ * client's own. A difference is a value to act on, never a throw: StitchKit
  * computes both identities and the application decides what a mismatch means.
  * A failure to reach the server at all still rejects, as any call does.
  */

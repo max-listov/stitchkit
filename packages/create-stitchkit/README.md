@@ -1,6 +1,6 @@
 # create-stitchkit
 
-Create the canonical Stitchkit application:
+Create the canonical StitchKit application:
 
 ```bash
 bun create stitchkit my-app
@@ -9,7 +9,7 @@ cd my-app
 bun run dev
 ```
 
-The generated Bun workspace contains a Next.js frontend, a separate Stitchkit
+The generated Bun workspace contains a Next.js frontend, a separate StitchKit
 API, Prisma/PostgreSQL, typed shared contracts, Socket.IO, MCP, CLI tools and a
 complete production UI system.
 
@@ -81,7 +81,7 @@ script wrappers do not hide the supervised processes or distort their metrics.
 PostgreSQL is supplied by the application environment through `DATABASE_URL`;
 the generated project does not package or start a database runtime.
 
-The generated workspace uses the Stitchkit range declared once in the template
+The generated workspace uses the StitchKit range declared once in the template
 catalog and ships with the exact lockfile validated by this package. Framework
-and scaffolder releases are independent: a new Stitchkit version does not move
+and scaffolder releases are independent: a new StitchKit version does not move
 the starter until that target is deliberately updated and revalidated.

@@ -39,7 +39,7 @@ The framework attaches no meaning to the strings — `'public'`, `'user'`,
 ## `createAuthHook`
 
 `createAuthHook` builds one scope gate that can run in both HTTP and tool
-lifecycles. On HTTP it belongs in `hooks.authorize`: Stitchkit validates path
+lifecycles. On HTTP it belongs in `hooks.authorize`: StitchKit validates path
 params, resolves identity and scope, and rejects `401`/`403` **before reading a
 JSON or multipart body**. On MCP, agent and CLI surfaces it belongs in
 `access.gate.beforeHandle` (`access: { gate: { beforeHandle: authHook } }`),
@@ -226,7 +226,7 @@ export const implementFor = createScopedImplement<AuthScopes<typeof auth>>()
 
 Only hooks that declare the selected scope run. An unknown scope fails closed;
 when several hooks own one scope, every owner must pass in declaration order.
-Each owner evaluates on an isolated shadow context. Stitchkit validates all
+Each owner evaluates on an isolated shadow context. StitchKit validates all
 changed fields, rejects reserved/unsafe fields and cross-owner key collisions,
 then commits the combined contribution once. A rejected or cancelled composite
 therefore exposes no partial fields to the handler.
@@ -477,7 +477,7 @@ complete: async ({ response }) => {
 }
 ```
 
-Append once per cookie; Stitchkit preserves separate `Set-Cookie` fields through
+Append once per cookie; StitchKit preserves separate `Set-Cookie` fields through
 both Bun and Node. Cookie/session policy remains application logic.
 
 ## The error model
@@ -631,7 +631,7 @@ onError: (ctx, err) => {
 
 ## One application vocabulary and one wire map
 
-`defineErrors` can also resolve Stitchkit's framework codes into the same
+`defineErrors` can also resolve StitchKit's framework codes into the same
 application vocabulary. A status fallback is explicit because several
 application codes may legally share one HTTP status:
 
@@ -723,7 +723,7 @@ retained on the returned `AppError`.
 HTTP renders the complete code/status/message/details/hint. Tool transports keep
 their established model-facing projection (code/details/hint, without HTTP
 status), while `invokeOrThrow` recovers the exact normalized `AppError`. The
-codes and schemas remain application-owned; Stitchkit stays domain-free.
+codes and schemas remain application-owned; StitchKit stays domain-free.
 
 ### The codes an operation refuses with
 
@@ -810,7 +810,7 @@ stitchkit code you did not list travels as itself. Set `unmappedCode` to one
 wire-code when your public vocabulary has a catch-all, or to a function such as
 `(code) => code.startsWith('FILE_') ? 'storage_error' : 'framework_error'` when
 framework code families need different buckets. An explicit `codeMap` entry
-always wins. Codes your project throws itself do not belong to Stitchkit's
+always wins. Codes your project throws itself do not belong to StitchKit's
 vocabulary, so they never pass through this fallback and remain unchanged.
 
 One `satisfies` is the **opt-in** to the stricter deal:

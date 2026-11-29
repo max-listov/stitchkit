@@ -1,7 +1,7 @@
 /**
  * Optional admission wrapper for a shared host node queue (`devkit run`).
  *
- * Delegates heavy Stitchkit scripts through `devkit run` when a compatible binary is on `PATH`,
+ * Delegates heavy StitchKit scripts through `devkit run` when a compatible binary is on `PATH`,
  * publishing declarative `run-step-plan/v1` step plans via `--plan -` when supported so host
  * monitors display step-by-step progress and ETA. Runs directly when `devkit` is absent or
  * incompatible, when `STITCHKIT_NODE_QUEUE=0`, or when already inside a queued command

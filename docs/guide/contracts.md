@@ -74,7 +74,7 @@ export const users = defineContract({ prefix: 'users' }, {
 `HEAD` is an explicit HTTP-only operation, never an automatic alias for `GET`.
 It must declare `rawResponse: true`; request body, `input`, multipart, `rawBody`,
 typed `output` and tool exposure are rejected. The handler owns status and
-headers, while Stitchkit guarantees an empty wire body even if the returned
+headers, while StitchKit guarantees an empty wire body even if the returned
 `Response` accidentally contains one.
 
 ## `params` vs `input` vs `output`

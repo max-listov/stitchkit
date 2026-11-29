@@ -3,9 +3,9 @@
   "kind": "application",
   "identity": {
     "slug": "stitchkit-telegram-bot-starter",
-    "name": "Stitchkit Telegram Bot Starter",
+    "name": "StitchKit Telegram Bot Starter",
     "description": {
-      "en": "A long-polling Telegram bot assembled from Stitchkit primitives."
+      "en": "A long-polling Telegram bot assembled from StitchKit primitives."
     }
   },
   "roles": [

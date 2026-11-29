@@ -4,7 +4,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const fixture = new URL('./fixtures/mcp-stdio-server.ts', import.meta.url).pathname;
 
-describe('Stitchkit MCP v2 stdio entrypoint', () => {
+describe('StitchKit MCP v2 stdio entrypoint', () => {
   test('serves a modern list and real tool call through the official client transport', async () => {
     const transport = new StdioClientTransport({
       command: process.execPath,

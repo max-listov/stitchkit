@@ -95,7 +95,7 @@ no cost to binding first.
 
 The exact resource callbacks are typed by their public configuration. The
 important ownership rule is stable: the application decides what the
-database/server/provider objects are and how they are configured; Stitchkit
+database/server/provider objects are and how they are configured; StitchKit
 orders their process-local lifecycle and decides *when* they come into
 existence.
 
@@ -108,9 +108,9 @@ dependency.
 
 Start and readiness are different. A connection can finish setup and return a
 ready handle. A poller can return a handle immediately, settle `ready` later,
-and keep a long-lived `completion` promise. Stitchkit observes both.
+and keep a long-lived `completion` promise. StitchKit observes both.
 
-Once Stitchkit invokes start/activation, cleanup is guaranteed to be attempted.
+Once StitchKit invokes start/activation, cleanup is guaranteed to be attempted.
 Write `close` so it is safe when setup was partial:
 
 ```ts
@@ -258,7 +258,7 @@ failure, and the startup error stays the `cause` of the `AggregateError` that
 failed startup from ever reporting why it failed.
 
 A required long-lived completion that rejects after startup makes readiness
-false and health unhealthy. Stitchkit records the failure but does not restart
+false and health unhealthy. StitchKit records the failure but does not restart
 the resource or process.
 
 `ApplicationResourceShutdown.failures` names the phase that failed — `start`,

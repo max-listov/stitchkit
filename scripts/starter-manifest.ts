@@ -20,7 +20,7 @@ export async function readStarterStitchkitTarget(root: string): Promise<string> 
     typeof manifest.catalog.stitchkit !== 'string' ||
     !manifest.catalog.stitchkit
   ) {
-    throw new Error(`Starter Stitchkit catalog target is missing: ${path}`);
+    throw new Error(`Starter StitchKit catalog target is missing: ${path}`);
   }
   return manifest.catalog.stitchkit;
 }
@@ -76,7 +76,7 @@ function rangesWithin(block: unknown, found: string[]): void {
 }
 
 /**
- * Every place a manifest could name the Stitchkit range, ignoring the catalog
+ * Every place a manifest could name the StitchKit range, ignoring the catalog
  * block itself — which is the one place allowed to hold the number.
  */
 export function pinnedStitchkitRanges(manifest: unknown): string[] {
@@ -122,7 +122,7 @@ export async function assertCatalogIsTheOnlyStitchkitRange(root: string): Promis
     for (const range of pinnedStitchkitRanges(parseManifest(source, path))) {
       if (range === 'catalog:') continue;
       throw new Error(
-        `${relative} names the Stitchkit range directly as "${range}". Only catalog.stitchkit may hold it; every dependency entry says "catalog:".`,
+        `${relative} names the StitchKit range directly as "${range}". Only catalog.stitchkit may hold it; every dependency entry says "catalog:".`,
       );
     }
   }

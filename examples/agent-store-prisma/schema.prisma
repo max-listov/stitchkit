@@ -7,5 +7,5 @@ datasource db {
   provider = "postgresql"
 }
 
-// No models: Stitchkit's Postgres agent store creates and owns its own tables
+// No models: StitchKit's Postgres agent store creates and owns its own tables
 // (`postgresAgentRuntimeStoreDdl`). Prisma here only carries the statements.

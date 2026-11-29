@@ -116,7 +116,7 @@ export interface ClientRequestOptions {
   timeout?: number;
   /**
    * Propagate the remaining relative timeout budget in `x-stitchkit-timeout-ms` so downstream
-   * Stitchkit servers can bound admission waits and nested hops. Defaults to `true` when per-call
+   * StitchKit servers can bound admission waits and nested hops. Defaults to `true` when per-call
    * `timeout` is given, otherwise inherits the client's `propagateDeadline` setting (`false` by default).
    */
   propagateDeadline?: boolean;

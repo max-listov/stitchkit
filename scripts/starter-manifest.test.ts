@@ -7,7 +7,7 @@ import {
   pinnedStitchkitRanges,
 } from './starter-manifest';
 
-describe('only the catalog names the Stitchkit range', () => {
+describe('only the catalog names the StitchKit range', () => {
   test('a catalog block is not itself a pin', () => {
     expect(pinnedStitchkitRanges({ catalog: { stitchkit: '^0.60.0' } })).toEqual([]);
   });
@@ -25,7 +25,7 @@ describe('only the catalog names the Stitchkit range', () => {
   });
 
   test('a nested override is a pin too', () => {
-    // `overrides` nests. A range hidden one level down pins Stitchkit for a
+    // `overrides` nests. A range hidden one level down pins StitchKit for a
     // dependency's subtree and was invisible to a scan that read only the
     // section's own keys — a second number, free to disagree with the catalog.
     expect(
@@ -82,7 +82,7 @@ describe('only the catalog names the Stitchkit range', () => {
       'packages/config/package.json': { dependencies: { stitchkit: '^0.60.0' } },
     });
     await expect(assertCatalogIsTheOnlyStitchkitRange(root)).rejects.toThrow(
-      /packages\/config\/package\.json names the Stitchkit range directly as "\^0\.60\.0"/,
+      /packages\/config\/package\.json names the StitchKit range directly as "\^0\.60\.0"/,
     );
   });
 

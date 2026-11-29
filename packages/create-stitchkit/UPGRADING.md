@@ -195,7 +195,7 @@ ports in your `.env`.
 ### Canonical query client factory
 
 **With stitchkit 0.81.0.** This migration is additive, but it has a dependency order: first upgrade to a
-Stitchkit release (0.81.0+) that exports `createQueryClientFactory` from
+StitchKit release (0.81.0+) that exports `createQueryClientFactory` from
 `stitchkit/react`. Then replace the local QueryClient construction with:
 
 ```ts
@@ -286,7 +286,7 @@ moved to `^0.76.1`; if you upgrade the dependency without taking the feature,
    A session with no pending approval needs none of this and resumes normally.
 
 3. **The framework's own move is separate.** Going from a `0.70.x` line to
-   `0.71.0` is a Stitchkit upgrade with its own breaking notes — the coding-tool
+   `0.71.0` is a StitchKit upgrade with its own breaking notes — the coding-tool
    surface changed for anyone calling it directly, not only through this
    template. Read
    [`docs/guide/upgrading.md`](../../docs/guide/upgrading.md), section

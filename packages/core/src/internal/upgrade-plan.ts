@@ -238,7 +238,7 @@ export function renderUpgradePlan(
   from: string,
   to: string,
 ): string {
-  const header = `# Stitchkit upgrade ${from} → ${to}`;
+  const header = `# StitchKit upgrade ${from} → ${to}`;
   if (changes.length === 0) return `${header}\n\nNo breaking sections in this range.\n`;
   return `${header}\n\n${changes
     .map(

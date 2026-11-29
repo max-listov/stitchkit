@@ -2,6 +2,47 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { Glob } from 'bun';
+import { z } from 'zod';
+// @ts-expect-error — plain ESM matrix shared by the consumer lane and tests.
+import { OPTIONAL_PEER_MATRIX as RAW_OPTIONAL_PEER_MATRIX } from '../scripts/consumer-lane/optional-peer-matrix.mjs';
+
+const OptionalPeerMatrixSchema = z.array(
+  z.looseObject({
+    subpath: z.string(),
+    runtimePeers: z.array(z.string()),
+  }),
+);
+const OPTIONAL_PEER_MATRIX = OptionalPeerMatrixSchema.parse(RAW_OPTIONAL_PEER_MATRIX);
+
+function subpathToEntrypoint(subpath: string): string {
+  return subpath === '.' ? 'stitchkit' : `stitchkit/${subpath.slice(2)}`;
+}
+
+function runtimeEntrypointsForPeer(peer: string): string[] {
+  return [
+    ...new Set(
+      OPTIONAL_PEER_MATRIX.filter((entry) => entry.runtimePeers.includes(peer)).map((entry) =>
+        subpathToEntrypoint(entry.subpath),
+      ),
+    ),
+  ].sort();
+}
+
+function extractMarkdownSection(
+  markdown: string,
+  heading: string,
+  boundaryPrefix: string,
+): string {
+  const start = markdown.indexOf(heading);
+  if (start < 0) throw new Error(`Missing heading: ${heading}`);
+  const after = markdown.slice(start);
+  const nextBoundary = after.indexOf(`\n${boundaryPrefix}`, heading.length);
+  return nextBoundary < 0 ? after : after.slice(0, nextBoundary);
+}
+
+function missingBacktickedTokens(section: string, expected: readonly string[]): string[] {
+  return expected.filter((token) => !section.includes(`\`${token}\``));
+}
 
 const root = join(import.meta.dir, '../../..');
 const currentFiles = [
@@ -82,4 +123,167 @@ test('the package README mirrors the root one byte for byte', () => {
   const source = readFileSync(join(root, 'README.md'), 'utf8');
   const mirrored = readFileSync(join(root, 'packages/core/README.md'), 'utf8');
   expect(mirrored).toBe(source);
+});
+
+describe('optional peer migration documentation', () => {
+  const aiEntrypoints = runtimeEntrypointsForPeer('ai');
+
+  test('0.134.0 peer-free upgrade guide names every ai-requiring entrypoint from OPTIONAL_PEER_MATRIX and its direct replacements', () => {
+    expect(aiEntrypoints).toEqual([
+      'stitchkit/agent-runtime/ai-sdk',
+      'stitchkit/tools/agent',
+      'stitchkit/tools/toolkit',
+    ]);
+    // Mutation control: omitting stitchkit/tools/toolkit must be caught explicitly.
+    expect(
+      missingBacktickedTokens(
+        'Remove `ai` if nothing uses `stitchkit/tools/agent` or `stitchkit/agent-runtime/ai-sdk`.',
+        aiEntrypoints,
+      ),
+    ).toEqual(['stitchkit/tools/toolkit']);
+
+    const upgrading = readFileSync(join(root, 'docs/guide/upgrading.md'), 'utf8');
+    const release0134 = extractMarkdownSection(
+      upgrading,
+      '## Released migration: 0.134.0',
+      '## ',
+    );
+    const step2 = extractMarkdownSection(
+      release0134,
+      '#### Step 2 — Full peer-free migration',
+      '### ',
+    );
+    expect(missingBacktickedTokens(step2, aiEntrypoints)).toEqual([]);
+    expect(
+      missingBacktickedTokens(step2, [
+        'stitchkit/tools/mcp',
+        'stitchkit/tools',
+        'stitchkit/cli',
+      ]),
+    ).toEqual([]);
+    expect(step2).toContain('ADR 0284');
+  });
+
+  test('getting-started, reference and cli guide align with stitchkit/tools/toolkit two-peer boundary', () => {
+    const gettingStarted = readFileSync(join(root, 'docs/guide/getting-started.md'), 'utf8');
+    const aiInstallLine = gettingStarted
+      .split('\n')
+      .find((line) => line.startsWith('bun add ai@'));
+    expect(aiInstallLine).toBeDefined();
+    for (const entrypoint of aiEntrypoints) {
+      expect(aiInstallLine ?? '').toContain(entrypoint);
+    }
+
+    const reference = readFileSync(join(root, 'docs/api/reference.md'), 'utf8');
+    const toolkitRef = extractMarkdownSection(
+      reference,
+      '## `stitchkit/tools/toolkit`',
+      '## ',
+    );
+    expect(toolkitRef).toContain('ADR 0284');
+    expect(
+      missingBacktickedTokens(toolkitRef, [
+        '@modelcontextprotocol/server',
+        'ai',
+        'stitchkit/tools/mcp',
+        'stitchkit/tools',
+        'stitchkit/cli',
+      ]),
+    ).toEqual([]);
+
+    const cliGuide = readFileSync(join(root, 'docs/guide/cli.md'), 'utf8');
+    const typedContext = extractMarkdownSection(cliGuide, '## Typed context', '## ');
+    expect(
+      missingBacktickedTokens(typedContext, [
+        'stitchkit/cli',
+        'stitchkit/tools/toolkit',
+        '@modelcontextprotocol/server',
+        'ai',
+      ]),
+    ).toEqual([]);
+  });
+});
+
+const SINGLE_CAP_STITCH_NAME = /\b(?:Stitchkit|Stitchmux|Stitchwire)\b/;
+
+function findSingleCapStitchNames(
+  files: readonly { path: string; source: string }[],
+): string[] {
+  const offenders: string[] = [];
+  for (const file of files) {
+    if (SINGLE_CAP_STITCH_NAME.test(file.source)) offenders.push(file.path);
+  }
+  return offenders.sort();
+}
+
+describe('Stitch family naming casing', () => {
+  test('detector catches single-capital Stitch names and allows lowercase and two-capital forms', () => {
+    expect(
+      findSingleCapStitchNames([
+        { path: 'bad-kit.md', source: 'Built with Stitchkit.' },
+        { path: 'bad-mux.md', source: 'Connect to Stitchmux.' },
+        { path: 'bad-wire.md', source: 'RPC via Stitchwire.' },
+        {
+          path: 'good-camel.md',
+          source: 'Built with StitchKit, StitchKit UI, StitchMux, StitchWire.',
+        },
+        {
+          path: 'good-lower.md',
+          source: 'import from stitchkit, stitchmux, stitchwire and x-stitchkit-timeout-ms.',
+        },
+        {
+          path: 'good-plist.md',
+          source: 'Info.plist key StitchkitBundleSpecDigest stays stable.',
+        },
+      ]),
+    ).toEqual(['bad-kit.md', 'bad-mux.md', 'bad-wire.md']);
+  });
+
+  test('live docs, UI, templates, package metadata and core source contain no single-capital Stitch names', () => {
+    const scanRoots = [
+      'docs/api',
+      'docs/architecture',
+      'docs/guide',
+      'packages/core/src',
+      'packages/tui/src',
+      'packages/create-stitchkit/src',
+      'packages/create-stitchkit/template',
+      'packages/create-stitchkit/templates',
+      'packages/create-stitchkit/examples',
+    ];
+    const singleFiles = [
+      'README.md',
+      'CONTRIBUTING.md',
+      'packages/core/README.md',
+      'packages/core/package.json',
+      'packages/tui/package.json',
+      'packages/create-stitchkit/README.md',
+      'packages/create-stitchkit/UPGRADING.md',
+      'packages/create-stitchkit/package.json',
+      'skills/stitchkit/SKILL.md',
+    ];
+    const collected = new Map<string, string>();
+    for (const relPath of singleFiles) {
+      collected.set(relPath, readFileSync(join(root, relPath), 'utf8'));
+    }
+    const glob = new Glob('**/*.{md,ts,tsx,js,mjs,cjs,json}');
+    for (const dir of scanRoots) {
+      let count = 0;
+      for (const file of glob.scanSync({ cwd: join(root, dir), absolute: true })) {
+        const relPath = relative(root, file);
+        if (
+          relPath.includes('/node_modules/') ||
+          relPath.includes('/dist/') ||
+          relPath.endsWith('/bun.lock')
+        ) {
+          continue;
+        }
+        count += 1;
+        collected.set(relPath, readFileSync(file, 'utf8'));
+      }
+      expect(count).toBeGreaterThan(0);
+    }
+    const files = [...collected.entries()].map(([path, source]) => ({ path, source }));
+    expect(findSingleCapStitchNames(files)).toEqual([]);
+  });
 });

@@ -6,7 +6,7 @@ import { createStarterHarness } from './src/runtime';
 const environment = readAgentConfig(Bun.env);
 
 export default defineAgentTui({
-  title: 'Stitchkit agent',
+  title: 'StitchKit agent',
   context: () => ({}),
   modelCatalog: openRouterModelCatalog({ apiKey: environment.apiKey }),
   ...(environment.preferredModelId && { preferredModelId: environment.preferredModelId }),

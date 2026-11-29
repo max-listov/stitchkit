@@ -223,7 +223,7 @@ function validateHubLimits<TIdentity>(config: DeviceRelayHubConfig<TIdentity>) {
   };
 }
 
-/** Create a backend User Device Relay hub over existing Stitchkit realtime connections. */
+/** Create a backend User Device Relay hub over existing StitchKit realtime connections. */
 export function createDeviceRelayHub<TIdentity = unknown>(
   config: DeviceRelayHubConfig<TIdentity>,
 ): DeviceRelayHub<TIdentity> {

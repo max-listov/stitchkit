@@ -1,6 +1,6 @@
 /**
  * Structural guards for I7 (zero external AI/provider SDK peers in the neutral
- * `agent-runtime` and `tools` graphs) and I8 (one step loop owned by Stitchkit,
+ * `agent-runtime` and `tools` graphs) and I8 (one step loop owned by StitchKit,
  * never delegating to AI SDK `streamText` or `generateText`). → ADR 0336.
  */
 import { describe, expect, test } from 'bun:test';

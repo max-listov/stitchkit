@@ -9,7 +9,7 @@ import {
 import { Prisma, PrismaClient } from './generated/client';
 
 /**
- * Stitchkit's Postgres agent store over a Prisma connection.
+ * StitchKit's Postgres agent store over a Prisma connection.
  *
  * This is the whole adapter: the store owns its tables, its SQL, its
  * SERIALIZABLE transactions and their retries, and Prisma only carries the

@@ -78,7 +78,7 @@ try {
 ```
 
 `path` is `'0.v'` and not `'v'` because event arguments are a tuple: index `0`
-is the first payload. The issues are already flattened by Stitchkit's own
+is the first payload. The issues are already flattened by StitchKit's own
 normaliser, so telling "wrong generation" from "malformed payload" is one
 comparison rather than an inspection of a `ZodError`'s internals.
 
@@ -113,7 +113,7 @@ The client sends it as `auth`, and a rejection reaches `onConnectError` with
 deployment reads as a half-rolled deployment and not as an access problem.
 
 What that identity *is* remains the application's decision — a build version, a
-contract hash, a protocol generation. Stitchkit does not compare it for you
+contract hash, a protocol generation. StitchKit does not compare it for you
 (→ ADR 0002); it gives the place where the comparison happens before any frame
 is interpreted, and it makes the per-frame alternative honest by letting its
 refusals be seen.
@@ -237,7 +237,7 @@ socket.on('note:created', (note) => { /* typed note */ })
 socket.emit('room:join', 'general', ({ joined }) => { /* typed + validated */ })
 ```
 
-When an application already owns the low-level Stitchkit transport, bind the
+When an application already owns the low-level StitchKit transport, bind the
 contract without opening a second connection:
 
 ```ts
@@ -403,7 +403,7 @@ classification detects duplicates—those are different policies.
 
 A server process that owns such a receiver can place `start()` and `close()` in
 an existing `defineManagedResource` and include it in `createApplication`.
-Readiness follows a successful `live` snapshot; shutdown calls `close()`. Stitchkit
+Readiness follows a successful `live` snapshot; shutdown calls `close()`. StitchKit
 does not add another supervisor, reconnect loop or durable event database.
 
 When migrating a hand-written receiver, remove only the superseded attach/snapshot
@@ -474,7 +474,7 @@ closed phase:
 |-------|----------------------|
 | `engine-handoff` | Engine.IO created the outbound message packet and accepted it into its write path |
 | `engine-ack-received` | Engine.IO decoded the inbound acknowledgement message, before Socket.IO invokes the acknowledgement callback |
-| `settled` | the acknowledgement callback ran and Stitchkit finished acknowledgement validation |
+| `settled` | the acknowledgement callback ran and StitchKit finished acknowledgement validation |
 | `timeout` | the existing native acknowledgement timeout won |
 | `disconnected` | the request began disconnected or an in-flight disconnect won |
 
@@ -496,7 +496,7 @@ await socket.request('room:join', 'general', {
 
 The client-wide hook receives every observed request; a request hook receives
 only its invocation. If the same function is supplied in both places it runs
-once per phase. The closure is local: Stitchkit does not retain `operationId`,
+once per phase. The closure is local: StitchKit does not retain `operationId`,
 add it to the event or transmit it to the peer. A request hook works without a
 client-wide hook, and the no-hook path installs no phase listeners.
 
@@ -882,7 +882,7 @@ question: a list takes one of them, and `createEntityCacheHandlers` refuses both
 
 The helper deliberately does **not** flatten pages, infer filter semantics,
 derive a sort order or replace arbitrary `setQueryData` logic. Those remain
-declared application policies; Stitchkit applies their generic cache mechanics.
+declared application policies; StitchKit applies their generic cache mechanics.
 
 ## Raw binary lane (Bun)
 

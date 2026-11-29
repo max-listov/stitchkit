@@ -15,7 +15,7 @@ their transport state machines or add a worker control plane.
 
 ## Ownership boundary
 
-| Stitchkit owns | Application/provider owns | Deployment plane owns |
+| StitchKit owns | Application/provider owns | Deployment plane owns |
 |---|---|---|
 | resource graph and lifecycle | durable records and recovery | process registration and placement |
 | readiness and health projection | business health probes and effects | PM2/systemd/Docker control |
@@ -248,7 +248,7 @@ lifecycle, health, readiness and admission counters. `ManagedScheduleStatus`
 contains bounded timer state and counters. `ActivitySnapshot` contains its own
 epoch/revision/timestamps and bounded aggregate
 active/queued/completed/failed counts by declared stage. Consumers may publish
-these absolute records together, but Stitchkit does not fabricate one merged
+these absolute records together, but StitchKit does not fabricate one merged
 monitoring model.
 
 It cannot contain item IDs, provider updates, tenant IDs, secrets, arbitrary

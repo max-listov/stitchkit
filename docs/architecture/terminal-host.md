@@ -101,5 +101,5 @@ later interactive selection. Shutdown destroys terminal input ownership first, t
 socket, harness and diagnostic journal through one idempotent promise.
 
 Process placement, restart policy, native provider adapters, fleet routing and operating-system
-isolation remain outside Stitchkit. A supervisor composes the published harness and core primitives;
+isolation remain outside StitchKit. A supervisor composes the published harness and core primitives;
 it never needs a copied inference loop or a generic execution gateway.

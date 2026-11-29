@@ -23,7 +23,7 @@ interface CatalogueProject {
 }
 
 const rows: CatalogueProject[] = [
-  { name: 'Stitchkit', stage: 'Shipping', owner: 'Framework', updatedAt: '2026-08-08' },
+  { name: 'StitchKit', stage: 'Shipping', owner: 'Framework', updatedAt: '2026-08-08' },
   { name: 'Agent workspace', stage: 'Building', owner: 'Product', updatedAt: '2026-08-07' },
   { name: 'Device control', stage: 'Idea', owner: 'Research', updatedAt: '2026-08-02' },
   {

@@ -65,7 +65,7 @@ The browser-and-server entrypoint. Re-exports everything from
 | `createSocketIOClient` | function | low-level typed Socket.IO transport primitive — [guide](../guide/realtime.md#low-level-transport) |
 | `defineRealtimeContract` | function | Zod-first shared Socket.IO event contract — [guide](../guide/realtime.md#zod-first-event-contract) |
 | `createRealtimeClient` | function | inferred, runtime-validated Socket.IO client — [guide](../guide/realtime.md#client--createrealtimeclient) |
-| `bindRealtimeClient` | function | bind contract validation and typed acknowledgements to an existing Stitchkit client transport without owning its lifecycle |
+| `bindRealtimeClient` | function | bind contract validation and typed acknowledgements to an existing StitchKit client transport without owning its lifecycle |
 | `createLiveStateController` | function | keep typed application state current across one source-owned snapshot/event generation with finite pre-snapshot buffering, generation fencing and explicit resync — [guide](../guide/realtime.md#snapshot--event-state-synchronization) |
 | `LiveStateController` | _type_ | renderer-neutral `start` / `resync` / `getSnapshot` / `subscribe` / `close` handle |
 | `LiveStateControllerConfig` | _type_ | typed source, reducer, explicit event/byte bounds, event sizing and isolated error hooks |
@@ -1516,7 +1516,7 @@ protocol but exclude runtime `context`. Submit permits only strict text/file par
 file ownership and metadata policy are checked by server authorization. The shared
 `agentControlRealtimeContract` owns `agent:control` acknowledgements and `agent:delivery`.
 
-`createAgentController` / `AgentControllerConfig` take an existing Stitchkit
+`createAgentController` / `AgentControllerConfig` take an existing StitchKit
 realtime `transport`, `conversationId`, `access` (`observe` or `control`), optional
 `timeoutMs` (10000), `maxBufferedEvents` (256), `maxBufferedBytes` (1048576) and
 `maxPendingRequests` (32). All bounds are positive safe integers. One controller owns one
@@ -1846,7 +1846,7 @@ loaded by the neutral, browser or Node runtime surfaces.
 | `createBunSqliteAgentRuntimeStore` | function | open an owned Bun SQLite connection, initialize/validate the schema, migrate older versions transactionally and return `{ store, conversations, host, close }` |
 | `BunSqliteAgentRuntimeStoreConfig` | _type_ | database filename plus optional create and initialization policies |
 | `createSqliteAgentRuntimeStore` | function | build the normalized store over an injected synchronous SQLite boundary |
-| `initializeAgentRuntimeSqlite` | function | initialize or validate only Stitchkit's namespaced SQLite schema |
+| `initializeAgentRuntimeSqlite` | function | initialize or validate only StitchKit's namespaced SQLite schema |
 | `SqliteDatabase` / `SqliteStatement` / `SqliteValue` | _type_ | minimal runtime-neutral synchronous SQLite boundary |
 | `SqliteAgentRuntimeStore` / `SqliteAgentRuntimeStoreConfig` | _type_ | durable store handle — `store`, `conversations`, `host`, `close` — owned connection lifecycle, initialization policy, and the companion host every companion takes |
 
@@ -2383,7 +2383,9 @@ not the MCP server SDK. → ADR 0284, ADR 0336.
 ## `stitchkit/tools/toolkit`
 
 Server-only. One context-typed tool set served over MCP and to an AI SDK agent, so it
-needs both the `@modelcontextprotocol/server` and `ai` peers. → ADR 0284.
+deliberately requires both the `@modelcontextprotocol/server` and `ai` peers. Applications
+that drop `ai` (or install neither peer) should import directly from `stitchkit/tools/mcp`,
+`stitchkit/tools`, or `stitchkit/cli` instead of `stitchkit/tools/toolkit`. → ADR 0284.
 
 | Export | Kind | Summary |
 |--------|------|---------|
@@ -2405,7 +2407,7 @@ and approval path.
 | `ConnectionPhase` / `ConnectionOperation` / `ConnectionFailureContext` | _type_ | closed operation/phase vocabulary and measured read context for existing typed connection errors |
 | `ConnectionTimeoutError` / `ConnectionResponseTooLargeError` | class | bounded operation refusal, with phase, operation and finite observed bytes — a timeout also says which `deadline` fired (`'total'` or `'idle'`, with `timeoutMs` the limit that fired); safe tool projection retains the raw cause locally |
 | `ConnectionDeadline` / `ConnectionTimeoutContext` | _type_ | `'total' \| 'idle'`, and a timeout's diagnostics with the deadline that fired (default `'total'`) |
-| `McpConnectionCatalogStore` / `McpConnectionCatalogEntry` | _type_ | `{ load, store }` the application gives a connection's `catalog`, and the `{ stamp, result }` it keeps: when the server's `initialize` answer carries a catalog stamp (a Stitchkit server's does), a stored `tools/list` result whose stamp — and every tool's — matches is mounted without listing; anything else lists and stores again, and a failing store is a miss |
+| `McpConnectionCatalogStore` / `McpConnectionCatalogEntry` | _type_ | `{ load, store }` the application gives a connection's `catalog`, and the `{ stamp, result }` it keeps: when the server's `initialize` answer carries a catalog stamp (a StitchKit server's does), a stored `tools/list` result whose stamp — and every tool's — matches is mounted without listing; anything else lists and stores again, and a failing store is a miss |
 | `defineOpenApiConnection` | function | declare one OpenAPI document (object, JSON text or JSON URL) as a tool surface |
 | `mountConnections` | function | discover every connection and return readonly `RuntimeToolDefinition`s for `mountAgent`; reported structural failures and bounds stay local, while unions and string-format/pattern refusals (including inside record keys) are judged by the server that owns the original schema (ADR 0266, ADR 0272) |
 | `ConnectionAuthorizationRequiredError` | class | typed reauthorization signal raised on `401` with credentials resolved again on the next call |
@@ -3452,7 +3454,7 @@ fails a build whose entry imports the default loader of another `stitchkit` inst
 both versions and roots.
 It resolves the installed package's target/version, reads each selected addon once and checks it
 against the `size` and `sha256` published in the package's `native-assets.json` (`formatVersion: 2`,
-written when Stitchkit is built). Call it once per build and reuse the result.
+written when StitchKit is built). Call it once per build and reuse the result.
 `platform`, `architecture`, `delivery`, `entryPath` and `assetPath` are the explicit inputs of
 companion delivery; embedded delivery takes `platform`, one `architecture` and `delivery` only, and
 refuses a path. `assetPath` accepts one template, `[hash]`, replaced by the first 16 hex digits of

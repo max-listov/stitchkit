@@ -146,7 +146,7 @@ export type ErrorVocabularyCode<TDefinitions extends ErrorDefinitions> = Extract
 
 export type ErrorVocabularyMapping<TDefinitions extends ErrorDefinitions> =
   | {
-      /** Require an explicit application code for every Stitchkit code. */
+      /** Require an explicit application code for every StitchKit code. */
       exhaustive: true;
       map: Record<StitchErrorCode, ErrorVocabularyCode<TDefinitions>>;
       fallback?: never;

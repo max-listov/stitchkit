@@ -333,7 +333,7 @@ assert.equal((await disconnectServer.shutdown({ gracePeriodMs: 1_000 })).outcome
 await disconnectObservability.close();
 console.log('serveNode physical client disconnect cancellation: OK');
 
-// 3 — Node's native fetch classification remains intact when Stitchkit adds
+// 3 — Node's native fetch classification remains intact when StitchKit adds
 // its narrow Bun adapter. The backend starts only after the first native fetch
 // has rejected, so success proves a real second transport attempt.
 const { createServer: createNativeNodeServer } = await import('node:http');

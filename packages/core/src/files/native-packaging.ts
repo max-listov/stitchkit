@@ -228,7 +228,7 @@ function installedPackageRoot(): string {
     if (parent === directory) break;
     directory = parent;
   }
-  throw new Error('Native packaging must run from its installed Stitchkit package');
+  throw new Error('Native packaging must run from its installed StitchKit package');
 }
 
 type Refusal = z.infer<typeof RefusalSchema>;

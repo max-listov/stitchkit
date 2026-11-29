@@ -263,8 +263,8 @@ below is the canonical install command.
 you import — both for `stitchkit/tools/toolkit`:
 
 ```bash
-bun add @modelcontextprotocol/server@^2   # stitchkit/tools/mcp
-bun add ai@^7                             # stitchkit/tools/agent or stitchkit/agent-runtime/ai-sdk
+bun add @modelcontextprotocol/server@^2   # stitchkit/tools/mcp or stitchkit/tools/toolkit
+bun add ai@^7                             # stitchkit/tools/agent, stitchkit/tools/toolkit or stitchkit/agent-runtime/ai-sdk
 ```
 
 Browser, HTTP-client and React entrypoints remain usable without either MCP

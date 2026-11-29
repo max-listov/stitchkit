@@ -19,7 +19,7 @@ only through `stitchkit/application` exports.
 ## Database connection
 
 Wrap connection allocation and readiness in `start`, and make `close` safe after
-partial setup. Stitchkit invokes cleanup for every attempted start, including a
+partial setup. StitchKit invokes cleanup for every attempted start, including a
 start that allocates a client and then rejects.
 
 ```ts
@@ -42,7 +42,7 @@ allocation and proves one rollback close.
 
 An application-owned client is an ordinary managed resource. Keep SDK creation,
 credentials, authorization and reconnect policy in the application; no Telegram
-client SDK is required by Stitchkit. Create a fresh client inside each `start`,
+client SDK is required by StitchKit. Create a fresh client inside each `start`,
 publish it after connection/readiness succeeds, and share one memoized destroy
 promise between partial-start cleanup, `close` and `force`:
 
@@ -208,7 +208,7 @@ async function handleDelivery(delivery: Delivery) {
 }
 ```
 
-Stitchkit owns only process-local admission accounting and drain. Durable claims,
+StitchKit owns only process-local admission accounting and drain. Durable claims,
 visibility timeouts, deduplication, idempotency and retry classification remain
 in the queue/product layer.
 
@@ -237,7 +237,7 @@ await publisher.close()
 ```
 
 The monitoring backend, transport retry and cross-process aggregation remain
-outside Stitchkit. The executable recipe blocks revision 0, coalesces
+outside StitchKit. The executable recipe blocks revision 0, coalesces
 intermediate revisions, explicitly admits the final absolute snapshot after
 unsubscribe and proves that `close()` flushes revision 3. Do not rely on an
 asynchronous subscriber callback racing cleanup: publish `getSnapshot()` before

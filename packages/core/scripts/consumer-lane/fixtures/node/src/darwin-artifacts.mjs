@@ -32,7 +32,7 @@ const initialPackaging = createNativePackaging({
   assetPath: 'addons/owner.node',
 });
 assert.equal(initialPackaging.state, 'ready');
-// The published manifest names the addon and the digest Stitchkit computed when it was built.
+// The published manifest names the addon and the digest StitchKit computed when it was built.
 const metadataPath = path.join(packageRoot, 'native-assets.json');
 const publishedAsset = JSON.parse(readFileSync(metadataPath, 'utf8')).assets[process.arch];
 assert.ok(publishedAsset, 'Packed manifest lacks its qualified architecture digest');

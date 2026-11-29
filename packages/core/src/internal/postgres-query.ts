@@ -2,7 +2,7 @@
  * The one Postgres boundary the stores type against: run one statement with
  * `$1…$n` parameters in the caller's transaction, resolve with its rows.
  *
- * Stitchkit never opens a connection or imports a client. The application
+ * StitchKit never opens a connection or imports a client. The application
  * hands a store its transaction and this function, so Bun's SQL client,
  * Prisma and `pg` all fit without an adapter of ours:
  *

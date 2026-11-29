@@ -42,7 +42,7 @@ Every attempt gets a fresh request/tool context and re-runs auth and lifecycle.
 Each completed attempt emits its own hooks/audit record with `mcp.outcome` and
 `mcp.round`; guard attempts do not run the operation side effect, and output
 validation applies only to the final result. Concurrent flows share neither
-context nor continuation data. These records are per-attempt: Stitchkit does not
+context nor continuation data. These records are per-attempt: StitchKit does not
 invent one logical trace spanning several HTTP requests.
 
 Modern HTTP/stdio hosts and the official supported legacy stdio bridge may use

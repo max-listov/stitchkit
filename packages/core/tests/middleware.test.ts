@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { DEADLINE_BUDGET_HEADER } from '../src/internal/deadline-budget';
 import { extractToken } from '../src/server/middleware/auth';
 import {
   defineCookie,
@@ -81,6 +82,7 @@ describe('cors', () => {
     expect(allow).toContain('tracestate');
     // The legacy simple trace id (`resolveTraceId` reads `x-trace-id`) stays.
     expect(allow).toContain('X-Trace-Id');
+    expect(allow).toContain(DEADLINE_BUDGET_HEADER);
   });
 
   test('an explicit headers override still wins', () => {

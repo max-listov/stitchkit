@@ -66,7 +66,7 @@ export function createRetryAwareFetch(
 /**
  * Query parameters as a serialized search string; `undefined` drops a key, an
  * array repeats it. Serializes here (rather than returning `URLSearchParams`)
- * so neither Stitchkit nor Ky reads `URLSearchParams.prototype.size`, which
+ * so neither StitchKit nor Ky reads `URLSearchParams.prototype.size`, which
  * polyfills such as `react-native-url-polyfill` omit (`undefined`).
  */
 export function searchParamsOf(

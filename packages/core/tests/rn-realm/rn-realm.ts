@@ -1,7 +1,7 @@
 /**
  * Level-1 React Native 0.88 / Hermes execution realm in `node:vm`.
  *
- * Bundles Stitchkit entrypoints with `--target=browser --format=iife` and runs
+ * Bundles StitchKit entrypoints with `--target=browser --format=iife` and runs
  * them inside a fresh VM context populated ONLY with globals present in React
  * Native 0.88 (`whatwg-fetch@3.6.20`, RN's `URL`/`URLSearchParams`,
  * `AbortController`/`AbortSignal`, timers, `performance`, optional `process.env`
@@ -143,7 +143,7 @@ export function createRnRealm(options: RnRealmOptions = {}): RnRealm {
 }
 
 /**
- * Bundle an inline entry script (importing Stitchkit modules by absolute path)
+ * Bundle an inline entry script (importing StitchKit modules by absolute path)
  * with `--target=browser --format=iife` so no Node built-ins or Bun globals are
  * assumed, and return the standalone IIFE JS code.
  */

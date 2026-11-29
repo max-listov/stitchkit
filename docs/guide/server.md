@@ -54,6 +54,14 @@ When an HTTP caller sends a relative remaining budget in `x-stitchkit-timeout-ms
   `401`/`403`; an inbound value of `0` then fails immediately with `REQUEST_TIMEOUT` (`408`) before
   payload parsing, `beforeHandle`, or the handler runs. Malformed non-integer values are ignored so
   the endpoint's declared timeout remains authoritative.
+- For a streaming endpoint (`stream: { ... }`), `timeout` and `x-stitchkit-timeout-ms` bound only
+  the response-open phase until the handler returns its `AsyncIterable` (matching the client's open
+  timeout). Once the stream opens, the open deadline timer is disarmed, `ctx.signal` stays bound to
+  client disconnect (`req.signal`), managed shutdown, and `stream.lifetimeMs`, and
+  `ctx.remainingTimeoutMs` switches to `stream.lifetimeMs` (or `undefined` when unbounded). The same
+  open-phase boundary applies to a `rawResponse: true` endpoint returning a `Response` with a body:
+  the open timer is disarmed once the `Response` is returned while `ctx.signal` stays subscribed to
+  client disconnect (`req.signal`).
 - Inside the handler, `ctx.remainingTimeoutMs?.(reserveMs?)` returns the live remaining integer
   milliseconds (clamped to `>= 0`, subtracting optional `reserveMs` for response serialization), or
   `undefined` when neither an inbound header nor an endpoint `timeout` bounds the request. Always
@@ -321,7 +329,7 @@ server. See [Testing & deployment](./testing-and-deployment.md).
 | `traceId` | override per-request trace-id resolution — may return `undefined` to fall back |
 | `wrapFetch` | compose wrappers around the finished handler (request context, audit) |
 | `proxyOrigin` | Bun TCP ingress policy: `{ trustedPeer(socketIp) }` restores the external scheme before all composition; independent of client-IP `trustProxy` |
-| `socket` | full Stitchkit Socket.IO handle; route, default WebSocket handler and shutdown are mounted once |
+| `socket` | full StitchKit Socket.IO handle; route, default WebSocket handler and shutdown are mounted once |
 | `websocket` | custom Bun WebSocket handler; with `socket`, this is the explicit composed handler |
 | `development` / `bun` | passthrough to `Bun.serve` |
 
@@ -528,7 +536,7 @@ when forwarding to owned streaming routes; it is also required by native timeout
 
 ### Trusted HTTPS in development
 
-Stitchkit does not own local certificate generation or a frontend development
+StitchKit does not own local certificate generation or a frontend development
 server. When a device or browser feature requires a secure context, generate a
 trusted certificate outside the application (for example with `mkcert`) and pass
 its files through the Bun server boundary:
@@ -593,7 +601,7 @@ request-error recorder; an `AbortError` while the request signal is still active
 remains an internal failure. A runtime abort reason may be preserved by identity
 through at most eight cycle-safe standard `cause` links; error messages and codes
 are never classifiers. The same rule applies when the disconnect happens while
-Stitchkit is reading a JSON upload body: bounded reads race every pending stream
+StitchKit is reading a JSON upload body: bounded reads race every pending stream
 read against the request signal and never parse a cancelled partial body. `499`
 is transport telemetry, not a response declared in the contract or generated
 OpenAPI document.
@@ -795,7 +803,7 @@ That split is deliberate — see [ADR 0003](../decisions/0003-two-context-types.
 
 ## A host beside its own window
 
-A desktop app's host — the process beside its window — is an ordinary Stitchkit server, bound to
+A desktop app's host — the process beside its window — is an ordinary StitchKit server, bound to
 loopback. Calls are plain HTTP through the typed client; events travel the realtime socket with
 `retain` per topic ([realtime](./realtime.md)). There is no second transport to learn.
 
@@ -899,7 +907,7 @@ Trust boundary and operational rules for the unix channel:
   container and keep the full UTF-8 path within 103 bytes; TCC permissions remain bound to the host
   process's responsible bundle.
 - **Embedded agents and shell tools.** An unsandboxed agent shell running as the same OS user has full
-  access to the socket. Inside Stitchkit's Linux Bubblewrap sandbox (`stitchkit/agent-runtime/sandbox`),
+  access to the socket. Inside StitchKit's Linux Bubblewrap sandbox (`stitchkit/agent-runtime/sandbox`),
   the host's `$HOME`, `/tmp`, `/run` and `XDG_RUNTIME_DIR` are not mounted (`--unshare-all --clearenv`),
   so keep the socket outside the agent's mounted `workspace` directory (note that macOS has no
   Bubblewrap isolation).
@@ -1290,7 +1298,7 @@ createServer({
 `serviceName` and `action` are optional observability identity. Declare
 `serviceName` when audit, logging, sampling or another cross-cutting policy
 groups this raw route with a service; add `action` when the policy needs an
-operation within that service. Stitchkit never derives either from `path`.
+operation within that service. StitchKit never derives either from `path`.
 `action` without `serviceName`, and empty identity strings, fail at startup.
 
 A path may be exact, carry `:param` segments, or end in `/*filePath` for a prefix
@@ -1299,7 +1307,7 @@ wildcard — and the two combine: `/app/:slug/*filePath` matches `/app/x/a/b` wi
 deep-link fallback). List more specific routes before the wildcard — the first
 match wins. `staticRoute()` builds a raw route that serves a directory.
 
-At startup Stitchkit rejects exact duplicates, equivalent parameter shapes
+At startup StitchKit rejects exact duplicates, equivalent parameter shapes
 (`/users/:id` vs `/users/:userId`) and any later raw route completely hidden by
 an earlier raw route. Partial overlap stays legal, including the recommended
 specific-before-wildcard order. `GET` and `HEAD` remain independent because that
@@ -1604,7 +1612,7 @@ them.
 
 For large files, set `delivery: 'stream'` and define receivers. A receiver gets
 a Web `ReadableStream<Uint8Array>` and writes directly to consumer-owned
-storage; Stitchkit holds only bounded parser state:
+storage; StitchKit holds only bounded parser state:
 
 ```ts
 const streamingUploads = defineContract({ prefix: 'uploads' }, {
@@ -1705,12 +1713,12 @@ createServer({ services: [users, orders], rawRoutes: [openApiRoute('/openapi.jso
 Only HTTP-exposed methods appear (an MCP/agent-only tool is skipped).
 
 OpenAPI 3.1 has no standard multi-segment path parameter. For a contract path
-ending in a named wildcard such as `/*filePath`, Stitchkit keeps the literal
+ending in a named wildcard such as `/*filePath`, StitchKit keeps the literal
 runtime path, omits `filePath` from the
 standard `in: path` parameter list, and emits
 `x-stitchkit-trailing-wildcard` on the operation with its parameter name,
 schema and semantics. A generic OpenAPI client therefore cannot invent
-catch-all expansion; use Stitchkit's typed client or teach the generator that
+catch-all expansion; use StitchKit's typed client or teach the generator that
 extension.
 
 ### Curating the spec — `includeMethod`

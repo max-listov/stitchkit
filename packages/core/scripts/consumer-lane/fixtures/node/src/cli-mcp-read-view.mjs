@@ -1,4 +1,4 @@
-// A CLI built over a Stitchkit MCP surface — not over the contract — withholds
+// A CLI built over a StitchKit MCP surface — not over the contract — withholds
 // a refused read view. The CLI never sees the HTTP method: the server publishes
 // `readOnlyHint` for a GET that declared none, and the client connection carries
 // it onto the mounted tool.

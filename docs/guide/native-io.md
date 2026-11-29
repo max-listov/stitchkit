@@ -712,11 +712,11 @@ still judged alive.
 
 Public leaves keep optional peers out of their import closure. Installing `stitchkit` still
 installs the complete package and ky; selective imports alone do not avoid that installation.
-A library can use Stitchkit as a build dependency, bundle its selected public native imports,
+A library can use StitchKit as a build dependency, bundle its selected public native imports,
 keep Zod external, and publish the resulting implementation with its library artifact.
 
 ```ts
-// The library's build entry; all mechanisms remain owned by Stitchkit.
+// The library's build entry; all mechanisms remain owned by StitchKit.
 export { canonicalJson } from 'stitchkit/primitives';
 export { writeFileAtomic, withExclusiveLock } from 'stitchkit/files';
 export { observeProcessInstance, probeProcessOwner, runNativeCommand } from 'stitchkit/process';
@@ -778,7 +778,7 @@ identity, live-owner refusal, dead-owner recovery and contained file operations 
 with the packaging plugin, and check that an unpackaged build reports the backend `unavailable`
 with stage `packaging` rather than certifying a dead owner. Bun and Node package imports retain the same
 lazy loader; importing a portable leaf does not load a Darwin addon on another OS. Test
-declarations too, and check that importing an unbundled Stitchkit leaf fails in a deliberately
+declarations too, and check that importing an unbundled StitchKit leaf fails in a deliberately
 isolated library distribution. A separate schema-only entry must not import the native entry.
 
 If the Darwin backend cannot load, `observeProcessInstance` still returns `unavailable`.
@@ -792,20 +792,20 @@ failures or turn unavailable identity into proof that an owner is dead. If a run
 no recognized native error code, the stage stays `load`; the loader never infers errno from text.
 
 This delivery removes a runtime kernel installation; it does not remove the build-time
-Stitchkit installation or create an independent lightweight npm package.
+StitchKit installation or create an independent lightweight npm package.
 
 ## Public native packaging
 
 Custom archives and installers use `stitchkit/files/packaging` at **build time**.
 `createNativePackaging` resolves the installed version and target addon, reads the addon once and
-checks it against the size and SHA256 that Stitchkit published in its `native-assets.json` when the
+checks it against the size and SHA256 that StitchKit published in its `native-assets.json` when the
 package was built. A ready asset carries those verified `bytes` with the published `size` and
 `sha256`; its Bun-compatible plugin integrates the same bytes with the same lazy native loader.
 Each call reads and hashes the selected addons, so call it once per build and reuse the result.
 The leaf is evolving. It requires no optional peer or Bun ambient declarations for Node imports.
 Calling it must happen in a process that runs it from its installed package: it locates the
 package's `native-assets.json` beside its own file and throws `Native packaging must run from its
-installed Stitchkit package` anywhere else, such as inside an application's runtime artifact.
+installed StitchKit package` anywhere else, such as inside an application's runtime artifact.
 Importing the leaf is side-effect free (it loads no addon and reads no file), so a module that
 both builds and is bundled may import it; only the call has to stay in the build step.
 
@@ -852,7 +852,7 @@ second time. An installed addon whose size or SHA256 differs from the published 
 with `mismatch` / `NATIVE_ASSET_DIGEST_MISMATCH`, so a file substituted after installation never
 reaches an artifact. Archive the complete output directory with an integrity manifest that records
 `asset.sha256`, unpack to a clean directory, verify the same hashes there, and run offline without
-the build tree or `node_modules`. The published digest ties the bytes to the package Stitchkit
+the build tree or `node_modules`. The published digest ties the bytes to the package StitchKit
 built; the package itself is only as trusted as its tarball (the lockfile integrity of the install).
 Signature and trust policy remain application-owned.
 

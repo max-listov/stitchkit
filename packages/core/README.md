@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/max-listov/stitchkit/master/assets/avatar.png" alt="Stitchkit — a blue ball of yarn with a golden needle" width="128" height="128" />
+  <img src="https://raw.githubusercontent.com/max-listov/stitchkit/master/assets/avatar.png" alt="StitchKit — a blue ball of yarn with a golden needle" width="128" height="128" />
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@ supported via `stitchkit/node`.
 
 ## Install
 
-Start a production-shaped Next.js, Stitchkit and PostgreSQL application:
+Start a production-shaped Next.js, StitchKit and PostgreSQL application:
 
 ```bash
 bun create stitchkit my-app
@@ -64,7 +64,7 @@ cd my-app
 bun run dev
 ```
 
-To add Stitchkit to an existing project instead:
+To add StitchKit to an existing project instead:
 
 ```bash
 bun add stitchkit        # Bun
@@ -291,7 +291,7 @@ const tools = mountAgent(service, {
 const result = await generateText({ model, tools, prompt: 'Create a user named Max' })
 ```
 
-For applications that want Stitchkit to own durable message/run transitions,
+For applications that want StitchKit to own durable message/run transitions,
 stream checkpoints, interruption and managed-tool fencing without external AI SDK
 dependencies, use the peer-free [`stitchkit/agent-runtime`](docs/guide/agent-runtime.md)
 with `mountAgentTools` from `stitchkit/tools`. `mountAgent` (`stitchkit/tools/agent`)
@@ -490,7 +490,7 @@ UI catalogue. Its only source is
 [`packages/create-stitchkit/template`](./packages/create-stitchkit/template).
 The application owns its Prisma schema and migrations while PostgreSQL remains
 external infrastructure configured through `DATABASE_URL`.
-The template owns a committed Bun lockfile and an explicit Stitchkit catalog
+The template owns a committed Bun lockfile and an explicit StitchKit catalog
 range, so framework and scaffolder releases advance independently.
 
 For a minimal terminal coding-agent host, choose the second explicit profile:
@@ -508,7 +508,7 @@ lazy skills and direct approval-gated coding tools over the same headless Agent 
 searches the full tool-capable catalog and shows weekly popularity independently from sourced
 benchmark observations. `/status` exposes the local session ID so another process can `send` or
 `interrupt` through the terminal's existing controller. The renderer and provider dependencies do
-not enter Stitchkit core or the default application. → [ADR 0133](./docs/decisions/0133-agent-tui-is-an-optional-package-over-one-controller.md)
+not enter StitchKit core or the default application. → [ADR 0133](./docs/decisions/0133-agent-tui-is-an-optional-package-over-one-controller.md)
 
 ## Documentation — two roads
 

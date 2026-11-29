@@ -392,7 +392,7 @@ function handleInboundMessage<TServer>(
 }
 
 /**
- * Serve a Stitchkit `FetchHandler` over a string-only `postMessage` bridge.
+ * Serve a StitchKit `FetchHandler` over a string-only `postMessage` bridge.
  *
  * Announces a `hello` frame on startup so a reconnecting window drops stale
  * in-flight calls and applies normal idempotency replay rules.

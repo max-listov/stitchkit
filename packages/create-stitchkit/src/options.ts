@@ -6,7 +6,7 @@ export interface CliOptions {
   displayName?: string;
 }
 
-const HELP = `Create a production-shaped Stitchkit application.
+const HELP = `Create a production-shaped StitchKit application.
 
 Usage:
   bun create stitchkit <directory> [--template application|agent|telegram-bot] [--display-name "Product Name"] [--example repository] [--no-install]

@@ -97,7 +97,7 @@ await createCli({
 ```
 
 `createCli({ signal })` and its wait loop honor an explicit caller
-`AbortSignal`. Stitchkit does not install a process-global SIGINT handler for
+`AbortSignal`. StitchKit does not install a process-global SIGINT handler for
 ordinary CLI programs: if desired, the application binds SIGINT to an
 `AbortController` and passes its signal. Aborting wait stops polling only; it
 does not cancel the underlying job.
@@ -198,7 +198,7 @@ const doctor = defineCliCommand({
 })
 ```
 
-`present` returns the exact stdout bytes, which Stitchkit writes once. Without
+`present` returns the exact stdout bytes, which StitchKit writes once. Without
 it the canonical JSON output is unchanged. `exitCode` classifies a successfully
 validated result and must return an integer in `0..255`; failed `ToolResult`
 envelopes and the application-wide `exitCodes` mapping remain authoritative for
@@ -937,7 +937,7 @@ on stdout. A native `defineCliCommand` declares none of those facts, so a failed
 
 A CLI that mounts a server's tools through `defineMcpClientConnection` never sees the
 method or contract `effect` — every MCP call is a `POST` — so it reads the `readOnlyHint`
-the server publishes. A Stitchkit server publishes it for every repeatable read by the
+the server publishes. A StitchKit server publishes it for every repeatable read by the
 rule above ([MCP → `readOnlyHint`](./mcp-and-agents.md#saying-which-tools-only-read--readonlyhint)),
 so the same command behaves the same over the contract and over MCP. The hint is the
 server's word: a server that labels a write as read-only makes the CLI withhold that
@@ -1551,7 +1551,7 @@ counts raw UTF-8 body bytes, including SSE framing, regardless of `Content-Lengt
 Pending legacy calls also count comments and wrong-id frames. `budget.maxTools`
 and `budget.maxSchemaBytes` remain separate mount limits.
 
-**A stored catalog is mounted while it is current.** A Stitchkit server sends its
+**A stored catalog is mounted while it is current.** A StitchKit server sends its
 [catalog stamp](./mcp-and-agents.md#knowing-your-catalog-is-stale--the-catalog-stamp) with
 the `initialize` answer, as the `stitchkit-catalog` response header. Given a `catalog:
 { load, store }`, the connection compares it with the stamp of the stored `tools/list`
@@ -1562,7 +1562,7 @@ stores again. A listing is stored only when every tool in it carries the stamp t
 `initialize` answer announced, so a rolling deploy answering the two requests from
 different builds stores nothing. A server without a stamp, a surface with raw SDK tools
 and a failing `load` or `store` all cost one `tools/list`, never the mount. The stamp
-covers what `tools/list` publishes as Stitchkit builds it; the JSON Schema text the
+covers what `tools/list` publishes as StitchKit builds it; the JSON Schema text the
 server's MCP SDK renders from the same schema is not hashed separately.
 
 Only the initial `initialize` can negotiate HTTP-to-legacy fallback on 400, 404
@@ -1699,11 +1699,32 @@ A native-only CLI (only `commands`, no `services` or `runtimeTools`) takes no
 
 ## Typed context
 
-Use `createToolkit<AppContext>()` to type the injected `context` against your
-app's context shape — the tool-side mirror of `createImplement`
-([ADR 0017](../decisions/0017-typed-tool-context.md)):
+For a peer-free CLI, import `createCli` directly from `stitchkit/cli` and
+annotate the `context` factory's return type against your app's context shape
+— no optional peers are loaded:
 
 ```ts
+import { createCli } from 'stitchkit/cli'
+
+await createCli({
+  name: 'myapp',
+  version: '1.0.0',
+  services,
+  access: { gate: { beforeHandle: authHook } },
+  context: (identity): { user: User | undefined } => ({ user: identity }),
+})
+```
+
+If your application already installs both `@modelcontextprotocol/server` and
+`ai` and mounts MCP, AI SDK `mountAgent`, and CLI surfaces together, you can
+also pin the shared context type once via `createToolkit<AppContext>()` from
+`stitchkit/tools/toolkit` — the tool-side mirror of `createImplement`
+([ADR 0017](../decisions/0017-typed-tool-context.md),
+[ADR 0284](../decisions/0284-the-tools-barrel-loads-no-optional-peer.md)):
+
+```ts
+import { createToolkit } from 'stitchkit/tools/toolkit'
+
 const tools = createToolkit<{ user: User }>()
 await tools.createCli({
   name: 'myapp',

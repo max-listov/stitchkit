@@ -34,7 +34,7 @@ bun run check     # tsc — framework, scaffolder and canonical template
 bun run test      # the test suite
 bun run build     # build dist/ (bun build + tsc declarations)
 bun run consumer-lane  # install the packed tarball into a fixture app and use it
-bun run starter-lane       # both scaffold variants against the published Stitchkit target
+bun run starter-lane       # both scaffold variants against the published StitchKit target
 bun run starter-head-lane  # both scaffold variants against packed framework HEAD
 bun run starter:dev   # run the canonical starter directly under PM2 with HMR
 bun run verify    # every portable CI gate, including the supervised PM2 lane
@@ -72,7 +72,7 @@ that variable is unset); deleting it makes the next push run in full.
 
 ### Updating the template's dependencies
 
-Use `bun run update:starter`, not a raw `bun update`. The template's Stitchkit
+Use `bun run update:starter`, not a raw `bun update`. The template's StitchKit
 range lives in exactly one place — the root `catalog` block — and `bun update`
 rewrites every `"stitchkit": "catalog:"` reference into the literal range it
 resolved, six manifests at once under `--latest`. A gate catches that, but a
@@ -103,7 +103,7 @@ a consumer had to install: `minimal` (stitchkit + zod, no optional peer) and
 `full` (the peers the tool surface needs). About 8 seconds.
 
 `bun run starter-lane` packs `create-stitchkit`, executes its binary and verifies
-both generated app variants against the published Stitchkit range and lockfile
+both generated app variants against the published StitchKit range and lockfile
 declared by the template. `bun run starter-head-lane` runs the same external-consumer path
 after replacing only the generated catalog target with the packed local core;
 it is a compatibility probe, not the starter's release target. Both modes run
@@ -159,7 +159,7 @@ the export honest.
   `packages/create-stitchkit/package.json`; it publishes only the scaffolder and
   reads `packages/create-stitchkit/CHANGELOG.md`.
 - Package versions never need to match. A scaffolder release advances its
-  Stitchkit target only after the target version already exists on npm and both
+  StitchKit target only after the target version already exists on npm and both
   starter lanes are green.
 - For a pre-1.0 hard cut, the core release commit keeps the currently published
   starter source and target together. Exact-SHA CI always runs target cells and

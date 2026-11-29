@@ -1,6 +1,6 @@
 ---
 title: Frontend integrations
-description: Compose Stitchkit with Next.js, React Router or a separate Vite development server
+description: Compose StitchKit with Next.js, React Router or a separate Vite development server
 type: architecture
 status: active
 created: 2026-08-08
@@ -10,12 +10,12 @@ updated: 2026-08-08
 # Frontend integrations
 
 The official `bun create stitchkit` application uses Next.js with a separate
-Bun API. Stitchkit remains a Fetch-native backend and does not own frontend
+Bun API. StitchKit remains a Fetch-native backend and does not own frontend
 routing, SSR or HMR.
 
 ## Theme boundary in the official starter
 
-The generated Next.js application uses `@wrksz/themes`, not a Stitchkit-owned
+The generated Next.js application uses `@wrksz/themes`, not a StitchKit-owned
 theme abstraction. Its root `ThemeProvider` comes from `@wrksz/themes/next` and
 lives directly in the server layout so Next 16 can inject the first-paint script
 through `useServerInsertedHTML`. The default `hybrid` storage reads a cookie
@@ -55,10 +55,10 @@ export async function action({ request }: ActionFunctionArgs) {
 
 ## Vite
 
-Run Vite and the Stitchkit API as separate development processes. Declare one
+Run Vite and the StitchKit API as separate development processes. Declare one
 proxy for `/api`, `/mcp` and `/socket.io`; browser code still calls the typed
 client with same-origin paths. Production serves the static Vite output from a
-static host or reverse proxy and routes those backend paths to Stitchkit.
+static host or reverse proxy and routes those backend paths to StitchKit.
 
 Do not duplicate DTOs or handwritten API wrappers in either integration. The
 shared contract remains the only transport schema source.

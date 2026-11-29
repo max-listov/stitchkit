@@ -1,6 +1,6 @@
 ---
 title: "Agent application runtime"
-description: Configure Stitchkit's peer-free durable history, native AgentModelDriver step loop, three native providers, run coordination and managed-tool fencing.
+description: Configure StitchKit's peer-free durable history, native AgentModelDriver step loop, three native providers, run coordination and managed-tool fencing.
 type: architecture
 status: active
 created: 2026-08-22
@@ -16,7 +16,7 @@ updated: 2026-11-28
 > from `stitchkit/tools/agent` for an AI SDK loop) is the direct path.
 
 `stitchkit/agent-runtime` is the peer-free, server-only, opinionated layer above
-`mountAgentTools`. Use it when the application wants Stitchkit to own conversation
+`mountAgentTools`. Use it when the application wants StitchKit to own conversation
 mechanics: durable acceptance, history projection, the native `AgentModelDriver`
 step loop, checkpoints, keyed interruption, terminal commit and stable application
 events.
@@ -464,7 +464,7 @@ is a reference structured control loop for `submit`, `interrupt`, `snapshot` and
 It starts no process and chooses no framing, authentication or transport. Importing either example
 has no side effect; an external supervisor owns process placement and restart.
 
-| Concern | Public Stitchkit composition | Boundary |
+| Concern | Public StitchKit composition | Boundary |
 | --- | --- | --- |
 | execution loop | `createAgentRuntime` | already available; do not copy a second loop |
 | model choice | `defineModelRegistry` and `models.resolve` | provider credentials/discovery stay application-owned |
@@ -752,7 +752,7 @@ fit. Exact equality (including a zero window with zero reservations/history)
 fits; any unavailable component keeps the decision `unavailable`.
 
 The same opaque `tx` reaches head, run, admission and history callbacks. The adapter maps rows
-and supplies atomicity; Stitchkit owns transition validation and revision
+and supplies atomicity; StitchKit owns transition validation and revision
 arithmetic. The executable reference is
 [`examples/agent-store-prisma/adapter.ts`](../../examples/agent-store-prisma/adapter.ts).
 `compareAndSwap` returns either `{ outcome: 'applied' }` or
@@ -794,7 +794,7 @@ const sqlite = createNodeSqliteAgentRuntimeStore({ filename: './agent-runtime.sq
 Initialization creates only `stitchkit_agent_runtime_*` tables and records
 schema version 2 in `stitchkit_agent_runtime_meta`; it does not use
 `PRAGMA user_version` or mutate application tables. An unknown schema version or
-unversioned partial Stitchkit schema is refused. The connection is owned by the
+unversioned partial StitchKit schema is refused. The connection is owned by the
 returned handle and closes only after accepted operations drain.
 
 Each handle serializes its transactions. Separate connections use
@@ -1337,7 +1337,7 @@ what it produced"**:
   surface that sends nothing until the run is done never showed it at all. When
   it reached nobody, it is not part of the conversation. That is `supersede`.
 
-**Stitchkit cannot answer that question for you** — delivery belongs to the
+**StitchKit cannot answer that question for you** — delivery belongs to the
 transport, and the runtime sees an abort, not a screen. Hence a declared policy
 (→ ADR 0108), and hence `inputPolicy` accepting a function, so one application
 can hold two surfaces with different rules without the core learning which is
@@ -1465,7 +1465,7 @@ while the predecessor still owns managed callbacks. A hung predecessor blocks
 the lane in the first version.
 
 Shutdown is two-phase, and both budgets carry the names they carry everywhere
-else in Stitchkit:
+else in StitchKit:
 
 ```ts
 const closed = await runtime.close({ gracePeriodMs: 30_000, forceTimeoutMs: 5_000 })
@@ -1827,7 +1827,7 @@ The agent `terminal` event and the adapter's delivery receipt are intentionally
 different records. A successful run does not prove that a reply reached its
 channel, and a delivery failure never rewrites the canonical agent result.
 Shutdown stops ingress, drains accepted process-local work and leaves ambiguous
-outbox records visible for a later reconciliation pass. Stitchkit does not own
+outbox records visible for a later reconciliation pass. StitchKit does not own
 a channel database, durable broker, provider payload schema or application
 identity policy.
 
@@ -1866,7 +1866,7 @@ prepareStep: (step) => {
 ```
 
 That deliberate refusal ends the run as `context_overflow` on the durable
-record, delivery terminal and operator event. Stitchkit does not inspect error
+record, delivery terminal and operator event. StitchKit does not inspect error
 messages — it recognises failures by identity, not by text. A store refusing an
 owned mutation ends the run `storage_conflict`; `protocol.acceptTerminal`
 refusing a finished message ends it `output_rejected`; a check the SDK runs on

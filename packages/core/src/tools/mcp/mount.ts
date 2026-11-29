@@ -359,7 +359,7 @@ const servedCatalogs = new WeakMap<McpServer, McpCatalogStamp>();
 
 /**
  * The stamp of everything a built server advertises in `tools/list`, or `undefined` when part
- * of it is unknown to Stitchkit (`rawTools`).
+ * of it is unknown to StitchKit (`rawTools`).
  */
 export function servedMcpCatalog(server: McpServer): McpCatalogStamp | undefined {
   return servedCatalogs.get(server);

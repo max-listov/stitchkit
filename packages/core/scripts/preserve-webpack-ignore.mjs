@@ -1,7 +1,7 @@
 /**
  * Bun strips Webpack's dynamic-import magic comment while emitting the browser
  * entry. Restore that single packaging directive in the generated artifact so
- * Webpack leaves Stitchkit's runtime-selected optional peer alone.
+ * Webpack leaves StitchKit's runtime-selected optional peer alone.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

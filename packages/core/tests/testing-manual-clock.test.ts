@@ -234,7 +234,7 @@ describe('createManualClock', () => {
     expect(() => createManualClock({ holdLimitMs: 0 })).toThrow();
   });
 
-  test('one clock is every timer boundary Stitchkit takes', () => {
+  test('one clock is every timer boundary StitchKit takes', () => {
     const clock = createManualClock();
     const boundaries: [
       ManagedScheduleClock,

@@ -51,7 +51,7 @@ is where the full name is *built*, not a second name for the same topic.
 ### The wire is the socket you already run
 
 `toRealtimeContract` projects the declaration onto `RealtimeContract`. Everything
-after that is the machinery Stitchkit already ships — validation both ways,
+after that is the machinery StitchKit already ships — validation both ways,
 rejection reporting, rooms, and the client's `retain:` replay.
 
 ```ts

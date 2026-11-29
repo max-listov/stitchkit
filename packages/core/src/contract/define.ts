@@ -47,7 +47,7 @@ export interface ResponseMetadata {
   headers: Headers;
 }
 
-/** Whether the wire carries Stitchkit protocol envelopes or schema-owned items. */
+/** Whether the wire carries StitchKit protocol envelopes or schema-owned items. */
 export type ContractStreamFraming = 'envelope' | 'item';
 
 /** What conclusively completes one contract-first stream operation. */
@@ -101,7 +101,7 @@ export type EndpointStreamDescriptor<TItem extends ZodType = ZodType> =
         framing?: 'envelope';
       } & (StreamEndCompletion | TerminalItemCompletion))
   | (EndpointStreamDescriptorBase<TItem> & {
-      /** Schema-owned NDJSON frames with no Stitchkit protocol envelope. */
+      /** Schema-owned NDJSON frames with no StitchKit protocol envelope. */
       framing: 'item';
       format?: 'ndjson';
       finalLine?: StreamFinalLinePolicy;

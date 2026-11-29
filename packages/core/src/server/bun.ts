@@ -75,7 +75,7 @@ export interface BunServerConfig extends BunHandlerConfig, BunFetchComposition {
    */
   unix?: UnixListenConfig;
   websocket?: BunWebSocketHandlers;
-  /** Full Stitchkit Socket.IO lifecycle; route and default websocket are mounted automatically. */
+  /** Full StitchKit Socket.IO lifecycle; route and default websocket are mounted automatically. */
   socket?: SocketIOServerLifecycle;
   development?: BunDevelopmentOptions;
   bun?: ServerPassthrough;

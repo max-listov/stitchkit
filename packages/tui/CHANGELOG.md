@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Updated package description and default TUI window title from `Stitchkit` / `Stitchkit agent` to `StitchKit` / `StitchKit agent`.
+
 ## [0.5.7] - 2026-11-28
 
 ### Changed

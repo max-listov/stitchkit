@@ -1,6 +1,6 @@
 # Browser OAuth and Google OIDC
 
-Stitchkit separates the browser's Authorization Code + PKCE transaction from the server's
+StitchKit separates the browser's Authorization Code + PKCE transaction from the server's
 provider credential verification. The application still owns navigation, users, account matching
 and merge policy, persistence, sessions, roles, unlink policy and UI.
 
@@ -8,13 +8,13 @@ and merge policy, persistence, sessions, roles, unlink policy and UI.
 
 The current Google adapter supports one explicit profile: **web OpenID Connect Authorization Code
 with PKCE**. A browser performs a top-level redirect, an application backend exchanges the
-one-time code, and Stitchkit returns a verified identity. It is the redirect-based sign-in path;
+one-time code, and StitchKit returns a verified identity. It is the redirect-based sign-in path;
 it is not a generic name for every Google identity or authorization mechanism.
 
 Keep adjacent Google capabilities separate because their credentials, lifecycle and trust
 boundaries differ:
 
-| Capability | Credential/result | Stitchkit support |
+| Capability | Credential/result | StitchKit support |
 | --- | --- | --- |
 | Web OIDC Authorization Code + PKCE | verified user identity | `stitchkit/oauth` + `stitchkit/google` |
 | Google Identity Services button, One Tap or FedCM | browser-delivered ID credential | not implemented |
@@ -96,7 +96,7 @@ const identity = await google.exchangeAuthorizationCode({
 
 The redirect must match the immutable allowlist exactly before any outbound call. The token
 exchange is bounded by an abort deadline; `google-auth-library` verifies the ID-token signature,
-issuer, audience and expiry. Stitchkit additionally requires `sub`, a valid verified email and an
+issuer, audience and expiry. StitchKit additionally requires `sub`, a valid verified email and an
 exact nonce. Access, refresh and raw ID tokens never leave the adapter.
 
 `GoogleOidcError.code` distinguishes `MISCONFIGURED`, `INVALID_CREDENTIAL` and

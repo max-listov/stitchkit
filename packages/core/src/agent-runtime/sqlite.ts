@@ -27,7 +27,7 @@ export type { SqliteDatabase, SqliteStatement, SqliteValue } from '../internal/s
 
 export interface SqliteAgentRuntimeStoreConfig {
   database: SqliteDatabase;
-  /** Create or validate Stitchkit's namespaced schema. Default true. */
+  /** Create or validate StitchKit's namespaced schema. Default true. */
   initialize?: boolean;
 }
 

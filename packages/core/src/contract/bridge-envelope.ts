@@ -1,6 +1,6 @@
 /**
  * Wire envelope for the `postMessage` bridge carrying Fetch `Request` and
- * `Response` frames between a WebView / DOM window and a Stitchkit handler host.
+ * `Response` frames between a WebView / DOM window and a StitchKit handler host.
  *
  * Textual payloads in one frame only in v1: binary bodies, streaming responses
  * and bytes that are not UTF-8 — under a text type or none — are refused

@@ -85,7 +85,7 @@ export interface CheckSystemdUnitOptions {
  * - `digest-mismatch`: the file at `unitPath` has other bytes;
  * - `fragment-mismatch`: systemd answers for the name from somewhere other than `unitPath` — a
  *   vendor, transient or generated unit, a mask, a loaded unit with no file — or has not loaded it;
- * - `foreign-drop-in`: a drop-in Stitchkit does not trust changes the unit.
+ * - `foreign-drop-in`: a drop-in StitchKit does not trust changes the unit.
  */
 export type SystemdUnitCheckStatus =
   | 'matches'

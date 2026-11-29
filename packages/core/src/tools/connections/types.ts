@@ -85,7 +85,7 @@ export interface McpClientConnectionConfig {
   limits?: McpConnectionLimits;
   /**
    * Where the discovered catalog is kept between processes. When the server stamps its
-   * catalog (a Stitchkit server does), a stored catalog with the live stamp is mounted without
+   * catalog (a StitchKit server does), a stored catalog with the live stamp is mounted without
    * asking for `tools/list`; any other answer lists and stores again.
    */
   catalog?: McpConnectionCatalogStore;

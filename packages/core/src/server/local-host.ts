@@ -1,7 +1,7 @@
 /**
  * A server that answers one machine's own windows, and nobody else.
  *
- * An app host — the process beside a desktop window — is an ordinary Stitchkit
+ * An app host — the process beside a desktop window — is an ordinary StitchKit
  * server bound to loopback. Binding to loopback keeps other machines out; it
  * does not keep out a web page open in a browser on the same machine, which can
  * reach `http://127.0.0.1:<port>` and open a WebSocket to it (a WebSocket obeys

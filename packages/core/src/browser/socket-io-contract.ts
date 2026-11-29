@@ -178,7 +178,7 @@ export interface SocketIOClient<
   onConnectionChange(listener: (connected: boolean, reason?: string) => void): () => void;
 }
 
-/** Minimal Stitchkit client transport required by a validated realtime binding. */
+/** Minimal StitchKit client transport required by a validated realtime binding. */
 export interface RealtimeClient<
   TServerToClient extends RealtimeEventRegistry,
   TClientToServer extends RealtimeEventRegistry,

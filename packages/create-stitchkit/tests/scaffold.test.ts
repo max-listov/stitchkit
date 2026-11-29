@@ -42,7 +42,7 @@ const MINIMAL_DECLARATION = {
   kind: 'application',
   identity: {
     slug: 'stitchkit-starter',
-    name: 'Stitchkit Starter',
+    name: 'StitchKit Starter',
     description: { en: 'A starter.' },
   },
   roles: [
@@ -147,8 +147,8 @@ describe('scaffoldProject', () => {
       slug: 'talk-control',
       name: 'Talk Control Console',
       description: {
-        en: 'Talk Control Console is a production application built with Stitchkit.',
-        ru: 'Talk Control Console — production-приложение на Stitchkit.',
+        en: 'Talk Control Console is a production application built with StitchKit.',
+        ru: 'Talk Control Console — production-приложение на StitchKit.',
       },
     });
     const scaffolderVersion = z

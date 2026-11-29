@@ -68,8 +68,8 @@ export function createApplicationIdentity(
     slug,
     name,
     description: {
-      en: `${name} is a production application built with Stitchkit.`,
-      ru: `${name} — production-приложение на Stitchkit.`,
+      en: `${name} is a production application built with StitchKit.`,
+      ru: `${name} — production-приложение на StitchKit.`,
     },
   });
 }

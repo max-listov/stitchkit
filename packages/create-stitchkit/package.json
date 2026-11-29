@@ -1,7 +1,7 @@
 {
   "name": "create-stitchkit",
   "version": "0.9.0",
-  "description": "Create a production-shaped Stitchkit application",
+  "description": "Create a production-shaped StitchKit application",
   "license": "MIT",
   "author": "Max Listov <maxlistov@gmail.com>",
   "repository": {

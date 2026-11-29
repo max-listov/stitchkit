@@ -1,7 +1,7 @@
 {
   "name": "stitchkit-tui",
   "version": "0.5.7",
-  "description": "Composable terminal UI for the Stitchkit headless agent runtime",
+  "description": "Composable terminal UI for the StitchKit headless agent runtime",
   "license": "MIT",
   "author": "Max Listov <maxlistov@gmail.com>",
   "repository": {

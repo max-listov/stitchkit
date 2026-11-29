@@ -35,7 +35,7 @@ const architecture = [
     name: 'Backend',
     detail: 'API',
     technologies: [
-      { name: 'Stitchkit', icon: '/mascot-stitch.png' },
+      { name: 'StitchKit', icon: '/mascot-stitch.png' },
       { name: 'Bun', icon: '/icons/bun.svg' },
       { name: 'Zod', icon: '/icons/zod.svg' },
     ],

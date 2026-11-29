@@ -27,13 +27,13 @@ const seoPages: Record<SeoPageId, SeoPageDefinition> = {
       en: {
         title: 'Production-ready full-stack starter',
         description:
-          'Build typed production applications with Stitchkit, Next.js, Bun, PostgreSQL, realtime cache updates and contract-driven tools.',
+          'Build typed production applications with StitchKit, Next.js, Bun, PostgreSQL, realtime cache updates and contract-driven tools.',
         eyebrow: 'One contract. Every surface.',
       },
       ru: {
         title: 'Production-ready full-stack стартер',
         description:
-          'Создавайте типизированные production-приложения на Stitchkit, Next.js, Bun и PostgreSQL с realtime-кешем и contract-driven tools.',
+          'Создавайте типизированные production-приложения на StitchKit, Next.js, Bun и PostgreSQL с realtime-кешем и contract-driven tools.',
         eyebrow: 'Один контракт. Все поверхности.',
       },
     },

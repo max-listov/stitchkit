@@ -11,7 +11,7 @@ import { join } from 'node:path';
 export const NEUTRAL_IDENTITY_MARKERS = [
   'stitchkit-starter',
   'stitchkit_starter',
-  'Stitchkit Starter',
+  'StitchKit Starter',
 ] as const;
 
 const SKIPPED_DIRECTORIES = new Set([

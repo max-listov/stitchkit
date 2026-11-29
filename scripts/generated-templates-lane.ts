@@ -1,14 +1,14 @@
 /**
  * The single-package templates as a user receives them.
  *
- * Each template's own lane installs the template directory, where Stitchkit is
+ * Each template's own lane installs the template directory, where StitchKit is
  * a `file:` dependency on this checkout. What a user runs is different: the
  * scaffolder rewrites that dependency, writes a fresh project and installs it
  * from the registry. Both templates shipped a manifest that `bun install`
  * refused — `catalog:` outside a workspace — and no lane saw it, because none
  * installed a generated project. This one does, then checks and tests it.
  *
- * It resolves the published Stitchkit the starter catalog names, so it runs in
+ * It resolves the published StitchKit the starter catalog names, so it runs in
  * the scaffolder's release profile, after that version is on the registry.
  */
 import { mkdtemp, rm } from 'node:fs/promises';

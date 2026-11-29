@@ -1,6 +1,6 @@
 # Application agent guide
 
-This repository is a generated Stitchkit application. It is not the Stitchkit
+This repository is a generated StitchKit application. It is not the StitchKit
 framework source repository.
 
 ## Architecture
@@ -36,9 +36,9 @@ Shared never imports an application runtime package.
   inside `defineContract`.
 - Implement one service method per contract operation and register the service
   once in `packages/backend/src/surface.ts`.
-- Use Stitchkit's typed browser client and react-query-kit hooks; do not rebuild
+- Use StitchKit's typed browser client and react-query-kit hooks; do not rebuild
   endpoint URLs, query keys or error envelopes by hand.
-- Use Socket.IO through the shared realtime contract and Stitchkit wrappers.
+- Use Socket.IO through the shared realtime contract and StitchKit wrappers.
   Authentication, authorization and room membership remain application policy.
 - Drive Prisma only through the root `bun run db:*` scripts; the `prisma` CLI
   invoked directly has no datasource URL. Keep `BIND_HOST` at its loopback
@@ -46,9 +46,9 @@ Shared never imports an application runtime package.
 - Extend runtime smoke with an explicit typed probe for operations whose handler
   behavior matters. Generic OpenAPI/MCP discovery checks are already derived.
 
-Do not duplicate DTOs, copy Stitchkit internals, add raw routes for operations a
+Do not duplicate DTOs, copy StitchKit internals, add raw routes for operations a
 contract can express, or create compatibility aliases. Fix framework gaps in
-Stitchkit rather than copying its implementation into this application.
+StitchKit rather than copying its implementation into this application.
 
 ## Workflow
 

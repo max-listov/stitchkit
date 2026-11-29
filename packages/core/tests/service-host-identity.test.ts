@@ -425,7 +425,7 @@ describe('service-host supervised process verification', () => {
     }
   }, 30_000);
 
-  test('a Stitchkit unix server owns the path it publishes, whatever name it bound', async () => {
+  test('a StitchKit unix server owns the path it publishes, whatever name it bound', async () => {
     if (platform() !== 'linux') return;
     const dir = mkdtempSync(join(tmpdir(), 'stitchkit-identity-own-'));
     chmodSync(dir, 0o700);

@@ -260,7 +260,7 @@ export async function initializePostgresAgentStore(
   }
   if (!present.includes(tables.meta)) {
     throw new Error(
-      `Refusing an unversioned partial Stitchkit agent store schema under prefix "${checked}"`,
+      `Refusing an unversioned partial StitchKit agent store schema under prefix "${checked}"`,
     );
   }
   const versionRow = await session.get(
@@ -270,13 +270,13 @@ export async function initializePostgresAgentStore(
     versionRow === undefined ? undefined : Number(VersionRowSchema.parse(versionRow).value);
   if (version !== POSTGRES_AGENT_STORE_SCHEMA_VERSION) {
     throw new Error(
-      `Unsupported Stitchkit agent store schema version ${version ?? 'none'} under prefix "${checked}"; expected ${POSTGRES_AGENT_STORE_SCHEMA_VERSION}`,
+      `Unsupported StitchKit agent store schema version ${version ?? 'none'} under prefix "${checked}"; expected ${POSTGRES_AGENT_STORE_SCHEMA_VERSION}`,
     );
   }
   const missingTables = expected.filter((table) => !present.includes(table));
   if (missingTables.length > 0) {
     throw new Error(
-      `Refusing a partial Stitchkit agent store schema under prefix "${checked}"; missing ${missingTables.join(', ')}`,
+      `Refusing a partial StitchKit agent store schema under prefix "${checked}"; missing ${missingTables.join(', ')}`,
     );
   }
 }

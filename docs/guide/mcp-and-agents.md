@@ -234,7 +234,7 @@ load balancing therefore cannot strand a client on an in-memory session.
 The default `legacy: 'serve'` lets the official SDK negotiate either modern
 `2026-07-28` or the supported legacy stateless opening on this same endpoint.
 Set `legacy: 'reject'` when every host is modern. Legacy support is protocol
-translation inside the SDK, not a second Stitchkit transport or compatibility
+translation inside the SDK, not a second StitchKit transport or compatibility
 API. Stateful MCP and subscriptions are intentionally outside this layer.
 
 `createMcpHttpRoute` is the framework-owned raw-route adapter. It registers
@@ -253,7 +253,7 @@ must not be used as authorization input.
 
 ### Modern discovery, routing and cache hints
 
-Stitchkit forwards the negotiated protocol era and validated MCP request data
+StitchKit forwards the negotiated protocol era and validated MCP request data
 to both `RequestEvent.mcp` and the current managed call's typed `context.mcp`;
 untrusted routing headers never become application identity. The SDK validates
 `MCP-Protocol-Version`, JSON-RPC shape and routing
@@ -268,7 +268,7 @@ means zero/private: neither a prepared surface nor a deterministic response is
 silently treated as public. Unbounded auth-selected surface factories are
 always forced to zero/private even when an operation policy is present; use a
 finite `surfaces` registry when identities share a provably immutable surface.
-Stitchkit never advertises list-change or subscription capabilities
+StitchKit never advertises list-change or subscription capabilities
 without an implementation.
 
 ### Knowing your catalog is stale — the catalog stamp
@@ -598,7 +598,7 @@ expiry-checked. Tampered, expired, cross-user or cross-tool state fails before
 the side effect. Output validation applies only to the final result.
 
 Every attempt re-runs auth/lifecycle and emits its own tool hooks; audit metadata
-contains the attempt's `mcp.outcome` and `mcp.round`. Stitchkit does not merge
+contains the attempt's `mcp.outcome` and `mcp.round`. StitchKit does not merge
 separate HTTP attempts into one logical trace. Parallel
 rounds have isolated context. HTTP/stdio modern hosts and the supported legacy
 stdio bridge may use this declaration; Agent, CLI and ordinary HTTP invocation
@@ -850,7 +850,7 @@ It is **deep** because the projection walks the generated JSON Schema document,
 including objects, arrays, tuples and schema-definition nodes. Structurally
 identifiable discriminated object unions are flattened wherever they occur.
 Plain unions and unions hidden behind unresolved external references remain
-unions because Stitchkit cannot soundly invent a discriminator.
+unions because StitchKit cannot soundly invent a discriminator.
 
 Use the default `flattenUnionInput: false` when the model must see the exact
 relationship between a discriminator and each branch. Joined property schemas
@@ -860,7 +860,7 @@ The flattened form is **lossy but never executable**. Per-variant refinements
 and incompatible constraints are widened in the presentation document; the
 original Zod contract enforces them exactly once inside `executeToolMethod`.
 MCP and AI adapters forward the raw argument object unchanged, so defaults,
-coercions and transforms cannot run before Stitchkit. Strict violations return
+coercions and transforms cannot run before StitchKit. Strict violations return
 the normal `VALIDATION_ERROR` tool envelope and fire `beforeToolCall` /
 `afterToolCall`. → [ADR 0050](../decisions/0050-presentation-schema-is-not-a-parser.md).
 
@@ -1173,7 +1173,7 @@ a deadline the remote client hit (`REQUEST_TIMEOUT`, `408`) follows the status l
 When a contract endpoint or runtime tool declares `output`, its MCP tool
 registers that exact schema as `outputSchema` and returns the validated value as
 `structuredContent` alongside a JSON text block. Every JSON root type is kept
-unchanged: object, array, string, number, boolean and `null`. Stitchkit does not
+unchanged: object, array, string, number, boolean and `null`. StitchKit does not
 wrap non-object values in `{ result }`; protocol-era adaptation belongs to the
 official SDK.
 
@@ -1268,7 +1268,7 @@ removes keys on purpose and is not reported. → [ADR 0196](../decisions/0196-a-
 ## AI agents — `mountAgent`
 
 `mountAgent` remains the low-level path when the application owns its own model
-loop and conversation state. For the optional Stitchkit-owned run/history loop,
+loop and conversation state. For the optional StitchKit-owned run/history loop,
 see [Agent application runtime](./agent-runtime.md).
 
 `mountAgent` turns a service into a Vercel AI SDK `ToolSet`, ready for
@@ -1450,7 +1450,7 @@ hook/lifecycle `OperationIdentity` and the tool `RequestEvent`
 (`serviceName`, `action`, `httpMethod`). A runtime operation has no HTTP route,
 so no fake `path` is added.
 
-When `output` is declared, Stitchkit validates the neutral handler result after
+When `output` is declared, StitchKit validates the neutral handler result after
 `afterHandle`. MCP owns `structuredContent` and `isError`: a presenter supplies
 only rich `content`/metadata, while the framework inserts the validated
 structured result and normalises failures. The Agent adapter uses the AI SDK's
@@ -1459,7 +1459,7 @@ neutral output while the model receives text/file content. Presentation
 callbacks require an output schema.
 
 The MCP registration uses an identity carrier: the SDK advertises the compiled
-JSON Schema but forwards the raw object into Stitchkit. Input failures therefore
+JSON Schema but forwards the raw object into StitchKit. Input failures therefore
 use the same validation, lifecycle and hook path as contract tools.
 
 ### Managed wait, download, upload and view-file
@@ -1570,7 +1570,7 @@ batch operation.
 ### Async-operation protocol
 
 For a complete long-running operation, define the linked runtime-only surface
-once. Stitchkit owns transport names, validation and wait mechanics; the
+once. StitchKit owns transport names, validation and wait mechanics; the
 application still owns storage, execution, retries and domain states:
 
 ```ts
@@ -1634,7 +1634,7 @@ prevents a stale run owner from crossing an effect boundary; the transactional
 idempotency record makes a repeated current call converge on one operation.
 Neither replaces the other.
 
-Stitchkit deliberately does **not** own the durable queue, operation database,
+StitchKit deliberately does **not** own the durable queue, operation database,
 lease renewal, provider retry/reconciliation protocol, asset catalog or domain
 states. The process-local application resource stops admission and drains
 accepted work; unresolved durable records survive shutdown for the next
@@ -1765,7 +1765,7 @@ operations whose contract intentionally differs.
 Deferred tool search, name snapshots and boot diagnostics accept the same
 object-shaped surface as the mounts. Contract operations are followed by
 runtime definitions, matching mount order; exposure filters and collisions are
-resolved by Stitchkit rather than by consumer code:
+resolved by StitchKit rather than by consumer code:
 
 ```ts
 import {
@@ -1792,7 +1792,7 @@ fails first on duplicate contract/runtime names. There is no runtime-only
 manifest helper or public mount adapter: the framework owns merging and schema
 projection.
 
-Applications using Stitchkit's durable runtime can compose this manifest with
+Applications using StitchKit's durable runtime can compose this manifest with
 bounded per-run activation through `createDeferredAgentToolSurface` from
 `stitchkit/agent-runtime`. It keeps selected calls as direct `mountAgent` tools
 rather than routing them through a generic executor. Search receipts live in

@@ -329,7 +329,7 @@ of defect stays invisible in development.
 
 ### Shipping one self-contained artifact
 
-Stitchkit resolves the optional Socket.IO peers through a variable, so a
+StitchKit resolves the optional Socket.IO peers through a variable, so a
 consumer bundling an unrelated `stitchkit/server` export never has to resolve
 them. A bundler cannot follow that, which matters if you ship **one file** to a
 machine with no `node_modules`: the package never enters the artifact and the
@@ -352,7 +352,7 @@ const socket = await createSocketIOServer({
 
 The packed Next/Webpack gate compiles the browser
 `peers.client: () => import('socket.io-client')` loader and rejects Webpack's
-"request is an expression" warning. Stitchkit's runtime fallback remains lazy;
+"request is an expression" warning. StitchKit's runtime fallback remains lazy;
 its emitted import carries a count-checked ignore directive.
 
 Omit `peers` and nothing changes: the peers stay lazy and are resolved from the
@@ -563,7 +563,7 @@ await binding.promise
 
 The first signal starts exactly one close chain. A same-turn duplicate is
 ignored; a later signal restores the default OS disposition because the
-official stdio close is not abortable and Stitchkit will not pretend otherwise.
+official stdio close is not abortable and StitchKit will not pretend otherwise.
 `binding.close()` removes idle listeners and resolves the promise with
 `undefined`. No listener is installed until the binder is called, and the
 framework never calls `process.exit()`.
@@ -626,7 +626,7 @@ stitchkit serves the API. A SPA front-end is built and hosted separately — a
 static host or CDN in production, its own dev server in development. The backend
 does not serve static files (`staticRoute` exists for the occasional asset, not
 a whole app). `bun create stitchkit my-app` demonstrates the supported split:
-an independently built Next.js frontend and Bun/Stitchkit API.
+an independently built Next.js frontend and Bun/StitchKit API.
 
 ### MCP
 

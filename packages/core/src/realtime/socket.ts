@@ -301,7 +301,7 @@ export function createValidatedRealtimeSocket<
               reason: 'invalid-arguments',
               message: rejected.error.message,
               // Straight from the Zod error rather than dug back out of the
-              // AppError's details: the same flattening every other Stitchkit
+              // AppError's details: the same flattening every other StitchKit
               // surface uses, typed on the way out.
               // Capped where the envelope is BUILT, not only where it is read.
               // The reader's cap protected this side from a large refusal; it did

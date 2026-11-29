@@ -108,7 +108,7 @@ pauses its socket, and resuming preserves the exact chunked body.
 
 `UnixClientTransportError` carries a stable `code` and `delivery`:
 `not-dispatched`, `possibly-dispatched` or `response-received`. Only the first
-proves that the remote operation did not begin; Stitchkit never silently retries
+proves that the remote operation did not begin; StitchKit never silently retries
 an ambiguous write. Response consumption/cancellation belongs to the operation,
 and `close()` interrupts active work and destroys owned connections.
 
@@ -170,7 +170,7 @@ attempt, so the default `2` permits at most three total attempts. The default
 
 Inside Next.js 16 server rendering, the first attempt still uses Next's normal
 request memoization. If Ky authorizes a retry after a network rejection,
-Stitchkit passes that retry's current `Request.signal` in the second fetch
+StitchKit passes that retry's current `Request.signal` in the second fetch
 argument and materializes the current Request as URL + init. Next 16.3 otherwise
 merges `init` into a Request before its dedupe layer and loses the explicit
 signal opt-out. The retry therefore performs a new network attempt instead of
@@ -287,7 +287,7 @@ contract:
 Every endpoint callable exposes a `withOptions` method accepting required
 `ClientRequestOptions`. The ordinary callable contains only contract arguments,
 so it can be passed directly to callback APIs such as `react-query-kit` without
-mistaking their callback context for Stitchkit transport options.
+mistaking their callback context for StitchKit transport options.
 
 **That safety has a cost worth knowing before it bites you.** `api.thing(args,
 { signal })` — the shape everyone reaches for first — is not an error: the second
@@ -783,7 +783,7 @@ try {
 
 `traceId` is present when the server returned `x-request-id`. A network error,
 timeout or abort without an HTTP response cannot carry one. Cross-origin
-browser code can read it through Stitchkit's default CORS expose list; a custom
+browser code can read it through StitchKit's default CORS expose list; a custom
 `cors.exposeHeaders` policy must keep `x-request-id` exposed.
 
 The error model is shared with the server — see [Auth & errors](./auth-and-errors.md).
@@ -876,7 +876,7 @@ if (server === undefined) {
 }
 ```
 
-Both fingerprints arrive as a value; a difference never throws. Stitchkit
+Both fingerprints arrive as a value; a difference never throws. StitchKit
 computes the two identities and compares nothing — what a mismatch means is the
 application's decision. The client's fingerprint is computed locally and is not
 sent to the server. The identity operation is public and lists operation names,

@@ -55,7 +55,7 @@ describe('upgrade plan', () => {
       '0.1.0',
       '0.2.0',
     );
-    expect(rendered).toContain('# Stitchkit upgrade 0.1.0 → 0.2.0');
+    expect(rendered).toContain('# StitchKit upgrade 0.1.0 → 0.2.0');
     expect(rendered).toContain('Foo gained a field');
   });
 

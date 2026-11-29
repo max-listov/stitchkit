@@ -114,6 +114,29 @@ describe('agent docs slices', () => {
     ).toBeGreaterThan(1);
   });
 
+  test('the 0.134.0 upgrading slice carries every ai-requiring entrypoint and direct replacement', () => {
+    const slice = slices.find(
+      (candidate) =>
+        candidate.file.startsWith('llms/upgrading-') &&
+        candidate.content.includes('## Released migration: 0.134.0'),
+    );
+    expect(slice).toBeDefined();
+    const content = slice?.content ?? '';
+    const start = content.indexOf('#### Step 2 — Full peer-free migration');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const step2 = content.slice(start, content.indexOf('\n### ', start));
+    for (const token of [
+      '`stitchkit/tools/agent`',
+      '`stitchkit/tools/toolkit`',
+      '`stitchkit/agent-runtime/ai-sdk`',
+      '`stitchkit/tools/mcp`',
+      '`stitchkit/tools`',
+      '`stitchkit/cli`',
+    ]) {
+      expect(step2).toContain(token);
+    }
+  });
+
   test('splitting keeps code fences whole and respects the limit', () => {
     const fence = ['```md', '# not a heading', '## not a heading either', '```'].join('\n');
     const doc = ['## A', 'x'.repeat(60), fence, '## B', 'y'.repeat(60)].join('\n');

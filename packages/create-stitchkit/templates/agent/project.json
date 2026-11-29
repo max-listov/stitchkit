@@ -3,9 +3,9 @@
   "kind": "application",
   "identity": {
     "slug": "stitchkit-agent-starter",
-    "name": "Stitchkit Agent Starter",
+    "name": "StitchKit Agent Starter",
     "description": {
-      "en": "A durable terminal coding agent built with Stitchkit."
+      "en": "A durable terminal coding agent built with StitchKit."
     }
   },
   "roles": [

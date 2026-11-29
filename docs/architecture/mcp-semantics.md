@@ -15,7 +15,7 @@ Framework-owned contract tools, runtime tools and resources preserve declaration
 order across HTTP and stdio. Tool manifests preserve mount order;
 `listToolNames` is a sorted diagnostics view, and raw SDK registrations remain
 consumer-owned. Modern
-`2026-07-28` requests are validated by the SDK before the Stitchkit runner.
+`2026-07-28` requests are validated by the SDK before the StitchKit runner.
 Negotiated era and validated MCP request metadata are projected into
 both `RequestEvent.mcp` and the typed per-call `context.mcp` seen by managed
 handlers, lifecycle and hooks. The host-supplied `clientInfo` is operational
@@ -82,7 +82,7 @@ Omission means zero/private, including prepared surfaces. Unbounded dynamic
 identity-selected factories are forced to zero/private; a finite `surfaces`
 registry is the only identity-selected form that may receive positive hints.
 
-Stitchkit never infers freshness from determinism and never advertises
+StitchKit never infers freshness from determinism and never advertises
 list-change or subscription capability without an implementation. A cacheable
 response must preserve the same semantic ordering; auth values and per-call
 context never enter a shared descriptor.
@@ -93,7 +93,7 @@ MCP Apps remain an optional adapter over `@modelcontextprotocol/ext-apps`.
 `ui://` resources preserve their MIME type, CSP/domain metadata and `_meta.ui`;
 raw multimodal tool content remains available through the deliberate raw escape
 hatch. The optional Apps dependency may carry its own historical transitive SDK,
-but Stitchkit source and public declarations expose only v2 server types.
+but StitchKit source and public declarations expose only v2 server types.
 
 Framework-owned contract and runtime tools advertise the exact declared output
 schema. Modern `2026-07-28` responses carry the validated JSON value directly as

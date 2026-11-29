@@ -1,7 +1,7 @@
 import { createErrorHook } from 'stitchkit/server';
 
 // Deliberately not annotated as an exhaustive `Record<StitchErrorCode, …>`:
-// this template compiles against both its pinned Stitchkit target and HEAD, and
+// this template compiles against both its pinned StitchKit target and HEAD, and
 // the code union differs between them. Unlisted codes travel as themselves.
 const codeMap = {
   BAD_REQUEST: 'bad_request',

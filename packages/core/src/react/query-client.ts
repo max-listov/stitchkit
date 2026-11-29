@@ -27,7 +27,7 @@ const DEFAULT_NEVER_RETRY = [
   'REQUEST_ABORTED',
 ] as const;
 
-/** Build a React Query retry predicate from Stitchkit's cross-bundle API error model. */
+/** Build a React Query retry predicate from StitchKit's cross-bundle API error model. */
 export function apiErrorRetry(config: ApiErrorRetryConfig = {}) {
   const attempts = config.attempts ?? 1;
   if (!Number.isSafeInteger(attempts) || attempts < 0) {

@@ -167,7 +167,7 @@ function prepareStaticSurface<TAuth>(
 
 /**
  * Build a stateless MCP HTTP handler on the official SDK v2 request factory.
- * Every request gets a fresh SDK server and a fresh Stitchkit tool context;
+ * Every request gets a fresh SDK server and a fresh StitchKit tool context;
  * no protocol session, event store or `Mcp-Session-Id` exists in this layer.
  */
 export function createMcpHandler<

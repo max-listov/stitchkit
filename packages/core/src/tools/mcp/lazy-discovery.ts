@@ -123,7 +123,7 @@ export function validateMcpLazyDiscovery(
 
 /**
  * Hide non-initial contract tools on this `McpServer` session and register the built-in discovery
- * tool through Stitchkit's standard runtime-tool pipeline (`access`, `hooks`, `catalog` stamp).
+ * tool through StitchKit's standard runtime-tool pipeline (`access`, `hooks`, `catalog` stamp).
  */
 export function applyMcpLazyDiscovery(input: {
   readonly server: McpServer;

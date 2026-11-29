@@ -516,7 +516,7 @@ describe.skipIf(!sql)('the Postgres agent store', () => {
           conversationId: 'x',
           limit: 1,
         }),
-      ).rejects.toThrow('Unsupported Stitchkit agent store schema version 2');
+      ).rejects.toThrow('Unsupported StitchKit agent store schema version 2');
     });
 
     test('a partial schema is refused, with or without its version row', async () => {

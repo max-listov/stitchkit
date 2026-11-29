@@ -21,8 +21,8 @@ function buildSocket() {
   // reads the request's origin. This function only ever runs in an effect.
   const url = optionalRealtimeOrigin() ?? window.location.origin;
   // Keep this recipe source-compatible with the template's current published
-  // Stitchkit target: structural typing lets the older additive API ignore
-  // `peers`, while current Stitchkit consumes the literal loader.
+  // StitchKit target: structural typing lets the older additive API ignore
+  // `peers`, while current StitchKit consumes the literal loader.
   const options = {
     url,
     peers: { client: () => import('socket.io-client') },

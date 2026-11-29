@@ -137,7 +137,7 @@ describe('native packaging contract', () => {
     for (const formatVersion of [1, 3]) {
       const parsed = NativeAssetManifestSchema.safeParse({ ...manifest, formatVersion });
       expect(parsed.error?.issues[0]?.message).toBe(
-        'Native asset manifest formatVersion must be 2 for this Stitchkit',
+        'Native asset manifest formatVersion must be 2 for this StitchKit',
       );
     }
     // The previous format named a bare path per architecture and carried no digest.
