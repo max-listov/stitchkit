@@ -28,9 +28,9 @@ import path from 'node:path';
 import {
   AGENT_CODING_TOOL_NAMES,
   createAgentCodingTools,
-} from '../src/agent-runtime/coding-tools';
-import { createAgentSpillStore } from '../src/agent-runtime/spill';
-import { createSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
+} from '../src/agent-runtime/coding/coding-tools';
+import { createAgentSpillStore } from '../src/agent-runtime/stores/spill';
+import { createSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
 import { mountAgent } from '../src/tools/agent';
 
 let root = '';

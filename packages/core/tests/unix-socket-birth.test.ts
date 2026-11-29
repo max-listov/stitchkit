@@ -12,7 +12,7 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { createServer as createNodeServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSandboxBroker } from '../src/agent-runtime/sandbox-broker';
+import { createSandboxBroker } from '../src/agent-runtime/sandbox/sandbox-broker';
 import { bindUnixSocket } from '../src/entrypoints/files';
 import { createServer } from '../src/entrypoints/server';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';

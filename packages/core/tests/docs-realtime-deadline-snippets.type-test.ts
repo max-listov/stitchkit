@@ -180,7 +180,9 @@ const reportsService = implement(reportsContract, {
         message: 'Request deadline budget exhausted',
       });
     }
-    return downstream.list.withOptions(remaining !== undefined ? { timeout: remaining } : {});
+    return downstream.list.withOptions(
+      remaining !== undefined ? { timeout: remaining, propagateDeadline: true } : {},
+    );
   },
   generate: async (ctx) => {
     await downstream.generate.withOptions({ id: ctx.params.id }, { timeout: 5_000 });

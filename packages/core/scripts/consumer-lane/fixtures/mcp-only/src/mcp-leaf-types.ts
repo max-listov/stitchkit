@@ -10,6 +10,7 @@ import {
   type RuntimeToolDefinition,
   type RuntimeToolDefinitionWithOutput,
 } from 'stitchkit/tools/mcp';
+import { createToolkit, type Toolkit } from 'stitchkit/tools/toolkit';
 import { z } from 'zod';
 
 const input = z.object({ value: z.number() });
@@ -40,9 +41,21 @@ const config: McpHandlerConfig<{ id: string }> = {
 const handler = createMcpHandler(config);
 const route = createMcpHttpRoute({ path: '/mcp', handler });
 const server = buildMcpServer(config, { id: 'reader' });
+const toolkit: Toolkit<{ userId: string }> = createToolkit<{ userId: string }>();
+const toolkitHandler = toolkit.createMcpHandler({
+  ...config,
+  context: (auth) => ({ userId: auth.id }),
+});
+const toolkitAgentTools = toolkit.mountAgentTools({
+  access: { open: 'local-operator' },
+  context: { userId: 'reader' },
+  runtimeTools: [registered],
+});
 const sdkResult: CallToolResult = { content: [] };
 void route;
 void server;
+void toolkitHandler;
+void toolkitAgentTools;
 void sdkResult;
 
 // @ts-expect-error The output schema retains its numeric field.
@@ -65,6 +78,13 @@ const wrongPresenter: NonNullable<Definition['present']>['mcp'] = ({
 }) => ({ content: [{ type: 'text', text: String(missing) }] });
 // @ts-expect-error Erased registration cannot be invoked without canonical schema parsing.
 registered.handler({ input: { value: 1 } });
+// @ts-expect-error Toolkit stays free of the AI SDK mountAgent adapter (ADR 0338).
+const removedMountAgent = toolkit.mountAgent;
+toolkit.createMcpHandler({
+  ...config,
+  // @ts-expect-error Toolkit pins context return type against { userId: string }.
+  context: () => ({ userId: 42 }),
+});
 void wrongHandler;
 void wrongContent;
 void missingContent;
@@ -72,3 +92,4 @@ void wrongMetadata;
 void wrongText;
 void wrongErrorState;
 void wrongPresenter;
+void removedMountAgent;

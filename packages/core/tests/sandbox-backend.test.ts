@@ -3,8 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bubblewrapArgs } from '../src/agent-runtime/sandbox-bubblewrap-args';
-import { sandboxPath } from '../src/agent-runtime/sandbox-session';
+import { bubblewrapArgs } from '../src/agent-runtime/sandbox/sandbox-bubblewrap-args';
+import { sandboxPath } from '../src/agent-runtime/sandbox/sandbox-session';
 import {
   createBubblewrapSandboxBackend,
   SandboxError,

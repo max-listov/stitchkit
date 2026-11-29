@@ -6,7 +6,7 @@ import {
   createBunSqliteAgentRuntimeStore,
   createSqliteAgentRuntimeStore,
   type SqliteDatabase,
-} from '../src/agent-runtime/sqlite-bun';
+} from '../src/agent-runtime/stores/sqlite-bun';
 import {
   AgentConversationPurgedError,
   purgeAgentConversation,

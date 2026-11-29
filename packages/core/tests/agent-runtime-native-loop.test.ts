@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
   AgentInvalidToolApprovalSignatureError,
@@ -9,8 +10,8 @@ import {
   evaluateToolApprovalPolicy,
   signToolApproval,
   verifyToolApprovalSignature,
-} from '../src/agent-runtime/run-approval';
-import { createRunHistoryProjection } from '../src/agent-runtime/run-prompt-history';
+} from '../src/agent-runtime/loop/run-approval';
+import { createRunHistoryProjection } from '../src/agent-runtime/loop/run-prompt-history';
 import {
   AgentInvalidToolInputError,
   type AgentModelDriver,
@@ -27,6 +28,7 @@ import {
   type AgentUsage,
   type ComposedAgentPrompt,
   carriedToolWork,
+  completeText,
   createAgentObservability,
   createAgentRuntime,
   createMemoryAgentRuntimeStore,
@@ -1193,7 +1195,7 @@ describe('A7, B3, B7 & prepareStep hygiene', () => {
     ).toBe(true);
   });
 
-  test('prepareStep forwards responseFormat/cacheControl/activeTools without leaking instructions and skips empty system messages', async () => {
+  test('prepareStep carries instructions sticky across steps, forwards responseFormat/cacheControl/activeTools per-step, and skips empty system messages', async () => {
     // Empty instructions with durableSystem must NOT emit `{ role: 'system', content: '' }`.
     const emptyDriver = createScriptedModelDriver({
       steps: [[{ type: 'text-delta', id: 't1', delta: 'ok' }, finish('stop')]],
@@ -1236,16 +1238,20 @@ describe('A7, B3, B7 & prepareStep hygiene', () => {
     });
 
     const seenActive: Array<readonly string[]> = [];
+    const seenPromptState: Array<{ initial: unknown; current: unknown }> = [];
+    const store = createMemoryAgentRuntimeStore();
     const { runtime } = makeRuntime({
       driver,
       tools,
+      store,
       instructions: 'Base sys',
       loop: {
-        prepareStep: ({ stepNumber, activeTools }) => {
+        prepareStep: ({ stepNumber, activeTools, initialInstructions, instructions }) => {
           seenActive.push([...activeTools]);
+          seenPromptState.push({ initial: initialInstructions, current: instructions });
           if (stepNumber === 0) {
             return {
-              instructions: 'Step 0 only',
+              instructions: 'Step 0 sticky',
               cacheControl: { type: 'ephemeral', ttl: '5m' },
             };
           }
@@ -1259,15 +1265,33 @@ describe('A7, B3, B7 & prepareStep hygiene', () => {
     const res = await runtime.submit(userInput('conv-prep-hygiene', 'go')).result;
     expect(res.reason).toBe('success');
     expect(seenActive).toEqual([['a'], ['a']]);
+    expect(seenPromptState).toEqual([
+      { initial: 'Base sys', current: 'Base sys' },
+      { initial: 'Base sys', current: 'Step 0 sticky' },
+    ]);
     expect(driver.requests[0]?.instructions).toEqual([
-      { role: 'system', content: 'Step 0 only' },
+      { role: 'system', content: 'Step 0 sticky' },
     ]);
     expect(driver.requests[0]?.cacheControl).toEqual({ type: 'ephemeral', ttl: '5m' });
-    // Step 0 override must NOT leak to Step 1.
+    // Step 0 instructions stay sticky into Step 1 while per-step cacheControl resets.
     expect(driver.requests[1]?.instructions).toEqual([
-      { role: 'system', content: 'Base sys' },
+      { role: 'system', content: 'Step 0 sticky' },
     ]);
+    expect(driver.requests[1]?.cacheControl).toBeUndefined();
     expect(driver.requests[1]?.responseFormat).toEqual({ type: 'json-object' });
+    const reqEvents = (
+      await store.readEvents({ conversationId: 'conv-prep-hygiene', limit: 50 })
+    ).items.filter((e) => e.kind === 'provider/request');
+    const expectedSha = createHash('sha256').update('Step 0 sticky').digest('hex');
+    expect(
+      reqEvents.map((e) =>
+        typeof e.payload === 'object' &&
+        e.payload !== null &&
+        'instructionsSha256' in e.payload
+          ? e.payload.instructionsSha256
+          : undefined,
+      ),
+    ).toEqual([expectedSha, expectedSha]);
   });
 });
 
@@ -1698,6 +1722,7 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
           { type: 'tool-call', toolCallId: 'c-refuse', toolName: 'secretTool', input: '{}' },
           finish('tool-calls'),
         ],
+        [{ type: 'text-delta', id: 't2', delta: 'Recovered cleanly.' }, finish('stop')],
       ],
     });
     const fallbackDriver = createScriptedModelDriver({
@@ -1708,7 +1733,6 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
           { type: 'tool-call', toolCallId: 'c-step1', toolName: 'secretTool', input: '{}' },
           finish('tool-calls'),
         ],
-        [{ type: 'text-delta', id: 't2', delta: 'Recovered cleanly.' }, finish('stop')],
       ],
     });
 
@@ -1772,12 +1796,14 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       ],
     });
 
-    // prepareStep driver switch attributes actual fallback model in spend, ledger, observe, and subsequent prepareStep.
+    // prepareStep driver switch applies to that single step only and reverts on the next step.
     expect(driversSeenInPrepare).toEqual([
       '0:scripted/scripted-1',
       '1:scripted/scripted-1',
-      '2:anthropic/claude-sonnet-fallback',
+      '2:scripted/scripted-1',
     ]);
+    expect(primaryDriver.requests).toHaveLength(2);
+    expect(fallbackDriver.requests).toHaveLength(1);
     expect(spends[0]).toMatchObject({
       phase: 'step',
       model: 'scripted-1',
@@ -1787,6 +1813,11 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       phase: 'step',
       model: 'claude-sonnet-fallback',
       provider: { key: 'anthropic' },
+    });
+    expect(spends[2]).toMatchObject({
+      phase: 'step',
+      model: 'scripted-1',
+      provider: { key: 'scripted' },
     });
     const ledgerEvents = (
       await store.readEvents({ conversationId: 'conv-refuse-switch', limit: 50 })
@@ -1798,11 +1829,7 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
           ? e.payload.modelId
           : undefined,
       );
-    expect(reqModels).toEqual([
-      'scripted-1',
-      'claude-sonnet-fallback',
-      'claude-sonnet-fallback',
-    ]);
+    expect(reqModels).toEqual(['scripted-1', 'claude-sonnet-fallback', 'scripted-1']);
 
     // Recoverable tool-error must NOT leave internalCause on a successful run-terminal event.
     const terminalEvent = observed.find((e) => e.type === 'run-terminal');
@@ -2931,7 +2958,7 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     const primaryDriver = createScriptedModelDriver({
       provider: 'test',
       modelId: 'primary',
-      steps: [],
+      steps: [[{ type: 'text-delta', id: 't2', delta: 'done' }, finish('stop')]],
     });
     const overrideDriver = createScriptedModelDriver({
       provider: 'test',
@@ -2941,7 +2968,6 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
           { type: 'tool-call', toolCallId: 'p1', toolName: 'alpha', input: '{}' },
           finish('tool-calls'),
         ],
-        [{ type: 'text-delta', id: 't2', delta: 'done' }, finish('stop')],
       ],
     });
     const tools = {
@@ -2992,8 +3018,8 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     try {
       const res = await runtime.submit(userInput('conv-prep-all', 'original')).result;
       expect(res.reason).toBe('success');
-      expect(primaryDriver.requests).toHaveLength(0);
-      expect(overrideDriver.requests).toHaveLength(2);
+      expect(overrideDriver.requests).toHaveLength(1);
+      expect(primaryDriver.requests).toHaveLength(1);
       const req0 = overrideDriver.requests[0];
       expect(req0?.instructions).toEqual([
         { role: 'system', content: 'Override instructions' },
@@ -3016,16 +3042,676 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       expect(req0?.providerOptions).toEqual({ openai: { reasoning: { effort: 'low' } } });
       expect(req0?.headers).toEqual({ 'x-step-header': 'step-0' });
 
-      // Step 1 omits per-step overrides: none of step 0's transient overrides leak.
-      const req1 = overrideDriver.requests[1];
-      expect(req1?.instructions).toEqual([{ role: 'system', content: 'Base instructions' }]);
+      // Step 1 omits per-step overrides: driver and transient overrides revert while instructions stay sticky.
+      const req1 = primaryDriver.requests[0];
+      expect(req1?.instructions).toEqual([
+        { role: 'system', content: 'Override instructions' },
+      ]);
       expect(req1?.tools.map((t) => t.name)).toEqual(['alpha', 'beta']);
       expect(req1?.settings).toEqual({});
       expect(req1?.headers).toBeUndefined();
       expect(req1?.toolChoice).toBeUndefined();
       expect(req1?.responseFormat).toBeUndefined();
+      expect(req1?.cacheControl).toBeUndefined();
+      expect(req1?.providerOptions).toBeUndefined();
     } finally {
       await runtime.close();
     }
+  });
+
+  test('prepareStep sticky instructions preserve one-shot continuationInstructions, allow explicit reset, and reset cleanly across retries', async () => {
+    const tools = {
+      ping: makeTool({
+        description: 'Ping',
+        input: z.object({}),
+        execute: async () => ({ pong: true }),
+      }),
+    };
+
+    // 1. Sticky instructions survive across steps, one-shot acceptTerminal continuation does NOT clobber carriedInstructions, and explicit reset works.
+    const primary = createScriptedModelDriver({
+      provider: 'primary',
+      modelId: 'primary-1',
+      steps: [
+        // Step 1 (reverted from tempDriver): emits stop -> triggers acceptTerminal continuation with one-shot instructions
+        [{ type: 'text-delta', id: 't1', delta: 'draft' }, finish('stop')],
+        // Step 2 (continuation step): receives one-shot continuationInstructions, calls tool
+        [
+          { type: 'tool-call', toolCallId: 'c2', toolName: 'ping', input: '{}' },
+          finish('tool-calls'),
+        ],
+        // Step 3: reverts from one-shot continuationInstructions back to sticky carriedInstructions, calls tool
+        [
+          { type: 'tool-call', toolCallId: 'c3', toolName: 'ping', input: '{}' },
+          finish('tool-calls'),
+        ],
+        // Step 4: explicit reset to initialInstructions
+        [{ type: 'text-delta', id: 't4', delta: 'final' }, finish('stop')],
+      ],
+    });
+    const tempDriver = createScriptedModelDriver({
+      provider: 'temp',
+      modelId: 'temp-1',
+      steps: [
+        [
+          { type: 'tool-call', toolCallId: 'c0', toolName: 'ping', input: '{}' },
+          finish('tool-calls'),
+        ],
+      ],
+    });
+
+    const seenInPrepare: Array<{
+      step: number;
+      driver: string;
+      initial: unknown;
+      current: unknown;
+    }> = [];
+    const store = createMemoryAgentRuntimeStore();
+    const runtime = createAgentRuntime({
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+        terminalAcceptance: ({ continuations }) =>
+          (continuations ?? 0) === 0
+            ? {
+                action: 'continue',
+                message: { role: 'user', content: 'Please use ping and finish' },
+                instructions: 'One-shot continuation prompt',
+              }
+            : { action: 'accept' },
+      }),
+      store,
+      models: {
+        resolve: () => ({
+          descriptor: { ...TEST_DESCRIPTOR, provider: 'primary', modelId: 'primary-1' },
+          driver: primary,
+        }),
+      },
+      prompt: () => emptyPrompt('Initial sys'),
+      tools: () => tools,
+      loop: {
+        maxSteps: 6,
+        prepareStep: ({ stepNumber, driver, initialInstructions, instructions }) => {
+          seenInPrepare.push({
+            step: stepNumber,
+            driver: `${driver.provider}/${driver.modelId}`,
+            initial: initialInstructions,
+            current: instructions,
+          });
+          if (stepNumber === 0) {
+            return { driver: tempDriver, instructions: 'Sticky phase 1' };
+          }
+          if (stepNumber === 4) {
+            return { instructions: initialInstructions };
+          }
+          return undefined;
+        },
+      },
+    });
+
+    try {
+      const res = await runtime.submit(userInput('conv-sticky-cont', 'start')).result;
+      expect(res.reason).toBe('success');
+      expect(tempDriver.requests).toHaveLength(1);
+      expect(primary.requests).toHaveLength(4);
+      expect(seenInPrepare).toEqual([
+        {
+          step: 0,
+          driver: 'primary/primary-1',
+          initial: 'Initial sys',
+          current: 'Initial sys',
+        },
+        {
+          step: 1,
+          driver: 'primary/primary-1',
+          initial: 'Initial sys',
+          current: 'Sticky phase 1',
+        },
+        {
+          step: 2,
+          driver: 'primary/primary-1',
+          initial: 'Initial sys',
+          current: 'One-shot continuation prompt',
+        },
+        {
+          step: 3,
+          driver: 'primary/primary-1',
+          initial: 'Initial sys',
+          current: 'Sticky phase 1',
+        },
+        {
+          step: 4,
+          driver: 'primary/primary-1',
+          initial: 'Initial sys',
+          current: 'Sticky phase 1',
+        },
+      ]);
+      expect(tempDriver.requests[0]?.instructions).toEqual([
+        { role: 'system', content: 'Sticky phase 1' },
+      ]);
+      expect(primary.requests.map((r) => r.instructions)).toEqual([
+        [{ role: 'system', content: 'Sticky phase 1' }],
+        [{ role: 'system', content: 'One-shot continuation prompt' }],
+        [{ role: 'system', content: 'Sticky phase 1' }],
+        [{ role: 'system', content: 'Initial sys' }],
+      ]);
+
+      const reqEvents = (
+        await store.readEvents({ conversationId: 'conv-sticky-cont', limit: 50 })
+      ).items.filter((e) => e.kind === 'provider/request');
+      const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+      expect(
+        reqEvents.map((e) =>
+          typeof e.payload === 'object' && e.payload !== null
+            ? {
+                modelId: 'modelId' in e.payload ? e.payload.modelId : undefined,
+                instructionsSha256:
+                  'instructionsSha256' in e.payload ? e.payload.instructionsSha256 : undefined,
+              }
+            : undefined,
+        ),
+      ).toEqual([
+        { modelId: 'temp-1', instructionsSha256: sha('Sticky phase 1') },
+        { modelId: 'primary-1', instructionsSha256: sha('Sticky phase 1') },
+        { modelId: 'primary-1', instructionsSha256: sha('One-shot continuation prompt') },
+        { modelId: 'primary-1', instructionsSha256: sha('Sticky phase 1') },
+        { modelId: 'primary-1', instructionsSha256: sha('Initial sys') },
+      ]);
+    } finally {
+      await runtime.close();
+    }
+
+    // 2. Retry starts clean: carriedInstructions from a failed attempt must NOT leak into the retry attempt.
+    let streamCalls = 0;
+    const retrySeenRequests: AgentModelRequest[] = [];
+    const retryDriver: AgentModelDriver = {
+      provider: 'retry-prov',
+      modelId: 'retry-model',
+      async stream(req) {
+        retrySeenRequests.push(req);
+        streamCalls += 1;
+        if (streamCalls === 1) {
+          throw new AgentProviderError('rate limited', {
+            provider: 'retry-prov',
+            statusCode: 429,
+          });
+        }
+        return {
+          parts: (async function* () {
+            yield { type: 'text-delta' as const, id: 't1', delta: 'recovered' };
+            yield finish('stop');
+          })(),
+        };
+      },
+    };
+    const retrySeenInstructions: unknown[] = [];
+    let prepareInvocations = 0;
+    const { runtime: retryRuntime } = makeRuntime({
+      driver: retryDriver,
+      instructions: 'Clean base',
+      loop: {
+        retry: { maxAttempts: 2, delayMs: () => 1 },
+        prepareStep: ({ instructions }) => {
+          prepareInvocations += 1;
+          retrySeenInstructions.push(instructions);
+          return prepareInvocations === 1 ? { instructions: 'Attempt 1 sticky' } : undefined;
+        },
+      },
+    });
+    try {
+      const retryRes = await retryRuntime.submit(userInput('conv-sticky-retry', 'go')).result;
+      expect(retryRes.reason).toBe('success');
+      expect(retrySeenInstructions).toEqual(['Clean base', 'Clean base']);
+      expect(retrySeenRequests.map((r) => r.instructions)).toEqual([
+        [{ role: 'system', content: 'Attempt 1 sticky' }],
+        [{ role: 'system', content: 'Clean base' }],
+      ]);
+    } finally {
+      await retryRuntime.close();
+    }
+  });
+});
+
+describe('Single retry decision per failed attempt without double usage accounting', () => {
+  test('error part followed by iterator throw decides retry once without doubling discarded usage', async () => {
+    const retryable429 = new AgentProviderError('Rate limited', {
+      provider: 'scripted',
+      statusCode: 429,
+    });
+    let streamCalls = 0;
+    const driver: AgentModelDriver = {
+      provider: 'scripted',
+      modelId: 'scripted-1',
+      async stream() {
+        streamCalls += 1;
+        if (streamCalls === 1) {
+          // Attempt 1, step 0: tool-less step with usage 20/10, continued by protocol.
+          return {
+            parts: (async function* (): AsyncGenerator<AgentModelStreamPart> {
+              yield { type: 'text-delta', id: 't1', delta: 'Draft' };
+              yield { type: 'finish', finishReason: 'stop', usage: usage(20, 10) };
+            })(),
+          };
+        }
+        if (streamCalls === 2) {
+          // Attempt 1, step 1: emits error part and then throws from iterator.
+          return {
+            parts: (async function* (): AsyncGenerator<AgentModelStreamPart> {
+              yield { type: 'error', error: retryable429 };
+              throw retryable429;
+            })(),
+          };
+        }
+        // Attempt 2, step 0: succeeds with final output.
+        return {
+          parts: (async function* (): AsyncGenerator<AgentModelStreamPart> {
+            yield { type: 'text-delta', id: 't2', delta: 'Final' };
+            yield { type: 'finish', finishReason: 'stop', usage: usage(30, 15) };
+          })(),
+        };
+      },
+    };
+
+    const baseStore = createMemoryAgentRuntimeStore();
+    let checkpointCalls = 0;
+    const store: typeof baseStore = {
+      ...baseStore,
+      checkpointRunAssistant: (input) => {
+        checkpointCalls += 1;
+        return baseStore.checkpointRunAssistant(input);
+      },
+    };
+
+    let delayCalls = 0;
+    const discarded: Array<{ attempt: number; reason: string; usage?: AgentUsage }> = [];
+    const { runtime } = makeRuntime({
+      driver,
+      store,
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+        terminalAcceptance: ({ message }) => {
+          const texts = message.parts.filter((p) => p.type === 'text').map((p) => p.text);
+          if (!texts.includes('Final')) {
+            return {
+              action: 'continue',
+              message: { role: 'user', content: 'Produce final answer.' },
+            };
+          }
+          return { action: 'accept' };
+        },
+      }),
+      loop: {
+        retry: {
+          maxAttempts: 3,
+          delayMs: () => {
+            delayCalls += 1;
+            return 0;
+          },
+        },
+        onAttemptDiscarded: (entry) => {
+          discarded.push(entry);
+        },
+      },
+    });
+
+    try {
+      const outcome = await runtime.submit(userInput('conv-single-retry-429', 'go')).result;
+      expect(outcome.reason).toBe('success');
+      expect(streamCalls).toBe(3);
+      expect(delayCalls).toBe(1);
+
+      const events = (
+        await store.readEvents({ conversationId: 'conv-single-retry-429', limit: 50 })
+      ).items;
+      expect(events.filter((e) => e.kind === 'retry/scheduled')).toHaveLength(1);
+      expect(events.filter((e) => e.kind === 'retry/started')).toHaveLength(1);
+
+      expect(discarded).toHaveLength(1);
+      expect(discarded[0]?.attempt).toBe(1);
+      expect(discarded[0]?.reason).toBe('rate-limited');
+      expect(discarded[0]?.usage?.inputTokens.value).toBe(20);
+      expect(discarded[0]?.usage?.outputTokens.value).toBe(10);
+
+      // Total billed usage: attempt 1 step 0 (20/10) + attempt 2 step 0 (30/15).
+      expect(outcome.metrics?.usage.inputTokens.value).toBe(50);
+      expect(outcome.metrics?.usage.outputTokens.value).toBe(25);
+      // Initial draft checkpoint + step 0 finish-step + single retry-reset + attempt 2 finish-step.
+      expect(checkpointCalls).toBe(4);
+    } finally {
+      await runtime.close();
+    }
+  });
+
+  test('non-retryable and exhausted error part followed by iterator throw evaluates policy once without duplicate checkpoints or discards', async () => {
+    const runErrorThenThrowCase = async (options: {
+      conversationId: string;
+      error: AgentProviderError;
+      maxAttempts: number;
+      maxRetryDurationMs?: number;
+      delayReturnMs?: number;
+    }) => {
+      let streamCalls = 0;
+      const driver: AgentModelDriver = {
+        provider: 'scripted',
+        modelId: 'scripted-1',
+        async stream() {
+          streamCalls += 1;
+          return {
+            parts: (async function* (): AsyncGenerator<AgentModelStreamPart> {
+              yield { type: 'error', error: options.error };
+              throw options.error;
+            })(),
+          };
+        },
+      };
+
+      const baseStore = createMemoryAgentRuntimeStore();
+      let checkpointCalls = 0;
+      const store: typeof baseStore = {
+        ...baseStore,
+        checkpointRunAssistant: (input) => {
+          checkpointCalls += 1;
+          return baseStore.checkpointRunAssistant(input);
+        },
+      };
+
+      let delayCalls = 0;
+      const discarded: Array<{ attempt: number; reason: string; usage?: AgentUsage }> = [];
+      const { runtime } = makeRuntime({
+        driver,
+        store,
+        loop: {
+          retry: {
+            maxAttempts: options.maxAttempts,
+            ...(options.maxRetryDurationMs !== undefined && {
+              maxRetryDurationMs: options.maxRetryDurationMs,
+            }),
+            delayMs: () => {
+              delayCalls += 1;
+              return options.delayReturnMs ?? 0;
+            },
+          },
+          onAttemptDiscarded: (entry) => {
+            discarded.push(entry);
+          },
+        },
+      });
+
+      try {
+        const outcome = await runtime.submit(userInput(options.conversationId, 'go')).result;
+        const events = (
+          await store.readEvents({ conversationId: options.conversationId, limit: 50 })
+        ).items;
+        return { outcome, streamCalls, delayCalls, discarded, checkpointCalls, events };
+      } finally {
+        await runtime.close();
+      }
+    };
+
+    // 1. Retry budget exhausted on delayMs > maxRetryDurationMs: decision evaluates ONCE.
+    const budgetExhausted = await runErrorThenThrowCase({
+      conversationId: 'conv-single-retry-budget',
+      error: new AgentProviderError('Rate limited', { provider: 'scripted', statusCode: 429 }),
+      maxAttempts: 3,
+      maxRetryDurationMs: 100,
+      delayReturnMs: 500,
+    });
+    expect(budgetExhausted.outcome.reason).toBe('provider_failure');
+    expect(budgetExhausted.streamCalls).toBe(1);
+    expect(budgetExhausted.delayCalls).toBe(1);
+    expect(budgetExhausted.discarded).toHaveLength(0);
+    // Only the initial assistant draft checkpoint from run acquisition; zero retry-reset checkpoints.
+    expect(budgetExhausted.checkpointCalls).toBe(1);
+    expect(budgetExhausted.events.filter((e) => e.kind.startsWith('retry/'))).toHaveLength(0);
+
+    // 2. Non-retryable 400: never retries, no discard or retry checkpoints.
+    const nonRetryable = await runErrorThenThrowCase({
+      conversationId: 'conv-single-retry-400',
+      error: new AgentProviderError('Bad request', { provider: 'scripted', statusCode: 400 }),
+      maxAttempts: 3,
+    });
+    expect(nonRetryable.outcome.reason).toBe('provider_failure');
+    expect(nonRetryable.streamCalls).toBe(1);
+    expect(nonRetryable.delayCalls).toBe(0);
+    expect(nonRetryable.discarded).toHaveLength(0);
+    expect(nonRetryable.checkpointCalls).toBe(1);
+    expect(nonRetryable.events.filter((e) => e.kind.startsWith('retry/'))).toHaveLength(0);
+
+    // 3. maxAttempts: 1 exhausted: never retries, no discard or retry checkpoints.
+    const attemptsExhausted = await runErrorThenThrowCase({
+      conversationId: 'conv-single-retry-max1',
+      error: new AgentProviderError('Rate limited', { provider: 'scripted', statusCode: 429 }),
+      maxAttempts: 1,
+    });
+    expect(attemptsExhausted.outcome.reason).toBe('provider_failure');
+    expect(attemptsExhausted.streamCalls).toBe(1);
+    expect(attemptsExhausted.delayCalls).toBe(0);
+    expect(attemptsExhausted.discarded).toHaveLength(0);
+    expect(attemptsExhausted.checkpointCalls).toBe(1);
+    expect(attemptsExhausted.events.filter((e) => e.kind.startsWith('retry/'))).toHaveLength(
+      0,
+    );
+  });
+
+  test('negative control: abort after error part initiated draining terminates as interrupted instead of retrying', async () => {
+    const runAbortDuringDrain = async (options: {
+      conversationId: string;
+      throwAfterAbort: boolean;
+    }) => {
+      const retryable429 = new AgentProviderError('Rate limited', {
+        provider: 'scripted',
+        statusCode: 429,
+      });
+      let streamCalls = 0;
+      let stopRun: (() => void) | undefined;
+      const driver: AgentModelDriver = {
+        provider: 'scripted',
+        modelId: 'scripted-1',
+        async stream() {
+          streamCalls += 1;
+          return {
+            parts: (async function* (): AsyncGenerator<AgentModelStreamPart> {
+              yield { type: 'error', error: retryable429 };
+              // Resumed while draining after retryAfterProviderError marked attempt.retrying = true.
+              stopRun?.();
+              if (options.throwAfterAbort) {
+                throw retryable429;
+              }
+            })(),
+          };
+        },
+      };
+
+      const store = createMemoryAgentRuntimeStore();
+      const discarded: Array<{ attempt: number; reason: string }> = [];
+      const { runtime } = makeRuntime({
+        driver,
+        store,
+        loop: {
+          retry: { maxAttempts: 3, delayMs: () => 0 },
+          onAttemptDiscarded: ({ attempt, reason }) => {
+            discarded.push({ attempt, reason });
+          },
+        },
+      });
+      stopRun = () => {
+        runtime.stop(options.conversationId, 'user-interrupt');
+      };
+
+      try {
+        const outcome = await runtime.submit(userInput(options.conversationId, 'go')).result;
+        const events = (
+          await store.readEvents({ conversationId: options.conversationId, limit: 50 })
+        ).items;
+        return { outcome, streamCalls, discarded, events };
+      } finally {
+        await runtime.close();
+      }
+    };
+
+    // 1. Iterator throws after executionSignal aborts during draining: retryAfterProviderError returns false.
+    const threw = await runAbortDuringDrain({
+      conversationId: 'conv-abort-drain-throw',
+      throwAfterAbort: true,
+    });
+    expect(threw.outcome.reason).toBe('interrupted');
+    expect(
+      threw.outcome.message.parts.some(
+        (p) => p.type === 'control' && p.reason === 'run-interrupted',
+      ),
+    ).toBe(true);
+    expect(threw.streamCalls).toBe(1);
+    expect(threw.discarded).toHaveLength(0);
+    expect(threw.events.filter((e) => e.kind === 'retry/started')).toHaveLength(0);
+    expect(threw.events.filter((e) => e.kind === 'retry/scheduled')).toHaveLength(1);
+
+    // 2. Iterator ends cleanly after executionSignal aborts during draining: no discard or retry/started.
+    const ended = await runAbortDuringDrain({
+      conversationId: 'conv-abort-drain-clean',
+      throwAfterAbort: false,
+    });
+    expect(ended.outcome.reason).toBe('interrupted');
+    expect(ended.streamCalls).toBe(1);
+    expect(ended.discarded).toHaveLength(0);
+    expect(ended.events.filter((e) => e.kind === 'retry/started')).toHaveLength(0);
+    expect(ended.events.filter((e) => e.kind === 'retry/scheduled')).toHaveLength(1);
+  });
+
+  test('primitive throws from driver.stream() and stream.parts classify as provider_failure and retry when retryable', async () => {
+    // 1. driver.stream() throwing a non-retryable string primitive classifies as provider_failure.
+    const streamThrowDriver: AgentModelDriver = {
+      provider: 'scripted',
+      modelId: 'scripted-1',
+      async stream() {
+        throw 'upstream exploded';
+      },
+    };
+    const r1 = makeRuntime({ driver: streamThrowDriver });
+    const out1 = await r1.runtime.submit(userInput('conv-prim-stream', 'go')).result;
+    await r1.runtime.close();
+    expect(out1.reason).toBe('provider_failure');
+
+    // 2. stream.parts throwing a non-retryable string primitive classifies as provider_failure.
+    const partsThrowDriver: AgentModelDriver = {
+      provider: 'scripted',
+      modelId: 'scripted-1',
+      async stream() {
+        return {
+          parts: {
+            [Symbol.asyncIterator]() {
+              return {
+                async next(): Promise<IteratorResult<AgentModelStreamPart>> {
+                  throw 'upstream exploded';
+                },
+              };
+            },
+          },
+        };
+      },
+    };
+    const r2 = makeRuntime({ driver: partsThrowDriver });
+    const out2 = await r2.runtime.submit(userInput('conv-prim-parts', 'go')).result;
+    await r2.runtime.close();
+    expect(out2.reason).toBe('provider_failure');
+
+    // 3. driver.stream() throwing a retryable string primitive ('503 service unavailable') retries and succeeds.
+    let streamAttempts = 0;
+    const streamRetryDriver: AgentModelDriver = {
+      provider: 'scripted',
+      modelId: 'scripted-1',
+      async stream() {
+        streamAttempts += 1;
+        if (streamAttempts === 1) throw '503 service unavailable';
+        return {
+          parts: (async function* (): AsyncGenerator<AgentModelStreamPart> {
+            yield { type: 'text-delta', id: 't1', delta: 'recovered-stream' };
+            yield finish('stop');
+          })(),
+        };
+      },
+    };
+    const r3 = makeRuntime({
+      driver: streamRetryDriver,
+      loop: { retry: { maxAttempts: 2, delayMs: () => 0 } },
+    });
+    const out3 = await r3.runtime.submit(userInput('conv-prim-retry-stream', 'go')).result;
+    await r3.runtime.close();
+    expect(out3.reason).toBe('success');
+    expect(streamAttempts).toBe(2);
+
+    // 4. stream.parts throwing a retryable string primitive retries and succeeds.
+    let partsAttempts = 0;
+    const partsRetryDriver: AgentModelDriver = {
+      provider: 'scripted',
+      modelId: 'scripted-1',
+      async stream() {
+        partsAttempts += 1;
+        return {
+          parts: (async function* (): AsyncGenerator<AgentModelStreamPart> {
+            if (partsAttempts === 1) throw '503 service unavailable';
+            yield { type: 'text-delta', id: 't1', delta: 'recovered-parts' };
+            yield finish('stop');
+          })(),
+        };
+      },
+    };
+    const r4 = makeRuntime({
+      driver: partsRetryDriver,
+      loop: { retry: { maxAttempts: 2, delayMs: () => 0 } },
+    });
+    const out4 = await r4.runtime.submit(userInput('conv-prim-retry-parts', 'go')).result;
+    await r4.runtime.close();
+    expect(out4.reason).toBe('success');
+    expect(partsAttempts).toBe(2);
+
+    // 5. completeText retries when driver.stream() throws a retryable string primitive.
+    let completeAttempts = 0;
+    const completeDriver: AgentModelDriver = {
+      provider: 'scripted',
+      modelId: 'scripted-1',
+      async stream() {
+        completeAttempts += 1;
+        if (completeAttempts === 1) throw '503 service unavailable';
+        return {
+          parts: (async function* (): AsyncGenerator<AgentModelStreamPart> {
+            yield { type: 'text-delta', id: 't1', delta: 'standalone-ok' };
+            yield finish('stop');
+          })(),
+        };
+      },
+    };
+    const completed = await completeText({
+      driver: completeDriver,
+      prompt: 'hi',
+      retry: { maxAttempts: 2, delayMs: () => 0 },
+    });
+    expect(completed.text).toBe('standalone-ok');
+    expect(completeAttempts).toBe(2);
+
+    // Negative control: non-provider string throw (from prompt callback) remains runtime_failure.
+    const unusedDriver = createScriptedModelDriver({ steps: [[finish('stop')]] });
+    const rNeg = createAgentRuntime({
+      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      store: createMemoryAgentRuntimeStore(),
+      models: {
+        resolve: () => ({
+          descriptor: {
+            provider: 'scripted',
+            modelId: 'scripted-1',
+            contextWindow: 100_000,
+            capabilities: [],
+          },
+          driver: unusedDriver,
+        }),
+      },
+      prompt: () => {
+        throw 'prompt failed';
+      },
+      tools: () => ({}),
+    });
+    const outNeg = await rNeg.submit(userInput('conv-prim-neg', 'go')).result;
+    await rNeg.close();
+    expect(outNeg.reason).toBe('runtime_failure');
   });
 });

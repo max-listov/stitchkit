@@ -108,7 +108,7 @@ provider-origin by construction; HTTP and stream failures raise `AgentProviderEr
 bounded error/JSON reads, `Retry-After` parsing, secret redaction, O(N) WHATWG SSE decoding with
 keepalive `ping`, surrogate sanitization, orphan tool-call repair, deterministic sorted-key JSON,
 cache-breakpoint budgeting ≤ 4, and provenance-honest usage normalization). Applications bridging
-an AI SDK v4 `LanguageModel` or `ToolSet` use `stitchkit/agent-runtime/ai-sdk` (`fromAiSdkModel`
+an AI SDK (`LanguageModelV4` from `ai@7`) or `ToolSet` use `stitchkit/agent-runtime/ai-sdk` (`fromAiSdkModel`
 calling `model.doStream()` directly and `fromAiSdkTools` normalizing external tool outputs); no
 module in `packages/core/src/` imports `streamText` or `generateText`.
 

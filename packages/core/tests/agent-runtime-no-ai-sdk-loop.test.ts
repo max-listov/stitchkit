@@ -25,7 +25,10 @@ const { checkAgentRuntimeClean, isForbiddenAgentPeerSpecifier, PEER_FREE_AGENT_E
 const SRC = resolve(import.meta.dir, '../src');
 const AGENT_RUNTIME_SRC = join(SRC, 'agent-runtime');
 const FORBIDDEN_AI_SDK_LOOP_APIS = new Set(['streamText', 'generateText']);
-const ALLOWED_AI_SDK_RUNTIME_FILES = new Set(['ai-sdk.ts', 'ai-sdk-convert.ts']);
+const ALLOWED_AI_SDK_RUNTIME_FILES = new Set([
+  'providers/ai-sdk.ts',
+  'providers/ai-sdk-convert.ts',
+]);
 
 function* tsSources(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {

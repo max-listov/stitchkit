@@ -24,7 +24,7 @@ mock.module(
 try {
   const { misspelledContainedSegment } = await import('../../src/internal/contained-files');
   const { ContainedScanBudget, ScanStopped } = await import(
-    '../../src/agent-runtime/contained-scan-budget'
+    '../../src/agent-runtime/coding/contained-scan-budget'
   );
   const budget = new ContainedScanBudget({ maxEntries: 1 });
   let result: string | undefined;

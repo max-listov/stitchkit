@@ -59,38 +59,44 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: 'a scripted test pause',
   },
-  'agent-runtime/children-state.ts': {
-    calls: 2,
-    delays:
-      'constant CHILD_HOST_BOUND_MS: a stop, a probe and every other question to a child host',
-  },
-  'agent-runtime/coordinator.ts': {
+  'agent-runtime/loop/coordinator.ts': {
     calls: 1,
     delays: `close gracePeriodMs, forceTimeoutMs: ${RULE}`,
   },
-  'agent-runtime/fault-bench.ts': {
-    calls: 2,
-    delays:
-      'scripted milliseconds by schema with MAX_TIMER_MS; a token pace from tokensPerSecond',
+  'agent-runtime/loop/invocations.ts': {
+    calls: 1,
+    delays: 'timeoutMs by schema, at most an hour',
   },
-  'agent-runtime/invocations.ts': { calls: 1, delays: 'timeoutMs by schema, at most an hour' },
-  'agent-runtime/openrouter-models.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
-  'agent-runtime/owned-provider-stream.ts': { calls: 1, delays: 'constant cleanup budget' },
-  'agent-runtime/postgres-transactions.ts': { calls: 1, delays: 'jitter under 200 ms' },
-  'agent-runtime/run-step-spend.ts': { calls: 1, delays: `stepSpendTimeoutMs: ${RULE}` },
-  'agent-runtime/run-store-retry.ts': { calls: 1, delays: 'constant retry table' },
-  'agent-runtime/runtime-admission-gate.ts': {
+  'agent-runtime/loop/owned-provider-stream.ts': {
+    calls: 1,
+    delays: 'constant cleanup budget',
+  },
+  'agent-runtime/loop/run-step-spend.ts': { calls: 1, delays: `stepSpendTimeoutMs: ${RULE}` },
+  'agent-runtime/loop/runtime-admission-gate.ts': {
     calls: 1,
     delays: `runtime close forceTimeoutMs: ${RULE}`,
   },
+  'agent-runtime/providers/openrouter-models.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
+  'agent-runtime/run-store-retry.ts': { calls: 1, delays: 'constant retry table' },
   'agent-runtime/runtime-internals.ts': {
     calls: 2,
     delays: `idleTimeoutMs, maxDurationMs: ${RULE}`,
   },
-  'agent-runtime/sandbox-broker.ts': { calls: 1, delays: 'constant' },
-  'agent-runtime/schedules.ts': { calls: 1, delays: 'stepped by scheduleAt' },
+  'agent-runtime/sandbox/sandbox-broker.ts': { calls: 1, delays: 'constant' },
+  'agent-runtime/stores/children-state.ts': {
+    calls: 2,
+    delays:
+      'constant CHILD_HOST_BOUND_MS: a stop, a probe and every other question to a child host',
+  },
+  'agent-runtime/stores/postgres-transactions.ts': { calls: 1, delays: 'jitter under 200 ms' },
+  'agent-runtime/stores/schedules.ts': { calls: 1, delays: 'stepped by scheduleAt' },
   'agent-runtime/terminal-commit.ts': { calls: 1, delays: 'constant retry table' },
-  'agent-runtime/testing.ts': { calls: 1, delays: `race barrier timeoutMs: ${RULE}` },
+  'agent-runtime/testing/fault-bench.ts': {
+    calls: 2,
+    delays:
+      'scripted milliseconds by schema with MAX_TIMER_MS; a token pace from tokensPerSecond',
+  },
+  'agent-runtime/testing/testing.ts': { calls: 1, delays: `race barrier timeoutMs: ${RULE}` },
   'application/admission-run.ts': { calls: 1, delays: `run timeoutMs: ${RULE}` },
   'application/admission.ts': { calls: 1, delays: `drain timeoutMs: ${RULE}` },
   'application/change-subscription.ts': {

@@ -1,4 +1,4 @@
-export { createSandboxCodingTools } from '../../agent-runtime/coding-sandbox';
+export { createSandboxCodingTools } from '../../agent-runtime/coding/coding-sandbox';
 export {
   type AgentSandboxGrade,
   AgentSandboxGradeSchema,
@@ -7,12 +7,12 @@ export {
   missingSandboxRestrictions,
   probeAgentProcessSandbox,
   recordAgentSandboxProbe,
-} from '../../agent-runtime/sandbox';
-export type { SandboxCodingBinding } from '../../agent-runtime/sandbox-binding';
+} from '../../agent-runtime/sandbox/sandbox';
+export type { SandboxCodingBinding } from '../../agent-runtime/sandbox/sandbox-binding';
 export {
   type BubblewrapSandboxConfig,
   createBubblewrapSandboxBackend,
-} from '../../agent-runtime/sandbox-bubblewrap';
+} from '../../agent-runtime/sandbox/sandbox-bubblewrap';
 export {
   type SandboxBackend,
   type SandboxCommand,
@@ -29,8 +29,8 @@ export {
   type SandboxSession,
   type SandboxState,
   SandboxStateSchema,
-} from '../../agent-runtime/sandbox-contract';
-export { buildSeatbeltProfile } from '../../agent-runtime/sandbox-process-macos';
+} from '../../agent-runtime/sandbox/sandbox-contract';
+export { buildSeatbeltProfile } from '../../agent-runtime/sandbox/sandbox-process-macos';
 export {
   type ProcessSandbox,
   type ProcessSandboxBackendKind,
@@ -47,9 +47,9 @@ export {
   ProcessSandboxSpecSchema,
   type ProcessSandboxUnixSocket,
   ProcessSandboxUnixSocketSchema,
-} from '../../agent-runtime/sandbox-process-spec';
+} from '../../agent-runtime/sandbox/sandbox-process-spec';
 export {
   createProcessSandbox,
   probeProcessSandbox,
-} from '../../agent-runtime/sandbox-process-wrapper';
-export { createSandboxSession } from '../../agent-runtime/sandbox-session';
+} from '../../agent-runtime/sandbox/sandbox-process-wrapper';
+export { createSandboxSession } from '../../agent-runtime/sandbox/sandbox-session';

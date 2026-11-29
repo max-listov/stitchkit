@@ -5,8 +5,8 @@ import { z } from 'zod';
 import {
   deferredToolCatalog,
   registerDeferredToolCatalog,
-} from '../src/agent-runtime/deferred-tools-internal';
-import { createStepCallScheduler } from '../src/agent-runtime/run-step-barriers';
+} from '../src/agent-runtime/loop/deferred-tools-internal';
+import { createStepCallScheduler } from '../src/agent-runtime/loop/run-step-barriers';
 import {
   type AgentRuntimeEvent,
   type AgentStepBarriers,
@@ -1648,5 +1648,203 @@ describe('step barriers', () => {
       schemaVersion: 1,
       data: { startKey: 's1', deltaKey: 'd1', endKey: 'e1' },
     });
+  });
+
+  test('stepText after-tools preserves multi-segment text order and provider envelopes around reasoning in parts and stepResponseMessages', async () => {
+    const okTool = defineAgentTool({
+      input: noInput,
+      execute: async () => ({ ok: true }),
+    });
+    const stepUsage = {
+      inputTokens: { value: 10, provenance: 'provider-reported' as const },
+      outputTokens: { value: 5, provenance: 'provider-reported' as const },
+    };
+    const makeMultiSegmentDriver = () =>
+      createScriptedModelDriver({
+        provider: 'openrouter',
+        modelId: 'm',
+        steps: [
+          [
+            {
+              type: 'text-start',
+              id: 't1',
+              provider: { provider: 'openrouter', schemaVersion: 1, data: { seg: 1 } },
+            },
+            { type: 'text-delta', id: 't1', delta: 'first segment' },
+            { type: 'text-end', id: 't1' },
+            { type: 'reasoning-start', id: 'r1' },
+            { type: 'reasoning-delta', id: 'r1', delta: 'middle thinking' },
+            { type: 'reasoning-end', id: 'r1' },
+            {
+              type: 'text-start',
+              id: 't2',
+              provider: { provider: 'openrouter', schemaVersion: 1, data: { seg: 2 } },
+            },
+            { type: 'text-delta', id: 't2', delta: 'second segment' },
+            { type: 'text-end', id: 't2' },
+            { type: 'tool-call', toolCallId: 'c1', toolName: 'okTool', input: '{}' },
+            { type: 'finish', finishReason: 'tool-calls', usage: stepUsage },
+          ],
+          [
+            { type: 'text-start', id: 't3' },
+            { type: 'text-delta', id: 't3', delta: 'final' },
+            { type: 'text-end', id: 't3' },
+            { type: 'finish', finishReason: 'stop', usage: stepUsage },
+          ],
+        ],
+      });
+
+    // 1. Both text segments rewritten: order [text-1', reasoning, text-2', tool-call] preserved in parts AND stepResponseMessages.
+    const driver1 = makeMultiSegmentDriver();
+    const runtime1 = createAgentRuntime({
+      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      store: createMemoryAgentRuntimeStore(),
+      models: {
+        resolve: () => ({
+          descriptor: {
+            provider: 'openrouter',
+            modelId: 'm',
+            contextWindow: 10_000,
+            capabilities: ['tools'],
+          },
+          driver: driver1,
+        }),
+      },
+      prompt: () => ({
+        instructions: 'test',
+        sections: [],
+        instructionTokens: { provenance: 'unavailable' },
+        contextDecision: 'unavailable',
+      }),
+      tools: () => ({ okTool }),
+      loop: {
+        stepBarriers: {
+          stepText: 'after-tools',
+          filterStepText: (raw, ctx) => (ctx.step === 0 ? raw.toUpperCase() : raw),
+        },
+      },
+    });
+    const res1 = await runtime1.submit({
+      conversationId: 'c-multi-seg-rewrite',
+      idempotencyKey: 'k1',
+      context: {},
+      parts: [{ type: 'text', text: 'go' }],
+      metadata: {},
+    }).result;
+    await runtime1.close();
+
+    expect(res1.reason).toBe('success');
+    expect(res1.message.parts.map((p) => p.type)).toEqual([
+      'text',
+      'reasoning',
+      'text',
+      'tool-call',
+      'tool-result',
+      'text',
+    ]);
+    expect(res1.message.parts[0]).toEqual({
+      type: 'text',
+      text: 'FIRST SEGMENT',
+      provider: { provider: 'openrouter', schemaVersion: 1, data: { seg: 1 } },
+    });
+    expect(res1.message.parts[1]).toEqual({ type: 'reasoning', text: 'middle thinking' });
+    expect(res1.message.parts[2]).toEqual({
+      type: 'text',
+      text: 'SECOND SEGMENT',
+      provider: { provider: 'openrouter', schemaVersion: 1, data: { seg: 2 } },
+    });
+
+    const step1Assistant = driver1.requests[1]?.messages.find((m) => m.role === 'assistant');
+    expect(step1Assistant?.role).toBe('assistant');
+    if (step1Assistant?.role === 'assistant' && typeof step1Assistant.content !== 'string') {
+      expect(step1Assistant.content.map((p) => p.type)).toEqual([
+        'text',
+        'reasoning',
+        'text',
+        'tool-call',
+      ]);
+      expect(step1Assistant.content[0]).toEqual({
+        type: 'text',
+        text: 'FIRST SEGMENT',
+        providerOptions: { openrouter: { seg: 1 } },
+      });
+      expect(step1Assistant.content[1]).toEqual({
+        type: 'reasoning',
+        text: 'middle thinking',
+      });
+      expect(step1Assistant.content[2]).toEqual({
+        type: 'text',
+        text: 'SECOND SEGMENT',
+        providerOptions: { openrouter: { seg: 2 } },
+      });
+    }
+
+    // 2. Dropping only the first segment keeps reasoning followed by the rewritten second segment.
+    const driver2 = makeMultiSegmentDriver();
+    const runtime2 = createAgentRuntime({
+      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      store: createMemoryAgentRuntimeStore(),
+      models: {
+        resolve: () => ({
+          descriptor: {
+            provider: 'openrouter',
+            modelId: 'm',
+            contextWindow: 10_000,
+            capabilities: ['tools'],
+          },
+          driver: driver2,
+        }),
+      },
+      prompt: () => ({
+        instructions: 'test',
+        sections: [],
+        instructionTokens: { provenance: 'unavailable' },
+        contextDecision: 'unavailable',
+      }),
+      tools: () => ({ okTool }),
+      loop: {
+        stepBarriers: {
+          stepText: 'after-tools',
+          filterStepText: (raw, ctx) =>
+            ctx.step === 0 ? (raw.includes('first') ? undefined : raw.toUpperCase()) : raw,
+        },
+      },
+    });
+    const res2 = await runtime2.submit({
+      conversationId: 'c-multi-seg-drop-first',
+      idempotencyKey: 'k2',
+      context: {},
+      parts: [{ type: 'text', text: 'go' }],
+      metadata: {},
+    }).result;
+    await runtime2.close();
+
+    expect(res2.reason).toBe('success');
+    expect(res2.message.parts.map((p) => p.type)).toEqual([
+      'reasoning',
+      'text',
+      'tool-call',
+      'tool-result',
+      'text',
+    ]);
+    expect(res2.message.parts[1]).toEqual({
+      type: 'text',
+      text: 'SECOND SEGMENT',
+      provider: { provider: 'openrouter', schemaVersion: 1, data: { seg: 2 } },
+    });
+    const step2Assistant = driver2.requests[1]?.messages.find((m) => m.role === 'assistant');
+    expect(step2Assistant?.role).toBe('assistant');
+    if (step2Assistant?.role === 'assistant' && typeof step2Assistant.content !== 'string') {
+      expect(step2Assistant.content.map((p) => p.type)).toEqual([
+        'reasoning',
+        'text',
+        'tool-call',
+      ]);
+      expect(step2Assistant.content[1]).toEqual({
+        type: 'text',
+        text: 'SECOND SEGMENT',
+        providerOptions: { openrouter: { seg: 2 } },
+      });
+    }
   });
 });

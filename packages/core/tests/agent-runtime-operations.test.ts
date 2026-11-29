@@ -6,7 +6,7 @@ import { setImmediate } from 'node:timers/promises';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV3, MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
 import {
   type AgentCompactionResult,
   type AgentModelDriver,

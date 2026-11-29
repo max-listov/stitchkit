@@ -2,22 +2,22 @@ import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { createAgentSpillStore } from '../src/agent-runtime/spill';
-import { sqlArchive, sqlEvents } from '../src/agent-runtime/sql-events';
-import { sqlHistory } from '../src/agent-runtime/sql-history';
-import { sqlLedger } from '../src/agent-runtime/sql-ledger';
-import { sqlConversationPurge } from '../src/agent-runtime/sql-purge';
-import { scanSqlRecoverable } from '../src/agent-runtime/sql-reads';
-import type { SqlStoreDriver } from '../src/agent-runtime/sql-rows';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
-import { initializeAgentRuntimeSqlite } from '../src/agent-runtime/sqlite-schema';
+import { createAgentSpillStore } from '../src/agent-runtime/stores/spill';
+import { sqlArchive, sqlEvents } from '../src/agent-runtime/stores/sql-events';
+import { sqlHistory } from '../src/agent-runtime/stores/sql-history';
+import { sqlLedger } from '../src/agent-runtime/stores/sql-ledger';
+import { sqlConversationPurge } from '../src/agent-runtime/stores/sql-purge';
+import { scanSqlRecoverable } from '../src/agent-runtime/stores/sql-reads';
+import type { SqlStoreDriver } from '../src/agent-runtime/stores/sql-rows';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
+import { initializeAgentRuntimeSqlite } from '../src/agent-runtime/stores/sqlite-schema';
 import {
   closeSqliteStore,
   createSqliteStoreState,
   runSqliteTransaction,
   sqliteDialect,
-} from '../src/agent-runtime/sqlite-transactions';
-import { eventOnceId } from '../src/agent-runtime/store-event-once';
+} from '../src/agent-runtime/stores/sqlite-transactions';
+import { eventOnceId } from '../src/agent-runtime/stores/store-event-once';
 import {
   type AgentConversationArchive,
   AgentMessageSchema,

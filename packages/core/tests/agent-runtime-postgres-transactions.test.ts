@@ -8,7 +8,7 @@ import {
   initializePostgresAgentStore,
   POSTGRES_AGENT_STORE_SCHEMA_VERSION,
   postgresAgentRuntimeStoreDdl,
-} from '../src/agent-runtime/postgres-schema';
+} from '../src/agent-runtime/stores/postgres-schema';
 import {
   isRetryablePostgresConflict,
   POSTGRES_ISOLATION,
@@ -16,13 +16,13 @@ import {
   postgresErrorState,
   runPostgresTransaction,
   setPostgresTransactionIsolation,
-} from '../src/agent-runtime/postgres-transactions';
-import type { AgentSqlSession } from '../src/agent-runtime/sql-session';
-import { initializeAgentRuntimeSqlite } from '../src/agent-runtime/sqlite-schema';
+} from '../src/agent-runtime/stores/postgres-transactions';
+import type { AgentSqlSession } from '../src/agent-runtime/stores/sql-session';
+import { initializeAgentRuntimeSqlite } from '../src/agent-runtime/stores/sqlite-schema';
 import {
   createSqliteStoreState,
   runSqliteTransaction,
-} from '../src/agent-runtime/sqlite-transactions';
+} from '../src/agent-runtime/stores/sqlite-transactions';
 import type { SqliteDatabase } from '../src/internal/sqlite';
 
 describe('Postgres agent store error classification', () => {

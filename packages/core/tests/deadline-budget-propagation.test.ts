@@ -95,6 +95,7 @@ describe('HTTP client/server deadline budget propagation', () => {
 
     const hopBClient = createClient(hopBContract, {
       baseUrl: 'http://hop-b.local',
+      propagateDeadline: true,
       fetch: (input, init) =>
         hopBHandler(input instanceof Request ? input : new Request(input, init)),
     });
@@ -144,6 +145,7 @@ describe('HTTP client/server deadline budget propagation', () => {
 
     const hopAClient = createClient(hopAContract, {
       baseUrl: 'http://hop-a.local',
+      propagateDeadline: true,
       fetch: (input, init) =>
         hopAHandler(input instanceof Request ? input : new Request(input, init)),
     });
@@ -348,7 +350,7 @@ describe('HTTP client/server deadline budget propagation', () => {
     expect(seenHeaders[3]).toBeNull();
   });
 
-  test('propagateDeadline: false at client level still propagates per-call timeout unless per-call propagateDeadline: false', async () => {
+  test('deadline propagation is explicit opt-in across createHttpClient, createHttpExecutor and createFetchExecutor', async () => {
     const seenHeaders: Array<string | null> = [];
     const customFetch = async (input: string | URL | Request, init?: RequestInit) => {
       const req = input instanceof Request ? input : new Request(input, init);
@@ -359,34 +361,158 @@ describe('HTTP client/server deadline budget propagation', () => {
       });
     };
 
+    const nextHeader = async (call: () => Promise<unknown>): Promise<string | null> => {
+      const before = seenHeaders.length;
+      await call();
+      expect(seenHeaders.length).toBe(before + 1);
+      return seenHeaders[before] ?? null;
+    };
+
+    // 1. Direct createHttpClient: default (unset) and explicit false never auto-propagate on timeout.
+    const httpDefault = createHttpClient({
+      baseUrl: 'http://example.local',
+      timeout: 4_000,
+      fetch: customFetch,
+    });
+    expect(await nextHeader(() => httpDefault.get('hop-b/unbounded'))).toBeNull();
+    expect(
+      await nextHeader(() => httpDefault.get('hop-b/unbounded', { timeout: 5_000 })),
+    ).toBeNull();
+    const httpDefaultOptIn = await nextHeader(() =>
+      httpDefault.get('hop-b/unbounded', { timeout: 5_000, propagateDeadline: true }),
+    );
+    expect(httpDefaultOptIn).not.toBeNull();
+    expect(Number(httpDefaultOptIn)).toBeGreaterThan(0);
+    expect(Number(httpDefaultOptIn)).toBeLessThanOrEqual(5_000);
+
     const httpOptOut = createHttpClient({
       baseUrl: 'http://example.local',
       timeout: 4_000,
       propagateDeadline: false,
       fetch: customFetch,
     });
-    await httpOptOut.get('hop-b/unbounded');
-    await httpOptOut.get('hop-b/unbounded', { timeout: 1_500 });
-    await httpOptOut.get('hop-b/unbounded', { timeout: 1_500, propagateDeadline: false });
+    expect(await nextHeader(() => httpOptOut.get('hop-b/unbounded'))).toBeNull();
+    expect(
+      await nextHeader(() => httpOptOut.get('hop-b/unbounded', { timeout: 1_500 })),
+    ).toBeNull();
+    const httpOptOutOverride = await nextHeader(() =>
+      httpOptOut.get('hop-b/unbounded', { timeout: 1_500, propagateDeadline: true }),
+    );
+    expect(httpOptOutOverride).not.toBeNull();
+    expect(Number(httpOptOutOverride)).toBeGreaterThan(0);
+    expect(Number(httpOptOutOverride)).toBeLessThanOrEqual(1_500);
 
-    const typedOptOut = createClient(hopBContract, {
+    // 2. createClient over createHttpClient (createHttpExecutor): neither contract endpoint.timeout
+    // nor per-call timeout implies propagateDeadline.
+    const typedOverHttpDefault = createClient(hopBContract, httpDefault);
+    expect(await nextHeader(() => typedOverHttpDefault.capped())).toBeNull();
+    expect(
+      await nextHeader(() => typedOverHttpDefault.unbounded.withOptions({ timeout: 5_000 })),
+    ).toBeNull();
+    const typedOverHttpCappedOptIn = await nextHeader(() =>
+      typedOverHttpDefault.capped.withOptions({ propagateDeadline: true }),
+    );
+    expect(typedOverHttpCappedOptIn).not.toBeNull();
+    expect(Number(typedOverHttpCappedOptIn)).toBeGreaterThan(0);
+    expect(Number(typedOverHttpCappedOptIn)).toBeLessThanOrEqual(400);
+    const typedOverHttpCallOptIn = await nextHeader(() =>
+      typedOverHttpDefault.unbounded.withOptions({ timeout: 5_000, propagateDeadline: true }),
+    );
+    expect(typedOverHttpCallOptIn).not.toBeNull();
+    expect(Number(typedOverHttpCallOptIn)).toBeGreaterThan(0);
+    expect(Number(typedOverHttpCallOptIn)).toBeLessThanOrEqual(5_000);
+
+    const httpPropagating = createHttpClient({
+      baseUrl: 'http://example.local',
+      timeout: 4_000,
+      propagateDeadline: true,
+      fetch: customFetch,
+    });
+    const typedOverHttpPropagating = createClient(hopBContract, httpPropagating);
+    const typedOverHttpPropHeader = await nextHeader(() => typedOverHttpPropagating.capped());
+    expect(typedOverHttpPropHeader).not.toBeNull();
+    expect(Number(typedOverHttpPropHeader)).toBeGreaterThan(0);
+    expect(Number(typedOverHttpPropHeader)).toBeLessThanOrEqual(400);
+    expect(
+      await nextHeader(() =>
+        typedOverHttpPropagating.capped.withOptions({ propagateDeadline: false }),
+      ),
+    ).toBeNull();
+
+    // 3. createClient with ClientConfig (createFetchExecutor): exact same opt-in matrix.
+    const typedFetchDefault = createClient(hopBContract, {
+      baseUrl: 'http://example.local',
+      timeout: 4_000,
+      fetch: customFetch,
+    });
+    expect(await nextHeader(() => typedFetchDefault.capped())).toBeNull();
+    expect(
+      await nextHeader(() => typedFetchDefault.unbounded.withOptions({ timeout: 5_000 })),
+    ).toBeNull();
+    const typedFetchCappedOptIn = await nextHeader(() =>
+      typedFetchDefault.capped.withOptions({ propagateDeadline: true }),
+    );
+    expect(typedFetchCappedOptIn).not.toBeNull();
+    expect(Number(typedFetchCappedOptIn)).toBeGreaterThan(0);
+    expect(Number(typedFetchCappedOptIn)).toBeLessThanOrEqual(400);
+    const typedFetchCallOptIn = await nextHeader(() =>
+      typedFetchDefault.unbounded.withOptions({ timeout: 5_000, propagateDeadline: true }),
+    );
+    expect(typedFetchCallOptIn).not.toBeNull();
+    expect(Number(typedFetchCallOptIn)).toBeGreaterThan(0);
+    expect(Number(typedFetchCallOptIn)).toBeLessThanOrEqual(5_000);
+
+    const typedFetchOptOut = createClient(hopBContract, {
       baseUrl: 'http://example.local',
       timeout: 4_000,
       propagateDeadline: false,
       fetch: customFetch,
     });
-    await typedOptOut.unbounded();
-    await typedOptOut.unbounded.withOptions({ timeout: 1_500 });
-    await typedOptOut.unbounded.withOptions({ timeout: 1_500, propagateDeadline: false });
+    expect(await nextHeader(() => typedFetchOptOut.capped())).toBeNull();
+    expect(
+      await nextHeader(() => typedFetchOptOut.unbounded.withOptions({ timeout: 1_500 })),
+    ).toBeNull();
+    const typedFetchOptOutOverride = await nextHeader(() =>
+      typedFetchOptOut.unbounded.withOptions({ timeout: 1_500, propagateDeadline: true }),
+    );
+    expect(typedFetchOptOutOverride).not.toBeNull();
+    expect(Number(typedFetchOptOutOverride)).toBeGreaterThan(0);
+    expect(Number(typedFetchOptOutOverride)).toBeLessThanOrEqual(1_500);
 
-    expect(seenHeaders[0]).toBeNull();
-    expect(Number(seenHeaders[1])).toBeGreaterThan(0);
-    expect(Number(seenHeaders[1])).toBeLessThanOrEqual(1_500);
-    expect(seenHeaders[2]).toBeNull();
-    expect(seenHeaders[3]).toBeNull();
-    expect(Number(seenHeaders[4])).toBeGreaterThan(0);
-    expect(Number(seenHeaders[4])).toBeLessThanOrEqual(1_500);
-    expect(seenHeaders[5]).toBeNull();
+    const typedFetchPropagating = createClient(hopBContract, {
+      baseUrl: 'http://example.local',
+      timeout: 4_000,
+      propagateDeadline: true,
+      fetch: customFetch,
+    });
+    const typedFetchPropHeader = await nextHeader(() => typedFetchPropagating.capped());
+    expect(typedFetchPropHeader).not.toBeNull();
+    expect(Number(typedFetchPropHeader)).toBeGreaterThan(0);
+    expect(Number(typedFetchPropHeader)).toBeLessThanOrEqual(400);
+    expect(
+      await nextHeader(() =>
+        typedFetchPropagating.capped.withOptions({ propagateDeadline: false }),
+      ),
+    ).toBeNull();
+
+    // 4. Local timeout still aborts the call cleanly when propagateDeadline is omitted.
+    let slowHeader: string | null = 'sentinel';
+    const slowFetch = async (input: string | URL | Request, init?: RequestInit) => {
+      const req = input instanceof Request ? input : new Request(input, init);
+      slowHeader = req.headers.get(DEADLINE_BUDGET_HEADER);
+      const signal = init?.signal ?? req.signal;
+      return await new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    };
+    const localOnlyClient = createClient(hopBContract, {
+      baseUrl: 'http://example.local',
+      fetch: slowFetch,
+    });
+    await expect(localOnlyClient.unbounded.withOptions({ timeout: 30 })).rejects.toMatchObject(
+      { code: 'REQUEST_TIMEOUT', status: 0 },
+    );
+    expect(slowHeader).toBeNull();
   });
 
   test('applyOutboundDeadlineHeader never mutates Request headers in place, emits 0 when expired, and recomputes budget on transport retries', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
-import { openRouterProvider } from '../src/agent-runtime/openrouter';
+import { openRouterProvider } from '../src/agent-runtime/providers/openrouter';
 import { mergeModelTotals } from '../src/agent-runtime/runtime-internals';
 import {
   type AgentRunEvent,

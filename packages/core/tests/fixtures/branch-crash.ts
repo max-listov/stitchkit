@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import type { SqliteDatabase } from '../../src/agent-runtime/sqlite';
+import type { SqliteDatabase } from '../../src/agent-runtime/stores/sqlite';
 import { openSqliteStore } from '../support/sqlite-store';
 
 const [filename, pidFile] = process.argv.slice(2);

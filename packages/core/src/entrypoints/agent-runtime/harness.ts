@@ -30,4 +30,4 @@ export {
   type HeadlessAgentHarness,
   type HeadlessAgentHarnessConfig,
   type HeadlessAgentModelResolver,
-} from '../../agent-runtime/harness';
+} from '../../agent-runtime/harness/harness';

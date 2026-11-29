@@ -1,14 +1,21 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
-import { placeholderDeferredSearch } from '../src/agent-runtime/deferred-tool-search';
-import { ranked } from '../src/agent-runtime/deferred-tool-selection';
+import { placeholderDeferredSearch } from '../src/agent-runtime/loop/deferred-tool-search';
+import { ranked } from '../src/agent-runtime/loop/deferred-tool-selection';
+import {
+  chainRepairHooks,
+  markDeferredRepairWrapper,
+} from '../src/agent-runtime/loop/deferred-tools-internal';
 import {
   AgentContextOverflowError,
   type AgentModelDriver,
   type AgentModelRequest,
   type AgentModelStreamPart,
   AgentRunSchema,
+  type AgentToolCallRepairFunction,
+  type AgentToolCallRepairInput,
   type AgentUsage,
+  completeText,
   createAgentRuntime,
   createDeferredAgentToolSurface,
   createMemoryAgentRuntimeStore,
@@ -725,5 +732,229 @@ describe('deferred catalog query semantics', () => {
 
     expect(search.description).toContain('one phrase');
     expect(search.description).toContain('individual words');
+  });
+});
+
+describe('deferred tool repair composition (mounted hook and explicit repairToolCall)', () => {
+  test('preserves inactive-call repair when prepareStep wraps deferred.prepareStep() and when tools are shallow-spread', async () => {
+    const calls: string[] = [];
+    const surfaces: string[][] = [];
+    let step = 0;
+    const driver: AgentModelDriver = {
+      provider: 'test',
+      modelId: 'deferred-tools',
+      async stream(request) {
+        surfaces.push(names(request));
+        step += 1;
+        const parts: AgentModelStreamPart[] =
+          step === 1
+            ? [
+                {
+                  type: 'tool-call',
+                  toolCallId: 'call-inactive',
+                  toolName: 'operation_known',
+                  input: JSON.stringify({ value: 'not-run' }),
+                },
+                { type: 'finish', finishReason: 'tool-calls', usage },
+              ]
+            : [
+                { type: 'text-start', id: 'done' },
+                { type: 'text-delta', id: 'done', delta: 'repaired' },
+                { type: 'text-end', id: 'done' },
+                { type: 'finish', finishReason: 'stop', usage },
+              ];
+        return {
+          parts: {
+            async *[Symbol.asyncIterator]() {
+              for (const part of parts) yield part;
+            },
+          },
+        };
+      },
+    };
+    const deferred = createDeferredAgentToolSurface<{ mode: 'member' | 'broadcast' }>({
+      runtimeTools: [runtimeTool('operation_known', calls)],
+      search: {
+        name: 'tool_search',
+        maxQueryBytes: 128,
+        maxResults: 2,
+        maxResultBytes: 2_048,
+      },
+      activation: { maxSelectedTools: 2, maxActiveTools: 4, maxSchemaBytes: 4_096 },
+    });
+    const innerPrepareStep = deferred.prepareStep();
+    const runtime = createAgentRuntime({
+      protocol,
+      store: createMemoryAgentRuntimeStore(),
+      models: { resolve: () => ({ descriptor, driver }) },
+      prompt: () => ({
+        instructions: 'test',
+        sections: [],
+        instructionTokens: { provenance: 'unavailable' },
+        contextDecision: 'unavailable',
+      }),
+      tools: (context) => ({
+        ...deferred.mount(context, { access: { open: 'local-operator' } }),
+      }),
+      loop: {
+        maxSteps: 3,
+        prepareStep: async (stepInput) => ({
+          ...(await innerPrepareStep(stepInput)),
+          instructions: 'wrapped instructions',
+        }),
+      },
+    });
+    const result = await runtime.submit({
+      conversationId: 'wrapped-prepare-step',
+      idempotencyKey: 'one',
+      context: { mode: 'member' },
+      parts: [{ type: 'text', text: 'call inactive tool' }],
+      metadata: {},
+    }).result;
+    await runtime.close();
+
+    expect(result.reason).toBe('success');
+    const searchResult = result.message.parts.find(
+      (part) => part.type === 'tool-result' && part.toolName === 'tool_search',
+    );
+    expect(searchResult).toMatchObject({
+      type: 'tool-result',
+      outcome: 'success',
+      output: { status: 'SEARCH_REQUIRED', selected: ['operation_known'] },
+    });
+    expect(calls).toEqual([]);
+    expect(surfaces[1]).toContain('operation_known');
+  });
+
+  test('repairs inactive deferred calls in completeText both automatically via mounted tools and via explicit deferred.repairToolCall()', async () => {
+    const calls: string[] = [];
+    const deferred = createDeferredAgentToolSurface<{ mode: 'member' | 'broadcast' }>({
+      runtimeTools: [runtimeTool('operation_known', calls)],
+      search: {
+        name: 'tool_search',
+        maxQueryBytes: 128,
+        maxResults: 2,
+        maxResultBytes: 2_048,
+      },
+      activation: { maxSelectedTools: 2, maxActiveTools: 4, maxSchemaBytes: 4_096 },
+    });
+    const runContext = {
+      context: { mode: 'member' as const },
+      run: AgentRunSchema.parse({
+        schemaVersion: 1,
+        id: 'run-standalone-1',
+        conversationId: 'conv-standalone-1',
+        inputMessageIds: ['msg-in-1'],
+        assistantMessageId: 'msg-out-1',
+        state: 'running',
+        revision: 1,
+        ownerId: 'runtime',
+        createdAt: '2026-08-29T00:00:00.000Z',
+        updatedAt: '2026-08-29T00:00:00.000Z',
+      }),
+      signal: new AbortController().signal,
+      toolFenceLifecycle: { beforeHandle: () => undefined },
+      contextUsage: {
+        contextWindow: 100_000,
+        usedTokens: { provenance: 'unavailable' as const },
+      },
+    };
+    const tools = deferred.mount(runContext, { access: { open: 'local-operator' } });
+
+    // (a) Automatic mounted repair in completeText (no explicit repairToolCall passed).
+    const autoDriver = createScriptedModelDriver({
+      steps: [
+        [
+          {
+            type: 'tool-call',
+            toolCallId: 'c1',
+            toolName: 'operation_known',
+            input: JSON.stringify({ value: 'not-run' }),
+          },
+          { type: 'finish', finishReason: 'tool-calls', usage },
+        ],
+        [
+          { type: 'text-delta', id: 't1', delta: 'auto repaired' },
+          { type: 'finish', finishReason: 'stop', usage },
+        ],
+      ],
+    });
+    const autoResult = await completeText({
+      driver: autoDriver,
+      prompt: 'go',
+      tools,
+      maxSteps: 2,
+      prepareStep: () => ({ activeTools: ['tool_search'] }),
+    });
+    expect(autoResult.text).toBe('auto repaired');
+    expect(autoResult.steps[0]?.toolResults[0]).toMatchObject({
+      toolName: 'tool_search',
+      output: { status: 'SEARCH_REQUIRED', selected: ['operation_known'] },
+    });
+
+    // (b) Explicit deferred.repairToolCall(appRepair) composes application repair first and deduplicates.
+    let appRepairCalls = 0;
+    const explicitDriver = createScriptedModelDriver({
+      steps: [
+        [
+          {
+            type: 'tool-call',
+            toolCallId: 'c2',
+            toolName: 'operation_known',
+            input: JSON.stringify({ value: 'not-run' }),
+          },
+          {
+            type: 'tool-call',
+            toolCallId: 'c3',
+            toolName: 'totally_unknown',
+            input: '{}',
+          },
+          { type: 'finish', finishReason: 'tool-calls', usage },
+        ],
+        [
+          { type: 'text-delta', id: 't2', delta: 'explicit repaired' },
+          { type: 'finish', finishReason: 'stop', usage },
+        ],
+      ],
+    });
+    const explicitResult = await completeText({
+      driver: explicitDriver,
+      prompt: 'go',
+      tools,
+      maxSteps: 2,
+      prepareStep: () => ({ activeTools: ['tool_search'] }),
+      repairToolCall: deferred.repairToolCall(() => {
+        appRepairCalls += 1;
+        return null;
+      }),
+    });
+    expect(explicitResult.text).toBe('explicit repaired');
+    expect(appRepairCalls).toBe(2);
+    expect(explicitResult.steps[0]?.toolResults[0]).toMatchObject({
+      toolName: 'tool_search',
+      output: { status: 'SEARCH_REQUIRED', selected: ['operation_known'] },
+    });
+    expect(calls).toEqual([]);
+  });
+
+  test('chainRepairHooks invokes the wrapped base repair only once when primary wraps secondary', async () => {
+    let baseCalls = 0;
+    const base: AgentToolCallRepairFunction = async () => {
+      baseCalls += 1;
+      return null;
+    };
+    const wrapped = markDeferredRepairWrapper(async (input) => base(input), base);
+    const chained = chainRepairHooks(wrapped, base);
+    expect(chained).toBe(wrapped);
+
+    const sampleInput: AgentToolCallRepairInput = {
+      toolCall: { toolCallId: 'c1', toolName: 'unknown', input: '{}' },
+      tools: {},
+      activeTools: [],
+      messages: [],
+      error: { kind: 'unknown-tool', toolName: 'unknown', cause: new Error('unknown') },
+    };
+    expect(await chained?.(sampleInput)).toBeNull();
+    expect(baseCalls).toBe(1);
   });
 });

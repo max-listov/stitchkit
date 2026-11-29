@@ -8,19 +8,19 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test';
 import { SQL } from 'bun';
+import { AgentMessageSchema, AgentRunSchema } from '../src/agent-runtime/schemas';
 import {
   createPostgresAgentRuntimeStore,
   createPostgresAgentRuntimeStoreDriver,
   type PostgresAgentRuntimeStoreConfig,
-} from '../src/agent-runtime/postgres';
+} from '../src/agent-runtime/stores/postgres';
 import {
   initializePostgresAgentStore,
   POSTGRES_AGENT_STORE_SCHEMA_VERSION,
   postgresAgentRuntimeStoreDdl,
-} from '../src/agent-runtime/postgres-schema';
-import { AgentMessageSchema, AgentRunSchema } from '../src/agent-runtime/schemas';
-import type { AgentSqlSession } from '../src/agent-runtime/sql-session';
-import { createAgentRuntimeStore } from '../src/agent-runtime/store-create';
+} from '../src/agent-runtime/stores/postgres-schema';
+import type { AgentSqlSession } from '../src/agent-runtime/stores/sql-session';
+import { createAgentRuntimeStore } from '../src/agent-runtime/stores/store-create';
 import * as agentRuntimePostgresEntrypoint from '../src/entrypoints/agent-runtime/postgres';
 import { runAgentStoreConformance } from '../src/entrypoints/agent-runtime/testing';
 import type { PostgresSqlParameter } from '../src/internal/postgres-query';

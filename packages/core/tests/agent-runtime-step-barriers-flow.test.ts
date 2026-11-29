@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import { jsonSchema, tool } from 'ai';
 import { z } from 'zod';
-import { createStepCallScheduler } from '../src/agent-runtime/run-step-barriers';
+import { createStepCallScheduler } from '../src/agent-runtime/loop/run-step-barriers';
 import { createToolDependencyResolver } from '../src/entrypoints/agent-runtime';
 import { fromAiSdkTools } from '../src/entrypoints/agent-runtime/ai-sdk';
 import { defineContract } from '../src/entrypoints/contract';

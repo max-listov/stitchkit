@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { recordAgentRetryDecision } from '../src/agent-runtime/retry-policy';
+import { recordAgentRetryDecision } from '../src/agent-runtime/loop/retry-policy';
 import type { RealtimeClientTransport } from '../src/browser/realtime-client';
 import { bindRealtimeClient } from '../src/entrypoints';
 import { createMemoryAgentRuntimeStore } from '../src/entrypoints/agent-runtime';
@@ -349,13 +349,13 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
   // Ages and instants: compared with a clock, never handed to a timer.
   'agent-executor/plan-limits.ts: if (!Number.isFinite(input.maxAgeMs) || input.maxAgeMs < 0) {':
     'an age',
-  'agent-runtime/models.ts: if (!Number.isSafeInteger(policy.maxAgeMs) || policy.maxAgeMs < 0) {':
+  'agent-runtime/providers/models.ts: if (!Number.isSafeInteger(policy.maxAgeMs) || policy.maxAgeMs < 0) {':
     'an age',
   'files/chunk-spool.ts: if (!Number.isSafeInteger(staleAfterMs) || staleAfterMs < 0) {':
     'an age',
   "internal/atomic-staging.ts: assertPositiveSafeInteger('olderThanMs', olderThanMs, RangeError);":
     'an age',
-  "agent-runtime/openrouter-route.ts: assertPositiveSafeInteger('ttlMs', ttlMs);":
+  "agent-runtime/providers/openrouter-route.ts: assertPositiveSafeInteger('ttlMs', ttlMs);":
     'a cache expiry instant',
   "server/oauth/cimd.ts: assertPositiveInteger('cimd.cache.resolutionWindowMs', resolutionWindowMs);":
     'a counting window',
@@ -374,7 +374,7 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
     'a measured freshness',
   "tracking/server/active-interval.ts: if (typeof deltaMs !== 'number' || !Number.isFinite(deltaMs)) return null;":
     'a measured interval',
-  'agent-runtime/provider-failure.ts: Number.isFinite(value.retryAfterMs) &&':
+  'agent-runtime/providers/provider-failure.ts: Number.isFinite(value.retryAfterMs) &&':
     'observed HTTP Retry-After header from provider',
   "observability/event-loop-delay.ts: assertPositiveSafeInteger('windowMs', windowMs);":
     'a window of buckets, bounded by the bucket count',
@@ -387,8 +387,8 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
     'a command budget past the ceiling, stepped by scheduleAt',
   'process/launch.ts: assertPositiveSafeInteger(`Command ${name} deadline`, value, RangeError);':
     'a native command budget, stepped by scheduleAt in process/group.ts',
-  "agent-runtime/schedule-records.ts: assertPositiveSafeInteger('Schedule delay', delay);":
-    'a durable schedule, stepped by scheduleAt in agent-runtime/schedules.ts',
+  "agent-runtime/stores/schedule-records.ts: assertPositiveSafeInteger('Schedule delay', delay);":
+    'a durable schedule, stepped by scheduleAt in agent-runtime/stores/schedules.ts',
   // A domain range inside the timer range, answered with the owner's own error.
   'application/watch-hub-core.ts: if (!Number.isInteger(config.reconcileIntervalMs) ||':
     'a domain range of 10 to 3 600 000 ms',

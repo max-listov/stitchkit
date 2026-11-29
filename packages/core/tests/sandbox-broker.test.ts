@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSandboxBroker } from '../src/agent-runtime/sandbox-broker';
-import { SandboxError } from '../src/agent-runtime/sandbox-contract';
+import { createSandboxBroker } from '../src/agent-runtime/sandbox/sandbox-broker';
+import { SandboxError } from '../src/agent-runtime/sandbox/sandbox-contract';
 
 const MAX = 1_048_576;
 const cleanups: Array<() => Promise<void> | void> = [];

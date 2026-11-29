@@ -189,8 +189,8 @@ export interface HttpClientConfig {
   release?: { observe(buildId: string | null): void };
   /**
    * Emit the remaining relative call deadline in `x-stitchkit-timeout-ms` on every request
-   * (recomputed on transport retries). A caller-set header wins. Default `false`; per-call
-   * `options.timeout` propagates automatically unless `propagateDeadline: false`.
+   * (recomputed on transport retries). A caller-set header wins. Default `false` — explicit
+   * opt-in only; neither `config.timeout` nor per-call `options.timeout` enables propagation.
    */
   propagateDeadline?: boolean;
   /**
@@ -205,7 +205,10 @@ export interface HttpClientConfig {
 export interface RequestOptions {
   params?: Record<string, ParamValue | ParamArrayValue>;
   timeout?: number;
-  /** Override client-level `propagateDeadline` for this request. */
+  /**
+   * Override client-level `propagateDeadline` for this request. Defaults to the client's
+   * `propagateDeadline` setting (`false` by default); setting `timeout` alone never enables it.
+   */
   propagateDeadline?: boolean;
   signal?: AbortSignal;
   /**
@@ -252,9 +255,7 @@ function resolveOutboundDeadlineAt(
   config: HttpClientConfig,
   effectiveTimeoutMs: number,
 ): number | undefined {
-  const shouldPropagate =
-    options.propagateDeadline ??
-    (options.timeout !== undefined ? true : (config.propagateDeadline ?? false));
+  const shouldPropagate = options.propagateDeadline ?? config.propagateDeadline ?? false;
   return shouldPropagate ? performance.now() + effectiveTimeoutMs : undefined;
 }
 

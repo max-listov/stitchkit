@@ -2,8 +2,9 @@
 title: "ADR 0017 — Typed tool-path context via createToolkit"
 type: decision
 status: accepted
+amendedBy: ["0338"]
 created: 2026-05-29
-updated: 2026-05-29
+updated: 2026-11-29
 ---
 
 # ADR 0017 — Typed tool-path context via `createToolkit`
@@ -36,9 +37,11 @@ fullstack-type-safety pitch leaks on the tool side. Adding the CLI transport
 
 **Add a typed factory that mirrors `createImplement`, leave the loose path
 intact.** `createToolkit<AppContext>()` fixes the context shape once and returns
-context-pinned `mountMcp` / `mountAgent` / `buildMcpServer` / `createMcpHandler`
-/ `createStdioMcpServer` / `createCli` — each with its injected `context` (and
-`ToolExtend.resolve`) checked against `AppContext`:
+context-pinned `mountMcp` / `mountAgent` (amended by ADR 0338: `mountAgent` is
+removed from `createToolkit` so `stitchkit/tools/toolkit` stays free of the `ai`
+peer; use `mountAgentTools` or `stitchkit/tools/agent`) / `buildMcpServer` /
+`createMcpHandler` / `createStdioMcpServer` / `createCli` — each with its
+injected `context` (and `ToolExtend.resolve`) checked against `AppContext`:
 
 ```ts
 const tools = createToolkit<{ user: User }>();

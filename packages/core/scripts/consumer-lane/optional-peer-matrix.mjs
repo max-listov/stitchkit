@@ -265,18 +265,32 @@ console.log('handler browser: ok');`,
   {
     id: 'tools-toolkit',
     subpath: './tools/toolkit',
-    fixture: 'full',
-    installedPeers: FIXTURE_PEERS.full,
+    fixture: 'mcp-only',
+    installedPeers: FIXTURE_PEERS['mcp-only'],
     target: 'bun',
-    source: featureSource('stitchkit/tools/toolkit', 'createToolkit'),
-    runtimePeers: ['@modelcontextprotocol/server', 'ai'],
-    declarationPeers: ['@modelcontextprotocol/server', 'ai'],
+    source: `import { createToolkit } from 'stitchkit/tools/toolkit';
+const toolkit = createToolkit<{ userId: string }>();
+const handler = toolkit.createMcpHandler({
+  serverInfo: { name: 'toolkit-mcp-only', version: '1' },
+  access: { open: 'local-operator' },
+  services: [],
+  auth: () => ({ id: 'reader' }),
+  context: (auth) => ({ userId: auth.id }),
+});
+if (typeof handler.fetch !== 'function' || typeof toolkit.mountAgentTools !== 'function') {
+  throw new Error('tools-toolkit surface incomplete');
+}
+await handler.close();
+console.log('tools-toolkit: ok');
+`,
+    runtimePeers: ['@modelcontextprotocol/server'],
+    declarationPeers: ['@modelcontextprotocol/server'],
     execute: true,
     missingPeer: {
       fixture: 'minimal',
       command: ['node', 'src/missing-toolkit-peer.mjs'],
       expected: ['Cannot find package'],
-      expectedAny: ["'ai'", "'@modelcontextprotocol/server'"],
+      expectedAny: ["'@modelcontextprotocol/server'"],
     },
   },
   {

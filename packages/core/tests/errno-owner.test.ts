@@ -17,7 +17,8 @@ const NOT_A_SYSTEM_ERROR_CODE: Readonly<Record<string, string>> = {
     'the code of a realtime rejection or domain error a probe reports, of any type, as text',
   'telegram/not-dispatched.ts':
     "stitchkit's own TELEGRAM_NOT_DISPATCHED marker, recognised across realms and wrappers",
-  'agent-runtime/postgres-transactions.ts': 'the Prisma error code (P2010, P2034) of a cause',
+  'agent-runtime/stores/postgres-transactions.ts':
+    'the Prisma error code (P2010, P2034) of a cause',
   'realtime/rejected-frame.ts': 'the code field of an issue inside a rejected realtime frame',
   'contract/operation-refusals.ts':
     'the code a defineErrors factory carries, read to check a refuses entry is a declaration',

@@ -1,5 +1,66 @@
 # Upgrading stitchkit
 
+## Unreleased migration: explicit-deadline-propagation-and-peer-free-toolkit
+
+### explicit-deadline-propagation
+
+**Who must act:** applications relying on per-call `timeout` or contract `endpoint.timeout` in `createHttpClient` or `createClient` to emit the outbound `x-stitchkit-timeout-ms` deadline budget header without setting `propagateDeadline: true`.
+
+In `0.135.0` (ADR 0337), `timeout` and contract `endpoint.timeout` bound the local client request only and no longer implicitly send `x-stitchkit-timeout-ms` (which triggered unexpected CORS preflights on third-party origins). Opt in explicitly at the client or call site:
+
+```ts
+// Before (implicitly emitted x-stitchkit-timeout-ms when timeout was set)
+const http = createHttpClient({ baseUrl: '/api' });
+await http.get('/reports', { timeout: 5_000 });
+const api = createClient(reportsContract, { baseUrl: 'https://downstream.example' });
+await api.reports.list.withOptions({ timeout: 5_000 });
+
+// After (explicit opt-in at client or call level)
+const http = createHttpClient({ baseUrl: '/api', propagateDeadline: true });
+await http.get('/reports', { timeout: 5_000 });
+// Or per call:
+await api.reports.list.withOptions({ timeout: 5_000, propagateDeadline: true });
+```
+
+### toolkit-without-ai-peer
+
+**Who must act:** applications calling `toolkit.mountAgent(...)` on an instance returned by `createToolkit<AppContext>()` from `stitchkit/tools/toolkit`.
+
+In `0.135.0` (ADR 0338), `createToolkit` drops `mountAgent` so `stitchkit/tools/toolkit` never imports `ai` and installs cleanly with only `@modelcontextprotocol/server`. Replace `toolkit.mountAgent(...)` with peer-free `toolkit.mountAgentTools(...)`, or import `mountAgent` directly from `stitchkit/tools/agent` when driving a Vercel AI SDK loop:
+
+```ts
+// Before
+const tools = createToolkit<AppContext>();
+const sdkTools = tools.mountAgent(services, { context, access });
+
+// After (peer-free StitchKit agent-runtime)
+const tools = createToolkit<AppContext>();
+const agentTools = tools.mountAgentTools(services, { context, access });
+
+// After (Vercel AI SDK loop)
+import { mountAgent } from 'stitchkit/tools/agent';
+const sdkTools = mountAgent(services, { context, access });
+```
+
+### openrouter-separated-cache-write-price-ceiling
+
+**Who must act:** applications using `evaluateOpenRouterModelAdmission`, `listOpenRouterModels`, or `resolveOpenRouterModelCeiling` from `stitchkit/agent-runtime/openrouter` that relied on `maxPromptUsdPerMillion` rejecting expensive cache-write rates or on `listOpenRouterModels` ignoring tiered prompt ceilings.
+
+In `0.135.0`, `promptUsdPerMillion` ceilings and `maxPromptUsdPerMillion` check prompt rates only (including conditional tiers), while 5m/1h cache-write rates have their own `cacheWriteUsdPerMillion` ceiling and `maxCacheWriteUsdPerMillion` limit shared identically by admission and catalog filtering:
+
+```ts
+// Before (maxPromptUsdPerMillion also rejected cacheWrite/cacheWrite1h in admission only)
+evaluateOpenRouterModelAdmission({ snapshot, modelId, policy: { maxPromptUsdPerMillion: 6 } });
+
+// After (declare explicit cache-write cap when desired; both admission and listOpenRouterModels share semantics)
+evaluateOpenRouterModelAdmission({
+  snapshot,
+  modelId,
+  policy: { maxPromptUsdPerMillion: 6, maxCacheWriteUsdPerMillion: 6 },
+});
+listOpenRouterModels(snapshot, { maxPromptUsdPerMillion: 6, maxCacheWriteUsdPerMillion: 6 });
+```
+
 ## Released migration: 0.134.0
 
 ### agent-runtime-native-model-port

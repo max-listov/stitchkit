@@ -7,7 +7,7 @@ import { z } from 'zod';
 import {
   createBunSqliteAgentRuntimeStore,
   type SqliteAgentRuntimeStore,
-} from '../src/agent-runtime/sqlite-bun';
+} from '../src/agent-runtime/stores/sqlite-bun';
 import { AgentMessageSchema, AgentRunSchema } from '../src/entrypoints/agent-runtime';
 
 const paths: string[] = [];

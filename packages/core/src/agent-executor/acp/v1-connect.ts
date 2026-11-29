@@ -412,11 +412,13 @@ export async function connectAcp(
 
 export type AcpConnection = Awaited<ReturnType<typeof connectAcp>>;
 
-/** Whether the agent declared a session capability (`resume`, `load`, `list`, `close`, `delete`): `{}` or `true`. */
+/** Whether the agent declared a session capability (`resume`, `load`, `list`, `close`, `delete`): `{}` or `true` (and for `load`, top-level `loadSession: true` unless `sessionCapabilities.load` is `false`). */
 export function acpCan(
   connection: AcpConnection,
   capability: 'resume' | 'load' | 'list' | 'close' | 'delete',
 ): boolean {
-  const value = connection.initialized.agentCapabilities?.sessionCapabilities?.[capability];
-  return value !== undefined && value !== null && value !== false;
+  const capabilities = connection.initialized.agentCapabilities;
+  const value = capabilities?.sessionCapabilities?.[capability];
+  if (value !== undefined && value !== null) return value !== false;
+  return capability === 'load' && capabilities?.loadSession === true;
 }

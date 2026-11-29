@@ -4,7 +4,7 @@ import {
   normalizeOpenAiJsonSchema,
   prepareAnthropicJsonSchema,
   stripStrictOptionalNulls,
-} from '../src/agent-runtime/provider-json-schema';
+} from '../src/agent-runtime/providers/provider-json-schema';
 import { toJsonSchema } from '../src/json-schema/json-schema';
 
 describe('normalizeOpenAiJsonSchema (strict and loose modes)', () => {

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { classRanges } from '../src/agent-runtime/coding-search-class-ranges';
+import { classRanges } from '../src/agent-runtime/coding/coding-search-class-ranges';
 
 const WRITTEN = [
   '[]',

@@ -112,12 +112,13 @@ export interface UploadProgress {
 /** Public per-call options accepted by every typed HTTP endpoint's `withOptions` method. */
 export interface ClientRequestOptions {
   signal?: AbortSignal;
-  /** Per-call timeout override in milliseconds; also propagated as a relative deadline budget unless `propagateDeadline: false`. */
+  /** Per-call local timeout override in milliseconds; does not emit `x-stitchkit-timeout-ms` unless `propagateDeadline: true` is opted in on the client or call. */
   timeout?: number;
   /**
    * Propagate the remaining relative timeout budget in `x-stitchkit-timeout-ms` so downstream
-   * StitchKit servers can bound admission waits and nested hops. Defaults to `true` when per-call
-   * `timeout` is given, otherwise inherits the client's `propagateDeadline` setting (`false` by default).
+   * StitchKit servers can bound admission waits and nested hops. Explicit opt-in: inherits the
+   * client's `propagateDeadline` setting (`false` by default) and is never auto-enabled by
+   * `timeout` or an endpoint's declared `timeout`.
    */
   propagateDeadline?: boolean;
   /**

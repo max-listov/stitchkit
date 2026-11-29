@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { invocationJson } from '../src/agent-runtime/invocation-payload';
+import { invocationJson } from '../src/agent-runtime/loop/invocation-payload';
 import {
   agentSummaryProjection,
   type CompletionInvocationInput,

@@ -4,8 +4,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ShellOutputSchema } from '../src/agent-runtime/coding-tool-contract';
-import type { AgentProcessSandbox, AgentSandboxProcess } from '../src/agent-runtime/sandbox';
+import { ShellOutputSchema } from '../src/agent-runtime/coding/coding-tool-contract';
+import type {
+  AgentProcessSandbox,
+  AgentSandboxProcess,
+} from '../src/agent-runtime/sandbox/sandbox';
 import { createAgentCodingTools } from '../src/entrypoints/agent-runtime/coding-tools';
 import { mountAgent } from '../src/entrypoints/tools/agent';
 

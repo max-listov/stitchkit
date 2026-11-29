@@ -1,13 +1,13 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, spyOn, test } from 'bun:test';
-import { ChildStateEventPayloadSchema } from '../src/agent-runtime/children-contract';
-import { spawnChild } from '../src/agent-runtime/children-spawn';
-import { createChildManagerState } from '../src/agent-runtime/children-state';
+import { ChildStateEventPayloadSchema } from '../src/agent-runtime/stores/children-contract';
+import { spawnChild } from '../src/agent-runtime/stores/children-spawn';
+import { createChildManagerState } from '../src/agent-runtime/stores/children-state';
 import {
   createSqliteAgentRuntimeStore,
   type SqliteDatabase,
   type SqliteValue,
-} from '../src/agent-runtime/sqlite-bun';
+} from '../src/agent-runtime/stores/sqlite-bun';
 import {
   createAgentChildManager,
   createAgentChildTools,

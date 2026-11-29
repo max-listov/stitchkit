@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { createAgentSpillStore } from '../src/agent-runtime/spill';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
+import { createAgentSpillStore } from '../src/agent-runtime/stores/spill';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
 import {
   createMemoryAgentRuntimeStore,
   decodeAgentConversationArchive,

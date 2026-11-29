@@ -1,6 +1,6 @@
 import { appendFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { createBunSqliteAgentRuntimeStore } from '../../src/agent-runtime/sqlite-bun';
+import { createBunSqliteAgentRuntimeStore } from '../../src/agent-runtime/stores/sqlite-bun';
 import { createAgentRuntime, defineAgentProtocol } from '../../src/entrypoints/agent-runtime';
 import { createScriptedModelDriver } from '../../src/entrypoints/agent-runtime/testing';
 import { defineRuntimeTool, mountAgentTools } from '../../src/entrypoints/tools';

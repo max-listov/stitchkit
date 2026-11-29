@@ -149,56 +149,71 @@ export const SUBPART_EXCEPTIONS: readonly {
   reason: string;
 }[] = [
   {
-    file: 'store-archive.ts',
+    file: 'stores/store-archive.ts',
     specifier: './branch-replay',
     reason: BRANCH_IS_A_STORE_OPERATION,
   },
   {
-    file: 'store-branch.ts',
+    file: 'stores/store-branch.ts',
     specifier: './branch-contract',
     reason: BRANCH_IS_A_STORE_OPERATION,
   },
   {
-    file: 'store-branch.ts',
+    file: 'stores/store-branch.ts',
     specifier: './branch-events',
     reason: BRANCH_IS_A_STORE_OPERATION,
   },
   {
-    file: 'store-branch.ts',
+    file: 'stores/store-branch.ts',
     specifier: './branch-identities',
     reason: BRANCH_IS_A_STORE_OPERATION,
   },
   {
-    file: 'store-branch.ts',
+    file: 'stores/store-branch.ts',
     specifier: './branch-refusal',
     reason: BRANCH_IS_A_STORE_OPERATION,
   },
   {
-    file: 'store-branch.ts',
+    file: 'stores/store-branch.ts',
     specifier: './branch-replay',
     reason: BRANCH_IS_A_STORE_OPERATION,
   },
   {
-    file: 'store-branch.ts',
+    file: 'stores/store-branch.ts',
     specifier: './branch-source',
     reason: BRANCH_IS_A_STORE_OPERATION,
   },
   {
-    file: 'store-conformance-branch.ts',
-    specifier: './branch-refusal',
+    file: 'testing/store-conformance-branch.ts',
+    specifier: '../stores/branch-refusal',
     reason: BRANCH_IS_A_STORE_OPERATION,
   },
   {
-    file: 'store-reduce-terminal.ts',
-    specifier: './terminal-status',
+    file: 'stores/store-reduce-terminal.ts',
+    specifier: '../terminal-status',
     reason:
       'the reducer and the run classify a terminal the same way; moved into the store, the classifier would import the run history it reads',
   },
 ];
 
+const SUBDIRECTORIES = new Set([
+  'browser',
+  'coding',
+  'harness',
+  'history',
+  'loop',
+  'providers',
+  'realtime',
+  'sandbox',
+  'stores',
+  'testing',
+]);
+
 /** The sub-part of a file under `agent-runtime/`, or `undefined` for an unknown prefix. */
 export function subpartOf(path: string): string | undefined {
-  const [first] = path.split('/');
+  const segments = path.split('/');
+  const first =
+    segments.length > 1 && SUBDIRECTORIES.has(segments[0] ?? '') ? segments[1] : segments[0];
   const word = (first ?? '').replace(/\.tsx?$/, '').split('-')[0] ?? '';
   const subpart = SYNONYMS[word] ?? word;
   return SUBPARTS.includes(subpart) ? subpart : undefined;

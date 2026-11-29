@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node
 import { createConnection, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { buildLinuxBubblewrapArgs } from '../src/agent-runtime/sandbox-process-linux';
+import { buildLinuxBubblewrapArgs } from '../src/agent-runtime/sandbox/sandbox-process-linux';
 import {
   buildSeatbeltProfile,
   createProcessSandbox,
@@ -605,10 +605,14 @@ describe('long-lived OS process sandbox', () => {
           cwd: unmountedHostDir,
           env: { PATH: '/usr/bin:/bin' },
         });
+        const realBinTrue = await realpath('/bin/true');
         expect(wrapped.args).toContain('--bind');
         expect(wrapped.args).toContain(privateTmp);
         expect(wrapped.args).toContain('/dev/null');
-        expect(wrapped.args).toContain('/bin/true');
+        expect(wrapped.args).toContain(realBinTrue);
+        if (realBinTrue.startsWith('/usr/bin/')) {
+          expect(wrapped.args).toContain(join('/bin', realBinTrue.slice('/usr/bin/'.length)));
+        }
         expect(wrapped.cwd).toBe(workspace);
 
         const res = await runWrapped(wrapped);
@@ -635,6 +639,7 @@ describe('long-lived OS process sandbox', () => {
           profile: 'workspace-strict',
           workspace,
           homeDir: tenantHome,
+          denyPaths: [hostSibling],
           network: 'deny',
         });
 
@@ -647,11 +652,289 @@ describe('long-lived OS process sandbox', () => {
           cwd: workspace,
           env: { PATH: '/usr/bin:/bin' },
         });
+        // Isolated --tmpfs homeDir is not host-backed, so denyPaths inside it must not materialize /dev/null stubs.
+        expect(wrapped.args).not.toContain(hostSibling);
+        // homeDir remains in allMountedRoots for cwd resolution.
+        const homeCwdWrapped = await sandbox.wrapCommand({
+          executable: '/bin/true',
+          args: [],
+          cwd: tenantHome,
+          env: {},
+        });
+        expect(homeCwdWrapped.cwd).toBe(tenantHome);
         const res = await runWrapped(wrapped);
         expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
         const lines = new TextDecoder().decode(res.stdout).trim().split('\n');
         expect(lines).toEqual(['WS_VISIBLE', 'sibling-hidden']);
         expect((await readFile(join(workspace, 'written.txt'), 'utf8')).trim()).toBe('ws-ok');
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    interface BwrapProbeEntry {
+      size: number | string | null;
+      isSocket: boolean | null;
+      read: string | null;
+      readErr: string | null;
+      writeErr: string | null;
+    }
+
+    const bwrapProbeScript = [
+      'import { readFileSync, statSync, writeFileSync } from "node:fs";',
+      'function probe(spec) {',
+      '  const sep = spec.indexOf(":");',
+      '  const mode = spec.slice(0, sep);',
+      '  const target = spec.slice(sep + 1);',
+      '  let size = null; let read = null; let readErr = null; let writeErr = null; let isSocket = null;',
+      '  try { const st = statSync(target); size = st.size; isSocket = st.isSocket(); } catch (e) { size = "ERR:" + (e.code ?? String(e)); }',
+      '  if (mode !== "sock") {',
+      '    try { read = readFileSync(target, "utf8"); } catch (e) { readErr = e.code ?? String(e); }',
+      '  }',
+      '  if (mode === "rw") {',
+      '    try { writeFileSync(target, "MUTATED"); } catch (e) { writeErr = e.code ?? String(e); }',
+      '  }',
+      '  return { size, isSocket, read, readErr, writeErr };',
+      '}',
+      'const results = {};',
+      'for (let i = 1; i < process.argv.length; i += 2) {',
+      '  results[process.argv[i]] = probe(process.argv[i + 1]);',
+      '}',
+      'console.log(JSON.stringify(results));',
+    ].join('\n');
+
+    const runBwrapProbe = async (
+      sandbox: ReturnType<typeof createProcessSandbox>,
+      cwd: string,
+      entries: ReadonlyArray<readonly [string, string]>,
+    ): Promise<Record<string, BwrapProbeEntry>> => {
+      const wrapped = await sandbox.wrapCommand({
+        executable: process.execPath,
+        args: ['-e', bwrapProbeScript, ...entries.flat()],
+        cwd,
+        env: { PATH: '/usr/bin:/bin' },
+      });
+      const res = await runWrapped(wrapped);
+      expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
+      return JSON.parse(new TextDecoder().decode(res.stdout).trim());
+    };
+
+    const expectMaskedFile = (entry: BwrapProbeEntry | undefined) => {
+      expect(entry).toBeDefined();
+      // Under Linux bwrap `--ro-bind /dev/null`, open() fails with EACCES (nodev) or returns 0 bytes.
+      if (entry?.readErr === null) {
+        expect(entry?.read).toBe('');
+      } else {
+        expect(['EACCES', 'EPERM']).toContain(entry?.readErr ?? '');
+        expect(entry?.read).toBeNull();
+      }
+      expect(entry?.size).toBe(0);
+      expect(['EACCES', 'EROFS', 'EPERM']).toContain(entry?.writeErr ?? '');
+    };
+
+    test('masks denyPaths file specified via symlinked parent directory while keeping sibling files readable', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-deny-link-parent-'));
+      try {
+        const realParent = join(root, 'real-parent');
+        const linkParent = join(root, 'link-parent');
+        await mkdir(realParent, { recursive: true });
+        await writeFile(join(realParent, 'secret.txt'), 'TOP-SECRET');
+        await writeFile(join(realParent, 'public.txt'), 'PUBLIC-DATA');
+        await symlink(realParent, linkParent);
+
+        const sandbox = createProcessSandbox({
+          profile: 'workspace-strict',
+          workspace: realParent,
+          readOnlyPaths: [dirname(process.execPath)],
+          denyPaths: [join(linkParent, 'secret.txt')],
+          network: 'deny',
+        });
+        const report = await runBwrapProbe(sandbox, realParent, [
+          ['secret', `rw:${join(realParent, 'secret.txt')}`],
+          ['pub', `r:${join(realParent, 'public.txt')}`],
+        ]);
+        expectMaskedFile(report.secret);
+        expect(report.pub?.read).toBe('PUBLIC-DATA');
+        expect(await readFile(join(realParent, 'secret.txt'), 'utf8')).toBe('TOP-SECRET');
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    test('masks denyPaths file given via real path when workspace is mounted through a symlink', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-deny-link-ws-'));
+      try {
+        const wsReal = join(root, 'ws-real');
+        const wsLink = join(root, 'ws-link');
+        await mkdir(wsReal, { recursive: true });
+        await writeFile(join(wsReal, 'secret.txt'), 'TOP-SECRET');
+        await writeFile(join(wsReal, 'public.txt'), 'PUBLIC-DATA');
+        await symlink(wsReal, wsLink);
+
+        const sandbox = createProcessSandbox({
+          profile: 'workspace-strict',
+          workspace: wsLink,
+          readOnlyPaths: [dirname(process.execPath)],
+          denyPaths: [join(wsReal, 'secret.txt')],
+          network: 'deny',
+        });
+        const report = await runBwrapProbe(sandbox, wsLink, [
+          ['secret', `rw:${join(wsLink, 'secret.txt')}`],
+          ['pub', `r:${join(wsLink, 'public.txt')}`],
+        ]);
+        expectMaskedFile(report.secret);
+        expect(report.pub?.read).toBe('PUBLIC-DATA');
+        expect(await readFile(join(wsReal, 'secret.txt'), 'utf8')).toBe('TOP-SECRET');
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    test('masks symlink to directory with tmpfs, deduplicates child masks under tmpfs, and ignores unmounted symlink targets', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-deny-link-dir-'));
+      try {
+        const dirWs = join(root, 'dir-ws');
+        const secretDir = join(dirWs, 'secret-dir');
+        const nestedDir = join(secretDir, 'nested');
+        const dirLink = join(dirWs, 'dir-link');
+        const unmountedSecret = join(root, 'unmounted.txt');
+        const outsideLink = join(dirWs, 'outside-link');
+        await mkdir(nestedDir, { recursive: true });
+        await writeFile(join(secretDir, 'secret.txt'), 'DIR-SECRET');
+        await writeFile(join(nestedDir, 'deep.txt'), 'DEEP-SECRET');
+        await writeFile(join(dirWs, 'public.txt'), 'PUBLIC-DATA');
+        await writeFile(unmountedSecret, 'UNMOUNTED-SECRET');
+        await symlink('secret-dir', dirLink);
+        await symlink(unmountedSecret, outsideLink);
+
+        const sandbox = createProcessSandbox({
+          profile: 'workspace-strict',
+          workspace: dirWs,
+          readOnlyPaths: [dirname(process.execPath)],
+          denyPaths: [
+            join(nestedDir, 'deep.txt'),
+            dirLink,
+            outsideLink,
+            join(root, 'genuinely-absent.txt'),
+          ],
+          network: 'deny',
+        });
+        const wrapped = await sandbox.wrapCommand({
+          executable: process.execPath,
+          args: ['-e', 'console.log("ok")'],
+          cwd: dirWs,
+          env: { PATH: '/usr/bin:/bin' },
+        });
+        const tmpfsIdx = wrapped.args.indexOf(secretDir);
+        expect(tmpfsIdx).toBeGreaterThan(0);
+        expect(wrapped.args[tmpfsIdx - 1]).toBe('--tmpfs');
+        expect(wrapped.args).not.toContain(join(nestedDir, 'deep.txt'));
+        expect(wrapped.args).not.toContain(outsideLink);
+
+        const report = await runBwrapProbe(sandbox, dirWs, [
+          ['direct', `r:${join(secretDir, 'secret.txt')}`],
+          ['viaLink', `r:${join(dirLink, 'secret.txt')}`],
+          ['deep', `r:${join(nestedDir, 'deep.txt')}`],
+          ['outside', `r:${outsideLink}`],
+          ['pub', `r:${join(dirWs, 'public.txt')}`],
+        ]);
+        expect(report.direct?.readErr).toBe('ENOENT');
+        expect(report.viaLink?.readErr).toBe('ENOENT');
+        expect(report.deep?.readErr).toBe('ENOENT');
+        expect(report.outside?.readErr).toBe('ENOENT');
+        expect(report.pub?.read).toBe('PUBLIC-DATA');
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    test('masks descendant workspace and remapped unixSockets when an ancestor directory is listed in denyPaths', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-deny-ancestor-'));
+      const sockServer = createServer();
+      try {
+        const ancestorRoot = join(root, 'ancestor-real');
+        const ancestorSub = join(ancestorRoot, 'sub');
+        const sockDir = join(ancestorRoot, 'socks');
+        const hostSock = join(sockDir, 'api.sock');
+        const otherRoDir = join(root, 'other-ro');
+        const remappedSock = '/tmp/remapped-api.sock';
+        await mkdir(ancestorSub, { recursive: true });
+        await mkdir(sockDir, { recursive: true });
+        await mkdir(otherRoDir, { recursive: true });
+        await writeFile(join(ancestorSub, 'secret.txt'), 'ANCESTOR-SECRET');
+        await writeFile(join(otherRoDir, 'public.txt'), 'PUBLIC-DATA');
+        await listenUnixSocket(sockServer, hostSock);
+
+        const sandbox = createProcessSandbox({
+          profile: 'workspace-strict',
+          workspace: ancestorSub,
+          readOnlyPaths: [dirname(process.execPath), otherRoDir],
+          unixSockets: [{ hostPath: hostSock, mountPath: remappedSock }],
+          denyPaths: [ancestorRoot],
+          network: 'deny',
+        });
+        const report = await runBwrapProbe(sandbox, ancestorSub, [
+          ['subSecret', `r:${join(ancestorSub, 'secret.txt')}`],
+          ['remappedSock', `sock:${remappedSock}`],
+          ['unmaskedRo', `r:${join(otherRoDir, 'public.txt')}`],
+        ]);
+        expect(report.subSecret?.read).toBeNull();
+        expect(report.subSecret?.readErr).toBe('ENOENT');
+        expect(report.remappedSock?.isSocket).toBe(false);
+        expect(report.remappedSock?.size).toBe(0);
+        expect(report.unmaskedRo?.read).toBe('PUBLIC-DATA');
+        expect(await readFile(join(ancestorSub, 'secret.txt'), 'utf8')).toBe(
+          'ANCESTOR-SECRET',
+        );
+      } finally {
+        sockServer.close();
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    test('fails closed with SANDBOX_UNAVAILABLE on broken symlink or symlink loop in denyPaths', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-deny-failclosed-'));
+      try {
+        const workspace = join(root, 'ws');
+        await mkdir(workspace, { recursive: true });
+        const brokenInside = join(workspace, 'broken-link');
+        const brokenOutside = join(root, 'broken-outside');
+        const loopA = join(workspace, 'loop-a');
+        const loopB = join(workspace, 'loop-b');
+        await symlink(join(root, 'does-not-exist'), brokenInside);
+        await symlink(join(root, 'does-not-exist-2'), brokenOutside);
+        await symlink(loopB, loopA);
+        await symlink(loopA, loopB);
+
+        for (const badDeny of [
+          brokenInside,
+          brokenOutside,
+          loopA,
+          join(loopA, 'secret.txt'),
+        ]) {
+          const sandbox = createProcessSandbox({
+            profile: 'workspace-strict',
+            workspace,
+            denyPaths: [badDeny],
+            network: 'deny',
+          });
+          let caught: unknown;
+          try {
+            await sandbox.wrapCommand({
+              executable: '/bin/true',
+              args: [],
+              cwd: workspace,
+              env: {},
+            });
+          } catch (error) {
+            caught = error;
+          }
+          expect(caught).toBeInstanceOf(SandboxError);
+          if (caught instanceof SandboxError) {
+            expect(caught.code).toBe('SANDBOX_UNAVAILABLE');
+            expect(caught.cause).toBeDefined();
+          }
+        }
       } finally {
         await rm(root, { recursive: true, force: true });
       }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { AppError } from 'stitchkit/contract';
 import { buildMcpServer, createMcpHandler, createMcpHttpRoute } from 'stitchkit/tools/mcp';
+import { createToolkit } from 'stitchkit/tools/toolkit';
 import { z } from 'zod';
 
 const require = createRequire(import.meta.url);
@@ -119,4 +120,31 @@ try {
   await handler.close();
 }
 assert.equal((await handler.fetch(request('tools/list'))).status, 503);
+
+// `stitchkit/tools/toolkit` stays free of `ai` (ADR 0338) and executes in an MCP-only install.
+const toolkit = createToolkit();
+assert.equal('mountAgent' in toolkit, false);
+const toolkitAgentTools = toolkit.mountAgentTools({
+  access: { open: 'local-operator' },
+  runtimeTools: [definition],
+});
+assert.deepEqual(
+  await toolkitAgentTools.double.execute(
+    { value: 4 },
+    { toolCallId: 'tk-mcp-1', messages: [] },
+  ),
+  { doubled: 8 },
+);
+const toolkitHandler = toolkit.createMcpHandler({
+  ...config,
+  context: (auth) => ({ userId: auth.id }),
+});
+try {
+  const response = await toolkitHandler.fetch(request('tools/list'));
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.match(body, /"double"/);
+} finally {
+  await toolkitHandler.close();
+}
 console.log('packed MCP-only leaf: ok');

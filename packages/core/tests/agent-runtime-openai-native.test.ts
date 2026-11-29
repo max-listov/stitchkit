@@ -3,20 +3,20 @@ import { createServer } from 'node:http';
 import type {
   AgentModelRequest,
   AgentModelStreamPart,
-} from '../src/agent-runtime/models-driver';
-import { buildOpenAiRequestBody } from '../src/agent-runtime/openai-messages';
-import { resolveOpenAiPolicy } from '../src/agent-runtime/openai-options';
+} from '../src/agent-runtime/providers/models-driver';
+import { buildOpenAiRequestBody } from '../src/agent-runtime/providers/openai-messages';
+import { resolveOpenAiPolicy } from '../src/agent-runtime/providers/openai-options';
 import {
   decodeOpenAiJsonResponse,
   parseOpenAiError,
-} from '../src/agent-runtime/openai-response';
-import { decodeOpenAiSseStream } from '../src/agent-runtime/openai-sse';
+} from '../src/agent-runtime/providers/openai-response';
+import { decodeOpenAiSseStream } from '../src/agent-runtime/providers/openai-sse';
 import {
   AgentProviderError,
   AgentProviderStreamCutError,
   classifyProviderFailure,
-} from '../src/agent-runtime/provider-failure';
-import { envelopeToProviderOptions } from '../src/agent-runtime/provider-media';
+} from '../src/agent-runtime/providers/provider-failure';
+import { envelopeToProviderOptions } from '../src/agent-runtime/providers/provider-media';
 import { completeText } from '../src/entrypoints/agent-runtime';
 import {
   normalizeOpenAiUsage,

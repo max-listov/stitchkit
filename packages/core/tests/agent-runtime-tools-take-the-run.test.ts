@@ -19,7 +19,7 @@ import {
   createSqliteAgentRuntimeStore,
   type SqliteDatabase,
   type SqliteValue,
-} from '../src/agent-runtime/sqlite-bun';
+} from '../src/agent-runtime/stores/sqlite-bun';
 import {
   type AgentRuntimeRunContext,
   agentGoalStateSlot,

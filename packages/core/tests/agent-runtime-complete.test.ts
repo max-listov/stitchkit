@@ -198,6 +198,7 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
 
     const finishedSteps: AgentStepResult[] = [];
     const seenInstructions: string[] = [];
+    const seenInitialInstructions: unknown[] = [];
 
     const result = await completeText({
       driver,
@@ -205,7 +206,8 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
       messages: [{ role: 'user', content: [{ type: 'text', text: 'Run all tools' }] }],
       tools,
       maxSteps: 4,
-      prepareStep: ({ stepNumber, instructions }) => {
+      prepareStep: ({ stepNumber, initialInstructions, instructions }) => {
+        seenInitialInstructions.push(initialInstructions);
         seenInstructions.push(
           typeof instructions === 'string'
             ? instructions
@@ -229,13 +231,14 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     expect(result.usage.inputTokens).toEqual({ value: 90, provenance: 'computed' });
     expect(result.usage.outputTokens).toEqual({ value: 30, provenance: 'computed' });
 
-    // Step 1 override must NOT leak into Step 2's received instructions.
-    expect(seenInstructions).toEqual(['Base instructions', 'Base instructions']);
+    // Step 0 instruction override stays sticky into Step 1 while initialInstructions stays unchanged.
+    expect(seenInitialInstructions).toEqual(['Base instructions', 'Base instructions']);
+    expect(seenInstructions).toEqual(['Base instructions', 'Step 1 override']);
     expect(driver.requests[0]?.instructions).toEqual([
       { role: 'system', content: 'Step 1 override' },
     ]);
     expect(driver.requests[1]?.instructions).toEqual([
-      { role: 'system', content: 'Base instructions' },
+      { role: 'system', content: 'Step 1 override' },
     ]);
     expect(driver.requests[1]?.tools.map((t) => t.name)).toEqual(['lookup']);
 
@@ -1508,7 +1511,7 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     expect(modelAttempts).toBe(1);
   });
 
-  test('completeText checks !canContinue before stopPolicies, keeps prepareStep.driver sticky, and completeObject handles interrupted + literal schema keys', async () => {
+  test('completeText checks !canContinue before stopPolicies, applies prepareStep.driver per-step, and completeObject handles interrupted + literal schema keys', async () => {
     // 1. Natural finishReason 'stop' must NOT trigger stopPolicies or set stoppedByPolicy.
     let policyEvaluated = false;
     const singleStepDriver = createScriptedModelDriver({
@@ -1538,11 +1541,16 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     expect(policyEvaluated).toBe(false);
     expect(natural.steps[0]?.model).toEqual({ provider: 'primary', modelId: 'm-primary' });
 
-    // 2. prepareStep.driver stays sticky across subsequent steps and is reported on step.model.
+    // 2. prepareStep.driver applies to that single step only and reverts to input.driver on subsequent steps.
     const driverA = createScriptedModelDriver({
       provider: 'prov-a',
       modelId: 'model-a',
-      steps: [],
+      steps: [
+        [
+          { type: 'text-delta', id: 't2', delta: 'from A' },
+          { type: 'finish', finishReason: 'stop', usage: reportedUsage(8, 3) },
+        ],
+      ],
     });
     const driverB = createScriptedModelDriver({
       provider: 'prov-b',
@@ -1552,14 +1560,10 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
           { type: 'tool-call', toolCallId: 'c1', toolName: 'ping', input: '{}' },
           { type: 'finish', finishReason: 'tool-calls', usage: reportedUsage(5, 2) },
         ],
-        [
-          { type: 'text-delta', id: 't2', delta: 'from B' },
-          { type: 'finish', finishReason: 'stop', usage: reportedUsage(8, 3) },
-        ],
       ],
     });
     const seenDriversInPrepare: string[] = [];
-    const stickyRes = await completeText({
+    const perStepDriverRes = await completeText({
       driver: driverA,
       prompt: 'switch',
       maxSteps: 3,
@@ -1576,12 +1580,13 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
         return undefined;
       },
     });
-    expect(driverA.requests).toHaveLength(0);
-    expect(driverB.requests).toHaveLength(2);
-    expect(seenDriversInPrepare).toEqual(['prov-a/model-a', 'prov-b/model-b']);
-    expect(stickyRes.steps.map((s) => s.model)).toEqual([
+    expect(driverB.requests).toHaveLength(1);
+    expect(driverA.requests).toHaveLength(1);
+    expect(perStepDriverRes.text).toBe('from A');
+    expect(seenDriversInPrepare).toEqual(['prov-a/model-a', 'prov-a/model-a']);
+    expect(perStepDriverRes.steps.map((s) => s.model)).toEqual([
       { provider: 'prov-b', modelId: 'model-b' },
-      { provider: 'prov-b', modelId: 'model-b' },
+      { provider: 'prov-a', modelId: 'model-a' },
     ]);
 
     // 3. completeObject maps finishReason: 'interrupted' to AgentStructuredOutputError('interrupted').
@@ -2183,12 +2188,14 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
         }
       },
     });
-    // Intentionally do NOT drain stream1.parts before awaiting stream1.result: must settle promptly without deadlock.
+    // Attach consumer iterator without pulling so floodA fills the 64-item queue and parks on pushWaiters.
+    const iter1 = stream1.parts[Symbol.asyncIterator]();
     await expect(stream1.result).rejects.toBe(onPartErr);
     await expect(
       (async () => {
-        for await (const _part of stream1.parts) {
-          // should reject immediately
+        for (;;) {
+          const next = await iter1.next();
+          if (next.done) break;
         }
       })(),
     ).rejects.toBe(onPartErr);
@@ -2234,11 +2241,13 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
       prompt: 'parallel onInputAvailable fail',
       tools: toolsOnInput,
     });
+    const iter2 = stream2.parts[Symbol.asyncIterator]();
     await expect(stream2.result).rejects.toBe(inputHookErr);
     await expect(
       (async () => {
-        for await (const _part of stream2.parts) {
-          // should reject immediately
+        for (;;) {
+          const next = await iter2.next();
+          if (next.done) break;
         }
       })(),
     ).rejects.toBe(inputHookErr);
@@ -2264,7 +2273,19 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
       prompt: 'flood idle timeout',
       idleTimeoutMs: 25,
     });
+    const iter3 = stream3.parts[Symbol.asyncIterator]();
     await expect(stream3.result).rejects.toMatchObject({
+      name: 'AgentProviderError',
+      failureReason: 'timeout',
+    });
+    await expect(
+      (async () => {
+        for (;;) {
+          const next = await iter3.next();
+          if (next.done) break;
+        }
+      })(),
+    ).rejects.toMatchObject({
       name: 'AgentProviderError',
       failureReason: 'timeout',
     });
@@ -2496,5 +2517,414 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     expect(toModelCalled).toBe(false);
     expect(secondToolCalled).toBe(false);
     expect(emittedTerminal).toEqual([]);
+  });
+
+  test('completeText keeps prepareStep.instructions sticky across steps while reverting prepareStep.driver per-step', async () => {
+    // Step 0 sets sticky instructions + per-step driver; Step 1 inherits sticky instructions with default driver; Step 2 explicitly resets instructions.
+    const defaultDriver = createScriptedModelDriver({
+      provider: 'default-p',
+      modelId: 'default-m',
+      steps: [
+        [
+          { type: 'tool-call', toolCallId: 'c1', toolName: 'stepTool', input: '{}' },
+          { type: 'finish', finishReason: 'tool-calls', usage: reportedUsage(5, 2) },
+        ],
+        [
+          { type: 'text-delta', id: 't2', delta: 'done' },
+          { type: 'finish', finishReason: 'stop', usage: reportedUsage(5, 2) },
+        ],
+      ],
+    });
+    const step0Driver = createScriptedModelDriver({
+      provider: 'override-p',
+      modelId: 'override-m',
+      steps: [
+        [
+          { type: 'tool-call', toolCallId: 'c0', toolName: 'stepTool', input: '{}' },
+          { type: 'finish', finishReason: 'tool-calls', usage: reportedUsage(5, 2) },
+        ],
+      ],
+    });
+    const observedPrepare: Array<{
+      step: number;
+      driver: string;
+      initial: unknown;
+      current: unknown;
+    }> = [];
+    const res = await completeText({
+      driver: defaultDriver,
+      instructions: 'Initial instructions',
+      prompt: 'go',
+      maxSteps: 4,
+      tools: {
+        stepTool: defineAgentTool({
+          description: 'step tool',
+          input: z.object({}),
+          execute: async () => ({ ok: true }),
+        }),
+      },
+      prepareStep: ({ stepNumber, driver, initialInstructions, instructions }) => {
+        observedPrepare.push({
+          step: stepNumber,
+          driver: `${driver.provider}/${driver.modelId}`,
+          initial: initialInstructions,
+          current: instructions,
+        });
+        if (stepNumber === 0) {
+          return { driver: step0Driver, instructions: 'Sticky phase' };
+        }
+        if (stepNumber === 2) {
+          return { instructions: initialInstructions };
+        }
+        return undefined;
+      },
+    });
+    expect(res.text).toBe('done');
+    expect(observedPrepare).toEqual([
+      {
+        step: 0,
+        driver: 'default-p/default-m',
+        initial: 'Initial instructions',
+        current: 'Initial instructions',
+      },
+      {
+        step: 1,
+        driver: 'default-p/default-m',
+        initial: 'Initial instructions',
+        current: 'Sticky phase',
+      },
+      {
+        step: 2,
+        driver: 'default-p/default-m',
+        initial: 'Initial instructions',
+        current: 'Sticky phase',
+      },
+    ]);
+    expect(step0Driver.requests).toHaveLength(1);
+    expect(defaultDriver.requests).toHaveLength(2);
+    expect(step0Driver.requests[0]?.instructions).toEqual([
+      { role: 'system', content: 'Sticky phase' },
+    ]);
+    expect(defaultDriver.requests[0]?.instructions).toEqual([
+      { role: 'system', content: 'Sticky phase' },
+    ]);
+    expect(defaultDriver.requests[1]?.instructions).toEqual([
+      { role: 'system', content: 'Initial instructions' },
+    ]);
+  });
+
+  test('completeObject closeStrictObjectNodes uses structural keyword allowlist and closes nullable object type arrays', async () => {
+    const AllowlistSchema = z
+      .object({
+        nested: z.object({ count: z.number() }).meta({
+          type: ['object', 'null'],
+          example: { type: 'object', properties: { raw: 1 } },
+          'x-template': { type: 'object', properties: { keep: true } },
+          dependencies: {
+            count: ['other'],
+            extra: { type: 'object', properties: { tag: { type: 'string' } } },
+          },
+        }),
+      })
+      .meta({
+        type: ['object', 'null'],
+        'x-root-meta': { type: 'object', properties: { untouched: 1 } },
+      });
+
+    const schemaDriver = createScriptedModelDriver({
+      steps: [
+        [
+          {
+            type: 'text-delta',
+            id: 't1',
+            delta: JSON.stringify({ nested: { count: 3 } }),
+          },
+          { type: 'finish', finishReason: 'stop', usage: reportedUsage(5, 5) },
+        ],
+      ],
+    });
+    const objRes = await completeObject({
+      driver: schemaDriver,
+      prompt: 'emit',
+      schema: AllowlistSchema,
+    });
+    expect(objRes.object).toEqual({ nested: { count: 3 } });
+    const wireFormat = schemaDriver.requests[0]?.responseFormat;
+    expect(wireFormat?.type).toBe('json-schema');
+    if (wireFormat?.type === 'json-schema') {
+      // Root `type: ['object', 'null']` is closed, while literal `x-root-meta` is untouched.
+      expect(wireFormat.schema.additionalProperties).toBe(false);
+      expect(wireFormat.schema['x-root-meta']).toEqual({
+        type: 'object',
+        properties: { untouched: 1 },
+      });
+      const props = wireFormat.schema.properties;
+      expect(typeof props === 'object' && props !== null).toBe(true);
+      if (typeof props === 'object' && props !== null) {
+        const nested = Reflect.get(props, 'nested');
+        expect(typeof nested === 'object' && nested !== null).toBe(true);
+        if (typeof nested === 'object' && nested !== null) {
+          expect(Reflect.get(nested, 'additionalProperties')).toBe(false);
+          expect(Reflect.get(nested, 'example')).toEqual({
+            type: 'object',
+            properties: { raw: 1 },
+          });
+          expect(Reflect.get(nested, 'x-template')).toEqual({
+            type: 'object',
+            properties: { keep: true },
+          });
+          const deps = Reflect.get(nested, 'dependencies');
+          expect(deps).toEqual({
+            count: ['other'],
+            extra: {
+              type: 'object',
+              properties: { tag: { type: 'string' } },
+              additionalProperties: false,
+            },
+          });
+        }
+      }
+    }
+  });
+
+  test('streamComplete().result resolves on 1000+ parts without consuming parts, fails loud on post-overflow iteration, and keeps backpressure for active consumers', async () => {
+    // 1. 1000 text-delta parts while caller awaits ONLY stream.result without reading stream.parts.
+    const deltaCount = 1_000;
+    const seenByOnPart: CompleteStreamPart[] = [];
+    const largeStreamDriver: AgentModelDriver = {
+      provider: 'test',
+      modelId: 'large-unconsumed',
+      async stream(_req, signal) {
+        return {
+          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
+            for (let i = 0; i < deltaCount; i += 1) {
+              if (signal.aborted) return;
+              yield { type: 'text-delta', id: 't1', delta: `d${i}|` };
+            }
+            yield { type: 'finish', finishReason: 'stop', usage: reportedUsage(100, 1000) };
+          })(),
+        };
+      },
+    };
+    const guardAbort = new AbortController();
+    const unconsumedStream = streamComplete({
+      driver: largeStreamDriver,
+      prompt: 'emit 1000 deltas without reading parts',
+      signal: guardAbort.signal,
+      onPart: (part) => {
+        seenByOnPart.push(part);
+      },
+    });
+    const timeoutErr = new Error('streamComplete().result hung when parts was not consumed');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unconsumedResult = await Promise.race([
+      unconsumedStream.result,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          guardAbort.abort(timeoutErr);
+          reject(timeoutErr);
+        }, 2_000);
+      }),
+    ]).finally(() => {
+      if (timer !== undefined) clearTimeout(timer);
+    });
+    expect(unconsumedResult.finishReason).toBe('stop');
+    expect(unconsumedResult.text).toBe(
+      Array.from({ length: deltaCount }, (_, i) => `d${i}|`).join(''),
+    );
+    expect(seenByOnPart.filter((p) => p.type === 'text-delta')).toHaveLength(deltaCount);
+    expect(seenByOnPart.at(-2)?.type).toBe('finish-step');
+    expect(seenByOnPart.at(-1)?.type).toBe('finish');
+
+    // 2. Attempting to iterate parts AFTER overflow fails loud rather than yielding truncated parts.
+    await expect(
+      (async () => {
+        for await (const _part of unconsumedStream.parts) {
+          // should reject with overflow error
+        }
+      })(),
+    ).rejects.toThrow(
+      'streamComplete().parts buffer overflowed because parts was not consumed while streaming; iterate parts before awaiting result or pass onPart',
+    );
+
+    // 3. Exact boundary: 64 total parts (62 text-deltas + finish-step + finish) without prior iteration still drain intact.
+    const exactBoundaryDriver: AgentModelDriver = {
+      provider: 'test',
+      modelId: 'exact-64',
+      async stream() {
+        return {
+          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
+            for (let i = 0; i < 62; i += 1) {
+              yield { type: 'text-delta', id: 't64', delta: `b${i}|` };
+            }
+            yield { type: 'finish', finishReason: 'stop', usage: reportedUsage(10, 62) };
+          })(),
+        };
+      },
+    };
+    const exactStream = streamComplete({
+      driver: exactBoundaryDriver,
+      prompt: 'exact 64 parts',
+    });
+    const exactResult = await exactStream.result;
+    expect(exactResult.finishReason).toBe('stop');
+    const exactParts: CompleteStreamPart[] = [];
+    for await (const part of exactStream.parts) {
+      exactParts.push(part);
+    }
+    expect(exactParts).toHaveLength(64);
+    expect(exactParts.filter((p) => p.type === 'text-delta')).toHaveLength(62);
+
+    // 4. Provider failure after >64 unconsumed parts propagates the real provider failure on parts (not overflow).
+    const lateFailureErr = new AgentProviderStreamCutError(
+      'connection reset after 80 deltas',
+      {
+        provider: 'test',
+      },
+    );
+    const overflowThenFailDriver: AgentModelDriver = {
+      provider: 'test',
+      modelId: 'overflow-then-fail',
+      async stream() {
+        return {
+          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
+            for (let i = 0; i < 80; i += 1) {
+              yield { type: 'text-delta', id: 'tf', delta: `f${i}` };
+            }
+            throw lateFailureErr;
+          })(),
+        };
+      },
+    };
+    const failedOverflowStream = streamComplete({
+      driver: overflowThenFailDriver,
+      prompt: 'overflow then fail',
+    });
+    await expect(failedOverflowStream.result).rejects.toBe(lateFailureErr);
+    await expect(
+      (async () => {
+        for await (const _part of failedOverflowStream.parts) {
+          // should reject with lateFailureErr
+        }
+      })(),
+    ).rejects.toBe(lateFailureErr);
+
+    // 5. Attaching parts while an overflowed stream is still running waits for completion before failing,
+    //    and calling iter.return() aborts cleanly.
+    const releaseTail = Promise.withResolvers<void>();
+    const overflowedSignal = Promise.withResolvers<void>();
+    const slowTailDriver: AgentModelDriver = {
+      provider: 'test',
+      modelId: 'slow-tail',
+      async stream(_req, signal) {
+        return {
+          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
+            for (let i = 0; i < 70; i += 1) {
+              if (signal.aborted) return;
+              yield { type: 'text-delta', id: 'ts', delta: `s${i}` };
+            }
+            overflowedSignal.resolve();
+            await releaseTail.promise;
+            if (signal.aborted) return;
+            yield { type: 'finish', finishReason: 'stop', usage: reportedUsage(10, 70) };
+          })(),
+        };
+      },
+    };
+    const inFlightOverflowStream = streamComplete({
+      driver: slowTailDriver,
+      prompt: 'in-flight overflow',
+    });
+    await overflowedSignal.promise;
+    let inFlightNextSettled = false;
+    const inFlightIter = inFlightOverflowStream.parts[Symbol.asyncIterator]();
+    const inFlightNextPromise = inFlightIter.next().then(
+      () => {
+        inFlightNextSettled = true;
+      },
+      (err: unknown) => {
+        inFlightNextSettled = true;
+        throw err;
+      },
+    );
+    await Bun.sleep(10);
+    expect(inFlightNextSettled).toBe(false);
+    releaseTail.resolve();
+    await expect(inFlightNextPromise).rejects.toThrow(
+      'streamComplete().parts buffer overflowed',
+    );
+    expect((await inFlightOverflowStream.result).finishReason).toBe('stop');
+
+    const closeOverflowedSignal = Promise.withResolvers<void>();
+    let closeTailAborted = false;
+    const abortableTailDriver: AgentModelDriver = {
+      provider: 'test',
+      modelId: 'abortable-tail',
+      async stream(_req, signal) {
+        signal.addEventListener('abort', () => {
+          closeTailAborted = true;
+        });
+        return {
+          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
+            for (let i = 0; i < 70; i += 1) {
+              if (signal.aborted) return;
+              yield { type: 'text-delta', id: 'ta', delta: `a${i}` };
+            }
+            closeOverflowedSignal.resolve();
+            await new Promise<void>((resolve) => {
+              if (signal.aborted) resolve();
+              else signal.addEventListener('abort', () => resolve(), { once: true });
+            });
+          })(),
+        };
+      },
+    };
+    const closeOverflowStream = streamComplete({
+      driver: abortableTailDriver,
+      prompt: 'close overflow',
+    });
+    await closeOverflowedSignal.promise;
+    const closeIter = closeOverflowStream.parts[Symbol.asyncIterator]();
+    const closedResult = await closeIter.return?.();
+    expect(closedResult).toEqual({ done: true, value: undefined });
+    expect(closeTailAborted).toBe(true);
+    await expect(closeOverflowStream.result).rejects.toThrow();
+
+    // 6. Active consumer backpressure (startedIterating === true) STILL pauses the producer at 64 buffered parts.
+    let producedCount = 0;
+    const backpressureDriver: AgentModelDriver = {
+      provider: 'test',
+      modelId: 'active-backpressure',
+      async stream(_req, signal) {
+        return {
+          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
+            for (let i = 0; i < 100; i += 1) {
+              if (signal.aborted) return;
+              producedCount += 1;
+              yield { type: 'text-delta', id: 'bp', delta: `p${i}|` };
+            }
+            yield { type: 'finish', finishReason: 'stop', usage: reportedUsage(10, 100) };
+          })(),
+        };
+      },
+    };
+    const bpStream = streamComplete({
+      driver: backpressureDriver,
+      prompt: 'active consumer backpressure',
+    });
+    const bpIter = bpStream.parts[Symbol.asyncIterator]();
+    await Bun.sleep(30);
+    // 64 parts sit in the bounded queue and the 65th emission is parked on pushWaiters.
+    expect(producedCount).toBe(65);
+    const bpDeltas: string[] = [];
+    for (;;) {
+      const next = await bpIter.next();
+      if (next.done) break;
+      if (next.value.type === 'text-delta') bpDeltas.push(next.value.delta);
+    }
+    const bpRes = await bpStream.result;
+    expect(producedCount).toBe(100);
+    expect(bpDeltas).toHaveLength(100);
+    expect(bpRes.text).toBe(Array.from({ length: 100 }, (_, i) => `p${i}|`).join(''));
   });
 });

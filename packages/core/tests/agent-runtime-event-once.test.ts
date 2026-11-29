@@ -1,12 +1,12 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { randomBytes } from 'node:crypto';
-import { createInvocationPayloads } from '../src/agent-runtime/invocation-payload';
-import { readInvocationPayload } from '../src/agent-runtime/invocation-read';
+import { createInvocationPayloads } from '../src/agent-runtime/loop/invocation-payload';
+import { readInvocationPayload } from '../src/agent-runtime/loop/invocation-read';
 import {
   createSqliteAgentRuntimeStore,
   type SqliteDatabase,
-} from '../src/agent-runtime/sqlite';
+} from '../src/agent-runtime/stores/sqlite';
 import type { AppendAgentStoreEvent } from '../src/durability/events';
 import {
   type AgentRuntimeStore,

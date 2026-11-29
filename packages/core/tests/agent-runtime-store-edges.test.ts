@@ -5,15 +5,15 @@
  * cleanup under concurrency, and spill authorization on every way in and out.
  */
 import { describe, expect, test } from 'bun:test';
-import { createAgentChildManager } from '../src/agent-runtime/children';
-import { createAgentEventSearch } from '../src/agent-runtime/event-search';
-import { postgresEventSearchBackend } from '../src/agent-runtime/event-search-postgres';
+import { createAgentChildManager } from '../src/agent-runtime/stores/children';
+import { createAgentEventSearch } from '../src/agent-runtime/stores/event-search';
+import { postgresEventSearchBackend } from '../src/agent-runtime/stores/event-search-postgres';
 import {
   isRetryablePostgresConflict,
   postgresErrorState,
-} from '../src/agent-runtime/postgres-transactions';
-import { createAgentSpillStore } from '../src/agent-runtime/spill';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
+} from '../src/agent-runtime/stores/postgres-transactions';
+import { createAgentSpillStore } from '../src/agent-runtime/stores/spill';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
 import {
   type AgentCompanionHost,
   type AgentCompanionScope,

@@ -55,7 +55,7 @@ bun add stitchkit zod
 (`stitchkit/agent-runtime/openrouter`, `stitchkit/agent-runtime/openai`,
 `stitchkit/agent-runtime/anthropic`) are completely peer-free beyond `zod`.
 
-Install `ai` only when bridging an existing AI SDK v4 `LanguageModel` or `ToolSet`
+Install `ai` only when bridging an existing AI SDK (`LanguageModelV4` from `ai@7`) or `ToolSet`
 through the thin optional-peer adapter `stitchkit/agent-runtime/ai-sdk`
 (`fromAiSdkModel`, `fromAiSdkTools`) or mounting an AI SDK `ToolSet` through
 `stitchkit/tools/agent` (`mountAgent`):
@@ -207,7 +207,7 @@ freshly per stream call and reporting server `response.timestamp` alongside `mod
   ≤ 4 cache breakpoints with TTL-order checks, `output_config.format` JSON Schema (refusing
   schemaless `json-object`), and retryable `529 overloaded_error` classification.
 
-For an existing AI SDK v4 model or `ToolSet`, import `fromAiSdkModel` and `fromAiSdkTools` from
+For an existing AI SDK (`LanguageModelV4` from `ai@7`) model or `ToolSet`, import `fromAiSdkModel` and `fromAiSdkTools` from
 `stitchkit/agent-runtime/ai-sdk`. Both adapt directly onto `AgentModelDriver` and `AgentToolSet`
 (driving `model.doStream()` without importing `streamText` or `generateText`) and normalize legacy
 deprecated tool outputs into canonical `{ type: 'file', data, mediaType }` parts.
@@ -297,11 +297,21 @@ extraction, classification, a bounded tool loop, or standalone streaming — cal
 - Pass `onPart` on `completeText` / `completeObject` or use `streamComplete` to consume
   `text-delta`, `reasoning-delta`, `tool-input-start`, `tool-call`, `tool-result` (preliminary and
   final), `tool-error`, `attempt-reset`, `finish-step`, and `finish` events over a bounded async
-  iterable without a store.
+  iterable without a store. `streamComplete().parts` is single-use with a 64-part buffer: once
+  iterated (`for await` or `parts[Symbol.asyncIterator]()`), backpressure pauses the producer when
+  the buffer is full. If `parts` is never iterated, up to 64 parts buffer for late attachment and
+  any overflow clears the queue without blocking so awaiting `result` alone (with or without
+  `onPart`) completes in bounded memory; attempting to iterate `parts` after an unsubscribed
+  overflow waits for completion and then propagates the run failure or throws an overflow `Error`
+  instead of silently returning truncated parts.
 - Standalone completions have no durable approval loop, so any tool with `needsApproval: true` (or
-  a `needsApproval` predicate returning `true`) fails closed before execution with
-  `AgentToolApprovalError` (`reason: 'approval-unsupported'`); a predicate returning `false` lets
-  the safe call proceed.
+  a `needsApproval` predicate returning `true`) is preflighted across every validated call in the
+  step and fails closed with `AgentToolApprovalError` (`reason: 'approval-unsupported'`) before any
+  tool executes on that step; a predicate returning `false` lets the safe call proceed.
+- Pass `beforeStepToolCalls` and tool-level `stepBarriers` (`maxToolCallsPerStep`,
+  `toolDependencies`, `onPredecessorFailure`) on `completeText` / `streamComplete` /
+  `completeObject` to enforce the same batch-refusal, cap, and dependency-ordering policies as
+  `createAgentRuntime` (durable stream-only `stepBarriers` keys fail fast with a `TypeError`).
 - Pass `retry` (`AgentRetryPolicy`) and optional `onAttemptDiscarded` for stateless retry with
   `Retry-After` handling; exhausting retries throws `AgentRetryExhaustedError` carrying every failed
   attempt, `lastError`, and accumulated billable `usage`.
@@ -422,7 +432,10 @@ Selection is a versioned receipt in the ordinary durable tool-result history.
 The latest valid same-run search replaces the earlier selection; parallel
 searches in one step merge in call order. Recovery reconstructs it, while a
 different run or finite surface cannot inherit it. Known inactive calls take a
-recoverable `SEARCH_REQUIRED` search round; unknown names still fail. The
+recoverable `SEARCH_REQUIRED` search round; unknown names still fail. Inactive-call
+repair travels with the tool set returned by `deferred.mount()` — so wrapping
+`deferred.prepareStep()` or calling `completeText` preserves it automatically — and can
+also be composed explicitly with `deferred.repairToolCall(applicationRepairToolCall)`. The
 runtime marks that round with `reason: 'inactive_call'` beside the exact tool
 name. The field is the runtime's to write; a model that sets it anyway gets
 the same `SEARCH_REQUIRED` answer with an exact name, and with a query in words
@@ -1847,9 +1860,25 @@ already committed run.
 
 A named custom stop condition terminalizes with `policy_stop`; its `policyName`
 is persisted on the run and included in the terminal event/result. `max-steps`
-is the reserved built-in policy name. `loop.prepareStep` is the controlled AI
-SDK step boundary for changing active tools, model, instructions or messages.
-It cannot replace the managed tool set or bypass its lifecycle fence.
+is the reserved built-in policy name. `loop.prepareStep` (and `prepareStep` on
+`completeText` / `streamComplete` / `completeObject`) is the controlled step
+boundary for changing active tools, driver, instructions or messages. It cannot
+replace the managed tool set or bypass its lifecycle fence.
+
+Override lifetimes in `prepareStep` follow two explicit rules:
+
+- **`instructions` is sticky across the remaining steps of the current attempt**
+  (and resets to `initialInstructions` if a provider retry starts a fresh
+  attempt). Later steps receive the carried value in `instructions` alongside
+  the unchanged `initialInstructions`, so a step can explicitly revert with
+  `{ instructions: initialInstructions }`. One-shot `protocol.acceptTerminal`
+  continuation instructions apply only to that continuation step and do not
+  overwrite carried `prepareStep` instructions.
+- **`driver` applies to that single step only** (matching `activeTools`,
+  `toolChoice`, `responseFormat`, `cacheControl`, `headers`, `providerOptions`
+  and call settings). Omitting `driver` on the next step reverts to the run's
+  resolved default driver (or `input.driver` in `completeText`), and
+  `prepareStep` always receives that default driver in `driver`.
 
 Context can grow between steps as tool results and deferred schemas enter the
 provider prompt. When application budgeting can prove that the next assembled

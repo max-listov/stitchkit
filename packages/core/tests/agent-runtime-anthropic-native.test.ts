@@ -1,18 +1,25 @@
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import {
   buildAnthropicRequest,
   splitErrorToolResultImages,
-} from '../src/agent-runtime/anthropic-messages';
+} from '../src/agent-runtime/providers/anthropic-messages';
 import type {
   AgentModelFinishReason,
   AgentModelRequest,
   AgentModelStreamPart,
-} from '../src/agent-runtime/models-driver';
+} from '../src/agent-runtime/providers/models-driver';
 import {
   AgentProviderError,
   AgentProviderStreamCutError,
   classifyProviderFailure,
-} from '../src/agent-runtime/provider-failure';
+} from '../src/agent-runtime/providers/provider-failure';
+import {
+  completeText,
+  createAgentRuntime,
+  createMemoryAgentRuntimeStore,
+  defineAgentProtocol,
+} from '../src/entrypoints/agent-runtime';
 import {
   type AnthropicProviderAccess,
   type AnthropicProviderSettings,
@@ -1838,5 +1845,582 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
         }),
       }),
     ).toThrow(TypeError);
+  });
+});
+
+describe('anthropic current API contract: xhigh effort, error codes, x-should-retry, and 2026-10-21 sampling guard', () => {
+  function okJsonResponse(text = 'ok'): Response {
+    return Response.json({
+      id: 'msg_ok',
+      type: 'message',
+      role: 'assistant',
+      model: 'claude-sonnet-4-5',
+      content: [{ type: 'text', text }],
+      stop_reason: 'end_turn',
+      usage: { input_tokens: 10, output_tokens: 4 },
+    });
+  }
+
+  function makeMinimalRuntime(
+    driver: ReturnType<ReturnType<typeof anthropicProvider>['create']>,
+  ) {
+    return createAgentRuntime({
+      store: createMemoryAgentRuntimeStore(),
+      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      models: {
+        resolve: () => ({
+          descriptor: {
+            provider: 'anthropic',
+            modelId: driver.modelId,
+            contextWindow: 200_000,
+            capabilities: ['tools', 'reasoning', 'vision', 'files'],
+          },
+          driver,
+        }),
+      },
+      prompt: () => ({
+        instructions: 'You are a test assistant.',
+        sections: [],
+        instructionTokens: { provenance: 'unavailable' },
+        contextDecision: 'unavailable',
+      }),
+      tools: () => ({}),
+      loop: {
+        retry: {
+          maxAttempts: 3,
+          delayMs: () => 0,
+        },
+      },
+    });
+  }
+
+  test('supports effort: xhigh in policy schema, buildAnthropicRequest, and per-step providerOptions', async () => {
+    const parsed = AnthropicRequestPolicySchema.parse({ effort: 'xhigh' });
+    expect(parsed.effort).toBe('xhigh');
+
+    const built = buildAnthropicRequest({
+      modelId: 'claude-opus-4-7',
+      policy: { maxOutputTokens: 4096, effort: 'xhigh' },
+      request: makeRequest({ settings: {} }),
+    });
+    expect(built.body.output_config).toEqual({ effort: 'xhigh' });
+
+    let capturedBody: Record<string, unknown> | undefined;
+    const driver = anthropicProvider(
+      {
+        apiKey: 'sk-ant-test',
+        fetch: mockFetch(async (_url, init) => {
+          capturedBody = JSON.parse(String(init?.body ?? '{}'));
+          return okJsonResponse('done');
+        }),
+      },
+      { defaultPolicy: { maxOutputTokens: 4096 } },
+    ).create('claude-opus-4-7');
+
+    const stream = await driver.stream(
+      makeRequest({
+        settings: {},
+        providerOptions: { anthropic: { effort: 'xhigh' } },
+      }),
+      new AbortController().signal,
+    );
+    await collectParts(stream.parts);
+    expect(capturedBody?.output_config).toEqual({ effort: 'xhigh' });
+
+    // Negative control: invalid effort levels are still rejected
+    expect(() => AnthropicRequestPolicySchema.parse({ effort: 'ultra' })).toThrow();
+  });
+
+  test('classifies 429 rate_limit_error with enforced_spend_limit_reached as non-retryable insufficient-credits and does not retry', async () => {
+    const spendLimitPayload = {
+      type: 'error',
+      error: {
+        type: 'rate_limit_error',
+        message: 'You have reached your specified API usage limits.',
+        details: { error_code: 'enforced_spend_limit_reached' },
+      },
+    };
+
+    let completeFetchCalls = 0;
+    const spendLimitDriver = anthropicProvider(
+      {
+        apiKey: 'sk-ant-test',
+        fetch: mockFetch(async () => {
+          completeFetchCalls += 1;
+          return new Response(JSON.stringify(spendLimitPayload), {
+            status: 429,
+            headers: { 'content-type': 'application/json', 'retry-after': '1' },
+          });
+        }),
+      },
+      { defaultPolicy: { maxOutputTokens: 1024 } },
+    ).create('claude-sonnet-4-5');
+
+    const err = await completeText({
+      driver: spendLimitDriver,
+      prompt: 'Hello',
+      retry: { maxAttempts: 3, delayMs: () => 0 },
+    }).catch((e: unknown) => e);
+
+    expect(completeFetchCalls).toBe(1);
+    expect(err).toBeInstanceOf(AgentProviderError);
+    if (err instanceof AgentProviderError) {
+      expect(err.statusCode).toBe(429);
+      expect(err.errorType).toBe('rate_limit_error');
+      expect(err.code).toBe('enforced_spend_limit_reached');
+      expect(err.failureReason).toBe('insufficient-credits');
+    }
+    expect(classifyProviderFailure(err)).toMatchObject({
+      reason: 'insufficient-credits',
+      status: 429,
+      retryable: false,
+      evidence: 'code',
+    });
+
+    // Direct structured-code classification works even without an explicit failureReason override
+    expect(
+      classifyProviderFailure({
+        errorType: 'rate_limit_error',
+        code: 'enforced_spend_limit_reached',
+      }),
+    ).toEqual({
+      reason: 'insufficient-credits',
+      retryable: false,
+      evidence: 'code',
+    });
+
+    // createAgentRuntime with retry policy must also stop after 1 attempt
+    let runtimeFetchCalls = 0;
+    const runtimeDriver = anthropicProvider(
+      {
+        apiKey: 'sk-ant-test',
+        fetch: mockFetch(async () => {
+          runtimeFetchCalls += 1;
+          return new Response(JSON.stringify(spendLimitPayload), {
+            status: 429,
+            headers: { 'content-type': 'application/json' },
+          });
+        }),
+      },
+      { defaultPolicy: { maxOutputTokens: 1024 } },
+    ).create('claude-sonnet-4-5');
+    const runtime = makeMinimalRuntime(runtimeDriver);
+    const outcome = await runtime.submit({
+      conversationId: 'conv-spend-limit',
+      idempotencyKey: 'idem-spend-limit',
+      context: {},
+      parts: [{ type: 'text', text: 'Hello' }],
+    }).result;
+    expect(outcome.reason).toBe('provider_failure');
+    expect(runtimeFetchCalls).toBe(1);
+
+    // Negative control: ordinary 429 rate_limit_error (without enforced_spend_limit_reached) IS retried
+    let plainRateLimitCalls = 0;
+    const recoverableDriver = anthropicProvider(
+      {
+        apiKey: 'sk-ant-test',
+        fetch: mockFetch(async () => {
+          plainRateLimitCalls += 1;
+          if (plainRateLimitCalls === 1) {
+            return new Response(
+              JSON.stringify({
+                type: 'error',
+                error: { type: 'rate_limit_error', message: 'Rate limited' },
+              }),
+              { status: 429, headers: { 'content-type': 'application/json' } },
+            );
+          }
+          return okJsonResponse('recovered');
+        }),
+      },
+      { defaultPolicy: { maxOutputTokens: 1024 } },
+    ).create('claude-sonnet-4-5');
+    const recovered = await completeText({
+      driver: recoverableDriver,
+      prompt: 'Hello',
+      retry: { maxAttempts: 3, delayMs: () => 0 },
+    });
+    expect(plainRateLimitCalls).toBe(2);
+    expect(recovered.text).toBe('recovered');
+  });
+
+  test('honors x-should-retry: false (case-insensitive) on 500 api_error and 429 rate_limit_error without retrying', async () => {
+    let calls500 = 0;
+    const driver500 = anthropicProvider(
+      {
+        apiKey: 'sk-ant-test',
+        fetch: mockFetch(async () => {
+          calls500 += 1;
+          return new Response(
+            JSON.stringify({
+              type: 'error',
+              error: { type: 'api_error', message: 'Non-retryable internal error' },
+            }),
+            {
+              status: 500,
+              headers: {
+                'content-type': 'application/json',
+                'x-should-retry': 'false',
+              },
+            },
+          );
+        }),
+      },
+      { defaultPolicy: { maxOutputTokens: 1024 } },
+    ).create('claude-sonnet-4-5');
+
+    const err500 = await completeText({
+      driver: driver500,
+      prompt: 'Hello',
+      retry: { maxAttempts: 3, delayMs: () => 0 },
+    }).catch((e: unknown) => e);
+    expect(calls500).toBe(1);
+    expect(err500).toBeInstanceOf(AgentProviderError);
+    if (err500 instanceof AgentProviderError) {
+      expect(err500.retryable).toBe(false);
+    }
+    expect(classifyProviderFailure(err500)).toMatchObject({
+      reason: 'server-error',
+      status: 500,
+      retryable: false,
+      evidence: 'code',
+    });
+
+    // 429 with mixed-case X-Should-Retry: FALSE in createAgentRuntime does not retry
+    let calls429 = 0;
+    const driver429 = anthropicProvider(
+      {
+        apiKey: 'sk-ant-test',
+        fetch: mockFetch(async () => {
+          calls429 += 1;
+          return new Response(
+            JSON.stringify({
+              type: 'error',
+              error: { type: 'rate_limit_error', message: 'Do not retry this 429' },
+            }),
+            {
+              status: 429,
+              headers: {
+                'content-type': 'application/json',
+                'X-Should-Retry': 'FALSE',
+                'retry-after': '2',
+              },
+            },
+          );
+        }),
+      },
+      { defaultPolicy: { maxOutputTokens: 1024 } },
+    ).create('claude-sonnet-4-5');
+
+    const directErr429 = await driver429
+      .stream(makeRequest(), new AbortController().signal)
+      .catch((e: unknown) => e);
+    expect(classifyProviderFailure(directErr429)).toMatchObject({
+      reason: 'rate-limited',
+      status: 429,
+      retryAfterMs: 2000,
+      retryable: false,
+      evidence: 'code',
+    });
+
+    calls429 = 0;
+    const runtime = makeMinimalRuntime(driver429);
+    const outcome = await runtime.submit({
+      conversationId: 'conv-no-retry-429',
+      idempotencyKey: 'idem-no-retry-429',
+      context: {},
+      parts: [{ type: 'text', text: 'Hello' }],
+    }).result;
+    expect(outcome.reason).toBe('provider_failure');
+    expect(calls429).toBe(1);
+
+    // Header-only classification (without explicit retryable property) & wrapped cause
+    const headerOnly = new AgentProviderError('Service down', {
+      provider: 'anthropic',
+      statusCode: 503,
+      responseHeaders: { 'X-Should-Retry': 'false' },
+    });
+    expect(classifyProviderFailure(headerOnly)).toMatchObject({
+      reason: 'server-error',
+      status: 503,
+      retryable: false,
+      evidence: 'status',
+    });
+    expect(classifyProviderFailure(new Error('wrapped', { cause: headerOnly }))).toMatchObject(
+      {
+        reason: 'server-error',
+        status: 503,
+        retryable: false,
+        evidence: 'status',
+      },
+    );
+
+    // Negative control: x-should-retry: true does NOT disable retry on 500 and does NOT make 402 retryable
+    const retryTrue500 = new AgentProviderError('Transient 500', {
+      provider: 'anthropic',
+      statusCode: 500,
+      errorType: 'api_error',
+      responseHeaders: { 'x-should-retry': 'true' },
+    });
+    expect(classifyProviderFailure(retryTrue500).retryable).toBe(true);
+    const retryTrue402 = new AgentProviderError('Billing error', {
+      provider: 'anthropic',
+      statusCode: 402,
+      errorType: 'billing_error',
+      responseHeaders: { 'x-should-retry': 'true' },
+    });
+    expect(classifyProviderFailure(retryTrue402).retryable).toBe(false);
+  });
+
+  test('classifies HTTP 402 billing_error, HTTP 504 timeout_error, and mid-stream SSE timeout_error', async () => {
+    const makeHttpErrorDriver = (status: number, body: unknown) =>
+      anthropicProvider({
+        apiKey: 'sk-ant-test',
+        fetch: mockFetch(
+          async () =>
+            new Response(JSON.stringify(body), {
+              status,
+              headers: { 'content-type': 'application/json' },
+            }),
+        ),
+      }).create('claude-sonnet-4-5');
+
+    // HTTP 402 billing_error -> insufficient-credits (retryable: false)
+    const billingErr = await makeHttpErrorDriver(402, {
+      type: 'error',
+      error: { type: 'billing_error', message: 'Billing account requires payment' },
+    })
+      .stream(makeRequest(), new AbortController().signal)
+      .catch((e: unknown) => e);
+    expect(billingErr).toBeInstanceOf(AgentProviderError);
+    expect(classifyProviderFailure(billingErr)).toMatchObject({
+      reason: 'insufficient-credits',
+      status: 402,
+      retryable: false,
+      evidence: 'code',
+    });
+
+    // HTTP 504 timeout_error -> timeout (retryable: true)
+    const timeoutHttpErr = await makeHttpErrorDriver(504, {
+      type: 'error',
+      error: { type: 'timeout_error', message: 'Gateway timeout' },
+    })
+      .stream(makeRequest(), new AbortController().signal)
+      .catch((e: unknown) => e);
+    expect(timeoutHttpErr).toBeInstanceOf(AgentProviderError);
+    expect(classifyProviderFailure(timeoutHttpErr)).toMatchObject({
+      reason: 'timeout',
+      status: 504,
+      retryable: true,
+      evidence: 'code',
+    });
+
+    // Mid-stream SSE event: error with type: 'timeout_error' -> timeout (retryable: true)
+    const sseTimeoutDriver = anthropicProvider({
+      apiKey: 'sk-ant-test',
+      fetch: mockFetch(async () =>
+        sseResponse([
+          sseFrame('message_start', {
+            type: 'message_start',
+            message: {
+              id: 'm_timeout',
+              model: 'claude-sonnet-4-5',
+              usage: { input_tokens: 5 },
+            },
+          }),
+          sseFrame('error', {
+            type: 'error',
+            error: { type: 'timeout_error', message: 'Stream timed out upstream' },
+          }),
+        ]),
+      ),
+    }).create('claude-sonnet-4-5');
+    const sseStream = await sseTimeoutDriver.stream(
+      makeRequest(),
+      new AbortController().signal,
+    );
+    const sseParts = await collectParts(sseStream.parts);
+    const errPart = sseParts.find((p) => p.type === 'error');
+    expect(errPart?.type === 'error' && errPart.error).toBeInstanceOf(AgentProviderError);
+    expect(
+      classifyProviderFailure(errPart?.type === 'error' ? errPart.error : undefined),
+    ).toMatchObject({
+      reason: 'timeout',
+      retryable: true,
+      evidence: 'code',
+    });
+
+    // Direct structured-code classification for billing_error, timeout_error, details.error_code, and Headers x-should-retry
+    expect(classifyProviderFailure({ type: 'billing_error' })).toEqual({
+      reason: 'insufficient-credits',
+      retryable: false,
+      evidence: 'code',
+    });
+    expect(classifyProviderFailure({ type: 'timeout_error' })).toEqual({
+      reason: 'timeout',
+      retryable: true,
+      evidence: 'code',
+    });
+    expect(
+      classifyProviderFailure({
+        status: 429,
+        error: {
+          type: 'rate_limit_error',
+          details: { error_code: 'enforced_spend_limit_reached' },
+        },
+      }),
+    ).toEqual({
+      reason: 'insufficient-credits',
+      status: 429,
+      retryable: false,
+      evidence: 'code',
+    });
+    expect(
+      classifyProviderFailure({
+        status: 529,
+        error: { type: 'overloaded_error' },
+        headers: new Headers({ 'X-Should-Retry': 'false' }),
+      }),
+    ).toEqual({
+      reason: 'overloaded',
+      status: 529,
+      retryable: false,
+      evidence: 'code',
+    });
+  });
+
+  test('rejects temperature, topP, and topK before fetch when effective anthropic-version >= 2026-10-21', async () => {
+    let blockedFetchCalls = 0;
+    const neverFetch = mockFetch(async () => {
+      blockedFetchCalls += 1;
+      return okJsonResponse();
+    });
+
+    const expectRejectedBeforeFetch = async (
+      settings: AnthropicProviderSettings,
+      request: AgentModelRequest,
+      access: AnthropicProviderAccess = {},
+    ): Promise<Error> => {
+      const driver = anthropicProvider({ ...settings, fetch: neverFetch }, access).create(
+        'claude-opus-4-7',
+      );
+      const err = await driver
+        .stream(request, new AbortController().signal)
+        .then(() => {
+          throw new Error('Expected stream() to reject before fetch');
+        })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(TypeError);
+      if (!(err instanceof TypeError)) {
+        throw new Error('Expected TypeError');
+      }
+      return err;
+    };
+
+    // 1. apiVersion: '2026-10-21' refuses temperature, topP, topK (including temperature: 1 with thinking)
+    const tempErr = await expectRejectedBeforeFetch(
+      { apiKey: 'sk-ant-test', apiVersion: '2026-10-21' },
+      makeRequest({ settings: { maxOutputTokens: 1024, temperature: 0.7 } }),
+    );
+    expect(tempErr.message).toContain('temperature');
+    expect(tempErr.message).toContain('2026-10-21');
+
+    const thinkingTempErr = await expectRejectedBeforeFetch(
+      { apiKey: 'sk-ant-test', apiVersion: '2026-10-21' },
+      makeRequest({ settings: { maxOutputTokens: 4096, temperature: 1 } }),
+      { defaultPolicy: { thinking: { type: 'adaptive' } } },
+    );
+    expect(thinkingTempErr.message).toContain('temperature');
+    expect(thinkingTempErr.message).toContain('2026-10-21');
+
+    const topPErr = await expectRejectedBeforeFetch(
+      { apiKey: 'sk-ant-test', apiVersion: '2026-10-21' },
+      makeRequest({ settings: { maxOutputTokens: 1024, topP: 0.9 } }),
+    );
+    expect(topPErr.message).toContain('topP');
+    expect(topPErr.message).toContain('2026-10-21');
+
+    const topKErr = await expectRejectedBeforeFetch(
+      { apiKey: 'sk-ant-test', apiVersion: '2026-10-21' },
+      makeRequest({ settings: { maxOutputTokens: 1024, topK: 40 } }),
+    );
+    expect(topKErr.message).toContain('topK');
+    expect(topKErr.message).toContain('2026-10-21');
+
+    // Also fires BEFORE temperature+topP check on 2026-10-21 and on newer / suffixed date versions
+    const bothErr = await expectRejectedBeforeFetch(
+      { apiKey: 'sk-ant-test', apiVersion: '2026-10-21-preview' },
+      makeRequest({ settings: { maxOutputTokens: 1024, temperature: 0.5, topP: 0.9 } }),
+    );
+    expect(bothErr.message).toContain('2026-10-21');
+
+    // 2. settings.headers['anthropic-version'] = '2026-10-21' triggers the guard
+    const settingsHeaderErr = await expectRejectedBeforeFetch(
+      {
+        apiKey: 'sk-ant-test',
+        headers: { 'anthropic-version': '2026-10-21' },
+      },
+      makeRequest({ settings: { maxOutputTokens: 1024, temperature: 0.3 } }),
+    );
+    expect(settingsHeaderErr.message).toContain('temperature');
+    expect(settingsHeaderErr.message).toContain('2026-10-21');
+
+    // 3. Case-insensitive request.headers['Anthropic-Version'] = '2026-10-21' triggers the guard
+    const reqHeaderErr = await expectRejectedBeforeFetch(
+      { apiKey: 'sk-ant-test', apiVersion: '2023-06-01' },
+      makeRequest({
+        settings: { maxOutputTokens: 1024, topK: 10 },
+        headers: { 'Anthropic-Version': '2026-10-21' },
+      }),
+    );
+    expect(reqHeaderErr.message).toContain('topK');
+    expect(reqHeaderErr.message).toContain('2026-10-21');
+
+    expect(blockedFetchCalls).toBe(0);
+
+    // 4. Positive controls: 2026-10-21 without sampling, 2023-06-01 with sampling, non-date 'latest' with sampling,
+    //    and request.headers overriding 2026-10-21 down to 2023-06-01 all reach fetch cleanly.
+    const seenVersions: string[] = [];
+    const okFetch = mockFetch(async (_url, init) => {
+      seenVersions.push(new Headers(init?.headers).get('anthropic-version') ?? '');
+      return okJsonResponse('ok');
+    });
+
+    const cases: Array<{
+      settings: AnthropicProviderSettings;
+      request: AgentModelRequest;
+      expectedVersion: string;
+    }> = [
+      {
+        settings: { apiKey: 'sk-ant-test', apiVersion: '2026-10-21', fetch: okFetch },
+        request: makeRequest({ settings: { maxOutputTokens: 1024 } }),
+        expectedVersion: '2026-10-21',
+      },
+      {
+        settings: { apiKey: 'sk-ant-test', apiVersion: '2023-06-01', fetch: okFetch },
+        request: makeRequest({ settings: { maxOutputTokens: 1024, temperature: 0.5 } }),
+        expectedVersion: '2023-06-01',
+      },
+      {
+        settings: { apiKey: 'sk-ant-test', apiVersion: 'latest', fetch: okFetch },
+        request: makeRequest({ settings: { maxOutputTokens: 1024, topK: 40 } }),
+        expectedVersion: 'latest',
+      },
+      {
+        settings: { apiKey: 'sk-ant-test', apiVersion: '2026-10-21', fetch: okFetch },
+        request: makeRequest({
+          settings: { maxOutputTokens: 1024, temperature: 0.5 },
+          headers: { 'Anthropic-Version': '2023-06-01' },
+        }),
+        expectedVersion: '2023-06-01',
+      },
+    ];
+
+    for (const item of cases) {
+      const driver = anthropicProvider(item.settings).create('claude-opus-4-7');
+      const stream = await driver.stream(item.request, new AbortController().signal);
+      await collectParts(stream.parts);
+    }
+    expect(seenVersions).toEqual(cases.map((c) => c.expectedVersion));
   });
 });

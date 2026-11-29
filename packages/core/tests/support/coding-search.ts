@@ -1,4 +1,4 @@
-import { SearchOutputSchema } from '../../src/agent-runtime/coding-search-contract';
+import { SearchOutputSchema } from '../../src/agent-runtime/coding/coding-search-contract';
 import {
   type AgentCodingToolConfig,
   createAgentCodingTools,

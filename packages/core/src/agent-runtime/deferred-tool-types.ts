@@ -5,7 +5,8 @@ import type { AgentToolSet } from '../tools/agent-tools';
 import type { ErrorHintFn, ToolCallHooks } from '../tools/execute-hooks';
 import type { ToolExtend } from '../tools/mount';
 import type { DeferredAgentRuntimeToolDefinition } from '../tools/runtime-tool-declaration';
-import type { AgentRuntimePrepareStep, AgentRuntimeRunContext } from './runtime';
+import type { AgentRuntimePrepareStep, AgentRuntimeRunContext } from './loop/runtime';
+import type { AgentToolCallRepairFunction } from './providers/models-driver-step';
 
 export const DeferredAgentToolSearchInputSchema = z.object({
   query: z
@@ -143,4 +144,7 @@ export interface DeferredAgentToolController<CONTEXT> {
   prepareStep(
     applicationPrepareStep?: AgentRuntimePrepareStep<CONTEXT>,
   ): AgentRuntimePrepareStep<CONTEXT>;
+  repairToolCall(
+    applicationRepairToolCall?: AgentToolCallRepairFunction,
+  ): AgentToolCallRepairFunction;
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { compileWorkspaceGlob } from '../src/agent-runtime/workspace-glob';
+import { compileWorkspaceGlob } from '../src/agent-runtime/coding/workspace-glob';
 
 /** The established public grammar, kept as an independent differential oracle. */
 function establishedGlob(pattern: string): RegExp {

@@ -4,8 +4,9 @@ description: stitchkit/tools exports only the transport-neutral tool layer; the 
 type: decision
 status: accepted
 amends: ["0231"]
+amendedBy: ["0338"]
 created: 2026-11-05 08:49 +07:00
-updated: 2026-11-05 08:58 +07:00
+updated: 2026-11-29
 ---
 
 # ADR 0284 — The tools barrel loads no optional peer
@@ -41,7 +42,9 @@ Its built graph imports no optional peer.
 - `mountAgent`, `AgentMountConfig` and `AgentContext` move to the new `stitchkit/tools/agent`
   (Zod and `ai`).
 - `createToolkit` and `Toolkit` move to the new `stitchkit/tools/toolkit`, which needs both
-  peers because it composes both adapters. It is not put in `stitchkit/tools/agent`: ESM
+  peers because it composes both adapters (amended by ADR 0338: `stitchkit/tools/toolkit` drops
+  `mountAgent` and no longer imports `ai`, so it requires only `@modelcontextprotocol/server`).
+  It is not put in `stitchkit/tools/agent`: ESM
   loads an entry's whole graph, so `mountAgent` alone would then require the MCP server.
 
 Raw MCP adapters that only take an `McpServer` type (`mountViewFile`, `mountDownload`,

@@ -4,7 +4,7 @@ import {
   type SqliteAgentRuntimeStore,
   type SqliteDatabase,
   type SqliteValue,
-} from '../../src/agent-runtime/sqlite';
+} from '../../src/agent-runtime/stores/sqlite';
 
 /**
  * A SQLite agent store and the raw connection under it.

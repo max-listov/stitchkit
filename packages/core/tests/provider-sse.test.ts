@@ -2,17 +2,17 @@ import { describe, expect, test } from 'bun:test';
 import {
   AgentProviderError,
   AgentProviderStreamCutError,
-} from '../src/agent-runtime/provider-failure';
+} from '../src/agent-runtime/providers/provider-failure';
 import {
   headersToRecord,
   joinProviderUrl,
   postProviderStream,
-} from '../src/agent-runtime/provider-http';
+} from '../src/agent-runtime/providers/provider-http';
 import {
   parseSseJson,
   parseSseStream,
   type SseFrame,
-} from '../src/agent-runtime/provider-sse';
+} from '../src/agent-runtime/providers/provider-sse';
 
 function streamFromChunks(
   chunks: readonly (string | Uint8Array)[],

@@ -128,7 +128,7 @@ describe('one order behind every digest', () => {
   });
 
   test('the argument digest and the agent store take the same bytes', async () => {
-    const { canonicalAgentJson } = await import('../src/agent-runtime/store-events');
+    const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
     const bytes = serializeCanonicalJson(value);
     expect(canonicalAgentJson(value)).toBe(bytes);
     expect(argumentsDigest(value)).toBe(
@@ -142,7 +142,7 @@ describe('one order behind every digest', () => {
     // comes back as {"9":…,"10":…}. The agent store's hashes and archives were
     // always taken in true string order ("10" < "9"); a tool call's arguments
     // with a numeric map in them must keep hashing to what 0.93 stored.
-    const { canonicalAgentJson } = await import('../src/agent-runtime/store-events');
+    const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
     const numeric = { a: 3, '9': 2, '10': 1, nested: [{ '2': 'b', '1': 'a' }] };
     const bytes = '{"10":1,"9":2,"a":3,"nested":[{"1":"a","2":"b"}]}';
     expect(serializeCanonicalJson(numeric)).toBe(bytes);
@@ -156,7 +156,7 @@ describe('one order behind every digest', () => {
   });
 
   test('the agent store and the public serializer share one admissibility table', async () => {
-    const { canonicalAgentJson } = await import('../src/agent-runtime/store-events');
+    const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
     const { canonicalJson, CanonicalJsonError } = await import(
       '../src/primitives/canonical-json'
     );
@@ -191,9 +191,9 @@ describe('one order behind every digest', () => {
 
 describe('the agent store reads a value as z.json() does', () => {
   test('a tool-call input of -0 passes the checkpoint record and hashes like 0', async () => {
-    const { canonicalAgentJson } = await import('../src/agent-runtime/store-events');
-    const { transitionRecord } = await import('../src/agent-runtime/store-reducer');
-    const { CheckpointRunAssistantSchema } = await import('../src/agent-runtime/store');
+    const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
+    const { transitionRecord } = await import('../src/agent-runtime/stores/store-reducer');
+    const { CheckpointRunAssistantSchema } = await import('../src/agent-runtime/stores/store');
     const record = (input: unknown) =>
       transitionRecord({
         type: 'checkpoint',
@@ -219,7 +219,7 @@ describe('the agent store reads a value as z.json() does', () => {
   });
 
   test('an own __proto__ member is dropped, as z.json() dropped it', async () => {
-    const { canonicalAgentJson } = await import('../src/agent-runtime/store-events');
+    const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
     const { canonicalJson } = await import('../src/primitives/canonical-json');
     const value = JSON.parse('{"a":1,"__proto__":{"x":1}}');
     expect(canonicalAgentJson(value)).toBe('{"a":1}');

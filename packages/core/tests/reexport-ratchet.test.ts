@@ -21,19 +21,19 @@ const REEXPORTS: Readonly<
   Record<string, { readonly statements: number; readonly reason: string }>
 > = {
   'agent-executor/acp/v1-driver.ts': { statements: 2, reason: SPLIT },
-  'agent-runtime/children.ts': { statements: 3, reason: SPLIT },
-  'agent-runtime/coding-tools.ts': { statements: 1, reason: SPLIT },
-  'agent-runtime/deferred-tools.ts': { statements: 1, reason: SPLIT },
+  'agent-runtime/coding/coding-tools.ts': { statements: 1, reason: SPLIT },
   'agent-runtime/events.ts': { statements: 1, reason: SPLIT },
-  'agent-runtime/harness.ts': { statements: 3, reason: SPLIT },
-  'agent-runtime/openrouter.ts': {
+  'agent-runtime/harness/harness.ts': { statements: 3, reason: SPLIT },
+  'agent-runtime/loop/deferred-tools.ts': { statements: 1, reason: SPLIT },
+  'agent-runtime/providers/openrouter.ts': {
     statements: 1,
     reason: 'the catalog fetch type beside the factory that takes it',
   },
   'agent-runtime/schemas.ts': { statements: 6, reason: SPLIT },
-  'agent-runtime/sqlite-bun.ts': { statements: 3, reason: DRIVER },
-  'agent-runtime/sqlite-node.ts': { statements: 3, reason: DRIVER },
-  'agent-runtime/sqlite.ts': { statements: 1, reason: INTERNAL_TYPE },
+  'agent-runtime/stores/children.ts': { statements: 3, reason: SPLIT },
+  'agent-runtime/stores/sqlite-bun.ts': { statements: 3, reason: DRIVER },
+  'agent-runtime/stores/sqlite-node.ts': { statements: 3, reason: DRIVER },
+  'agent-runtime/stores/sqlite.ts': { statements: 1, reason: INTERNAL_TYPE },
   'application/decisions.ts': { statements: 2, reason: INTERNAL_TYPE },
   'application/diagnostic-journal-contract.ts': { statements: 1, reason: SPLIT },
   'browser/client.ts': {

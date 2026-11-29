@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { canonicalAgentJson } from '../src/agent-runtime/store-events';
+import { canonicalAgentJson } from '../src/agent-runtime/stores/store-events';
 import { createMemoryAgentRuntimeStore } from '../src/entrypoints/agent-runtime';
 import { branch, branchInput, branchTurn } from './support/agent-branch-fixture';
 import { branchRuntime } from './support/agent-branch-runtime-fixture';

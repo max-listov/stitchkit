@@ -4,20 +4,20 @@ export {
   type AgentBrowserRequest,
   AgentBrowserRequestSchema,
   agentControlRealtimeContract,
-} from '../../agent-runtime/browser-control-contract';
+} from '../../agent-runtime/browser/browser-control-contract';
 export {
   type AgentController,
   type AgentControllerConfig,
   type AgentControllerState,
   createAgentController,
-} from '../../agent-runtime/browser-controller';
+} from '../../agent-runtime/browser/browser-controller';
 export type {
   AgentApprovalResponseInput,
   AgentBrowserCommand,
   AgentInputResponseInput,
-} from '../../agent-runtime/browser-controller-view';
-export * from '../../agent-runtime/control-interaction-schema';
-export * from '../../agent-runtime/control-schema';
+} from '../../agent-runtime/browser/browser-controller-view';
+export * from '../../agent-runtime/browser/control-interaction-schema';
+export * from '../../agent-runtime/browser/control-schema';
 export {
   type AgentControlView,
   type AgentConversationView,
@@ -29,7 +29,7 @@ export {
   reduceAgentControlDelivery,
   reduceAgentControlEvent,
   reduceAgentControlSnapshot,
-} from '../../agent-runtime/control-view';
+} from '../../agent-runtime/browser/control-view';
 export * from '../../agent-runtime/event-schema';
 export * from '../../agent-runtime/schemas';
 export { AgentRecordIdSchema } from '../../durability/events';

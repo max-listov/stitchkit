@@ -5,12 +5,12 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test';
 import { SQL } from 'bun';
-import type { AgentCompanionHost } from '../src/agent-runtime/companion-host';
-import { createAgentEventSearch } from '../src/agent-runtime/event-search';
-import type { PostgresAgentEventSearchConfig } from '../src/agent-runtime/event-search-postgres';
-import { createPostgresAgentRuntimeStore } from '../src/agent-runtime/postgres';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
-import type { AgentRuntimeStore } from '../src/agent-runtime/store';
+import type { AgentCompanionHost } from '../src/agent-runtime/stores/companion-host';
+import { createAgentEventSearch } from '../src/agent-runtime/stores/event-search';
+import type { PostgresAgentEventSearchConfig } from '../src/agent-runtime/stores/event-search-postgres';
+import { createPostgresAgentRuntimeStore } from '../src/agent-runtime/stores/postgres';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
+import type { AgentRuntimeStore } from '../src/agent-runtime/stores/store';
 
 const url = Bun.env.AGENT_STORE_DATABASE_URL;
 if (url && !new URL(url).pathname.startsWith('/sk_lane_')) {

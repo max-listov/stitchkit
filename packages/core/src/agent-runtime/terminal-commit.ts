@@ -8,7 +8,11 @@ import {
   type AgentTerminalReason,
   type AgentUsage,
 } from './schemas';
-import type { AgentRuntimeStore, AgentRunView, AgentStoreMutationResult } from './store';
+import type {
+  AgentRuntimeStore,
+  AgentRunView,
+  AgentStoreMutationResult,
+} from './stores/store';
 import { assistantStatus } from './terminal-status';
 
 export class AgentRuntimeConflictError extends Error {

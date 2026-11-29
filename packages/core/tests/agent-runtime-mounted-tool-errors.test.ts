@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
 import {
   type AgentModelDescriptor,
   type AgentModelDriver,

@@ -37,6 +37,7 @@ export interface ModelScenarioSpec {
   readonly modelId: string;
   readonly driver: AgentModelDriver;
   readonly isDirectAnthropic?: boolean;
+  readonly compatOpenRouter?: boolean;
   readonly standardProviderOptions?: AgentModelProviderOptions;
   readonly reasoningProviderOptions: AgentModelProviderOptions;
   readonly reasoningMaxOutputTokens: number;
@@ -45,6 +46,7 @@ export interface ModelScenarioSpec {
 }
 
 export interface ScenarioExecution {
+  readonly status?: ScenarioOutcomeStatus;
   readonly metrics: ScenarioMetrics;
   readonly detail: string;
 }
@@ -389,11 +391,12 @@ export async function runTimedScenario(
   try {
     const outcome = await fn(signal);
     const durationMs = Math.round(performance.now() - startedAt);
+    const status = outcome.status ?? 'PASS';
     const detail = scrubSecrets(outcome.detail, input.secretKeys);
     console.log(
-      `[PASS] ${input.provider}/${input.model} :: ${input.scenario} (${durationMs}ms) ${detail}`,
+      `[${status}] ${input.provider}/${input.model} :: ${input.scenario} (${durationMs}ms) ${detail}`,
     );
-    return { ...input, status: 'PASS', durationMs, metrics: outcome.metrics, detail };
+    return { ...input, status, durationMs, metrics: outcome.metrics, detail };
   } catch (error) {
     const durationMs = Math.round(performance.now() - startedAt);
     const rawMsg = error instanceof Error ? error.message : String(error);

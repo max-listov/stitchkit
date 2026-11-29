@@ -3,12 +3,12 @@ import { describe, expect, test } from 'bun:test';
 import type {
   AgentChildBlockingDecision,
   AgentChildBlockingSource,
-} from '../src/agent-runtime/children';
+} from '../src/agent-runtime/stores/children';
 import {
   createSqliteAgentRuntimeStore,
   type SqliteDatabase,
   type SqliteValue,
-} from '../src/agent-runtime/sqlite-bun';
+} from '../src/agent-runtime/stores/sqlite-bun';
 import { createAgentChildManager } from '../src/entrypoints/agent-runtime';
 
 function sqlite(): SqliteDatabase {

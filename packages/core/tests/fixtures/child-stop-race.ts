@@ -1,7 +1,7 @@
 import { expect } from 'bun:test';
-import { createAgentChildManager } from '../../src/agent-runtime/children';
-import type { AgentCompanionHost } from '../../src/agent-runtime/companion-host';
-import type { AgentRuntimeStore } from '../../src/agent-runtime/store';
+import { createAgentChildManager } from '../../src/agent-runtime/stores/children';
+import type { AgentCompanionHost } from '../../src/agent-runtime/stores/companion-host';
+import type { AgentRuntimeStore } from '../../src/agent-runtime/stores/store';
 
 /**
  * A child whose host answers a stop by finishing it with its result, and the

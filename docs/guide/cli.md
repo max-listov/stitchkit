@@ -1715,12 +1715,15 @@ await createCli({
 })
 ```
 
-If your application already installs both `@modelcontextprotocol/server` and
-`ai` and mounts MCP, AI SDK `mountAgent`, and CLI surfaces together, you can
-also pin the shared context type once via `createToolkit<AppContext>()` from
-`stitchkit/tools/toolkit` — the tool-side mirror of `createImplement`
+If your application already installs `@modelcontextprotocol/server` and mounts
+MCP, peer-free agent tools (`mountAgentTools`), and CLI surfaces together, you
+can also pin the shared context type once via `createToolkit<AppContext>()`
+from `stitchkit/tools/toolkit` — the tool-side mirror of `createImplement`
 ([ADR 0017](../decisions/0017-typed-tool-context.md),
-[ADR 0284](../decisions/0284-the-tools-barrel-loads-no-optional-peer.md)):
+[ADR 0284](../decisions/0284-the-tools-barrel-loads-no-optional-peer.md),
+[ADR 0338](../decisions/0338-toolkit-stays-free-of-ai-peer.md)). It stays free
+of the `ai` peer; callers needing an AI SDK `ToolSet` use `mountAgent` from
+`stitchkit/tools/agent`:
 
 ```ts
 import { createToolkit } from 'stitchkit/tools/toolkit'

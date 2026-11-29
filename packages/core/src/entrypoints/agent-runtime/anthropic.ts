@@ -2,11 +2,11 @@ export {
   type AnthropicProviderAccess,
   type AnthropicProviderSettings,
   anthropicProvider,
-} from '../../agent-runtime/anthropic';
+} from '../../agent-runtime/providers/anthropic';
 export {
   type AnthropicRequestPolicy,
   AnthropicRequestPolicySchema,
   type AnthropicThinkingPolicy,
   AnthropicThinkingPolicySchema,
-} from '../../agent-runtime/anthropic-options';
-export { normalizeAnthropicUsage } from '../../agent-runtime/anthropic-response';
+} from '../../agent-runtime/providers/anthropic-options';
+export { normalizeAnthropicUsage } from '../../agent-runtime/providers/anthropic-response';

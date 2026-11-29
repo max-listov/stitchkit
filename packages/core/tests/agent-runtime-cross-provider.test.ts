@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import type { AgentModelMessage } from '../src/agent-parts/model';
-import { anthropicProvider } from '../src/agent-runtime/anthropic';
-import { openAiProvider } from '../src/agent-runtime/openai';
-import { openRouterProvider } from '../src/agent-runtime/openrouter';
-import { completeText } from '../src/agent-runtime/run-complete';
+import { completeText } from '../src/agent-runtime/loop/run-complete';
+import { anthropicProvider } from '../src/agent-runtime/providers/anthropic';
+import { openAiProvider } from '../src/agent-runtime/providers/openai';
+import { openRouterProvider } from '../src/agent-runtime/providers/openrouter';
 import {
   createAgentRuntime,
   createMemoryAgentRuntimeStore,

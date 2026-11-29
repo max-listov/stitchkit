@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
-import { createAgentRaceBarrier } from '../src/agent-runtime/testing';
+import { createAgentRaceBarrier } from '../src/agent-runtime/testing/testing';
 import {
   AgentMessageSchema,
   type AgentModelDescriptor,

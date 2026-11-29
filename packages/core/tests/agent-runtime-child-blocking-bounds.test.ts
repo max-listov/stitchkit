@@ -7,20 +7,20 @@
  * relay remembers about a child's requests is forgotten when the child ends.
  */
 import { describe, expect, spyOn, test } from 'bun:test';
-import { createChildBlockingRelay } from '../src/agent-runtime/child-blocking';
+import { createChildBlockingRelay } from '../src/agent-runtime/stores/child-blocking';
 import type {
   AgentChildBlockingSource,
   AgentChildHandle,
-} from '../src/agent-runtime/children';
-import { createAgentChildManager } from '../src/agent-runtime/children';
-import { spawnChild } from '../src/agent-runtime/children-spawn';
+} from '../src/agent-runtime/stores/children';
+import { createAgentChildManager } from '../src/agent-runtime/stores/children';
+import { spawnChild } from '../src/agent-runtime/stores/children-spawn';
 import {
   activeChild,
   bounded,
   createChildManagerState,
   listChildren,
-} from '../src/agent-runtime/children-state';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
+} from '../src/agent-runtime/stores/children-state';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
 import {
   type AgentChildManager,
   type AgentRuntimeStore,

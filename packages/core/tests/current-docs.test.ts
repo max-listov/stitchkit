@@ -129,18 +129,14 @@ describe('optional peer migration documentation', () => {
   const aiEntrypoints = runtimeEntrypointsForPeer('ai');
 
   test('0.134.0 peer-free upgrade guide names every ai-requiring entrypoint from OPTIONAL_PEER_MATRIX and its direct replacements', () => {
-    expect(aiEntrypoints).toEqual([
-      'stitchkit/agent-runtime/ai-sdk',
-      'stitchkit/tools/agent',
-      'stitchkit/tools/toolkit',
-    ]);
-    // Mutation control: omitting stitchkit/tools/toolkit must be caught explicitly.
+    expect(aiEntrypoints).toEqual(['stitchkit/agent-runtime/ai-sdk', 'stitchkit/tools/agent']);
+    // Mutation control: omitting an ai-requiring entrypoint must be caught explicitly.
     expect(
       missingBacktickedTokens(
-        'Remove `ai` if nothing uses `stitchkit/tools/agent` or `stitchkit/agent-runtime/ai-sdk`.',
+        'Remove `ai` if nothing uses `stitchkit/agent-runtime/ai-sdk`.',
         aiEntrypoints,
       ),
-    ).toEqual(['stitchkit/tools/toolkit']);
+    ).toEqual(['stitchkit/tools/agent']);
 
     const upgrading = readFileSync(join(root, 'docs/guide/upgrading.md'), 'utf8');
     const release0134 = extractMarkdownSection(
@@ -164,8 +160,15 @@ describe('optional peer migration documentation', () => {
     expect(step2).toContain('ADR 0284');
   });
 
-  test('getting-started, reference and cli guide align with stitchkit/tools/toolkit two-peer boundary', () => {
+  test('getting-started, reference and cli guide align with stitchkit/tools/toolkit MCP-only peer boundary', () => {
     const gettingStarted = readFileSync(join(root, 'docs/guide/getting-started.md'), 'utf8');
+    const mcpInstallLine = gettingStarted
+      .split('\n')
+      .find((line) => line.startsWith('bun add @modelcontextprotocol/server@'));
+    expect(mcpInstallLine).toBeDefined();
+    expect(mcpInstallLine ?? '').toContain('stitchkit/tools/mcp');
+    expect(mcpInstallLine ?? '').toContain('stitchkit/tools/toolkit');
+
     const aiInstallLine = gettingStarted
       .split('\n')
       .find((line) => line.startsWith('bun add ai@'));
@@ -173,34 +176,41 @@ describe('optional peer migration documentation', () => {
     for (const entrypoint of aiEntrypoints) {
       expect(aiInstallLine ?? '').toContain(entrypoint);
     }
+    expect(aiInstallLine ?? '').not.toContain('stitchkit/tools/toolkit');
 
     const reference = readFileSync(join(root, 'docs/api/reference.md'), 'utf8');
+    const toolsRef = extractMarkdownSection(reference, '## `stitchkit/tools`', '## ');
+    expect(toolsRef).toContain('ADR 0338');
+    expect(toolsRef).not.toContain(
+      '[`stitchkit/tools/toolkit`](#stitchkittoolstoolkit) (both)',
+    );
     const toolkitRef = extractMarkdownSection(
       reference,
       '## `stitchkit/tools/toolkit`',
       '## ',
     );
-    expect(toolkitRef).toContain('ADR 0284');
+    expect(toolkitRef).toContain('ADR 0338');
     expect(
       missingBacktickedTokens(toolkitRef, [
         '@modelcontextprotocol/server',
-        'ai',
-        'stitchkit/tools/mcp',
-        'stitchkit/tools',
-        'stitchkit/cli',
+        'stitchkit/tools/agent',
+        'mountAgentTools',
       ]),
     ).toEqual([]);
+    expect(toolkitRef).not.toContain('both the `@modelcontextprotocol/server` and `ai` peers');
 
     const cliGuide = readFileSync(join(root, 'docs/guide/cli.md'), 'utf8');
     const typedContext = extractMarkdownSection(cliGuide, '## Typed context', '## ');
+    expect(typedContext).toContain('ADR 0338');
     expect(
       missingBacktickedTokens(typedContext, [
         'stitchkit/cli',
         'stitchkit/tools/toolkit',
         '@modelcontextprotocol/server',
-        'ai',
+        'stitchkit/tools/agent',
       ]),
     ).toEqual([]);
+    expect(typedContext).not.toContain('installs both `@modelcontextprotocol/server` and');
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { ownedProviderStream } from '../src/agent-runtime/owned-provider-stream';
+import { ownedProviderStream } from '../src/agent-runtime/loop/owned-provider-stream';
 import {
   type AgentRuntimeStore,
   createAgentRuntime,

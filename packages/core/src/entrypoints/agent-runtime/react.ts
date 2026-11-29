@@ -1,1 +1,1 @@
-export { useAgent } from '../../agent-runtime/react';
+export { useAgent } from '../../agent-runtime/browser/react';

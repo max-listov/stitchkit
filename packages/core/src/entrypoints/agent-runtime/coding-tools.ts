@@ -9,4 +9,4 @@ export {
   type AgentCodingToolPathAuthorization,
   AgentCodingToolPathAuthorizationSchema,
   createAgentCodingTools,
-} from '../../agent-runtime/coding-tools';
+} from '../../agent-runtime/coding/coding-tools';

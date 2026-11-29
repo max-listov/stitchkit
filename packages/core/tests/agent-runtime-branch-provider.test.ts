@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { ProviderJournalMessageSchema } from '../src/agent-runtime/provider-journal';
-import { canonicalAgentJson } from '../src/agent-runtime/store-events';
+import { ProviderJournalMessageSchema } from '../src/agent-runtime/providers/provider-journal';
+import { canonicalAgentJson } from '../src/agent-runtime/stores/store-events';
 import {
   createMemoryAgentRuntimeStore,
   decodeAgentConversationArchive,

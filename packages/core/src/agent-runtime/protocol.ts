@@ -1,6 +1,6 @@
 import type { ZodType, z } from 'zod';
 import type { AgentInstructions, AgentModelMessage } from '../agent-parts/model';
-import type { AgentStepResult } from './models-driver-step';
+import type { AgentStepResult } from './providers/models-driver-step';
 import {
   AgentJsonObjectSchema,
   type AgentMessage,

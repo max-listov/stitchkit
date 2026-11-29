@@ -266,6 +266,9 @@ export async function runCrossDriverHandoffScenario(
     toolChoice: 'none',
     maxSteps: 1,
     settings: { maxOutputTokens: STANDARD_MAX_OUTPUT_TOKENS },
+    ...(synthesizer.providerOptions !== undefined && {
+      providerOptions: synthesizer.providerOptions,
+    }),
     signal,
   });
   collectedMetrics.push(extractMetrics(finalTurn.usage));
@@ -329,8 +332,34 @@ function fmtUsd(value: number | undefined): string {
   return value === undefined ? 'n/a' : `$${value.toFixed(6)}`;
 }
 
+export interface CompatBoundarySummary {
+  readonly openaiViaOpenRouter: boolean;
+  readonly anthropicViaOpenRouter: boolean;
+}
+
 /** Print compact aligned summary table and totals across all executed/unverified scenarios. */
-export function printSummaryTable(results: readonly ScenarioResult[], totalMs: number): void {
+export function printSummaryTable(
+  results: readonly ScenarioResult[],
+  totalMs: number,
+  compatBoundary?: CompatBoundarySummary,
+): void {
+  const boundaryNotes: string[] = [];
+  if (compatBoundary?.openaiViaOpenRouter) {
+    boundaryNotes.push(
+      '  - openai ran via OpenRouter compat (/api/v1/responses); direct api.openai.com encrypted reasoning (encrypted_content) & native prompt cache remain UNVERIFIED.',
+    );
+  }
+  if (compatBoundary?.anthropicViaOpenRouter) {
+    boundaryNotes.push(
+      '  - anthropic ran via OpenRouter compat (/api/v1/messages); direct api.anthropic.com native prompt cache & direct error/tool quirks remain UNVERIFIED.',
+    );
+  }
+  if (boundaryNotes.length > 0) {
+    console.log('');
+    console.log('OpenRouter Compat Mode Boundary Note:');
+    for (const note of boundaryNotes) console.log(note);
+  }
+
   const headers = [
     'Provider',
     'Model',
@@ -373,16 +402,16 @@ export function printSummaryTable(results: readonly ScenarioResult[], totalMs: n
   const passed = executed.filter((r) => r.status === 'PASS').length;
   const failed = executed.filter((r) => r.status === 'FAIL').length;
   const unverified = results.filter((r) => r.status === 'UNVERIFIED').length;
-  const totals = mergeMetrics(executed.map((r) => r.metrics));
-  const anyUnreportedCost = executed.some(
+  const totals = mergeMetrics(results.map((r) => r.metrics));
+  const anyUnreportedCost = results.some(
     (r) =>
-      r.status === 'PASS' &&
+      r.status !== 'FAIL' &&
       r.metrics.inputTokens !== undefined &&
       r.metrics.costUsd === undefined,
   );
   const costSummary =
     totals.costUsd !== undefined
-      ? `$${totals.costUsd.toFixed(6)} USD${anyUnreportedCost ? ' (measured only; direct providers omit wire USD)' : ''}`
+      ? `$${totals.costUsd.toFixed(6)} USD${anyUnreportedCost ? ' (measured only; openai/anthropic wire formats omit USD)' : ''}`
       : 'n/a (no wire USD reported)';
 
   console.log('');

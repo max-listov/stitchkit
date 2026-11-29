@@ -1,15 +1,15 @@
 import { expect, test } from 'bun:test';
-import { MAX_REGEX_STATES } from '../src/agent-runtime/coding-search-automaton';
+import { MAX_REGEX_STATES } from '../src/agent-runtime/coding/coding-search-automaton';
 import {
   backtrackingWork,
   compileLinearSearchRegex,
   compileSearchRegex,
   MAX_NATIVE_LINE_WORK,
-} from '../src/agent-runtime/coding-search-matcher';
+} from '../src/agent-runtime/coding/coding-search-matcher';
 import {
   MAX_REGEX_REPEAT,
   parseSearchRegex,
-} from '../src/agent-runtime/coding-search-regex-syntax';
+} from '../src/agent-runtime/coding/coding-search-regex-syntax';
 
 const unchecked = () => undefined;
 

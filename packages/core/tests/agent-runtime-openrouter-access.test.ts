@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { resolveOpenRouterWirePolicy } from '../src/agent-runtime/openrouter-options';
+import { resolveOpenRouterWirePolicy } from '../src/agent-runtime/providers/openrouter-options';
 import {
   completeText,
   createMemoryAgentRuntimeStore,

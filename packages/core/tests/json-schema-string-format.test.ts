@@ -10,6 +10,7 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { toJsonSchema } from '../src/json-schema/json-schema';
+import { withServedFormats } from '../src/json-schema/string-format';
 import { zodObjectFromJsonSchema } from '../src/tools/connections/runtime';
 
 const UUID_EXPRESSION = String(toJsonSchema(z.uuid(), 'input').pattern);
@@ -174,5 +175,34 @@ describe('a format keeps its name beside a pattern', () => {
     const first = toJsonSchema(schema, 'input', 'throw', 'draft-07');
     expect(toJsonSchema(schema, 'input', 'throw', 'draft-07')).toEqual(first);
     expect(z.toJSONSchema(schema.shape.key).format).toBeUndefined();
+  });
+
+  test('withServedFormats traverses schema-valued dependencies while leaving property lists untouched', () => {
+    const annotated = withServedFormats({
+      type: 'object',
+      dependencies: {
+        a: ['b'],
+        c: {
+          type: 'object',
+          properties: { when: { type: 'string', format: 'date-time' } },
+        },
+      },
+    });
+    expect(annotated).toEqual({
+      type: 'object',
+      dependencies: {
+        a: ['b'],
+        c: {
+          type: 'object',
+          properties: {
+            when: {
+              type: 'string',
+              format: 'date-time',
+              'x-stitchkit-served-format': 'date-time',
+            },
+          },
+        },
+      },
+    });
   });
 });

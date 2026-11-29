@@ -5,10 +5,13 @@ import { chmod, mkdir, mkdtemp, open, rename, rm, symlink, writeFile } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ToolSet } from 'ai';
-import { SearchOutputSchema } from '../src/agent-runtime/coding-search-contract';
-import { scanContainedFiles, walkContainedFiles } from '../src/agent-runtime/contained-scan';
-import { ContainedScanBudget } from '../src/agent-runtime/contained-scan-budget';
-import type { ScanStopReason } from '../src/agent-runtime/contained-scan-contract';
+import { SearchOutputSchema } from '../src/agent-runtime/coding/coding-search-contract';
+import {
+  scanContainedFiles,
+  walkContainedFiles,
+} from '../src/agent-runtime/coding/contained-scan';
+import { ContainedScanBudget } from '../src/agent-runtime/coding/contained-scan-budget';
+import type { ScanStopReason } from '../src/agent-runtime/coding/contained-scan-contract';
 import {
   type AgentCodingToolLimits,
   createAgentCodingTools,

@@ -6,7 +6,7 @@
  * Scans the built `dist/` artifact because `--splitting` can place a shared
  * external import into a chunk reachable from a peer-free entry, and a leaked
  * type reference in `.d.ts` forces consumers without optional peers to fail
- * strict declaration checks. → ADR 0336.
+ * strict declaration checks. → ADR 0336, ADR 0338.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -31,6 +31,7 @@ export const PEER_FREE_AGENT_ENTRIES = [
   'entrypoints/tools',
   'entrypoints/tools/connections',
   'entrypoints/tools/mcp',
+  'entrypoints/tools/toolkit',
   'entrypoints/tools/contract',
   'entrypoints/tools/invoker',
 ];

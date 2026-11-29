@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
 import { createAgentScheduleService } from '../src/entrypoints/agent-runtime';
 import { scheduleClock } from './fixtures/schedule-clock';
 

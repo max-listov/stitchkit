@@ -12,23 +12,46 @@ export function declaresDraft07(dialect: unknown): boolean {
   return typeof dialect === 'string' && dialect.includes(DRAFT_07_MARKER);
 }
 
-function rewriteDefinitionPointers(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(rewriteDefinitionPointers);
-  if (!isRecord(value)) return value;
-  const rewritten: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value)) {
-    rewritten[key] =
-      key === '$ref' && typeof child === 'string' && child.startsWith(`#/${DRAFT_07_KEYWORD}/`)
-        ? `#/${DEFS_KEYWORD}/${child.slice(`#/${DRAFT_07_KEYWORD}/`.length)}`
-        : rewriteDefinitionPointers(child);
-  }
-  return rewritten;
-}
-
 function mapValues(value: unknown, rewrite: (child: unknown) => unknown): unknown {
   if (!isRecord(value)) return value;
   const rewritten: Record<string, unknown> = {};
   for (const [name, child] of Object.entries(value)) rewritten[name] = rewrite(child);
+  return rewritten;
+}
+
+function mapDependencies(value: unknown, rewrite: (child: unknown) => unknown): unknown {
+  if (!isRecord(value)) return value;
+  const rewritten: Record<string, unknown> = {};
+  for (const [name, child] of Object.entries(value)) {
+    rewritten[name] = isRecord(child) ? rewrite(child) : child;
+  }
+  return rewritten;
+}
+
+function rewriteDefinitionPointers(schema: unknown): unknown {
+  if (!isRecord(schema)) return schema;
+  const rewritten: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(schema)) {
+    if (
+      key === '$ref' &&
+      typeof child === 'string' &&
+      child.startsWith(`#/${DRAFT_07_KEYWORD}/`)
+    ) {
+      rewritten[key] = `#/${DEFS_KEYWORD}/${child.slice(`#/${DRAFT_07_KEYWORD}/`.length)}`;
+    } else if (SCHEMA_KEYWORDS.includes(key)) {
+      rewritten[key] = Array.isArray(child)
+        ? child.map(rewriteDefinitionPointers)
+        : rewriteDefinitionPointers(child);
+    } else if (SCHEMA_LIST_KEYWORDS.includes(key) && Array.isArray(child)) {
+      rewritten[key] = child.map(rewriteDefinitionPointers);
+    } else if (SCHEMA_MAP_KEYWORDS.includes(key)) {
+      rewritten[key] = mapValues(child, rewriteDefinitionPointers);
+    } else if (key === 'dependencies') {
+      rewritten[key] = mapDependencies(child, rewriteDefinitionPointers);
+    } else {
+      rewritten[key] = child;
+    }
+  }
   return rewritten;
 }
 
@@ -51,6 +74,8 @@ function withPositionalItems(schema: unknown): unknown {
       rewritten[key] = child.map(withPositionalItems);
     } else if (SCHEMA_MAP_KEYWORDS.includes(key)) {
       rewritten[key] = mapValues(child, withPositionalItems);
+    } else if (key === 'dependencies') {
+      rewritten[key] = mapDependencies(child, withPositionalItems);
     } else rewritten[key] = child;
   }
   const { items, additionalItems } = rewritten;
@@ -86,11 +111,12 @@ export function withDraft2020Keywords(
   if (!isRecord(positional)) return schema;
   const definitions = positional[DRAFT_07_KEYWORD];
   if (!isRecord(definitions) || DEFS_KEYWORD in positional) return positional;
-  const rewritten: Record<string, unknown> = {};
+  const moved: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(positional)) {
     if (key === DRAFT_07_KEYWORD) continue;
-    rewritten[key] = rewriteDefinitionPointers(value);
+    moved[key] = value;
   }
-  rewritten[DEFS_KEYWORD] = rewriteDefinitionPointers(definitions);
-  return rewritten;
+  moved[DEFS_KEYWORD] = definitions;
+  const rewritten = rewriteDefinitionPointers(moved);
+  return isRecord(rewritten) ? rewritten : moved;
 }

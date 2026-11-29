@@ -457,7 +457,7 @@ peer — an install pulls in only what the project actually uses.
 | `@modelcontextprotocol/server` | peer, optional | MCP server surfaces in `stitchkit/tools/mcp` and `stitchkit/tools/toolkit`; SDK v2, protocol `2026-07-28`. |
 | `@modelcontextprotocol/client` | development dependency, optional | Only consumers that run MCP client integration tests or build an MCP host. |
 | `@modelcontextprotocol/ext-apps` | peer, optional | Only MCP Apps (`ui://` resources and UI metadata). |
-| `ai` | peer, optional | Only the AI SDK adapters in `stitchkit/tools/agent`, `stitchkit/tools/toolkit` and `stitchkit/agent-runtime/ai-sdk`. Neutral `stitchkit/tools` and `stitchkit/agent-runtime` never resolve it. |
+| `ai` | peer, optional | Only the AI SDK adapters in `stitchkit/tools/agent` and `stitchkit/agent-runtime/ai-sdk`. Neutral `stitchkit/tools`, `stitchkit/tools/toolkit` and `stitchkit/agent-runtime` never resolve it. |
 | Agent runtime & native providers | optional peer-free surfaces | `stitchkit/agent-runtime`, `stitchkit/agent-runtime/harness`, `stitchkit/agent-runtime/openrouter`, `stitchkit/agent-runtime/openai` and `stitchkit/agent-runtime/anthropic`; native `fetch`/SSE drivers with zero optional peers. |
 | Agent coding tools | optional surface | `stitchkit/agent-runtime/coding-tools`; peer-free, host-authorized direct file and shell tools. |
 | Agent runtime testing | optional test surface | `stitchkit/agent-runtime/testing`; peer-free scripted model drivers, local fault server, replay and race fixtures. |

@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import type { AgentModelRequest } from '../src/agent-runtime/models-driver';
-import { openRouterProvider } from '../src/agent-runtime/openrouter';
-import { parseOpenRouterError } from '../src/agent-runtime/openrouter-response';
+import type { AgentModelRequest } from '../src/agent-runtime/providers/models-driver';
+import { openRouterProvider } from '../src/agent-runtime/providers/openrouter';
+import { parseOpenRouterError } from '../src/agent-runtime/providers/openrouter-response';
 import {
   AgentProviderError,
   classifyProviderFailure,
-} from '../src/agent-runtime/provider-failure';
+} from '../src/agent-runtime/providers/provider-failure';
 
 function makeRequest(): AgentModelRequest {
   return {

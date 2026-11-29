@@ -126,10 +126,12 @@ describe('tool access compile-time checks', () => {
       toolkit.mountMcp(server, itemService);
       // @ts-expect-error — toolkit.mountMcp requires access
       toolkit.mountMcp(server, itemService, {});
-      // @ts-expect-error — toolkit.mountAgent requires config with access
-      toolkit.mountAgent(itemService);
-      // @ts-expect-error — toolkit.mountAgent requires access
-      toolkit.mountAgent(itemService, {});
+      // @ts-expect-error — toolkit.mountAgentTools requires config with access
+      toolkit.mountAgentTools(itemService);
+      // @ts-expect-error — toolkit.mountAgentTools requires access
+      toolkit.mountAgentTools(itemService, {});
+      // @ts-expect-error — toolkit.mountAgentTools single-arg overload requires access
+      toolkit.mountAgentTools({});
       // @ts-expect-error — toolkit.buildMcpServer requires access
       toolkit.buildMcpServer({ serverInfo, services: [itemService] });
       // @ts-expect-error — toolkit.createMcpHandler requires access
@@ -245,7 +247,7 @@ describe('tool access runtime mount checks', () => {
         (extra) =>
           callUntyped(toolkit.mountMcp, new McpServer(serverInfo), itemService, extra),
       ],
-      ['mountAgent', (extra) => callUntyped(toolkit.mountAgent, itemService, extra)],
+      ['mountAgentTools', (extra) => callUntyped(toolkit.mountAgentTools, itemService, extra)],
       [
         'createDeferredAgentToolSurface.mount',
         (extra) => callUntyped(deferredSurface.mount, runCtx, extra),
@@ -282,8 +284,9 @@ describe('tool access runtime mount checks', () => {
       }
     }
 
-    // Missing config argument altogether on mountAgent / mountMcp / mountPreparedMcp / deferred.mount
+    // Missing config argument altogether on mountAgent / toolkit.mountAgentTools / mountMcp / mountPreparedMcp / deferred.mount
     expect(() => callUntyped(mountAgent, itemService)).toThrow(TypeError);
+    expect(() => callUntyped(toolkit.mountAgentTools, itemService)).toThrow(TypeError);
     expect(() => callUntyped(mountMcp, new McpServer(serverInfo), itemService)).toThrow(
       TypeError,
     );

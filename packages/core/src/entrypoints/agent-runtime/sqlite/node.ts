@@ -1,1 +1,1 @@
-export * from '../../../agent-runtime/sqlite-node';
+export * from '../../../agent-runtime/stores/sqlite-node';

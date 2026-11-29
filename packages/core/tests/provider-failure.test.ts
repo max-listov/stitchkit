@@ -12,7 +12,7 @@ import {
   AgentProviderError,
   AgentProviderStreamCutError,
   isAgentProviderError,
-} from '../src/agent-runtime/provider-failure';
+} from '../src/agent-runtime/providers/provider-failure';
 import {
   type AgentProviderFailureReason,
   classifyProviderFailure,

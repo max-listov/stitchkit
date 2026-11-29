@@ -53,6 +53,13 @@ export function withServedFormats(schema: Record<string, unknown>): Record<strin
       carried[key] = Object.fromEntries(
         Object.entries(child).map(([name, member]) => [name, carriedSchema(member)]),
       );
+    } else if (key === 'dependencies' && isRecord(child)) {
+      carried[key] = Object.fromEntries(
+        Object.entries(child).map(([name, member]) => [
+          name,
+          isRecord(member) ? carriedSchema(member) : member,
+        ]),
+      );
     } else carried[key] = child;
   }
   if (typeof schema.format === 'string') carried[SERVED_FORMAT] = schema.format;

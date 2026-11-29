@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCodingShell } from '../src/agent-runtime/coding-shell-process';
+import { runCodingShell } from '../src/agent-runtime/coding/coding-shell-process';
 import { runNativeCommand } from '../src/entrypoints/process';
 import { CommandStopped } from '../src/process/command-lifetime';
 import { startNativeCommand } from '../src/process/command-owner';

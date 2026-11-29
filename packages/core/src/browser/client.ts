@@ -33,8 +33,9 @@ export interface ClientConfig {
   timeout?: number;
   /**
    * Emit the remaining relative call deadline in `x-stitchkit-timeout-ms` on every request
-   * (recomputed on transport retries). Defaults to `false`; per-call `withOptions({ timeout })`
-   * propagates automatically unless `propagateDeadline: false`.
+   * (recomputed on transport retries). Defaults to `false` — explicit opt-in only; neither
+   * contract-declared `endpoint.timeout`, `config.timeout`, nor per-call `withOptions({ timeout })`
+   * enables propagation.
    */
   propagateDeadline?: boolean;
   headers?: Record<string, string> | (() => Record<string, string>);

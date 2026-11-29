@@ -4,14 +4,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { createAgentChildManager } from '../src/agent-runtime/children';
+import { createAgentChildManager } from '../src/agent-runtime/stores/children';
 import type {
   AgentChildBlockingDecision,
   AgentChildBlockingSource,
-} from '../src/agent-runtime/children-contract';
-import { createAgentSpillStore } from '../src/agent-runtime/spill';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
-import { canonicalAgentJson } from '../src/agent-runtime/store-events';
+} from '../src/agent-runtime/stores/children-contract';
+import { createAgentSpillStore } from '../src/agent-runtime/stores/spill';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
+import { canonicalAgentJson } from '../src/agent-runtime/stores/store-events';
 import {
   type AgentRuntimeStore,
   type BranchAgentConversationInput,

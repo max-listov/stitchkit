@@ -8,18 +8,18 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test';
 import { SQL } from 'bun';
-import { createAgentChildManager } from '../src/agent-runtime/children';
-import type { AgentCompanionHost } from '../src/agent-runtime/companion-host';
-import { createPostgresAgentRuntimeStore } from '../src/agent-runtime/postgres';
+import { createAgentChildManager } from '../src/agent-runtime/stores/children';
+import type { AgentCompanionHost } from '../src/agent-runtime/stores/companion-host';
+import { createPostgresAgentRuntimeStore } from '../src/agent-runtime/stores/postgres';
 import {
   createAgentProjectionStore,
   defineAgentProjection,
-} from '../src/agent-runtime/projections';
-import { AgentConversationPurgedError } from '../src/agent-runtime/purge';
-import { createAgentScheduleService } from '../src/agent-runtime/schedules';
-import { createAgentSpillStore } from '../src/agent-runtime/spill';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
-import type { AgentRuntimeStore } from '../src/agent-runtime/store';
+} from '../src/agent-runtime/stores/projections';
+import { AgentConversationPurgedError } from '../src/agent-runtime/stores/purge';
+import { createAgentScheduleService } from '../src/agent-runtime/stores/schedules';
+import { createAgentSpillStore } from '../src/agent-runtime/stores/spill';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
+import type { AgentRuntimeStore } from '../src/agent-runtime/stores/store';
 import { expectStopKeepsFinishedResult } from './fixtures/child-stop-race';
 import { scheduleClock } from './fixtures/schedule-clock';
 

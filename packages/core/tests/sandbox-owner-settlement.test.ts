@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { sandboxProcessOwner } from '../src/agent-runtime/sandbox-process-owner';
+import { sandboxProcessOwner } from '../src/agent-runtime/sandbox/sandbox-process-owner';
 import { startNativeCommand } from '../src/process/command-owner';
 import { waitForCommandClose } from '../src/process/group';
 import { nativeCommandOwner } from '../src/process/launch';

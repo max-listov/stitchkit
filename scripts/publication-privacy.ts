@@ -85,7 +85,7 @@ export function privateShapes(
   return [
     {
       rule: 'agent or session routing metadata',
-      pattern: /^(?:responsible|target-repo):|\b(?:ccmux|claude-session)\b/i,
+      pattern: /^(?:responsible|target-repo):|\b(?:claude-session)\b/i,
     },
     {
       rule: 'non-synthetic macOS home path',

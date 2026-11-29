@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { refuseWriteConflict } from '../src/agent-runtime/coding-tool-refusals';
+import { refuseWriteConflict } from '../src/agent-runtime/coding/coding-tool-refusals';
 import { openContainedParent } from '../src/internal/contained-files';
 import { runNativeCommand } from '../src/process/command';
 import { reapAfterEachTest, trackGroupLeader } from './support/process-reaper';

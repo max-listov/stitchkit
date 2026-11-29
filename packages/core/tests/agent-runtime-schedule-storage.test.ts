@@ -1,11 +1,11 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
-import { claimSchedule } from '../src/agent-runtime/schedule-records';
+import { claimSchedule } from '../src/agent-runtime/stores/schedule-records';
 import {
   createBunSqliteAgentRuntimeStore,
   createSqliteAgentRuntimeStore,
-} from '../src/agent-runtime/sqlite-bun';
-import { initializeAgentRuntimeSqlite } from '../src/agent-runtime/sqlite-schema';
+} from '../src/agent-runtime/stores/sqlite-bun';
+import { initializeAgentRuntimeSqlite } from '../src/agent-runtime/stores/sqlite-schema';
 import { createAgentScheduleService } from '../src/entrypoints/agent-runtime';
 import { scheduleClock } from './fixtures/schedule-clock';
 

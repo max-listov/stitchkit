@@ -2,4 +2,4 @@ export {
   type AgentHarnessRealtimeBinding,
   type AgentHarnessRealtimeConfig,
   bindAgentHarnessRealtime,
-} from '../../agent-runtime/harness-realtime';
+} from '../../agent-runtime/realtime/harness-realtime';

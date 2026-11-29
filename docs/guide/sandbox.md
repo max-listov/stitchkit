@@ -1,7 +1,7 @@
 ---
 title: Optional process sandbox
 description: Linux namespace isolation, durable workspaces and a host credential gateway.
-updated: 2026-10-05 20:55 +07:00
+updated: 2026-11-29 12:18 +08:00
 ---
 
 # Optional process sandbox
@@ -167,15 +167,22 @@ const driver = createCodexDriver({ wrapCommand: sandbox.wrapCommand });
 - **Fail-closed availability:** `wrapCommand` probes the OS backend before its first wrap and
   throws `SandboxError('SANDBOX_UNAVAILABLE', ...)` if `bwrap` or `sandbox-exec` is unavailable or
   the platform is unsupported; there is no unsandboxed fallback.
-- **Symlink-safe `workspace-readonly`:** `ProcessSandboxSpecSchema` resolves symlinks via
-  `realpathSync` so none of `writableDirs`, `privateTmpDir`, or `homeDir` can overlap `workspace`
-  through a symlink.
-- **Platform read/write models differ:**
+- **Symlink-safe `workspace-readonly` and `denyPaths`:** `ProcessSandboxSpecSchema` resolves
+  symlinks via `realpathSync` so none of `writableDirs`, `privateTmpDir`, or `homeDir` can overlap
+  `workspace` through a symlink. Both Linux Bubblewrap and macOS Seatbelt resolve symlinks for
+  `denyPaths`: Linux maps each resolved target onto every host-backed mount (including symlinked
+  mounts, symlinked directories masked with `tmpfs`, and ancestor directories that cover descendant
+  mounts) and fails closed with `SandboxError('SANDBOX_UNAVAILABLE', ...)` on broken/dangling
+  symlinks or unresolvable symlink loops (`ELOOP`), while macOS emits deny rules for both the
+  lexical path and the symlink-resolved path (or deepest existing ancestor).
+- **Platform read/write and IPC models differ:**
   - **Linux (`bwrap`):** mount-namespace allowlist — only mounted system roots, `workspace`,
     `readOnlyPaths`, `writableDirs`, `privateTmpDir`, `homeDir`, and `unixSockets` exist inside the
-    sandbox; unmounted host paths are absent, and `denyPaths` inside mounted roots (including
-    `/bin` and `/sbin`) are masked over `/dev/null` or an empty `tmpfs`. A `cwd` outside mounted
-    roots (such as `driver.info()` / `driver.status()`) falls back to `workspace`.
+    sandbox; unmounted host paths are absent, and `denyPaths` resolving into or above any
+    host-backed mount (including `/bin` and `/sbin`) are masked over `/dev/null` (for files and
+    sockets) or an empty `tmpfs` (for directories), while an isolated `tmpfs` `homeDir` is not
+    treated as host-backed. A `cwd` outside mounted roots (such as `driver.info()` /
+    `driver.status()`) falls back to `workspace`.
   - **macOS (`sandbox-exec` Seatbelt, compiled by `buildSeatbeltProfile`):** default-deny writes
     with default-allow reads — writes are denied globally except `privateTmpDir`, `workspace`
     (`workspace-strict`), `homeDir`, `writableDirs`, and explicitly allowed `unixSockets` (with
@@ -187,3 +194,9 @@ const driver = createCodexDriver({ wrapCommand: sandbox.wrapCommand });
     `'allow'` — so callers on macOS must explicitly add control sockets, sibling workspaces, and
     host secrets to `denyPaths`. Seatbelt cannot remap Unix socket paths: supplying `mountPath !==
     hostPath` fails closed with `SANDBOX_UNAVAILABLE`.
+  - **macOS Seatbelt `mach-lookup` boundary:** because `buildSeatbeltProfile` begins with
+    `(allow default)` and restricts filesystem writes, explicit `denyPaths`, and (under
+    `network: 'deny'`) network operations without denying `mach-lookup`, user-session Mach/XPC
+    services — such as the macOS Keychain (`securityd`/`secd`) and other local XPC daemons — remain
+    reachable from inside the sandboxed process unless restricted separately. Linux Bubblewrap runs
+    in isolated namespaces without host Mach/XPC services and does not share this surface.

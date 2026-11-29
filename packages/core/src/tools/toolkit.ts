@@ -9,16 +9,18 @@
  *
  * `createToolkit<AppContext>()` fixes the context shape once and returns the
  * tool-mounting functions with `context` (and `extend.resolve`) checked against
- * it — so the CLI, MCP and agent surfaces are born as type-safe as the handler.
- * It is pure typing sugar: each method forwards verbatim to the underlying
- * function, which still accepts the loose form for callers that do not opt in
- * (ADR 0002 keeps the core context loose by default).
+ * it — so the CLI, MCP and peer-free agent (`mountAgentTools`) surfaces are born
+ * as type-safe as the handler. It is pure typing sugar: each method forwards
+ * verbatim to the underlying function, which still accepts the loose form for
+ * callers that do not opt in (ADR 0002 keeps the core context loose by default).
+ *
+ * Requires only `@modelcontextprotocol/server` as an optional peer (for MCP
+ * methods) and stays free of the `ai` peer; callers that need a Vercel AI SDK
+ * `ToolSet` use `mountAgent` from `stitchkit/tools/agent`. → ADR 0338.
  */
 import type { McpServer } from '@modelcontextprotocol/server';
-import type { ToolSet } from 'ai';
 import type { ZodObject } from 'zod';
 import type { ServiceDef } from '../server/types';
-import { mountAgent } from './agent';
 import { type AgentMountConfig, type AgentToolSet, mountAgentTools } from './agent-tools';
 import type { CliCommandDefinition } from './cli/command';
 import { type CliConfig, createCli } from './cli/create-cli';
@@ -59,10 +61,6 @@ export interface Toolkit<TContext extends Record<string, unknown>> {
     services: ServiceDef | ServiceDef[],
     config: WithStaticContext<McpMountConfig, TContext>,
   ): void;
-  mountAgent(
-    services: ServiceDef | ServiceDef[],
-    config: WithStaticContext<AgentMountConfig, TContext>,
-  ): ToolSet;
   mountAgentTools(config: WithStaticContext<AgentMountConfig, TContext>): AgentToolSet;
   mountAgentTools(
     services: ServiceDef | ServiceDef[],
@@ -130,7 +128,6 @@ export function createToolkit<TContext extends Record<string, unknown>>(): Toolk
   }
   return {
     mountMcp: (server, services, config) => mountMcp(server, services, config),
-    mountAgent: (services, config) => mountAgent(services, config),
     mountAgentTools: forwardMountAgentTools,
     buildMcpServer: (config, auth) => buildMcpServer(config, auth),
     createMcpHandler: (config) => createMcpHandler(config),

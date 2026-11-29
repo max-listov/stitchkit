@@ -32,6 +32,29 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { BINARIES, ENTRYPOINTS } from '../entrypoints.mjs';
 
 const SRC = resolve(import.meta.dir, '../src');
+const AGENT_RUNTIME_SRC = join(SRC, 'agent-runtime');
+
+/** Maximum number of shared contract/core files allowed at the root of `agent-runtime/`. */
+export const AGENT_RUNTIME_ROOT_MAX_FILES = 30;
+
+/**
+ * Declared directions between `agent-runtime/` subdirectories (`root` = files at the root of
+ * `agent-runtime/`). Every crossing import (including `import type`) must be declared here,
+ * and `providers/` has no edge into `loop/` or `stores/`.
+ */
+export const AGENT_RUNTIME_ALLOWED: Readonly<Record<string, readonly string[]>> = {
+  browser: ['root'],
+  coding: ['sandbox'],
+  harness: ['browser', 'coding', 'loop', 'providers', 'root'],
+  history: ['providers', 'root', 'stores'],
+  loop: ['history', 'providers', 'root', 'stores'],
+  providers: ['root'],
+  realtime: ['browser', 'harness'],
+  root: ['loop', 'providers', 'stores'],
+  sandbox: ['stores'],
+  stores: ['coding', 'loop', 'providers', 'root', 'sandbox'],
+  testing: ['providers', 'root', 'stores'],
+};
 
 /** Declared directions. A part not listed imports no other part. */
 export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
@@ -108,6 +131,7 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     'contract',
     'durability',
     'internal',
+    'json-schema',
     'observability',
     'primitives',
     'realtime',
@@ -256,7 +280,42 @@ export function entryCode(text: string): string[] {
     .filter(Boolean);
 }
 
+/** The subdirectory inside `agent-runtime/` that owns `file`, or `'root'` for files directly at its root. */
+export function agentRuntimePartOf(file: string): string {
+  const parts = relative(AGENT_RUNTIME_SRC, file).replaceAll('\\', '/').split('/');
+  return parts.length > 1 ? (parts[0] ?? 'root') : 'root';
+}
+
+/** Every relative import (static, `export … from`, dynamic) crossing `agent-runtime/` subdirectories. */
+export function agentRuntimeCrossingEdges(files: Iterable<string>): Edge[] {
+  const edges: Edge[] = [];
+  for (const file of files) {
+    const from = agentRuntimePartOf(file);
+    const text = readFileSync(file, 'utf8');
+    for (const match of text.matchAll(
+      /(^(?:import|export)\s+type\b[^;]*?\bfrom\s+|\bfrom\s+|\bimport\s*\(\s*|^import\s+)'(\.{1,2}\/[^']+)'/gm,
+    )) {
+      const specifier = match[2] ?? '';
+      const typeOnly = /^(?:import|export)\s+type\b/.test(match[1] ?? '');
+      const target = resolve(dirname(file), specifier);
+      if (!target.startsWith(`${AGENT_RUNTIME_SRC}/`)) continue;
+      const to = agentRuntimePartOf(target);
+      if (to !== from) {
+        edges.push({
+          from,
+          to,
+          file: relative(AGENT_RUNTIME_SRC, file).replaceAll('\\', '/'),
+          specifier,
+          ...(typeOnly && { typeOnly }),
+        });
+      }
+    }
+  }
+  return edges;
+}
+
 const edges = crossingEdges(sources(SRC));
+const agentRuntimeEdges = agentRuntimeCrossingEdges(sources(AGENT_RUNTIME_SRC));
 
 describe('the module graph', () => {
   test('every crossing import is a declared direction', () => {
@@ -374,5 +433,67 @@ describe('the module graph', () => {
       'tools/x.ts → ../agent-runtime/y (tools → agent-runtime)',
       'internal/x.ts → ../tools/y (internal → tools)',
     ]);
+  });
+});
+
+describe('the internal module graph of agent-runtime', () => {
+  test(`the root of agent-runtime/ holds at most ${AGENT_RUNTIME_ROOT_MAX_FILES} core files`, () => {
+    expect(rootFiles(AGENT_RUNTIME_SRC).length).toBeLessThanOrEqual(
+      AGENT_RUNTIME_ROOT_MAX_FILES,
+    );
+  });
+
+  test('every crossing import between agent-runtime subdirectories is a declared direction', () => {
+    expect(undeclaredEdges(agentRuntimeEdges, AGENT_RUNTIME_ALLOWED)).toEqual([]);
+  });
+
+  test('providers/ never imports loop/ or stores/', () => {
+    expect(
+      agentRuntimeEdges.filter(
+        (edge) => edge.from === 'providers' && (edge.to === 'loop' || edge.to === 'stores'),
+      ),
+    ).toEqual([]);
+    expect(AGENT_RUNTIME_ALLOWED.providers).not.toContain('loop');
+    expect(AGENT_RUNTIME_ALLOWED.providers).not.toContain('stores');
+  });
+
+  test('no two agent-runtime subdirectories depend on each other at runtime', () => {
+    expect(runtimeCycles(agentRuntimeEdges)).toEqual([]);
+  });
+
+  test('every declared agent-runtime direction is still used, so the list stays an inventory', () => {
+    const used = new Set(agentRuntimeEdges.map((edge) => `${edge.from}→${edge.to}`));
+    const stale = Object.entries(AGENT_RUNTIME_ALLOWED).flatMap(([from, targets]) =>
+      targets.filter((to) => !used.has(`${from}→${to}`)).map((to) => `${from} → ${to}`),
+    );
+    expect(stale).toEqual([]);
+  });
+
+  test('the agent-runtime checker refuses undeclared edges and runtime cycles (negative control)', () => {
+    const synthetic: Edge[] = [
+      {
+        from: 'providers',
+        to: 'loop',
+        file: 'providers/openai.ts',
+        specifier: '../loop/run-loop-events',
+        typeOnly: true,
+      },
+      {
+        from: 'browser',
+        to: 'stores',
+        file: 'browser/browser-controller.ts',
+        specifier: '../stores/store',
+      },
+    ];
+    expect(undeclaredEdges(synthetic, AGENT_RUNTIME_ALLOWED)).toEqual([
+      'providers/openai.ts → ../loop/run-loop-events (providers → loop)',
+      'browser/browser-controller.ts → ../stores/store (browser → stores)',
+    ]);
+    expect(
+      runtimeCycles([
+        { from: 'loop', to: 'stores', file: 'loop/a.ts', specifier: '../stores/b' },
+        { from: 'stores', to: 'loop', file: 'stores/b.ts', specifier: '../loop/a' },
+      ]),
+    ).toEqual([['loop', 'stores']]);
   });
 });

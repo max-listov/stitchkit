@@ -3,9 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { openRouterProvider } from '../src/agent-runtime/openrouter';
+import { openRouterProvider } from '../src/agent-runtime/providers/openrouter';
 import { addUsage } from '../src/agent-runtime/runtime-internals';
-import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/sqlite-bun';
+import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sqlite-bun';
 import {
   AgentProviderStreamCutError,
   type AgentRunEvent,

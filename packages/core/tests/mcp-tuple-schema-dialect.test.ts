@@ -131,4 +131,57 @@ describe('the 2020-12 rewrite follows schema keywords only', () => {
       prefixItems: [{ type: 'string' }],
     });
   });
+
+  test('definition pointer rewrites stay inside schema positions and traverse dependencies subschemas', () => {
+    const schema = {
+      type: 'object',
+      definitions: {
+        Tag: { type: 'string' },
+      },
+      properties: {
+        tag: { $ref: '#/definitions/Tag' },
+        literal: {
+          type: 'object',
+          default: { $ref: '#/definitions/Tag' },
+          const: { $ref: '#/definitions/Tag' },
+        },
+      },
+      dependencies: {
+        a: ['b'],
+        tag: {
+          type: 'object',
+          properties: {
+            pair: {
+              type: 'array',
+              items: [{ $ref: '#/definitions/Tag' }],
+              additionalItems: false,
+            },
+          },
+        },
+      },
+    };
+    expect(withDraft2020Keywords(schema)).toEqual({
+      type: 'object',
+      properties: {
+        tag: { $ref: '#/$defs/Tag' },
+        literal: {
+          type: 'object',
+          default: { $ref: '#/definitions/Tag' },
+          const: { $ref: '#/definitions/Tag' },
+        },
+      },
+      dependencies: {
+        a: ['b'],
+        tag: {
+          type: 'object',
+          properties: {
+            pair: { type: 'array', prefixItems: [{ $ref: '#/$defs/Tag' }], items: false },
+          },
+        },
+      },
+      $defs: {
+        Tag: { type: 'string' },
+      },
+    });
+  });
 });

@@ -1,18 +1,18 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { AgentModelProviderOptionsSchema } from '../src/agent-parts/model';
-import { searchAgentModelCatalog } from '../src/agent-runtime/models';
-import { openRouterModelCatalog } from '../src/agent-runtime/openrouter';
+import { searchAgentModelCatalog } from '../src/agent-runtime/providers/models';
+import { openRouterModelCatalog } from '../src/agent-runtime/providers/openrouter';
 import {
   fetchOpenRouterModelEndpoints,
   loadOpenRouterCatalogSnapshot,
-} from '../src/agent-runtime/openrouter-catalog';
+} from '../src/agent-runtime/providers/openrouter-catalog';
 import {
   openRouterEndpointsUrl,
   parseUnixSecondsIso,
   usd,
   usdPerMillion,
   withOpenRouterTimeout,
-} from '../src/agent-runtime/openrouter-models';
+} from '../src/agent-runtime/providers/openrouter-models';
 import * as openRouterEntrypoint from '../src/entrypoints/agent-runtime/openrouter';
 import {
   createOpenRouterCatalogCache,
@@ -751,7 +751,7 @@ describe('OpenRouter pricing ceiling, endpoint summary and catalog queries', () 
   });
 
   test('resolveOpenRouterModelCeiling returns worst-case rates and refuses to understate unknown tiers', () => {
-    // Base-only with cacheWrite higher than base prompt.
+    // Base-only with cacheWrite higher than base prompt keeps prompt and cacheWrite ceilings separate.
     expect(
       OpenRouterModelPricingCeilingSchema.parse(
         resolveOpenRouterModelCeiling(
@@ -764,12 +764,13 @@ describe('OpenRouter pricing ceiling, endpoint summary and catalog queries', () 
         ),
       ),
     ).toEqual({
-      promptUsdPerMillion: 2.5,
+      promptUsdPerMillion: 2,
       completionUsdPerMillion: 8,
+      cacheWriteUsdPerMillion: 2.5,
       requestUsd: 0.002,
     });
 
-    // Multi-tier conditional pricing: picks max across base + all tiers including cacheWrite.
+    // Multi-tier conditional pricing: picks max across base + all tiers with separate prompt and cacheWrite ceilings.
     expect(
       resolveOpenRouterModelCeiling(
         baseModel({
@@ -794,8 +795,9 @@ describe('OpenRouter pricing ceiling, endpoint summary and catalog queries', () 
         }),
       ),
     ).toEqual({
-      promptUsdPerMillion: 5.5,
+      promptUsdPerMillion: 5,
       completionUsdPerMillion: 20,
+      cacheWriteUsdPerMillion: 5.5,
       requestUsd: 0.004,
     });
 
@@ -806,12 +808,12 @@ describe('OpenRouter pricing ceiling, endpoint summary and catalog queries', () 
       ),
     ).toEqual({ promptUsdPerMillion: 0, completionUsdPerMillion: 0 });
 
-    // Negative controls: unknown base prompt never falls back to cacheWrite; missing tier prompt returns undefined.
+    // Negative controls: unknown base prompt never falls back to cacheWrite; cacheWrite ceiling is reported on its own field.
     expect(
       resolveOpenRouterModelCeiling(
         baseModel({ cacheWriteUsdPerMillion: 3, completionUsdPerMillion: 8 }),
       ),
-    ).toEqual({ completionUsdPerMillion: 8 });
+    ).toEqual({ completionUsdPerMillion: 8, cacheWriteUsdPerMillion: 3 });
 
     // Partial override omitting prompt inherits base prompt rather than wiping it out.
     expect(
@@ -1579,8 +1581,9 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     expect(claude?.pricingTiers?.[0]?.cacheWrite1hUsdPerMillion).toBe(12);
     expect(claude?.endpoints?.[0]?.cacheWrite1hUsdPerMillion).toBe(6);
     expect(claude ? resolveOpenRouterModelCeiling(claude) : undefined).toEqual({
-      promptUsdPerMillion: 12,
+      promptUsdPerMillion: 6,
       completionUsdPerMillion: 22.5,
+      cacheWriteUsdPerMillion: 12,
       requestUsd: 0,
     });
 
@@ -1598,14 +1601,16 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       completionUsdPerMillion: 2,
     });
 
-    // Explicit input_cache_write: "-1" or input_cache_write_1h: null refuses prompt ceiling instead of substituting base prompt.
+    // Explicit input_cache_write: "-1" or input_cache_write_1h: null refuses cacheWriteUsdPerMillion while keeping promptUsdPerMillion intact.
     const unknownCw = findOpenRouterModel(roundTripped, 'vendor/unknown-cache-write');
     expect(unknownCw ? resolveOpenRouterModelCeiling(unknownCw) : undefined).toEqual({
+      promptUsdPerMillion: 3,
       completionUsdPerMillion: 15,
       requestUsd: 0,
     });
     const unknownCw1h = findOpenRouterModel(roundTripped, 'vendor/unknown-cache-write-1h');
     expect(unknownCw1h ? resolveOpenRouterModelCeiling(unknownCw1h) : undefined).toEqual({
+      promptUsdPerMillion: 3,
       completionUsdPerMillion: 15,
       requestUsd: 0,
     });
@@ -1792,6 +1797,7 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
 
     const unknownCwReq = findOpenRouterModel(snapshot, 'vendor/override-unknown-cw-and-req');
     expect(unknownCwReq ? resolveOpenRouterModelCeiling(unknownCwReq) : undefined).toEqual({
+      promptUsdPerMillion: 6,
       completionUsdPerMillion: 15,
     });
 
@@ -2005,6 +2011,7 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       'minContextLength',
       'maxPromptUsdPerMillion',
       'maxCompletionUsdPerMillion',
+      'maxCacheWriteUsdPerMillion',
     ] as const) {
       for (const bad of [
         Number.NaN,
@@ -2134,14 +2141,19 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     });
     expect(decide('vendor/no-context')).toEqual({ state: 'admitted' });
 
-    // Price checks enforce worst-case ceilings (tiers, 1h cache writes, unknown conditional rules).
+    // Price checks enforce separated worst-case ceilings (prompt tiers vs cache-write rates vs unknown conditional rules).
     expect(decide('vendor/tiered-over-budget', { maxPromptUsdPerMillion: 5 })).toMatchObject({
       state: 'rejected',
       reason: 'over-price',
+      detail: 'the prompt price 6 USD per million exceeds 5',
     });
-    expect(decide('vendor/cache1h-over-budget', { maxPromptUsdPerMillion: 5 })).toMatchObject({
+    expect(decide('vendor/cache1h-over-budget', { maxPromptUsdPerMillion: 5 })).toEqual({
+      state: 'admitted',
+    });
+    expect(decide('vendor/cache1h-over-budget', { maxCacheWriteUsdPerMillion: 5 })).toEqual({
       state: 'rejected',
       reason: 'over-price',
+      detail: 'the cache-write-1h price 6 USD per million exceeds 5',
     });
     expect(
       decide('vendor/unverified-conditional', { maxPromptUsdPerMillion: 5 }),
@@ -2156,12 +2168,294 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       state: 'rejected',
       reason: 'over-price',
     });
-    expect(decide('vendor/unknown-cw-base', { maxPromptUsdPerMillion: 5 })).toMatchObject({
+    expect(decide('vendor/unknown-cw-base', { maxPromptUsdPerMillion: 5 })).toEqual({
+      state: 'admitted',
+    });
+    expect(decide('vendor/unknown-cw-base', { maxCacheWriteUsdPerMillion: 5 })).toEqual({
       state: 'unverified',
       reason: 'price-unknown',
+      detail: 'the cache-write price ceiling is not stated',
     });
     expect(decide('vendor/tiered-within-budget', { maxPromptUsdPerMillion: 5 })).toEqual({
       state: 'admitted',
+    });
+  });
+
+  test('aligns maxPromptUsdPerMillion and enforces maxCacheWriteUsdPerMillion identically across admission and catalog filter', () => {
+    const snapshot: OpenRouterCatalogSnapshot = {
+      schemaVersion: 1,
+      observedAt,
+      models: [
+        {
+          id: 'vendor/expensive-cache-write-1h',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          promptUsdPerMillion: 4,
+          cacheWrite1hUsdPerMillion: 8,
+          completionUsdPerMillion: 12,
+          supportedParameters: ['tools'],
+        },
+        {
+          id: 'vendor/expensive-cache-write-5m',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          promptUsdPerMillion: 3,
+          cacheWriteUsdPerMillion: 7.5,
+          completionUsdPerMillion: 12,
+          supportedParameters: ['tools'],
+        },
+        {
+          id: 'vendor/tiered-prompt-over-limit',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          promptUsdPerMillion: 3,
+          completionUsdPerMillion: 10,
+          pricingTiers: [{ minPromptTokens: 200_000, promptUsdPerMillion: 7 }],
+          supportedParameters: ['tools'],
+        },
+        {
+          id: 'vendor/tiered-cache-write-over-limit',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          promptUsdPerMillion: 3,
+          cacheWriteUsdPerMillion: 3.75,
+          completionUsdPerMillion: 10,
+          pricingTiers: [
+            {
+              minPromptTokens: 200_000,
+              promptUsdPerMillion: 5,
+              cacheWrite1hUsdPerMillion: 12,
+            },
+          ],
+          supportedParameters: ['tools'],
+        },
+        {
+          id: 'vendor/tiered-completion-over-limit',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          promptUsdPerMillion: 2,
+          completionUsdPerMillion: 8,
+          pricingTiers: [{ minPromptTokens: 200_000, completionUsdPerMillion: 15 }],
+          supportedParameters: ['tools'],
+        },
+        {
+          id: 'vendor/no-cache-write-fee',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          promptUsdPerMillion: 2,
+          completionUsdPerMillion: 8,
+          supportedParameters: ['tools'],
+        },
+        {
+          id: 'vendor/unknown-cache-write',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          promptUsdPerMillion: 2,
+          completionUsdPerMillion: 8,
+          unknownPricingFields: ['cacheWrite'],
+          supportedParameters: ['tools'],
+        },
+        {
+          id: 'vendor/unverified-conditional',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          promptUsdPerMillion: 2,
+          completionUsdPerMillion: 8,
+          hasConditionalPricing: true,
+          supportedParameters: ['tools'],
+        },
+        {
+          id: 'vendor/unverified-expensive-cw',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          promptUsdPerMillion: 2,
+          cacheWriteUsdPerMillion: 9,
+          completionUsdPerMillion: 8,
+          hasUnverifiedPricingOverrides: true,
+          supportedParameters: ['tools'],
+        },
+        {
+          id: 'vendor/unknown-prompt-expensive-cw1h',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          cacheWrite1hUsdPerMillion: 8,
+          completionUsdPerMillion: 8,
+          supportedParameters: ['tools'],
+        },
+        {
+          id: 'vendor/unpriced',
+          inputModalities: ['text'],
+          contextLength: 200_000,
+          supportedParameters: ['tools'],
+        },
+      ],
+    };
+
+    const decide = (modelId: string, policy: Record<string, unknown>) =>
+      OpenRouterModelAdmissionSchema.parse(
+        evaluateOpenRouterModelAdmission({
+          snapshot,
+          modelId,
+          policy: { maxSnapshotAgeMs: 60_000, ...policy },
+          now: () => new Date(Date.parse(observedAt) + 1_000),
+        }),
+      );
+
+    const assertListAndAdmissionParity = (limits: {
+      maxPromptUsdPerMillion?: number;
+      maxCompletionUsdPerMillion?: number;
+      maxCacheWriteUsdPerMillion?: number;
+    }): string[] => {
+      const listed = listOpenRouterModels(snapshot, limits).map((model) => model.id);
+      for (const model of snapshot.models) {
+        const decision = decide(model.id, limits);
+        expect(decision.state === 'admitted').toBe(listed.includes(model.id));
+      }
+      return listed;
+    };
+
+    // Model with prompt=4 and cacheWrite1h=8 is accepted by BOTH list and admission under maxPromptUsdPerMillion: 6.
+    const promptWithin6 = assertListAndAdmissionParity({ maxPromptUsdPerMillion: 6 });
+    expect(promptWithin6).toEqual([
+      'vendor/expensive-cache-write-1h',
+      'vendor/expensive-cache-write-5m',
+      'vendor/tiered-cache-write-over-limit',
+      'vendor/tiered-completion-over-limit',
+      'vendor/no-cache-write-fee',
+      'vendor/unknown-cache-write',
+    ]);
+    expect(decide('vendor/expensive-cache-write-1h', { maxPromptUsdPerMillion: 6 })).toEqual({
+      state: 'admitted',
+    });
+    expect(decide('vendor/tiered-prompt-over-limit', { maxPromptUsdPerMillion: 6 })).toEqual({
+      state: 'rejected',
+      reason: 'over-price',
+      detail: 'the prompt price 7 USD per million exceeds 6',
+    });
+
+    // Separate maxCacheWriteUsdPerMillion rejects 5m, 1h, and tiered cache-write ceilings with exact field names.
+    const cacheWriteWithin6 = assertListAndAdmissionParity({ maxCacheWriteUsdPerMillion: 6 });
+    expect(cacheWriteWithin6).toEqual([
+      'vendor/tiered-prompt-over-limit',
+      'vendor/tiered-completion-over-limit',
+      'vendor/no-cache-write-fee',
+    ]);
+    expect(
+      decide('vendor/expensive-cache-write-1h', { maxCacheWriteUsdPerMillion: 6 }),
+    ).toEqual({
+      state: 'rejected',
+      reason: 'over-price',
+      detail: 'the cache-write-1h price 8 USD per million exceeds 6',
+    });
+    expect(
+      decide('vendor/expensive-cache-write-5m', { maxCacheWriteUsdPerMillion: 6 }),
+    ).toEqual({
+      state: 'rejected',
+      reason: 'over-price',
+      detail: 'the cache-write price 7.5 USD per million exceeds 6',
+    });
+    expect(
+      decide('vendor/tiered-cache-write-over-limit', { maxCacheWriteUsdPerMillion: 10 }),
+    ).toEqual({
+      state: 'rejected',
+      reason: 'over-price',
+      detail: 'the cache-write-1h price 12 USD per million exceeds 10',
+    });
+    expect(decide('vendor/unknown-cache-write', { maxCacheWriteUsdPerMillion: 6 })).toEqual({
+      state: 'unverified',
+      reason: 'price-unknown',
+      detail: 'the cache-write price ceiling is not stated',
+    });
+    expect(decide('vendor/unverified-conditional', { maxCacheWriteUsdPerMillion: 6 })).toEqual(
+      {
+        state: 'unverified',
+        reason: 'price-unknown',
+        detail: 'the cache-write price ceiling is not stated',
+      },
+    );
+    expect(decide('vendor/unpriced', { maxCacheWriteUsdPerMillion: 6 })).toEqual({
+      state: 'unverified',
+      reason: 'price-unknown',
+      detail: 'the cache-write price ceiling is not stated',
+    });
+    // Known over-limit cache-write price still rejects even when overrides are unverified or prompt is unknown.
+    expect(
+      decide('vendor/unverified-expensive-cw', { maxCacheWriteUsdPerMillion: 6 }),
+    ).toEqual({
+      state: 'rejected',
+      reason: 'over-price',
+      detail: 'the cache-write price 9 USD per million exceeds 6',
+    });
+    expect(
+      decide('vendor/unknown-prompt-expensive-cw1h', {
+        maxPromptUsdPerMillion: 6,
+        maxCacheWriteUsdPerMillion: 6,
+      }),
+    ).toEqual({
+      state: 'rejected',
+      reason: 'over-price',
+      detail: 'the cache-write-1h price 8 USD per million exceeds 6',
+    });
+
+    // Combined prompt + cache-write + completion limits match identically in both functions.
+    expect(
+      assertListAndAdmissionParity({
+        maxPromptUsdPerMillion: 6,
+        maxCacheWriteUsdPerMillion: 10,
+      }),
+    ).toEqual([
+      'vendor/expensive-cache-write-1h',
+      'vendor/expensive-cache-write-5m',
+      'vendor/tiered-completion-over-limit',
+      'vendor/no-cache-write-fee',
+    ]);
+    expect(assertListAndAdmissionParity({ maxCompletionUsdPerMillion: 10 })).toEqual([
+      'vendor/tiered-prompt-over-limit',
+      'vendor/tiered-cache-write-over-limit',
+      'vendor/no-cache-write-fee',
+      'vendor/unknown-cache-write',
+      'vendor/unknown-prompt-expensive-cw1h',
+    ]);
+    expect(
+      decide('vendor/tiered-completion-over-limit', { maxCompletionUsdPerMillion: 10 }),
+    ).toEqual({
+      state: 'rejected',
+      reason: 'over-price',
+      detail: 'the completion price 15 USD per million exceeds 10',
+    });
+
+    // Admission policy refuses negative maxCacheWriteUsdPerMillion.
+    expect(() =>
+      evaluateOpenRouterModelAdmission({
+        snapshot,
+        modelId: 'vendor/no-cache-write-fee',
+        policy: { maxSnapshotAgeMs: 60_000, maxCacheWriteUsdPerMillion: -1 },
+        now: () => new Date(Date.parse(observedAt) + 1_000),
+      }),
+    ).toThrow();
+  });
+
+  test('openRouterModelCatalog requests sort=top-weekly to match weekly token-usage popularity', async () => {
+    const requestedUrls: URL[] = [];
+    const fetcher = async (url: URL): Promise<Response> => {
+      requestedUrls.push(url);
+      return url.pathname.endsWith('/models') ? response(models()) : response({ data: [] });
+    };
+
+    const catalog = await openRouterModelCatalog({
+      fetcher,
+      now: () => new Date(observedAt),
+    }).load();
+
+    const modelsRequest = requestedUrls.find((url) => url.pathname.endsWith('/models'));
+    expect(modelsRequest?.searchParams.get('sort')).toBe('top-weekly');
+    expect(modelsRequest?.searchParams.get('supported_parameters')).toBe('tools');
+    expect(modelsRequest?.searchParams.get('output_modalities')).toBe('text');
+    expect(catalog.models[0]?.popularity).toEqual({
+      rank: 1,
+      window: 'week',
+      source: 'openrouter-token-usage',
+      observedAt,
     });
   });
 
@@ -2213,6 +2507,9 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     await expect(
       filterCache.listModels({ maxPromptUsdPerMillion: Number.NaN }),
     ).rejects.toThrow(RangeError);
+    await expect(filterCache.listModels({ maxCacheWriteUsdPerMillion: -1 })).rejects.toThrow(
+      RangeError,
+    );
     expect(fetchCount).toBe(0);
     expect(storeReads).toBe(0);
 

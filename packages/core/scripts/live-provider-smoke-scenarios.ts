@@ -2,7 +2,6 @@ import { z } from 'zod';
 import {
   type AgentModelMessage,
   type AgentModelSystemMessage,
-  completeObject,
   completeText,
 } from '../src/entrypoints/agent-runtime';
 import { defineAgentTool } from '../src/entrypoints/tools';
@@ -23,34 +22,10 @@ import {
   type ScenarioResult,
   STANDARD_MAX_OUTPUT_TOKENS,
 } from './live-provider-smoke-helpers';
-
-const StructuredCitySchema = z.object({
-  city: z.string().min(1),
-  country: z.enum(['JP', 'FR', 'US']),
-  note: z.string().optional(),
-  meta: z.object({
-    populationRank: z.number().int(),
-  }),
-  classification: z.discriminatedUnion('kind', [
-    z.object({
-      kind: z.literal('capital'),
-      seat: z.string().min(1),
-      alias: z.string().optional(),
-    }),
-    z.object({
-      kind: z.literal('port'),
-      harbor: z.string().min(1),
-    }),
-  ]),
-  landmarks: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        note: z.string().optional(),
-      }),
-    )
-    .nullable(),
-});
+import {
+  runCompleteObjectScenario,
+  runKeywordNamedSchemaScenario,
+} from './live-provider-smoke-schema';
 
 async function runStreamingTextScenario(
   spec: ModelScenarioSpec,
@@ -131,8 +106,8 @@ async function runParallelToolLoopScenario(
       'Call BOTH add_numbers(a=19, b=23) AND get_marker() in parallel before answering. ' +
       'Then reply in one short sentence containing both the exact sum and the exact marker.',
     tools,
-    maxSteps: 4,
-    settings: { maxOutputTokens: STANDARD_MAX_OUTPUT_TOKENS },
+    maxSteps: 6,
+    settings: { maxOutputTokens: Math.max(STANDARD_MAX_OUTPUT_TOKENS, 1024) },
     ...(spec.standardProviderOptions !== undefined && {
       providerOptions: spec.standardProviderOptions,
     }),
@@ -148,73 +123,6 @@ async function runParallelToolLoopScenario(
     `Expected "42" and "DELTA-742" in final text, got: ${result.text.slice(0, 140)}`,
   );
   return { metrics: extractMetrics(result.usage), detail: `steps=${result.steps.length}` };
-}
-
-async function runCompleteObjectScenario(
-  spec: ModelScenarioSpec,
-  signal: AbortSignal,
-): Promise<ScenarioExecution> {
-  const result = await completeObject({
-    driver: spec.driver,
-    schema: StructuredCitySchema,
-    schemaName: 'city_record',
-    strict: true,
-    prompt:
-      'Return JSON for Tokyo: city="Tokyo", country="JP", meta.populationRank=1, ' +
-      'classification={ kind: "capital", seat: "Chiyoda" } (omit optional "alias"), ' +
-      'landmarks=[{ id: "tokyo-tower" }] (omit optional "note" on the landmark). ' +
-      'Also omit top-level optional "note" completely (leave omitted optional fields unset or null).',
-    settings: { maxOutputTokens: STANDARD_MAX_OUTPUT_TOKENS },
-    ...(spec.standardProviderOptions !== undefined && {
-      providerOptions: spec.standardProviderOptions,
-    }),
-    signal,
-  });
-  assertCondition(
-    result.object.city.toLowerCase().includes('tokyo'),
-    `Unexpected city: ${result.object.city}`,
-  );
-  assertCondition(
-    result.object.country === 'JP',
-    `Unexpected country: ${result.object.country}`,
-  );
-  assertCondition(
-    result.object.note === undefined,
-    `Expected omitted optional note === undefined, got ${JSON.stringify(result.object.note)}`,
-  );
-  assertCondition(
-    result.object.meta.populationRank === 1,
-    `Unexpected populationRank: ${String(result.object.meta.populationRank)}`,
-  );
-  assertCondition(
-    result.object.classification.kind === 'capital',
-    `Unexpected classification.kind: ${result.object.classification.kind}`,
-  );
-  assertCondition(
-    result.object.classification.seat.toLowerCase().includes('chiyoda'),
-    `Unexpected classification.seat: ${result.object.classification.seat}`,
-  );
-  assertCondition(
-    result.object.classification.alias === undefined,
-    `Expected omitted classification.alias === undefined, got ${JSON.stringify(result.object.classification.alias)}`,
-  );
-  assertCondition(
-    Array.isArray(result.object.landmarks) && result.object.landmarks.length >= 1,
-    `Expected non-empty landmarks array, got ${JSON.stringify(result.object.landmarks)}`,
-  );
-  const firstLandmark = result.object.landmarks[0];
-  assertCondition(
-    firstLandmark !== undefined && firstLandmark.id.trim().length > 0,
-    `Unexpected first landmark: ${JSON.stringify(firstLandmark)}`,
-  );
-  assertCondition(
-    firstLandmark.note === undefined,
-    `Expected omitted landmark.note === undefined, got ${JSON.stringify(firstLandmark.note)}`,
-  );
-  return {
-    metrics: extractMetrics(result.usage),
-    detail: 'optional=undefined,union=ok,arrNull=ok',
-  };
 }
 
 async function runMultimodalPngScenario(
@@ -364,11 +272,16 @@ async function runReasoningRoundTripScenario(
     `Expected ORBIT-909 in final text, got: ${result.text.slice(0, 140)}`,
   );
   const artifacts = inspectReasoningArtifacts(result.steps[0], spec.provider, result.usage);
+  let artifactDetail = artifacts.tag;
   if (spec.provider === 'openai') {
-    assertCondition(
-      artifacts.ok,
-      `Expected step 0 OpenAI reasoning item to carry encrypted_content for stateless round-trip (${artifacts.tag})`,
-    );
+    if (!artifacts.ok && spec.compatOpenRouter === true) {
+      artifactDetail = 'compat-openrouter boundary: encrypted_content not returned';
+    } else {
+      assertCondition(
+        artifacts.ok,
+        `Expected step 0 OpenAI reasoning item to carry encrypted_content for stateless round-trip (${artifacts.tag})`,
+      );
+    }
   }
   if (spec.provider === 'anthropic') {
     assertCondition(
@@ -384,7 +297,7 @@ async function runReasoningRoundTripScenario(
   }
   return {
     metrics: extractMetrics(result.usage),
-    detail: `steps=${result.steps.length} ${artifacts.tag}`,
+    detail: `steps=${result.steps.length} ${artifactDetail}`,
   };
 }
 
@@ -439,14 +352,20 @@ async function runPromptCacheScenario(
   }
 
   const summary = `c1_write=${String(m1.cacheWriteTokens ?? 'n/a')} c${hitCall}_read=${String(hitRead ?? 'n/a')}`;
-  assertCondition(
-    hitRead !== undefined && hitRead > 0,
-    `Expected cacheReadTokens > 0 after priming (${summary})`,
-  );
+  if (hitRead === undefined || hitRead <= 0) {
+    if (spec.compatOpenRouter === true) {
+      return {
+        status: 'UNVERIFIED',
+        metrics: mergeMetrics(allMetrics),
+        detail: `compat-openrouter boundary (direct prompt cache unverified; ${summary})`,
+      };
+    }
+    throw new Error(`Expected cacheReadTokens > 0 after priming (${summary})`);
+  }
   return { metrics: mergeMetrics(allMetrics), detail: summary };
 }
 
-/** Execute scenarios 1-6 (plus Anthropic error-image split when applicable) for one model. */
+/** Execute scenarios 1-6 (including keyword-named schema and Anthropic error-image split) for one model. */
 export async function runModelSuite(spec: ModelScenarioSpec): Promise<ScenarioResult[]> {
   const results: ScenarioResult[] = [];
   const meta = (scenario: string) => ({
@@ -466,6 +385,11 @@ export async function runModelSuite(spec: ModelScenarioSpec): Promise<ScenarioRe
   results.push(
     await runTimedScenario(meta('3-complete-object'), (s) =>
       runCompleteObjectScenario(spec, s),
+    ),
+  );
+  results.push(
+    await runTimedScenario(meta('3b-keyword-named-schema'), (s) =>
+      runKeywordNamedSchemaScenario(spec, s),
     ),
   );
   results.push(

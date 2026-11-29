@@ -9,6 +9,7 @@ import type {
 } from '../agent-parts/model';
 import { isRecord } from '../internal/typed';
 import type { ServiceDef } from '../server/types';
+import { currentCompatToolCallContext } from './agent-call-context';
 import { adaptAiSdkMessages, safeJsonValue } from './agent-messages';
 import { type AgentMountConfig, type AgentToolSet, buildAgentTools } from './agent-tools';
 
@@ -110,6 +111,7 @@ function toAiSdkToolSet(nativeTools: AgentToolSet): ToolSet {
     const execute = nativeExecute
       ? (rawArgs: unknown, options: ToolExecutionOptions<Record<string, unknown>>) => {
           let adaptedMessages: AgentModelMessage[] | undefined;
+          const compat = currentCompatToolCallContext(options.toolCallId);
           return nativeExecute.call(nativeTool, rawArgs, {
             toolCallId: options.toolCallId,
             get messages() {
@@ -117,6 +119,8 @@ function toAiSdkToolSet(nativeTools: AgentToolSet): ToolSet {
               return adaptedMessages;
             },
             abortSignal: options.abortSignal,
+            ...(compat?.durability && { durability: compat.durability }),
+            ...(compat?.reportProgress && { reportProgress: compat.reportProgress }),
           });
         }
       : undefined;

@@ -1,4 +1,4 @@
-import type { AgentRuntimeRunContext } from './runtime';
+import type { AgentRuntimeRunContext } from './loop/runtime';
 
 /**
  * Run contexts this process's runtimes handed to `tools()`.

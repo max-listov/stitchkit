@@ -5,7 +5,7 @@ export {
   type OpenRouterProviderSettings,
   openRouterModelCatalog,
   openRouterProvider,
-} from '../../agent-runtime/openrouter';
+} from '../../agent-runtime/providers/openrouter';
 export {
   evaluateOpenRouterModelAdmission,
   type OpenRouterAdmissionPolicy,
@@ -14,7 +14,7 @@ export {
   OpenRouterAdmissionReasonSchema,
   type OpenRouterModelAdmission,
   OpenRouterModelAdmissionSchema,
-} from '../../agent-runtime/openrouter-admission';
+} from '../../agent-runtime/providers/openrouter-admission';
 export {
   fetchOpenRouterModelEndpoints,
   loadOpenRouterCatalogSnapshot,
@@ -31,14 +31,14 @@ export {
   type OpenRouterSnapshotModel,
   OpenRouterSnapshotModelSchema,
   type OpenRouterSnapshotOptions,
-} from '../../agent-runtime/openrouter-catalog';
+} from '../../agent-runtime/providers/openrouter-catalog';
 export {
   createOpenRouterCatalogCache,
   type OpenRouterCatalogCache,
   type OpenRouterCatalogCacheOptions,
   type OpenRouterCatalogCacheReadResult,
   type OpenRouterCatalogStore,
-} from '../../agent-runtime/openrouter-catalog-cache';
+} from '../../agent-runtime/providers/openrouter-catalog-cache';
 export {
   findOpenRouterModel,
   listOpenRouterModels,
@@ -49,8 +49,8 @@ export {
   OpenRouterModelPricingCeilingSchema,
   resolveOpenRouterModelCeiling,
   summarizeOpenRouterEndpoints,
-} from '../../agent-runtime/openrouter-catalog-query';
-export { OpenRouterHttpError } from '../../agent-runtime/openrouter-models';
+} from '../../agent-runtime/providers/openrouter-catalog-query';
+export { OpenRouterHttpError } from '../../agent-runtime/providers/openrouter-models';
 export {
   type OpenRouterMaxPrice,
   OpenRouterMaxPriceSchema,
@@ -60,8 +60,8 @@ export {
   OpenRouterReasoningEffortSchema,
   type OpenRouterRequestPolicy,
   OpenRouterRequestPolicySchema,
-} from '../../agent-runtime/openrouter-options';
-export { normalizeOpenRouterUsage } from '../../agent-runtime/openrouter-response';
+} from '../../agent-runtime/providers/openrouter-options';
+export { normalizeOpenRouterUsage } from '../../agent-runtime/providers/openrouter-response';
 export {
   createMemoryOpenRouterRouteStore,
   createOpenRouterRouteResolver,
@@ -69,8 +69,8 @@ export {
   OpenRouterRoutePinSchema,
   type OpenRouterRouteResolver,
   type OpenRouterRouteStore,
-} from '../../agent-runtime/openrouter-route';
+} from '../../agent-runtime/providers/openrouter-route';
 export {
   createOpenRouterSpendReconciler,
   openRouterSpendProvider,
-} from '../../agent-runtime/openrouter-spend';
+} from '../../agent-runtime/providers/openrouter-spend';

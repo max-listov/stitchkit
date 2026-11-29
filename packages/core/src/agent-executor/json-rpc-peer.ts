@@ -35,8 +35,9 @@ export class JsonRpcError extends Error {
     readonly code: number,
     message: string,
     readonly data?: unknown,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'JsonRpcError';
   }
 }

@@ -640,6 +640,19 @@ describe('mountAgent', () => {
     ]);
   });
 
+  test('createToolkit exposes MCP, peer-free agent tools, and CLI without AI SDK mountAgent (ADR 0338)', () => {
+    const toolkit = createToolkit<{ role: string }>();
+    expect(Object.keys(toolkit).sort()).toEqual([
+      'buildMcpServer',
+      'createCli',
+      'createMcpHandler',
+      'createStdioMcpServer',
+      'mountAgentTools',
+      'mountMcp',
+    ]);
+    expect('mountAgent' in toolkit).toBe(false);
+  });
+
   test('mountAgentTools honours extend, errorHint, coerceJsonArgs, flattenUnionInput, inputRecursionDepth, and inputNestingDepth', async () => {
     const tagTool = defineRuntimeTool({
       name: 'tag_items',

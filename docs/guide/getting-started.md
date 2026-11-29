@@ -49,7 +49,7 @@ own, recorded as an ADR.
 | `stitchkit/tools` | server | stable<br>_redefined in 11 of the 41 minors since 0.94.0, most recently 0.134.0_ | the transport-neutral tool layer — `mountAgentTools`, `defineAgentTool`, registry, tool names and manifest, runtime tools, native tools, the OAuth provider, the durability engine; loads no optional peer at runtime |
 | `stitchkit/tools/mcp` | server (Bun or Node) | evolving<br>_redefined in 3 of the 41 minors since 0.94.0, most recently 0.127.0_ | the canonical MCP HTTP/stdio server, schemas and typed MCP presenters; only Zod and the MCP server SDK peers |
 | `stitchkit/tools/agent` | server (Bun or Node) | evolving<br>_redefined in 2 of the 41 minors since 0.94.0, most recently 0.134.0_ | `mountAgent` — thin AI SDK `ToolSet` adapter over `mountAgentTools` for apps driving their own SDK loop; only Zod and the `ai` peer |
-| `stitchkit/tools/toolkit` | server (Bun or Node) | evolving<br>_redefined in 1 of the 41 minors since 0.94.0, most recently 0.127.0_ | `createToolkit` — one tool set served over MCP and to an AI SDK agent; the MCP server SDK and `ai` peers |
+| `stitchkit/tools/toolkit` | server (Bun or Node) | evolving<br>_redefined in 1 of the 41 minors since 0.94.0, most recently 0.127.0_ | `createToolkit` — context-pinned MCP, peer-free agent (`mountAgentTools`), and CLI mounts; only the MCP server SDK peer (no `ai` peer) |
 | `stitchkit/tools/contract` | browser + server | evolving<br>_redefined in 2 of the 41 minors since 0.94.0, most recently 0.124.0_ | the shapes a tool surface speaks — async-operation contract, snapshot and cancel schemas, view-file input/output — without the runtime that serves them |
 | `stitchkit/tools/invoker` | server | stable<br>_redefined in 3 of the 41 minors since 0.94.0, most recently 0.127.0_ | peer-free `createToolInvoker` over the canonical contract tool runner |
 | `stitchkit/tools/connections` | server (Bun or Node) | evolving<br>_redefined in 3 of the 41 minors since 0.94.0, most recently 0.127.0_ | consume external MCP servers and a bounded OpenAPI subset — typed reauthorization, a per-request host fence and per-call credentials |
@@ -97,7 +97,7 @@ own, recorded as an ADR.
 | `stitchkit/agent-runtime/openrouter` | server | evolving<br>_redefined in 2 of the 41 minors since 0.94.0, most recently 0.134.0_ | peer-free native OpenRouter Chat Completions SSE driver, catalog, admission, route pinning and spend reconciliation |
 | `stitchkit/agent-runtime/openai` | server | evolving<br>_redefined in 0 of the 1 minor since 0.134.0_ | peer-free native OpenAI Responses API (`POST /v1/responses`) driver, policy schemas and provenance-aware usage normalization |
 | `stitchkit/agent-runtime/anthropic` | server | evolving<br>_redefined in 0 of the 1 minor since 0.134.0_ | peer-free native Anthropic Messages API (`POST /v1/messages`) driver, thinking/cache policy schemas and provenance-aware usage normalization |
-| `stitchkit/agent-runtime/ai-sdk` | server | evolving<br>_redefined in 0 of the 1 minor since 0.134.0_ | thin optional-peer adapter (`fromAiSdkModel`, `fromAiSdkTools`) bridging AI SDK v4 models and `ToolSet`s onto `AgentModelDriver` and `AgentToolSet`; requires `ai` |
+| `stitchkit/agent-runtime/ai-sdk` | server | evolving<br>_redefined in 0 of the 1 minor since 0.134.0_ | thin optional-peer adapter (`fromAiSdkModel`, `fromAiSdkTools`) bridging AI SDK (`LanguageModelV4` from `ai@7`) models and `ToolSet`s onto `AgentModelDriver` and `AgentToolSet`; requires `ai` |
 | `stitchkit/agent-runtime/browser` | browser + server | evolving<br>_redefined in 2 of the 41 minors since 0.94.0, most recently 0.127.0_ | canonical agent records, events, reconnect cursor, interactive approval/input/permission-mode/host-status state (`deriveAgentConversationActivity`, `deriveAgentConversationState`, `delivery: 'unknown'` reconciliation) and optional conversation controller |
 | `stitchkit/agent-runtime/react` | browser + server | evolving<br>_redefined in 0 of the 41 minors since 0.94.0_ | React subscription to an application-owned agent controller |
 | `stitchkit/agent-runtime/realtime` | server (Bun or Node) | evolving<br>_redefined in 2 of the 41 minors since 0.94.0, most recently 0.127.0_ | authorized agent control over the existing Socket.IO server |
@@ -217,7 +217,7 @@ map — feature → packages:
 | Tool layer — registry, tool names, runtime tools (`stitchkit/tools`) | — |
 | MCP server (`stitchkit/tools/mcp`) | `@modelcontextprotocol/server` |
 | AI SDK agent tools (`stitchkit/tools/agent`) | `ai` |
-| MCP and agent toolkit (`stitchkit/tools/toolkit`) | `@modelcontextprotocol/server` `ai` |
+| Context-pinned tool mounts (`stitchkit/tools/toolkit`) | `@modelcontextprotocol/server` |
 | Agent application runtime (`stitchkit/agent-runtime`) | — (peer-free) |
 | Headless Agent harness (`stitchkit/agent-runtime/harness`) | — (peer-free) |
 | Agent coding tools (`stitchkit/agent-runtime/coding-tools`) | — (peer-free) |
@@ -259,12 +259,12 @@ and install command. Static entrypoints such as `stitchkit/tools/mcp` fail durin
 ESM resolution by naming the exact missing package; the feature-to-peer matrix
 below is the canonical install command.
 
-`stitchkit/tools` itself loads no optional peer. Install the peer of the adapter
-you import — both for `stitchkit/tools/toolkit`:
+`stitchkit/tools` itself loads no optional peer, and `stitchkit/tools/toolkit`
+stays free of `ai` (ADR 0338). Install only the peer of the adapter you import:
 
 ```bash
 bun add @modelcontextprotocol/server@^2   # stitchkit/tools/mcp or stitchkit/tools/toolkit
-bun add ai@^7                             # stitchkit/tools/agent, stitchkit/tools/toolkit or stitchkit/agent-runtime/ai-sdk
+bun add ai@^7                             # stitchkit/tools/agent or stitchkit/agent-runtime/ai-sdk
 ```
 
 Browser, HTTP-client and React entrypoints remain usable without either MCP

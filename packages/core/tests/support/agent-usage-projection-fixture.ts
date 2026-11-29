@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import type { createBunSqliteAgentRuntimeStore } from '../../src/agent-runtime/sqlite-bun';
+import type { createBunSqliteAgentRuntimeStore } from '../../src/agent-runtime/stores/sqlite-bun';
 import {
   type AgentModelDriverFactory,
   type AgentUsage,

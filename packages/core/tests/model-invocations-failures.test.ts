@@ -6,9 +6,9 @@ import { z } from 'zod';
 import {
   currentModelInvocationAttempt,
   wrapInvocationDriver,
-} from '../src/agent-runtime/invocation-attempt';
-import { createInvocationPayloads } from '../src/agent-runtime/invocation-payload';
-import { hasProviderOrigin } from '../src/agent-runtime/provider-origin';
+} from '../src/agent-runtime/loop/invocation-attempt';
+import { createInvocationPayloads } from '../src/agent-runtime/loop/invocation-payload';
+import { hasProviderOrigin } from '../src/agent-runtime/loop/provider-origin';
 import {
   type AgentModelDriver,
   type AgentModelStreamPart,

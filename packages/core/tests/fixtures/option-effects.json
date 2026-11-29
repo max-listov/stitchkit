@@ -3487,6 +3487,9 @@
     }
   },
   "OpenRouterAdmissionPolicy": {
+    "maxCacheWriteUsdPerMillion": {
+      "test": "aligns maxPromptUsdPerMillion and enforces maxCacheWriteUsdPerMillion identically across admission and catalog filter"
+    },
     "maxCompletionUsdPerMillion": {
       "test": "parameters, context, price and endpoints decide; what the snapshot cannot show is unverified"
     },
@@ -4453,6 +4456,9 @@
     }
   },
   "CompleteTextInput": {
+    "beforeStepToolCalls": {
+      "test": "parity: beforeStepToolCalls allows and refuses calls with safe error redaction across createAgentRuntime, completeText, streamComplete, and completeObject"
+    },
     "cacheControl": {
       "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
     },
@@ -4510,6 +4516,9 @@
     "signal": {
       "test": "defineAgentTool and completeText/completeObject honor cacheControl, providerOptions, strict, flattenUnionInput, toModelOutput, toolChoice, repairToolCall, signal, and responseFormat"
     },
+    "stepBarriers": {
+      "test": "parity: stepBarriers enforces maxToolCallsPerStep, toolDependencies ordering, and onPredecessorFailure refuse across createAgentRuntime, completeText, streamComplete, and completeObject"
+    },
     "stopPolicies": {
       "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
     },
@@ -4521,6 +4530,9 @@
     }
   },
   "CompleteObjectInput": {
+    "beforeStepToolCalls": {
+      "test": "parity: beforeStepToolCalls allows and refuses calls with safe error redaction across createAgentRuntime, completeText, streamComplete, and completeObject"
+    },
     "cacheControl": {
       "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
     },
@@ -4583,6 +4595,9 @@
     },
     "signal": {
       "test": "defineAgentTool and completeText/completeObject honor cacheControl, providerOptions, strict, flattenUnionInput, toModelOutput, toolChoice, repairToolCall, signal, and responseFormat"
+    },
+    "stepBarriers": {
+      "test": "parity: stepBarriers enforces maxToolCallsPerStep, toolDependencies ordering, and onPredecessorFailure refuse across createAgentRuntime, completeText, streamComplete, and completeObject"
     },
     "stopPolicies": {
       "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
@@ -4930,6 +4945,9 @@
     },
     "inputModalities": {
       "test": "findOpenRouterModel and listOpenRouterModels support every lookup and filter criterion"
+    },
+    "maxCacheWriteUsdPerMillion": {
+      "test": "aligns maxPromptUsdPerMillion and enforces maxCacheWriteUsdPerMillion identically across admission and catalog filter"
     },
     "maxCompletionUsdPerMillion": {
       "test": "findOpenRouterModel and listOpenRouterModels support every lookup and filter criterion"

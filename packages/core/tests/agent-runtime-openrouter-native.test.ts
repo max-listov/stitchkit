@@ -1,23 +1,23 @@
 import { describe, expect, test } from 'bun:test';
-import { createFaultProviderServer } from '../src/agent-runtime/fault-bench';
 import type {
   AgentModelRequest,
   AgentModelStreamPart,
-} from '../src/agent-runtime/models-driver';
-import { parseOpenRouterError } from '../src/agent-runtime/openrouter-response';
-import { budgetCacheBreakpoints } from '../src/agent-runtime/provider-cache';
+} from '../src/agent-runtime/providers/models-driver';
+import { parseOpenRouterError } from '../src/agent-runtime/providers/openrouter-response';
+import { budgetCacheBreakpoints } from '../src/agent-runtime/providers/provider-cache';
 import {
   AgentProviderError,
   AgentProviderStreamCutError,
   classifyProviderFailure,
-} from '../src/agent-runtime/provider-failure';
-import { envelopeToProviderOptions } from '../src/agent-runtime/provider-media';
-import { buildOpenAiChatRequestBody } from '../src/agent-runtime/provider-openai-chat';
+} from '../src/agent-runtime/providers/provider-failure';
+import { envelopeToProviderOptions } from '../src/agent-runtime/providers/provider-media';
+import { buildOpenAiChatRequestBody } from '../src/agent-runtime/providers/provider-openai-chat';
 import {
   decodeOpenAiChatJsonResponse,
   decodeOpenAiChatSseStream,
   mergeReasoningDetail,
-} from '../src/agent-runtime/provider-openai-chat-sse';
+} from '../src/agent-runtime/providers/provider-openai-chat-sse';
+import { createFaultProviderServer } from '../src/agent-runtime/testing/fault-bench';
 import * as openRouterEntrypoint from '../src/entrypoints/agent-runtime/openrouter';
 import {
   normalizeOpenRouterUsage,
@@ -2422,5 +2422,82 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       ).parts,
     );
     expect(calls[0]?.headers.get('authorization')).toBe('Bearer sk-or-trimmed');
+  });
+
+  test('stream cut after finish_reason without usage or [DONE] throws AgentProviderStreamCutError', async () => {
+    const decodeOpts = {
+      provider: 'openrouter',
+      parseError: (payload: unknown) => parseOpenRouterError(payload),
+      normalizeUsage: (rawUsage: unknown) => ({ usage: normalizeOpenRouterUsage(rawUsage) }),
+    };
+    const sseBody = (frames: readonly string[]): ReadableStream<Uint8Array> => {
+      const encoder = new TextEncoder();
+      return new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const frame of frames) controller.enqueue(encoder.encode(frame));
+          controller.close();
+        },
+      });
+    };
+
+    // Stream ends after finish_reason: "stop" BEFORE receiving usage or data: [DONE] -> stream cut.
+    const cutStream = sseBody([
+      sseData({
+        id: 'gen-cut-after-finish',
+        choices: [{ index: 0, delta: { content: 'Partial answer' }, finish_reason: 'stop' }],
+      }),
+    ]);
+    let cutError: unknown;
+    try {
+      await collectParts(decodeOpenAiChatSseStream(cutStream, decodeOpts));
+    } catch (error) {
+      cutError = error;
+    }
+    expect(cutError).toBeInstanceOf(AgentProviderStreamCutError);
+    if (cutError instanceof AgentProviderStreamCutError) {
+      expect(cutError.provider).toBe('openrouter');
+      expect(classifyProviderFailure(cutError)).toMatchObject({
+        reason: 'stream-cut',
+        retryable: true,
+      });
+    }
+
+    // Negative control (a): finish_reason + data: [DONE] without usage succeeds (proxy omitting usage).
+    const doneWithoutUsageStream = sseBody([
+      sseData({
+        id: 'gen-done-no-usage',
+        choices: [{ index: 0, delta: { content: 'Clean done' }, finish_reason: 'stop' }],
+      }),
+      sseData('[DONE]'),
+    ]);
+    const doneParts = await collectParts(
+      decodeOpenAiChatSseStream(doneWithoutUsageStream, decodeOpts),
+    );
+    const doneFinish = doneParts.find((part) => part.type === 'finish');
+    expect(doneFinish?.type === 'finish' ? doneFinish.finishReason : undefined).toBe('stop');
+
+    // Negative control (b): finish_reason + usage chunk without [DONE] succeeds.
+    const usageWithoutDoneStream = sseBody([
+      sseData({
+        id: 'gen-usage-no-done',
+        choices: [{ index: 0, delta: { content: 'Clean usage' }, finish_reason: 'stop' }],
+      }),
+      sseData({
+        id: 'gen-usage-no-done',
+        choices: [],
+        usage: { prompt_tokens: 14, completion_tokens: 6 },
+      }),
+    ]);
+    const usageParts = await collectParts(
+      decodeOpenAiChatSseStream(usageWithoutDoneStream, decodeOpts),
+    );
+    const usageFinish = usageParts.find((part) => part.type === 'finish');
+    expect(usageFinish?.type === 'finish' ? usageFinish.finishReason : undefined).toBe('stop');
+    expect(
+      usageFinish?.type === 'finish' &&
+        usageFinish.usage.inputTokens.provenance === 'provider-reported'
+        ? usageFinish.usage.inputTokens.value
+        : undefined,
+    ).toBe(14);
   });
 });

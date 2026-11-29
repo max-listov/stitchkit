@@ -44,9 +44,11 @@ which. Anything an auth hook attaches (e.g. the resolved user) is also on `ctx`.
 
 ### Inbound deadline budgets
 
-When an HTTP caller sends a relative remaining budget in `x-stitchkit-timeout-ms` (for example via
-`createHttpClient({ propagateDeadline: true })`, a `createClient` endpoint with a declared
-`timeout`, or per-call `withOptions(..., { timeout })`):
+When an HTTP caller explicitly opts into sending its relative remaining budget in
+`x-stitchkit-timeout-ms` (via `createHttpClient({ propagateDeadline: true })`,
+`createClient(contract, { baseUrl, propagateDeadline: true })`, or per-call
+`withOptions(..., { propagateDeadline: true })` — propagation defaults to `false` and is never
+auto-enabled by `timeout` or a contract endpoint's `timeout`, → ADR 0337):
 
 - `createHandler` / `createServer` clamps the inbound budget to the endpoint's declared `timeout`
   (a caller can narrow its budget, never extend it past the server's own ceiling).
@@ -65,8 +67,8 @@ When an HTTP caller sends a relative remaining budget in `x-stitchkit-timeout-ms
 - Inside the handler, `ctx.remainingTimeoutMs?.(reserveMs?)` returns the live remaining integer
   milliseconds (clamped to `>= 0`, subtracting optional `reserveMs` for response serialization), or
   `undefined` when neither an inbound header nor an endpoint `timeout` bounds the request. Always
-  check `remaining <= 0` before forwarding `{ timeout: remaining }` so an exhausted budget fails with
-  `408` instead of throwing a `RangeError` from timer validation:
+  check `remaining <= 0` before forwarding `{ timeout: remaining, propagateDeadline: true }` so an
+  exhausted budget fails with `408` instead of throwing a `RangeError` from timer validation:
 
 ```ts
 const remaining = ctx.remainingTimeoutMs?.(200)
@@ -76,7 +78,9 @@ if (remaining !== undefined && remaining <= 0) {
     message: 'Request deadline budget exhausted',
   })
 }
-await downstream.list.withOptions(remaining !== undefined ? { timeout: remaining } : {})
+await downstream.list.withOptions(
+  remaining !== undefined ? { timeout: remaining, propagateDeadline: true } : {},
+)
 ```
 
 ### Request attributes from the ingress

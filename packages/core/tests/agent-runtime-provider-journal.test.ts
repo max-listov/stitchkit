@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import type { ProviderJournalContentSchema } from '../src/agent-runtime/provider-content';
-import { ProviderJournalMessageSchema } from '../src/agent-runtime/provider-journal';
+import type { ProviderJournalContentSchema } from '../src/agent-runtime/providers/provider-content';
+import { ProviderJournalMessageSchema } from '../src/agent-runtime/providers/provider-journal';
 import {
   type AgentModelFileData,
   type AgentModelMessage,

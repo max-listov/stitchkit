@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ownedProviderStream } from '../src/agent-runtime/owned-provider-stream';
+import { ownedProviderStream } from '../src/agent-runtime/loop/owned-provider-stream';
 import {
   type AgentModelDriver,
   type AgentModelDriverStreamOutcome,

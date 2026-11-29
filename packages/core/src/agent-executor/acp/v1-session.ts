@@ -4,7 +4,7 @@ import { abortReason } from '../../internal/abort-race';
 import type { AgentEngineSession } from '../engine';
 import type { InteractionReply } from '../executor-contract';
 import { DEFAULT_MAX_IMAGE_BYTES } from '../image-input';
-import type { JsonRpcValue } from '../json-rpc-peer';
+import { JSON_RPC_LOCAL_TIMEOUT, JsonRpcError, type JsonRpcValue } from '../json-rpc-peer';
 import type { ExecutorProfileConfig } from '../profile';
 import {
   invokeObserver,
@@ -15,6 +15,7 @@ import {
 } from '../session-primitives';
 import type { ExecutorStartupPhase } from '../vocabulary';
 import {
+  type AcpConnection,
   type AcpDriverConfig,
   acpCan,
   assertAcpDriverOptions,
@@ -158,28 +159,25 @@ function createAcpSessionClose(input: {
 }
 
 async function openOrReopenAcpSession(input: {
-  connected: Awaited<ReturnType<typeof connectAcp>>;
+  connected: AcpConnection;
   cwd: string;
   nativeThreadId: string | undefined;
   mcpServers: z.infer<typeof AcpMcpServerSchema>[];
   meta: ReturnType<typeof resolveAcpSessionMeta>;
   signal: AbortSignal;
+  onBeforeFallback: () => void;
 }): Promise<{
   readonly sessionId: string;
   readonly configOptions: readonly AcpConfigOption[] | null | undefined;
   readonly models: z.infer<typeof AcpSessionStateSchema>['models'];
   readonly sessionMeta: Readonly<Record<string, JsonRpcValue>> | undefined;
 }> {
-  const { connected, cwd, nativeThreadId, mcpServers, meta, signal } = input;
+  const { connected, cwd, nativeThreadId, mcpServers, meta, signal, onBeforeFallback } = input;
   if (nativeThreadId === undefined) {
     const created = AcpNewSessionResultSchema.parse(
       await connected.peer.request(
         'session/new',
-        {
-          cwd,
-          mcpServers,
-          ...(meta !== undefined && { _meta: meta }),
-        },
+        { cwd, mcpServers, ...(meta !== undefined && { _meta: meta }) },
         { signal },
       ),
     );
@@ -190,20 +188,51 @@ async function openOrReopenAcpSession(input: {
       sessionMeta: extractAcpSessionMeta(created._meta),
     };
   }
+  const reopen = async (method: 'session/resume' | 'session/load') =>
+    AcpSessionStateSchema.parse(
+      (await connected.peer.request(
+        method,
+        {
+          sessionId: nativeThreadId,
+          cwd,
+          mcpServers,
+          ...(meta !== undefined && { _meta: meta }),
+        },
+        { signal },
+      )) ?? {},
+    );
+  let reopened: z.infer<typeof AcpSessionStateSchema>;
   // `resume` reopens without replaying the history; `load` replays it.
-  const method = acpCan(connected, 'resume') ? 'session/resume' : 'session/load';
-  const reopened = AcpSessionStateSchema.parse(
-    (await connected.peer.request(
-      method,
-      {
-        sessionId: nativeThreadId,
-        cwd,
-        mcpServers,
-        ...(meta !== undefined && { _meta: meta }),
-      },
-      { signal },
-    )) ?? {},
-  );
+  if (acpCan(connected, 'resume')) {
+    try {
+      reopened = await reopen('session/resume');
+    } catch (resumeError) {
+      if (
+        !(resumeError instanceof JsonRpcError) ||
+        resumeError.code === JSON_RPC_LOCAL_TIMEOUT ||
+        signal.aborted ||
+        !acpCan(connected, 'load')
+      ) {
+        throw resumeError;
+      }
+      onBeforeFallback();
+      try {
+        reopened = await reopen('session/load');
+      } catch (loadError) {
+        if (!signal.aborted && loadError instanceof JsonRpcError) {
+          throw new JsonRpcError(
+            loadError.code,
+            `ACP session/resume failed (${resumeError.message}) and fallback session/load also failed (${loadError.message})`,
+            loadError.data,
+            { cause: loadError },
+          );
+        }
+        throw loadError;
+      }
+    }
+  } else {
+    reopened = await reopen('session/load');
+  }
   return {
     sessionId: nativeThreadId,
     configOptions: reopened.configOptions,
@@ -425,6 +454,12 @@ export async function openAcpSession(
       mcpServers,
       meta,
       signal: linked.signal,
+      onBeforeFallback() {
+        state.configOptions = [];
+        state.sawConfigOptionUpdate = false;
+        state.title = undefined;
+        state.commands = [];
+      },
     });
     const sessionId = openedSession.sessionId;
     state.configOptions = mergeInitialAcpConfigOptions(

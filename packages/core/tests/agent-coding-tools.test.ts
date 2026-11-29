@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ToolSet } from 'ai';
 import { z } from 'zod';
-import { ShellOutputSchema } from '../src/agent-runtime/coding-tool-contract';
+import { ShellOutputSchema } from '../src/agent-runtime/coding/coding-tool-contract';
 import {
   type AgentCodingToolAuthorization,
   createAgentCodingTools,

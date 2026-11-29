@@ -279,10 +279,7 @@ export function createFetchExecutor<K extends string>(
     const openTimeoutMs = options?.timeout ?? endpoint.timeout ?? config.timeout ?? 30_000;
     const cancellation = createRequestCancellation(callerSignal, openTimeoutMs);
     const shouldPropagateDeadline =
-      options?.propagateDeadline ??
-      (options?.timeout !== undefined || endpoint.timeout !== undefined
-        ? true
-        : (config.propagateDeadline ?? false));
+      options?.propagateDeadline ?? config.propagateDeadline ?? false;
     const deadlineAt = shouldPropagateDeadline ? performance.now() + openTimeoutMs : undefined;
     const hasCallerDeadlineHeader = Object.keys(headers).some(
       (key) => key.toLowerCase() === DEADLINE_BUDGET_HEADER,

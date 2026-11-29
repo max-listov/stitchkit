@@ -1,5 +1,5 @@
 import { issueRunContext } from '../../src/agent-runtime/context-issue';
-import type { AgentRuntimeRunContext } from '../../src/agent-runtime/runtime';
+import type { AgentRuntimeRunContext } from '../../src/agent-runtime/loop/runtime';
 
 /**
  * A run context marked as a runtime's own, for a test of one tool factory
