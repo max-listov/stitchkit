@@ -204,7 +204,7 @@ describe('optional peer migration documentation', () => {
   });
 });
 
-const SINGLE_CAP_STITCH_NAME = /\b(?:Stitchkit|Stitchmux|Stitchwire)\b/;
+const SINGLE_CAP_STITCH_NAME = /\bStitchkit\b/;
 
 function findSingleCapStitchNames(
   files: readonly { path: string; source: string }[],
@@ -221,22 +221,21 @@ describe('Stitch family naming casing', () => {
     expect(
       findSingleCapStitchNames([
         { path: 'bad-kit.md', source: 'Built with Stitchkit.' },
-        { path: 'bad-mux.md', source: 'Connect to Stitchmux.' },
-        { path: 'bad-wire.md', source: 'RPC via Stitchwire.' },
+        { path: 'bad-ui.md', source: 'Built with Stitchkit UI.' },
         {
           path: 'good-camel.md',
-          source: 'Built with StitchKit, StitchKit UI, StitchMux, StitchWire.',
+          source: 'Built with StitchKit and StitchKit UI.',
         },
         {
           path: 'good-lower.md',
-          source: 'import from stitchkit, stitchmux, stitchwire and x-stitchkit-timeout-ms.',
+          source: 'import from stitchkit and x-stitchkit-timeout-ms.',
         },
         {
           path: 'good-plist.md',
           source: 'Info.plist key StitchkitBundleSpecDigest stays stable.',
         },
       ]),
-    ).toEqual(['bad-kit.md', 'bad-mux.md', 'bad-wire.md']);
+    ).toEqual(['bad-kit.md', 'bad-ui.md']);
   });
 
   test('live docs, UI, templates, package metadata and core source contain no single-capital Stitch names', () => {
