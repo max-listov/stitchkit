@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.135.1] - 2026-11-29
+
 ### Added
 
 - `stitchkit/agent-runtime/openrouter` — exported canonical `OPENROUTER_API_BASE_URL` (`https://openrouter.ai/api/v1`) and `OpenRouterFetch` (reused by `OpenRouterProviderSettings['fetch']`), added generic non-chat HTTP transport helpers (`openRouterRequestJson`, `openRouterRequestStream`) with strict relative-path and `baseUrl` validation, `redirect: 'error'` plus defense-in-depth redirect refusal, bounded error/response bodies, `AgentProviderError` classification, open-phase stream timeouts, and `generationId` / `requestId` / BYOK-aware `costUsd` extraction.
