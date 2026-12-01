@@ -4,7 +4,7 @@ description: Contract-first backend framework for Bun and Node — where it is g
 type: vision
 status: active
 created: 2025-05-01
-updated: 2026-09-23
+updated: 2026-12-02
 ---
 
 # stitchkit
@@ -36,6 +36,11 @@ places to drift, many places to keep typed.
   them and is treated as a separate product inside the package (see PRINCIPLES).
 - **Fewer ways, not more.** New work extends the owner that already exists; a new entrypoint is
   promoted to stable only when two consumers depend on it.
+- **One member of a family, depending on none.** stitchkit is the building-block layer of the
+  Stitch family: [StitchMux](https://github.com/max-listov/stitchmux) runs the agents,
+  [StitchWire](https://github.com/max-listov/stitchwire) links machines into a fleet and
+  [StitchDevKit](https://github.com/max-listov/stitchdevkit) keeps projects gated and released by
+  exact SHA. Each is usable alone; none of them becomes a dependency or a condition of the core.
 - **Docs that match the surface.** The guide, API reference, generated agent-facing docs and
   migration notes stay aligned with what ships; the official starter grows only where it clarifies
   capabilities already shipped.

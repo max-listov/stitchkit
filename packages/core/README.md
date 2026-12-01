@@ -567,6 +567,18 @@ The full guide and API reference, in [`docs/`](./docs/README.md):
 - **[Roadmap](./ROADMAP.md)** · **[Changelog](./CHANGELOG.md)** ·
   security via **[SECURITY.md](./SECURITY.md)**.
 
+## The Stitch family
+
+stitchkit is the building-block layer of a family of focused, independently usable open-source tools for
+building software with coding agents. Each runs on its own, and stitchkit depends on none of them.
+
+| Project | Role |
+|---------|------|
+| **stitchkit** (this repository) | **Building blocks.** One contract becomes an HTTP API, MCP tools, AI-agent tools, a CLI and a typed client. |
+| **[StitchMux](https://github.com/max-listov/stitchmux)** | **Runs the agents.** A persistent, self-healing session supervisor and typed control plane. |
+| **[StitchWire](https://github.com/max-listov/stitchwire)** | **Links machines into a fleet.** Broker-mediated typed RPC, bounded streams and volatile events between machines behind NAT — no inbound ports. |
+| **[StitchDevKit](https://github.com/max-listov/stitchdevkit)** | **Keeps the work accurate.** Typed project gates, task discipline and exact-SHA releases (`stitchdevkit` on npm). When its `devkit` binary is on `PATH`, this repository's heavy scripts queue through `devkit run`. |
+
 ## License
 
 [MIT](./LICENSE) © Max Listov
