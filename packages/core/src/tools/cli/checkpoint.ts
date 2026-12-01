@@ -13,7 +13,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { writeFileAtomicSync } from '../../internal/atomic-file';
-import { safeJsonParse } from '../../internal/safe-json';
+import { setOwnMember } from '../../internal/own-member';
 import { argumentsDigest } from '../../internal/stable-digest';
 import { isRecord } from '../../internal/typed';
 import { stringifyJsonSafe } from '../internal/json-projection';
@@ -25,6 +25,11 @@ export interface CliCheckpointEntry {
 }
 
 export interface CliCheckpoint {
+  /**
+   * Keyed by the producer's free-form line id, which may name an
+   * `Object.prototype` member (`toString`, `__proto__`): read an entry only
+   * when `Object.hasOwn(entries, id)`.
+   */
   entries: Record<string, CliCheckpointEntry>;
   digestOf(line: { command: string; args: Record<string, unknown> }): string;
   record(id: string, digest: string, answer: unknown): void;
@@ -35,7 +40,7 @@ function emptyCheckpoint(entries: Record<string, CliCheckpointEntry>): CliCheckp
     entries,
     digestOf: (line) => argumentsDigest({ command: line.command, args: line.args }),
     record(id, digest, answer) {
-      entries[id] = { digest, answer };
+      setOwnMember(entries, id, { digest, answer });
     },
   };
 }
@@ -50,12 +55,15 @@ function emptyCheckpoint(entries: Record<string, CliCheckpointEntry>): CliCheckp
 export function readCliCheckpoint(path: string): CliCheckpoint {
   if (!existsSync(path)) return emptyCheckpoint({});
   try {
-    const parsed: unknown = safeJsonParse(readFileSync(path, 'utf8'));
+    // Plain `JSON.parse`: the file is this checkpoint's own record, and a line
+    // id `__proto__` is a key in it. `JSON.parse` keeps it as an own member and
+    // every copy below writes own members; stripping it would re-run that line.
+    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
     const entries: Record<string, CliCheckpointEntry> = {};
     if (isRecord(parsed) && isRecord(parsed.entries)) {
       for (const [id, value] of Object.entries(parsed.entries)) {
         if (isRecord(value) && typeof value.digest === 'string') {
-          entries[id] = { digest: value.digest, answer: value.answer };
+          setOwnMember(entries, id, { digest: value.digest, answer: value.answer });
         }
       }
     }

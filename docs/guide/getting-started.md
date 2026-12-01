@@ -37,7 +37,7 @@ own, recorded as an ADR.
 | Import | Use in | Maturity | Holds |
 |--------|--------|----------|-------|
 | `stitchkit` | browser **and** server | stable<br>_redefined in 6 of the 42 minors since 0.94.0, most recently 0.135.0_ | `defineContract`, `createClient`, `createHttpClient`, `createSocketIOClient`, `parseSSE`, the error model |
-| `stitchkit/http` | browser, React Native/Hermes **and** server | evolving<br>_redefined in 3 of the 42 minors since 0.94.0, most recently 0.135.0_ | typed HTTP client factories and `ApiError`, without optional realtime peers |
+| `stitchkit/http` | browser, React Native/Hermes **and** server | evolving<br>_redefined in 3 of the 42 minors since 0.94.0, most recently 0.135.0_ | typed HTTP client factories, `ApiError`, `readContractIdentity` and the stream line errors, without optional realtime peers |
 | `stitchkit/realtime` | browser, React Native/Hermes **and** server | evolving<br>_redefined in 1 of the 42 minors since 0.94.0, most recently 0.127.0_ | typed realtime clients, binding to an existing socket and retained topics with a required explicit Socket.IO peer loader |
 | `stitchkit/device-relay` | browser, React Native/Hermes **and** server | evolving<br>_redefined in 0 of the 2 minors since 0.134.0_ | peer-free User Device Relay over realtime — `createDeviceRelayHub`, `createDeviceRelayAgent`, `createMemoryRelayBroker`, `deviceRelayRealtimeContract`, Fetch-compatible unary RPC and credit-paced cursor streams |
 | `stitchkit/contract` | browser **and** server | stable<br>_redefined in 5 of the 42 minors since 0.94.0, most recently 0.127.0_ | the contract layer alone — `defineContract`, errors, pagination |
@@ -65,7 +65,7 @@ own, recorded as an ADR.
 | `stitchkit/service-host` | server (Bun or Node) | evolving<br>_redefined in 0 of the 9 minors since 0.127.0_ | peer-free host service supervision — verified versioned artifact activation, Linux `systemd` and macOS `launchd` units (`plutil`, `bootout`/`bootstrap`, rollback), live process/Unix-socket identity verification, and an in-process config-watched reloader |
 | `stitchkit/service-host/macos` | server (Bun or Node, macOS) | evolving<br>_redefined in 0 of the 9 minors since 0.127.0_ | peer-free macOS daemon bundle toolkit — fail-closed Developer ID `codesign`, strict C11 launcher `.app` bundles with atomic `RENAME_SWAP` install/rollback, Apple 824×824 squircle `AppIcon.icns`, streaming `lsregister` maintenance, and TCC responsibility inspection |
 | `stitchkit/service-host/work` | server (Bun or Node; Linux with systemd ≥ 254, or a process root on Linux and macOS) | evolving<br>_redefined in 0 of the 3 minors since 0.133.0_ | peer-free launch of work in its own boundary with a declared owner — a transient systemd scope or a recorded process root, the typed owner record, the one inherited variable that names the boundary, and the membership check that asks the boundary; see [native I/O](native-io.md#work-in-its-own-boundary) |
-| `stitchkit/telegram` | server (Bun or Node) | evolving<br>_redefined in 8 of the 42 minors since 0.94.0, most recently 0.127.0_ | peer-free Telegram platform primitives — Mini App `initData` verification, widget limits and the `widget_query` and widget message schemas, send-failure classification, one outbound budget per bot token with weighted albums and per-chat 429 pauses, resumable broadcasts, the operator channel with dedupe, a Bot API transport that separates a request that never left from an unknown outcome, local Bot API files, the waveform of a voice message read from its PCM, webhook ownership and durable webhook update intake |
+| `stitchkit/telegram` | server (Bun or Node) | evolving<br>_redefined in 8 of the 42 minors since 0.94.0, most recently 0.127.0_ | peer-free Telegram platform primitives — Mini App `initData` verification, widget limits and the `widget_query`, `shared_widget_query` and widget message schemas, send-failure classification, one outbound budget per bot token with weighted albums and per-chat 429 pauses, resumable broadcasts, the operator channel with dedupe, a Bot API transport that separates a request that never left from an unknown outcome, local Bot API files, the waveform of a voice message read from its PCM, webhook ownership and durable webhook update intake |
 | `stitchkit/telegram/grammy` | server (Bun or Node) | evolving<br>_redefined in 0 of the 42 minors since 0.94.0_ | the token's outbound budget as one grammY client transformer — a 429 that comes back as a response pauses its chat, and a cancelled wait is a request that never left; the widget methods over the same client |
 | `stitchkit/telegram/html` | browser and server | evolving<br>_redefined in 1 of the 42 minors since 0.94.0, most recently 0.127.0_ | Telegram's HTML as a tree — compile GFM Markdown to Telegram HTML with fence-aware splitting, clean any markup to what Telegram accepts, cut long text into valid parts by what the reader sees, check markup before it is sent |
 | `stitchkit/telegram/voice` | browser and server | evolving<br>_redefined in 0 of the 42 minors since 0.94.0_ | the waveform of a voice message as one format — packed for `sendVoice` the way Telegram Desktop scales it, unpacked to draw it, a `getMe` read of whether the server takes it |
@@ -94,7 +94,7 @@ own, recorded as an ADR.
 | `stitchkit/agent-runtime/testing` | tests on Bun or Node | evolving<br>_redefined in 3 of the 42 minors since 0.94.0, most recently 0.134.0_ | peer-free `createScriptedModelDriver`, credential-free replay, scripted provider faults, deterministic race controls and the agent-store conformance kit |
 | `stitchkit/agent-runtime/harness` | server | evolving<br>_redefined in 1 of the 42 minors since 0.94.0, most recently 0.134.0_ | peer-free resource-aware process-local facade over the canonical Agent runtime; supervision stays outside |
 | `stitchkit/agent-runtime/coding-tools` | server (Bun or Node) | evolving<br>_redefined in 3 of the 42 minors since 0.94.0, most recently 0.127.0_ | bounded host-authorized direct file and shell tools; a root boundary, not an OS sandbox |
-| `stitchkit/agent-runtime/openrouter` | server | evolving<br>_redefined in 3 of the 42 minors since 0.94.0, most recently 0.135.0_ | peer-free native OpenRouter Chat Completions SSE driver, catalog, admission, route pinning and spend reconciliation |
+| `stitchkit/agent-runtime/openrouter` | server | evolving<br>_redefined in 3 of the 42 minors since 0.94.0, most recently 0.135.0_ | peer-free native OpenRouter Chat Completions SSE driver, catalog, admission, route pinning and spend reconciliation, plus typed non-chat clients (speech-to-text, text-to-speech, images, video, embeddings, rerank, System One, any endpoint through `openRouterRequestJson`) bound once by `createOpenRouterClient`; see [agent runtime guide](agent-runtime.md#openrouter-non-chat-endpoints-and-shared-transport) |
 | `stitchkit/agent-runtime/openai` | server | evolving<br>_redefined in 0 of the 2 minors since 0.134.0_ | peer-free native OpenAI Responses API (`POST /v1/responses`) driver, policy schemas and provenance-aware usage normalization |
 | `stitchkit/agent-runtime/anthropic` | server | evolving<br>_redefined in 0 of the 2 minors since 0.134.0_ | peer-free native Anthropic Messages API (`POST /v1/messages`) driver, thinking/cache policy schemas and provenance-aware usage normalization |
 | `stitchkit/agent-runtime/ai-sdk` | server | evolving<br>_redefined in 0 of the 2 minors since 0.134.0_ | thin optional-peer adapter (`fromAiSdkModel`, `fromAiSdkTools`) bridging AI SDK (`LanguageModelV4` from `ai@7`) models and `ToolSet`s onto `AgentModelDriver` and `AgentToolSet`; requires `ai` |
@@ -156,17 +156,27 @@ export const notes = defineContract({ prefix: 'notes' }, {
 
 ```ts
 // src/server/index.ts
-import { implement, createServer } from 'stitchkit/server'
+import { createServer, implement, notFound } from 'stitchkit/server'
 import { notes } from '../shared/contracts'
 
+const db = new Map<string, { id: string; text: string }>()   // your database here
+
 const service = implement(notes, {
-  list:   ()    => db.list(),
-  create: (ctx) => db.create(ctx.input.text),   // ctx.input is typed
-  get:    (ctx) => db.get(ctx.params.id),       // ctx.params is typed
+  list:   ()    => [...db.values()],
+  create: (ctx) => {                                          // ctx.input is typed
+    const note = { id: String(db.size + 1), text: ctx.input.text }
+    db.set(note.id, note)
+    return note
+  },
+  get:    (ctx) => db.get(ctx.params.id) ?? notFound(),       // ctx.params is typed
 })
 
-createServer({ services: [service], port: 3000 })
+const server = createServer({ services: [service], port: 3000 })
+console.log(`Listening on ${server.url}`)
 ```
+
+Each contract is served under its prefix: `notes` answers at `/notes` and
+`/notes/:id`, with no other path in front.
 
 ### 3. Call it, typed
 
@@ -175,16 +185,19 @@ createServer({ services: [service], port: 3000 })
 import { createClient, createHttpClient } from 'stitchkit'
 import { notes } from '../shared/contracts'
 
-export const api = createClient(notes, createHttpClient({ baseUrl: '/api' }))
+export const api = createClient(notes, createHttpClient({ baseUrl: 'http://localhost:3000' }))
 
-await api.list()                   // GET  /notes      → Note[]
-await api.create({ text: 'hi' })   // POST /notes      → Note
-await api.get({ id: '1' })         // GET  /notes/1    → Note
+console.log(await api.create({ text: 'hi' }))   // POST http://localhost:3000/notes    → Note
+console.log(await api.list())                   // GET  http://localhost:3000/notes    → Note[]
+console.log(await api.get({ id: '1' }))         // GET  http://localhost:3000/notes/1  → Note
 ```
 
-Run the server with `bun run src/server/index.ts`. The contract is the single
-source of truth — change it and both the handler and the client are re-typed at
-once.
+Start the server with `bun run src/server/index.ts`, then run the client in a
+second terminal with `bun run src/client/api.ts`. `baseUrl` is where the server
+listens; a browser app served from the same origin can pass its own origin, or
+mount the services under a prefix (`groups: [{ pathPrefix: '/api', services: [service] }]`)
+and call `baseUrl: '/api'`. The contract is the single source of truth — change it
+and both the handler and the client are re-typed at once.
 
 #### On Node
 
@@ -257,7 +270,7 @@ bun add socket.io @socket.io/bun-engine    # e.g. the Socket.IO server on Bun
 Dynamic optional-peer adapters fail with an actionable error naming the package
 and install command. Static entrypoints such as `stitchkit/tools/mcp` fail during
 ESM resolution by naming the exact missing package; the feature-to-peer matrix
-below is the canonical install command.
+above is the canonical install command.
 
 `stitchkit/tools` itself loads no optional peer, and `stitchkit/tools/toolkit`
 stays free of `ai` (ADR 0338). Install only the peer of the adapter you import:
@@ -298,3 +311,10 @@ optional preferred row. That profile is a thin `stitchkit.agent.ts` composition 
 durable SQLite history, lazy skills, direct coding tools, approval continuations
 and recovery stay framework-owned primitives, while model choice, permissions,
 executables and OS isolation remain application policy.
+
+For a long-polling Telegram bot, run
+`bun create stitchkit my-bot --template telegram-bot`, copy `.env.example` to
+`.env`, set `BOT_TOKEN`, then run `bun run dev`. The bot is a managed
+application (`stitchkit/application` with `stitchkit/application/grammy`): its
+handlers live in `src/handlers.ts`, and the entry point turns signals and a
+poller that ended on its own into a bounded shutdown.

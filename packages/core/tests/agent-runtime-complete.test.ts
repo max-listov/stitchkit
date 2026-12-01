@@ -29,6 +29,32 @@ function reportedUsage(input: number, output: number, costUsd?: number): AgentUs
   };
 }
 
+function deltaDriver(count: number, tail?: () => Promise<void>) {
+  const produced = { count: 0 };
+  const driver: AgentModelDriver = {
+    provider: 'test',
+    modelId: 'deltas',
+    async stream(_req, signal) {
+      return {
+        parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
+          for (let i = 0; i < count; i += 1) {
+            if (signal.aborted) return;
+            produced.count += 1;
+            yield { type: 'text-delta', id: 't', delta: `d${i}|` };
+          }
+          await tail?.();
+          if (signal.aborted) return;
+          yield { type: 'finish', finishReason: 'stop', usage: reportedUsage(10, count) };
+        })(),
+      };
+    },
+  };
+  return { driver, produced };
+}
+
+const allDeltas = (count: number): string =>
+  Array.from({ length: count }, (_, i) => `d${i}|`).join('');
+
 describe('completeText & completeObject (B1 peer-free completion)', () => {
   test('completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings', async () => {
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
@@ -2687,244 +2713,101 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     }
   });
 
-  test('streamComplete().result resolves on 1000+ parts without consuming parts, fails loud on post-overflow iteration, and keeps backpressure for active consumers', async () => {
-    // 1. 1000 text-delta parts while caller awaits ONLY stream.result without reading stream.parts.
-    const deltaCount = 1_000;
-    const seenByOnPart: CompleteStreamPart[] = [];
-    const largeStreamDriver: AgentModelDriver = {
-      provider: 'test',
-      modelId: 'large-unconsumed',
-      async stream(_req, signal) {
-        return {
-          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
-            for (let i = 0; i < deltaCount; i += 1) {
-              if (signal.aborted) return;
-              yield { type: 'text-delta', id: 't1', delta: `d${i}|` };
-            }
-            yield { type: 'finish', finishReason: 'stop', usage: reportedUsage(100, 1000) };
-          })(),
-        };
+  test('streamComplete parts read late, past the buffer, keep backpressure and every part', async () => {
+    // Parts first read after a delay and past the buffer: the run waits, nothing is lost.
+    const late = deltaDriver(200);
+    const lateStream = streamComplete({ driver: late.driver, prompt: 'late reader' });
+    let lateSettled = false;
+    void lateStream.result.then(
+      () => {
+        lateSettled = true;
       },
-    };
-    const guardAbort = new AbortController();
-    const unconsumedStream = streamComplete({
-      driver: largeStreamDriver,
-      prompt: 'emit 1000 deltas without reading parts',
-      signal: guardAbort.signal,
-      onPart: (part) => {
-        seenByOnPart.push(part);
+      () => {
+        lateSettled = true;
       },
-    });
-    const timeoutErr = new Error('streamComplete().result hung when parts was not consumed');
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const unconsumedResult = await Promise.race([
-      unconsumedStream.result,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => {
-          guardAbort.abort(timeoutErr);
-          reject(timeoutErr);
-        }, 2_000);
-      }),
-    ]).finally(() => {
-      if (timer !== undefined) clearTimeout(timer);
-    });
-    expect(unconsumedResult.finishReason).toBe('stop');
-    expect(unconsumedResult.text).toBe(
-      Array.from({ length: deltaCount }, (_, i) => `d${i}|`).join(''),
     );
-    expect(seenByOnPart.filter((p) => p.type === 'text-delta')).toHaveLength(deltaCount);
-    expect(seenByOnPart.at(-2)?.type).toBe('finish-step');
-    expect(seenByOnPart.at(-1)?.type).toBe('finish');
-
-    // 2. Attempting to iterate parts AFTER overflow fails loud rather than yielding truncated parts.
-    await expect(
-      (async () => {
-        for await (const _part of unconsumedStream.parts) {
-          // should reject with overflow error
-        }
-      })(),
-    ).rejects.toThrow(
-      'streamComplete().parts buffer overflowed because parts was not consumed while streaming; iterate parts before awaiting result or pass onPart',
-    );
-
-    // 3. Exact boundary: 64 total parts (62 text-deltas + finish-step + finish) without prior iteration still drain intact.
-    const exactBoundaryDriver: AgentModelDriver = {
-      provider: 'test',
-      modelId: 'exact-64',
-      async stream() {
-        return {
-          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
-            for (let i = 0; i < 62; i += 1) {
-              yield { type: 'text-delta', id: 't64', delta: `b${i}|` };
-            }
-            yield { type: 'finish', finishReason: 'stop', usage: reportedUsage(10, 62) };
-          })(),
-        };
-      },
-    };
-    const exactStream = streamComplete({
-      driver: exactBoundaryDriver,
-      prompt: 'exact 64 parts',
-    });
-    const exactResult = await exactStream.result;
-    expect(exactResult.finishReason).toBe('stop');
-    const exactParts: CompleteStreamPart[] = [];
-    for await (const part of exactStream.parts) {
-      exactParts.push(part);
+    await Bun.sleep(30);
+    // 64 parts wait in the buffer; the 65th emission is parked until the consumer reads.
+    expect(late.produced.count).toBe(65);
+    expect(lateSettled).toBe(false);
+    const lateDeltas: string[] = [];
+    for await (const part of lateStream.parts) {
+      if (part.type === 'text-delta') lateDeltas.push(part.delta);
     }
-    expect(exactParts).toHaveLength(64);
-    expect(exactParts.filter((p) => p.type === 'text-delta')).toHaveLength(62);
+    expect(lateDeltas.join('')).toBe(allDeltas(200));
+    expect((await lateStream.result).text).toBe(allDeltas(200));
 
-    // 4. Provider failure after >64 unconsumed parts propagates the real provider failure on parts (not overflow).
+    // Exact boundary: 64 parts (62 deltas + finish-step + finish) settle before anyone reads.
+    const exact = streamComplete({ driver: deltaDriver(62).driver, prompt: 'exact 64' });
+    expect((await exact.result).finishReason).toBe('stop');
+    const exactParts: CompleteStreamPart[] = [];
+    for await (const part of exact.parts) exactParts.push(part);
+    expect(exactParts).toHaveLength(64);
+
+    // A provider failure past the buffer reaches a late reader after the parts before it.
     const lateFailureErr = new AgentProviderStreamCutError(
       'connection reset after 80 deltas',
       {
         provider: 'test',
       },
     );
-    const overflowThenFailDriver: AgentModelDriver = {
-      provider: 'test',
-      modelId: 'overflow-then-fail',
-      async stream() {
-        return {
-          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
-            for (let i = 0; i < 80; i += 1) {
-              yield { type: 'text-delta', id: 'tf', delta: `f${i}` };
-            }
-            throw lateFailureErr;
-          })(),
-        };
-      },
-    };
-    const failedOverflowStream = streamComplete({
-      driver: overflowThenFailDriver,
-      prompt: 'overflow then fail',
+    const failing = streamComplete({
+      driver: deltaDriver(80, async () => {
+        throw lateFailureErr;
+      }).driver,
+      prompt: 'fail after 80',
     });
-    await expect(failedOverflowStream.result).rejects.toBe(lateFailureErr);
+    await Bun.sleep(10);
+    let failedDeltas = 0;
     await expect(
       (async () => {
-        for await (const _part of failedOverflowStream.parts) {
-          // should reject with lateFailureErr
-        }
+        for await (const part of failing.parts)
+          if (part.type === 'text-delta') failedDeltas += 1;
       })(),
     ).rejects.toBe(lateFailureErr);
+    expect(failedDeltas).toBe(80);
+    await expect(failing.result).rejects.toBe(lateFailureErr);
 
-    // 5. Attaching parts while an overflowed stream is still running waits for completion before failing,
-    //    and calling iter.return() aborts cleanly.
-    const releaseTail = Promise.withResolvers<void>();
-    const overflowedSignal = Promise.withResolvers<void>();
-    const slowTailDriver: AgentModelDriver = {
-      provider: 'test',
-      modelId: 'slow-tail',
-      async stream(_req, signal) {
-        return {
-          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
-            for (let i = 0; i < 70; i += 1) {
-              if (signal.aborted) return;
-              yield { type: 'text-delta', id: 'ts', delta: `s${i}` };
-            }
-            overflowedSignal.resolve();
-            await releaseTail.promise;
-            if (signal.aborted) return;
-            yield { type: 'finish', finishReason: 'stop', usage: reportedUsage(10, 70) };
-          })(),
-        };
-      },
-    };
-    const inFlightOverflowStream = streamComplete({
-      driver: slowTailDriver,
-      prompt: 'in-flight overflow',
-    });
-    await overflowedSignal.promise;
-    let inFlightNextSettled = false;
-    const inFlightIter = inFlightOverflowStream.parts[Symbol.asyncIterator]();
-    const inFlightNextPromise = inFlightIter.next().then(
-      () => {
-        inFlightNextSettled = true;
-      },
-      (err: unknown) => {
-        inFlightNextSettled = true;
-        throw err;
-      },
-    );
-    await Bun.sleep(10);
-    expect(inFlightNextSettled).toBe(false);
-    releaseTail.resolve();
-    await expect(inFlightNextPromise).rejects.toThrow(
-      'streamComplete().parts buffer overflowed',
-    );
-    expect((await inFlightOverflowStream.result).finishReason).toBe('stop');
-
-    const closeOverflowedSignal = Promise.withResolvers<void>();
-    let closeTailAborted = false;
-    const abortableTailDriver: AgentModelDriver = {
-      provider: 'test',
-      modelId: 'abortable-tail',
-      async stream(_req, signal) {
+    // Closing a late iterator while the run is parked aborts the provider cleanly.
+    let tailAborted = false;
+    const parked = deltaDriver(70);
+    const parkedDriver: AgentModelDriver = {
+      ...parked.driver,
+      async stream(req, signal) {
         signal.addEventListener('abort', () => {
-          closeTailAborted = true;
+          tailAborted = true;
         });
-        return {
-          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
-            for (let i = 0; i < 70; i += 1) {
-              if (signal.aborted) return;
-              yield { type: 'text-delta', id: 'ta', delta: `a${i}` };
-            }
-            closeOverflowedSignal.resolve();
-            await new Promise<void>((resolve) => {
-              if (signal.aborted) resolve();
-              else signal.addEventListener('abort', () => resolve(), { once: true });
-            });
-          })(),
-        };
+        return parked.driver.stream(req, signal);
       },
     };
-    const closeOverflowStream = streamComplete({
-      driver: abortableTailDriver,
-      prompt: 'close overflow',
+    const parkedStream = streamComplete({
+      driver: parkedDriver,
+      prompt: 'close while parked',
     });
-    await closeOverflowedSignal.promise;
-    const closeIter = closeOverflowStream.parts[Symbol.asyncIterator]();
-    const closedResult = await closeIter.return?.();
-    expect(closedResult).toEqual({ done: true, value: undefined });
-    expect(closeTailAborted).toBe(true);
-    await expect(closeOverflowStream.result).rejects.toThrow();
+    await Bun.sleep(10);
+    const parkedIter = parkedStream.parts[Symbol.asyncIterator]();
+    expect(await parkedIter.return?.()).toEqual({ done: true, value: undefined });
+    expect(tailAborted).toBe(true);
+    await expect(parkedStream.result).rejects.toThrow();
+  });
 
-    // 6. Active consumer backpressure (startedIterating === true) STILL pauses the producer at 64 buffered parts.
-    let producedCount = 0;
-    const backpressureDriver: AgentModelDriver = {
-      provider: 'test',
-      modelId: 'active-backpressure',
-      async stream(_req, signal) {
-        return {
-          parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
-            for (let i = 0; i < 100; i += 1) {
-              if (signal.aborted) return;
-              producedCount += 1;
-              yield { type: 'text-delta', id: 'bp', delta: `p${i}|` };
-            }
-            yield { type: 'finish', finishReason: 'stop', usage: reportedUsage(10, 100) };
-          })(),
-        };
+  test("streamComplete result-only is the explicit parts: 'ignore', with no buffer", async () => {
+    // no buffer, 1000 parts, result resolves and onPart sees all.
+    const seenByOnPart: CompleteStreamPart[] = [];
+    const ignored = streamComplete({
+      driver: deltaDriver(1_000).driver,
+      prompt: 'result only',
+      parts: 'ignore',
+      onPart: (part) => {
+        seenByOnPart.push(part);
       },
-    };
-    const bpStream = streamComplete({
-      driver: backpressureDriver,
-      prompt: 'active consumer backpressure',
     });
-    const bpIter = bpStream.parts[Symbol.asyncIterator]();
-    await Bun.sleep(30);
-    // 64 parts sit in the bounded queue and the 65th emission is parked on pushWaiters.
-    expect(producedCount).toBe(65);
-    const bpDeltas: string[] = [];
-    for (;;) {
-      const next = await bpIter.next();
-      if (next.done) break;
-      if (next.value.type === 'text-delta') bpDeltas.push(next.value.delta);
-    }
-    const bpRes = await bpStream.result;
-    expect(producedCount).toBe(100);
-    expect(bpDeltas).toHaveLength(100);
-    expect(bpRes.text).toBe(Array.from({ length: 100 }, (_, i) => `p${i}|`).join(''));
+    const ignoredResult = await ignored.result;
+    expect(ignoredResult.text).toBe(allDeltas(1_000));
+    expect(seenByOnPart.filter((p) => p.type === 'text-delta')).toHaveLength(1_000);
+    expect(seenByOnPart.at(-1)?.type).toBe('finish');
+    expect(() => ignored.parts[Symbol.asyncIterator]()).toThrow(
+      "streamComplete().parts is not available with parts: 'ignore'",
+    );
   });
 });

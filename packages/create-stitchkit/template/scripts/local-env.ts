@@ -27,24 +27,36 @@ import { appIdentity } from '../packages/config/src/app-identity.generated';
  * left unusable is the worst of the three: the reader assumes a generated file is ready. So the
  * placeholder is named here rather than discovered as a driver stack on the first request.
  */
-function unresolvedCredentialLines(destination: string): string[] {
+function unresolvedCredentialLines(
+  destination: string,
+  variables?: readonly string[],
+): string[] {
   return readFileSync(destination, 'utf8')
     .split('\n')
-    .map((line, index) => ({ line: line.trim(), number: index + 1 }))
+    .map((line, index) => ({
+      line: line.trim(),
+      name: line.trim().split('=')[0] ?? '',
+      number: index + 1,
+    }))
     .filter(({ line }) => !line.startsWith('#') && line.includes('USER:PASSWORD'))
-    .map(({ line, number }) => `  ${destination}:${number}  ${line.split('=')[0] ?? line}`);
+    .filter(({ name }) => variables === undefined || variables.includes(name))
+    .map(({ name, number }) => `  ${destination}:${number}  ${name}`);
 }
 
 /**
- * Refuse to start on an environment that still carries the example credentials.
+ * Refuse to start on an environment that still carries the example credentials
+ * in a variable this command reads.
+ *
+ * Only `variables` are checked: `ACCEPTANCE_DATABASE_URL` is read by
+ * `acceptance:local` alone, and `dev` must not demand a database it never opens.
  *
  * Separate from rendering on purpose: a generator that refuses to generate is wrong — `--no-install`
  * scaffolding renders `.env` before anyone could have filled it in — while a start that proceeds
  * into a driver stack is the defect. So `env:ensure` writes and reports; `dev` writes and refuses.
  */
-export function assertUsableEnvironment(root: string): void {
+export function assertUsableEnvironment(root: string, variables: readonly string[]): void {
   const destination = resolve(root, '.env');
-  const unresolved = unresolvedCredentialLines(destination);
+  const unresolved = unresolvedCredentialLines(destination, variables);
   if (unresolved.length === 0) return;
   throw new Error(
     `This environment still carries the example credentials.\n${unresolved.join('\n')}\n` +
@@ -74,7 +86,7 @@ if (import.meta.main) {
   const unresolved = unresolvedCredentialLines(resolve(root, '.env'));
   if (unresolved.length > 0) {
     process.stderr.write(
-      `.env still carries the example credentials — \`bun run dev\` will refuse until they are replaced:\n${unresolved.join('\n')}\n`,
+      `.env still carries the example credentials — \`bun run dev\` refuses while a variable it reads still has them, \`acceptance:local\` needs its own:\n${unresolved.join('\n')}\n`,
     );
   }
 }

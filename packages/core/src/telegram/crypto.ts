@@ -12,7 +12,9 @@ export async function hmacSha256(
 ): Promise<ArrayBuffer> {
   const imported = await crypto.subtle.importKey(
     'raw',
-    key as BufferSource,
+    // A copy is backed by its own `ArrayBuffer`; a caller's view may share a `SharedArrayBuffer`,
+    // which WebCrypto's `BufferSource` excludes.
+    key instanceof Uint8Array ? new Uint8Array(key) : key,
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign'],

@@ -1,4 +1,5 @@
 import { serializeCanonicalJson } from '../../internal/canonical-json';
+import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 import { mergePropertySchemas, type VariantProperty } from '../schema/flatten-join';
 
@@ -67,7 +68,7 @@ function lookupLocalPointer(
   let current: unknown = root;
   for (const segment of ref.slice(2).split('/')) {
     const key = segment.replace(/~1/g, '/').replace(/~0/g, '~');
-    if (!isRecord(current)) return undefined;
+    if (!isRecord(current) || !Object.hasOwn(current, key)) return undefined;
     current = current[key];
   }
   return isRecord(current) ? current : undefined;
@@ -108,7 +109,7 @@ function withoutKeys(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(node)) {
-    if (!omitted.has(key)) out[key] = value;
+    if (!omitted.has(key)) setOwnMember(out, key, value);
   }
   return out;
 }
@@ -265,7 +266,7 @@ function mergeSubschemaMap(
   entries: ReadonlyMap<string, Record<string, unknown>[]>,
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = {};
-  for (const [key, list] of entries) merged[key] = combineConjoinedSchemas(list);
+  for (const [key, list] of entries) setOwnMember(merged, key, combineConjoinedSchemas(list));
   return merged;
 }
 
@@ -438,10 +439,13 @@ export function joinTopLevelUnion(
   }
   const properties: Record<string, unknown> = {};
   for (const [name, variants] of byProp) {
-    properties[name] =
+    setOwnMember(
+      properties,
+      name,
       variants.length === 1 && variants[0]
         ? variants[0].schema
-        : mergePropertySchemas(variants, 'variant');
+        : mergePropertySchemas(variants, 'variant'),
+    );
   }
   const firstRequired = requiredSets[0] ?? new Set<string>();
   const branchRequired = [...firstRequired].filter((name) =>

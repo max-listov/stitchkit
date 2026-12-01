@@ -2,21 +2,17 @@ import { abortError } from '../../internal/abort-error';
 import { abortReason, linkAbortSignals, raceAbort } from '../../internal/abort-race';
 import {
   assembleOpenRouterRequestHeaders,
-  assertNotRedirectedResponse,
   extractOpenRouterGenerationId,
   type OpenRouterHttpMethod,
   type OpenRouterTransportOptions,
+  openRouterExchange,
   prepareOpenRouterRequest,
   resolveOptionalOpenRouterApiKey,
 } from './openrouter-http';
-import { parseOpenRouterError } from './openrouter-response';
+import { sendOpenRouterRequest } from './openrouter-request';
 import type { OpenRouterQueryParams } from './openrouter-url';
 import { AgentProviderError } from './provider-failure';
-import {
-  buildProviderHttpError,
-  extractProviderRequestId,
-  headersToRecord,
-} from './provider-http';
+import { extractProviderRequestId, headersToRecord } from './provider-http';
 
 /** Input options for {@link openRouterRequestStream}. */
 export interface OpenRouterRequestStreamOptions extends OpenRouterTransportOptions {
@@ -130,33 +126,9 @@ export async function openRouterRequestStream(
   let response: Response;
   try {
     const headers = assembleOpenRouterRequestHeaders(input, prepared, apiKey, undefined);
-    response = await raceAbort(
-      prepared.fetcher(prepared.url, {
-        method: prepared.method,
-        headers,
-        ...(prepared.serializedBody !== undefined && { body: prepared.serializedBody }),
-        redirect: 'error',
-        signal: openLink.signal,
-      }),
-      openLink.signal,
-      (late) => {
-        void late.body?.cancel(abortReason(openLink.signal)).catch(() => undefined);
-      },
+    response = await sendOpenRouterRequest(
+      openRouterExchange(prepared, headers, openLink.signal),
     );
-    if (openLink.signal.aborted) {
-      await response.body?.cancel(abortReason(openLink.signal)).catch(() => undefined);
-      openLink.signal.throwIfAborted();
-    }
-    await assertNotRedirectedResponse(response);
-    if (!response.ok) {
-      throw await buildProviderHttpError({
-        provider: 'openrouter',
-        response,
-        signal: openLink.signal,
-        parseError: parseOpenRouterError,
-        maxErrorBytes: prepared.maxErrorBytes,
-      });
-    }
   } catch (error) {
     disarmOpenPhase();
     throw error;

@@ -28,6 +28,7 @@ const FORBIDDEN_AI_SDK_LOOP_APIS = new Set(['streamText', 'generateText']);
 const ALLOWED_AI_SDK_RUNTIME_FILES = new Set([
   'providers/ai-sdk.ts',
   'providers/ai-sdk-convert.ts',
+  'providers/ai-sdk-tools.ts',
 ]);
 
 function* tsSources(dir: string): Generator<string> {
@@ -177,7 +178,7 @@ describe('agent-runtime I7/I8 — no AI SDK loop or leaked external peers', () =
     ]);
   });
 
-  test('in packages/core/src/agent-runtime only ai-sdk.ts and ai-sdk-convert.ts may import external AI/provider SDKs', () => {
+  test('in packages/core/src/agent-runtime only the ai-sdk adapter files may import external AI/provider SDKs', () => {
     const offenders: string[] = [];
     for (const file of tsSources(AGENT_RUNTIME_SRC)) {
       const rel = relative(AGENT_RUNTIME_SRC, file).replaceAll('\\', '/');

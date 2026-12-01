@@ -3,17 +3,11 @@ import { z } from 'zod';
 import { placeholderDeferredSearch } from '../src/agent-runtime/loop/deferred-tool-search';
 import { ranked } from '../src/agent-runtime/loop/deferred-tool-selection';
 import {
-  chainRepairHooks,
-  markDeferredRepairWrapper,
-} from '../src/agent-runtime/loop/deferred-tools-internal';
-import {
   AgentContextOverflowError,
   type AgentModelDriver,
   type AgentModelRequest,
   type AgentModelStreamPart,
   AgentRunSchema,
-  type AgentToolCallRepairFunction,
-  type AgentToolCallRepairInput,
   type AgentUsage,
   completeText,
   createAgentRuntime,
@@ -218,7 +212,11 @@ describe('deferred Agent tool surface', () => {
         contextDecision: 'unavailable',
       }),
       tools: (context) => deferred.mount(context, { access: { open: 'local-operator' } }),
-      loop: { maxSteps: 2, prepareStep: deferred.prepareStep() },
+      loop: {
+        maxSteps: 2,
+        prepareStep: deferred.prepareStep(),
+        repairToolCall: deferred.repairToolCall(),
+      },
     });
     const result = await runtime.submit({
       conversationId: 'inactive-call',
@@ -735,8 +733,8 @@ describe('deferred catalog query semantics', () => {
   });
 });
 
-describe('deferred tool repair composition (mounted hook and explicit repairToolCall)', () => {
-  test('preserves inactive-call repair when prepareStep wraps deferred.prepareStep() and when tools are shallow-spread', async () => {
+describe('deferred tool repair is passed explicitly as repairToolCall', () => {
+  test('repairs an inactive call when prepareStep wraps deferred.prepareStep() and the tools and the search tool are spread', async () => {
     const calls: string[] = [];
     const surfaces: string[][] = [];
     let step = 0;
@@ -793,11 +791,15 @@ describe('deferred tool repair composition (mounted hook and explicit repairTool
         instructionTokens: { provenance: 'unavailable' },
         contextDecision: 'unavailable',
       }),
-      tools: (context) => ({
-        ...deferred.mount(context, { access: { open: 'local-operator' } }),
-      }),
+      tools: (context) => {
+        const mounted = deferred.mount(context, { access: { open: 'local-operator' } });
+        const search = mounted.tool_search;
+        if (!search) throw new Error('tool_search is mounted');
+        return { ...mounted, tool_search: { ...search, description: 'Find a tool' } };
+      },
       loop: {
         maxSteps: 3,
+        repairToolCall: deferred.repairToolCall(),
         prepareStep: async (stepInput) => ({
           ...(await innerPrepareStep(stepInput)),
           instructions: 'wrapped instructions',
@@ -826,101 +828,49 @@ describe('deferred tool repair composition (mounted hook and explicit repairTool
     expect(surfaces[1]).toContain('operation_known');
   });
 
-  test('repairs inactive deferred calls in completeText both automatically via mounted tools and via explicit deferred.repairToolCall()', async () => {
+  test('completeText repairs only through an explicit repairToolCall, application repair first', async () => {
     const calls: string[] = [];
-    const deferred = createDeferredAgentToolSurface<{ mode: 'member' | 'broadcast' }>({
-      runtimeTools: [runtimeTool('operation_known', calls)],
-      search: {
-        name: 'tool_search',
-        maxQueryBytes: 128,
-        maxResults: 2,
-        maxResultBytes: 2_048,
-      },
-      activation: { maxSelectedTools: 2, maxActiveTools: 4, maxSchemaBytes: 4_096 },
+    const deferred = deferredSurface('tool_search', [runtimeTool('operation_known', calls)]);
+    const tools = deferred.mount(standaloneRunContext(), {
+      access: { open: 'local-operator' },
     });
-    const runContext = {
-      context: { mode: 'member' as const },
-      run: AgentRunSchema.parse({
-        schemaVersion: 1,
-        id: 'run-standalone-1',
-        conversationId: 'conv-standalone-1',
-        inputMessageIds: ['msg-in-1'],
-        assistantMessageId: 'msg-out-1',
-        state: 'running',
-        revision: 1,
-        ownerId: 'runtime',
-        createdAt: '2026-08-29T00:00:00.000Z',
-        updatedAt: '2026-08-29T00:00:00.000Z',
-      }),
-      signal: new AbortController().signal,
-      toolFenceLifecycle: { beforeHandle: () => undefined },
-      contextUsage: {
-        contextWindow: 100_000,
-        usedTokens: { provenance: 'unavailable' as const },
-      },
-    };
-    const tools = deferred.mount(runContext, { access: { open: 'local-operator' } });
+    const inactiveCall = (delta: string) =>
+      createScriptedModelDriver({
+        steps: [
+          [
+            {
+              type: 'tool-call',
+              toolCallId: 'c1',
+              toolName: 'operation_known',
+              input: JSON.stringify({ value: 'not-run' }),
+            },
+            { type: 'tool-call', toolCallId: 'c2', toolName: 'totally_unknown', input: '{}' },
+            { type: 'finish', finishReason: 'tool-calls', usage },
+          ],
+          [
+            { type: 'text-delta', id: 't', delta },
+            { type: 'finish', finishReason: 'stop', usage },
+          ],
+        ],
+      });
 
-    // (a) Automatic mounted repair in completeText (no explicit repairToolCall passed).
-    const autoDriver = createScriptedModelDriver({
-      steps: [
-        [
-          {
-            type: 'tool-call',
-            toolCallId: 'c1',
-            toolName: 'operation_known',
-            input: JSON.stringify({ value: 'not-run' }),
-          },
-          { type: 'finish', finishReason: 'tool-calls', usage },
-        ],
-        [
-          { type: 'text-delta', id: 't1', delta: 'auto repaired' },
-          { type: 'finish', finishReason: 'stop', usage },
-        ],
-      ],
-    });
-    const autoResult = await completeText({
-      driver: autoDriver,
+    // Nothing travels with the tools: without repairToolCall the inactive call stays failed.
+    const unrepaired = await completeText({
+      driver: inactiveCall('unrepaired'),
       prompt: 'go',
-      tools,
+      tools: { ...tools },
       maxSteps: 2,
       prepareStep: () => ({ activeTools: ['tool_search'] }),
     });
-    expect(autoResult.text).toBe('auto repaired');
-    expect(autoResult.steps[0]?.toolResults[0]).toMatchObject({
-      toolName: 'tool_search',
-      output: { status: 'SEARCH_REQUIRED', selected: ['operation_known'] },
-    });
+    expect(unrepaired.steps[0]?.toolResults.map((result) => result.toolName)).not.toContain(
+      'tool_search',
+    );
 
-    // (b) Explicit deferred.repairToolCall(appRepair) composes application repair first and deduplicates.
     let appRepairCalls = 0;
-    const explicitDriver = createScriptedModelDriver({
-      steps: [
-        [
-          {
-            type: 'tool-call',
-            toolCallId: 'c2',
-            toolName: 'operation_known',
-            input: JSON.stringify({ value: 'not-run' }),
-          },
-          {
-            type: 'tool-call',
-            toolCallId: 'c3',
-            toolName: 'totally_unknown',
-            input: '{}',
-          },
-          { type: 'finish', finishReason: 'tool-calls', usage },
-        ],
-        [
-          { type: 'text-delta', id: 't2', delta: 'explicit repaired' },
-          { type: 'finish', finishReason: 'stop', usage },
-        ],
-      ],
-    });
-    const explicitResult = await completeText({
-      driver: explicitDriver,
+    const repaired = await completeText({
+      driver: inactiveCall('explicit repaired'),
       prompt: 'go',
-      tools,
+      tools: { ...tools },
       maxSteps: 2,
       prepareStep: () => ({ activeTools: ['tool_search'] }),
       repairToolCall: deferred.repairToolCall(() => {
@@ -928,33 +878,97 @@ describe('deferred tool repair composition (mounted hook and explicit repairTool
         return null;
       }),
     });
-    expect(explicitResult.text).toBe('explicit repaired');
+    expect(repaired.text).toBe('explicit repaired');
     expect(appRepairCalls).toBe(2);
-    expect(explicitResult.steps[0]?.toolResults[0]).toMatchObject({
+    expect(repaired.steps[0]?.toolResults[0]).toMatchObject({
       toolName: 'tool_search',
       output: { status: 'SEARCH_REQUIRED', selected: ['operation_known'] },
     });
     expect(calls).toEqual([]);
   });
 
-  test('chainRepairHooks invokes the wrapped base repair only once when primary wraps secondary', async () => {
-    let baseCalls = 0;
-    const base: AgentToolCallRepairFunction = async () => {
-      baseCalls += 1;
-      return null;
+  test('two merged mounts each repair their own inactive calls', async () => {
+    const calls: string[] = [];
+    const first = deferredSurface('search_first', [runtimeTool('operation_first', calls)]);
+    const second = deferredSurface('search_second', [runtimeTool('operation_second', calls)]);
+    const runContext = standaloneRunContext();
+    const tools = {
+      ...first.mount(runContext, { access: { open: 'local-operator' } }),
+      ...second.mount(runContext, { access: { open: 'local-operator' } }),
     };
-    const wrapped = markDeferredRepairWrapper(async (input) => base(input), base);
-    const chained = chainRepairHooks(wrapped, base);
-    expect(chained).toBe(wrapped);
-
-    const sampleInput: AgentToolCallRepairInput = {
-      toolCall: { toolCallId: 'c1', toolName: 'unknown', input: '{}' },
-      tools: {},
-      activeTools: [],
-      messages: [],
-      error: { kind: 'unknown-tool', toolName: 'unknown', cause: new Error('unknown') },
-    };
-    expect(await chained?.(sampleInput)).toBeNull();
-    expect(baseCalls).toBe(1);
+    const driver = createScriptedModelDriver({
+      steps: [
+        [
+          {
+            type: 'tool-call',
+            toolCallId: 'c1',
+            toolName: 'operation_second',
+            input: JSON.stringify({ value: 'not-run' }),
+          },
+          {
+            type: 'tool-call',
+            toolCallId: 'c2',
+            toolName: 'operation_first',
+            input: JSON.stringify({ value: 'not-run' }),
+          },
+          { type: 'finish', finishReason: 'tool-calls', usage },
+        ],
+        [
+          { type: 'text-delta', id: 't', delta: 'both repaired' },
+          { type: 'finish', finishReason: 'stop', usage },
+        ],
+      ],
+    });
+    const result = await completeText({
+      driver,
+      prompt: 'go',
+      tools,
+      maxSteps: 2,
+      prepareStep: () => ({ activeTools: ['search_first', 'search_second'] }),
+      repairToolCall: first.repairToolCall(second.repairToolCall()),
+    });
+    expect(result.steps[0]?.toolResults).toMatchObject([
+      {
+        toolName: 'search_second',
+        output: { status: 'SEARCH_REQUIRED', selected: ['operation_second'] },
+      },
+      {
+        toolName: 'search_first',
+        output: { status: 'SEARCH_REQUIRED', selected: ['operation_first'] },
+      },
+    ]);
+    expect(calls).toEqual([]);
   });
 });
+
+function deferredSurface(searchName: string, runtimeTools: ReturnType<typeof runtimeTool>[]) {
+  return createDeferredAgentToolSurface<{ mode: 'member' | 'broadcast' }>({
+    runtimeTools,
+    search: { name: searchName, maxQueryBytes: 128, maxResults: 2, maxResultBytes: 2_048 },
+    activation: { maxSelectedTools: 2, maxActiveTools: 4, maxSchemaBytes: 4_096 },
+  });
+}
+
+function standaloneRunContext() {
+  return {
+    context: { mode: 'member' as const },
+    run: AgentRunSchema.parse({
+      schemaVersion: 1,
+      id: 'run-standalone-1',
+      conversationId: 'conv-standalone-1',
+      inputMessageIds: ['msg-in-1'],
+      assistantMessageId: 'msg-out-1',
+      state: 'running',
+      revision: 1,
+      ownerId: 'runtime',
+      createdAt: '2026-08-29T00:00:00.000Z',
+      updatedAt: '2026-08-29T00:00:00.000Z',
+    }),
+    signal: new AbortController().signal,
+    toolFenceLifecycle: { beforeHandle: () => undefined },
+    contextUsage: {
+      contextWindow: 100_000,
+      usedTokens: { provenance: 'unavailable' as const },
+    },
+  };
+}

@@ -6,13 +6,20 @@ import {
   createTelegramOperatorChannel,
   telegramOperatorSender,
 } from 'stitchkit/telegram';
-import { createBotApplication } from './application';
-import { readEnv } from './env';
+import { createBotApplication, isRejectedBotToken, REJECTED_BOT_TOKEN } from './application';
+import { type Env, readEnv } from './env';
 import type { OperatorTopic } from './handlers';
 import { createLog } from './log';
 import { runtimeBindings } from './runtime-bindings';
 
-const env = readEnv();
+let env: Env;
+try {
+  env = readEnv();
+} catch (error) {
+  // Nothing has started yet: the reason, alone, is the whole report.
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.exit(1);
+}
 const log = createLog(env);
 
 const bot = new Bot(env.BOT_TOKEN, {
@@ -95,6 +102,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  log.error('Application startup failed', { error });
+  if (isRejectedBotToken(error)) log.error(REJECTED_BOT_TOKEN);
+  else log.error('Application startup failed', { error });
   void finish(1);
 });

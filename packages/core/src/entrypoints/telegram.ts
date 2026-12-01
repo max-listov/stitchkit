@@ -139,8 +139,11 @@ export {
   telegramWebhookUrl,
 } from '../telegram/webhook';
 export {
+  parseTelegramSharedWidgetQuery,
   parseTelegramWidgetQuery,
   TELEGRAM_WIDGET_LIMITS,
+  type TelegramSharedWidgetQuery,
+  TelegramSharedWidgetQuerySchema,
   TelegramWidgetDataSchema,
   TelegramWidgetHtmlSchema,
   type TelegramWidgetMessage,

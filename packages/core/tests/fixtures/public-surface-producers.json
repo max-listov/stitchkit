@@ -29,6 +29,7 @@
     "BridgeFetch": ["createBridgeFetch"],
     "ClientFetch": ["createBridgeFetch"],
     "ConfiguredHttpClient": ["createHttpClient"],
+    "ContractIdentity": ["readContractIdentity"],
     "ScopedClientRegistry": ["createScopedClients"],
     "ScopedUrlBuilderRegistry": ["createScopedUrlBuilders"],
     "UnauthorizedMatcher": ["contractEndpointMatchers"]
@@ -278,8 +279,10 @@
   },
   "stitchkit/agent-runtime/openrouter": {
     "OpenRouterAudioSpeechResult": ["openRouterAudioSpeech"],
+    "OpenRouterAudioSpeechUrlResult": ["openRouterAudioSpeech"],
     "OpenRouterAudioTranscriptionResult": ["openRouterAudioTranscription"],
     "OpenRouterCatalogCache": ["createOpenRouterCatalogCache"],
+    "OpenRouterClient": ["createOpenRouterClient"],
     "OpenRouterEmbeddingsResult": ["openRouterEmbeddings"],
     "OpenRouterImageGenerationResult": ["openRouterGenerateImages"],
     "OpenRouterJsonResponse": ["openRouterRequestJson"],

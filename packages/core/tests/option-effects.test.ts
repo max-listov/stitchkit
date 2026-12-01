@@ -60,6 +60,8 @@ const COVERED: Record<string, string> = {
   CacheBridgeConfig: 'entrypoints/react.ts',
   ModelInvocationConfig: 'entrypoints/agent-runtime.ts',
   StaticRouteOptions: 'entrypoints/server.ts',
+  ClientIpOptions: 'entrypoints/server.ts',
+  VerifyJwtOptions: 'entrypoints/server.ts',
   ShutdownOptions: 'entrypoints/server.ts',
   ProcessSignalsOptions: 'entrypoints/server.ts',
   SocketIOServerConfig: 'entrypoints/server.ts',
@@ -246,6 +248,7 @@ const COVERED: Record<string, string> = {
   ScriptedModelDriverOptions: 'entrypoints/agent-runtime/testing.ts',
   DefineAgentToolConfig: 'entrypoints/tools.ts',
   CompleteTextInput: 'entrypoints/agent-runtime.ts',
+  StreamCompleteInput: 'entrypoints/agent-runtime.ts',
   CompleteObjectInput: 'entrypoints/agent-runtime.ts',
   AgentModelRequest: 'entrypoints/agent-runtime.ts',
   AgentHistoryProjectionOptions: 'entrypoints/agent-runtime.ts',
@@ -271,6 +274,7 @@ const COVERED: Record<string, string> = {
   OpenRouterVideoJobInput: 'entrypoints/agent-runtime/openrouter.ts',
   OpenRouterEmbeddingsInput: 'entrypoints/agent-runtime/openrouter.ts',
   OpenRouterRerankInput: 'entrypoints/agent-runtime/openrouter.ts',
+  OpenRouterClientOptions: 'entrypoints/agent-runtime/openrouter.ts',
 };
 
 const EntrySchema = z.union([

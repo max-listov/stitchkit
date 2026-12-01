@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, renameSync } from 'node:fs';
 import {
   chmod,
@@ -26,6 +25,7 @@ import { openContainedParent } from '../src/internal/contained-files';
 import { writeContainedFile } from '../src/internal/contained-write';
 import { writeDownload } from '../src/internal/write-download';
 import { reapAfterEachTest, trackPidFile } from './support/process-reaper';
+import { runUnprivilegedNodeBundle } from './support/unprivileged';
 
 reapAfterEachTest();
 let root: string;
@@ -417,14 +417,7 @@ test.skipIf(process.platform !== 'linux')(
     expect(built.success).toBe(true);
     const entry = built.outputs[0];
     if (!entry) throw new Error('Missing permission probe');
-    const node = Bun.which('node');
-    if (!node) throw new Error('Node is required');
-    const privilege = process.getuid?.() === 0 ? { uid: 65534, gid: 65534 } : {};
-    const result = spawnSync(node, [entry.path, output, pid], {
-      encoding: 'utf8',
-      timeout: 10000,
-      ...privilege,
-    });
+    const result = runUnprivilegedNodeBundle(entry.path, [output, pid]);
     expect({ code: result.status, out: result.stdout.trim(), error: result.stderr }).toEqual({
       code: 0,
       out: '[0,255]',
@@ -433,11 +426,7 @@ test.skipIf(process.platform !== 'linux')(
     // When the ancestor has no search permission the same child must fail; root can still clean up.
     await chmod(search, 0o600);
     try {
-      const denied = spawnSync(node, [entry.path, output, pid], {
-        encoding: 'utf8',
-        timeout: 10000,
-        ...privilege,
-      });
+      const denied = runUnprivilegedNodeBundle(entry.path, [output, pid]);
       expect(denied.status).not.toBe(0);
       expect(denied.stderr).toContain('EACCES');
     } finally {

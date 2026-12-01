@@ -1,3 +1,4 @@
+import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 
 export function isObjectSchemaType(typeValue: unknown): boolean {
@@ -281,12 +282,12 @@ export function stripWithSchema(
 
     if (entry === null) {
       if (sawDeclaredProp && !isRequired && !allowsNull) continue;
-      out[key] = null;
+      setOwnMember(out, key, null);
       continue;
     }
 
     const childSchema = propSchema ?? additionalSchema;
-    out[key] = childSchema ? stripWithSchema(entry, childSchema, root) : entry;
+    setOwnMember(out, key, childSchema ? stripWithSchema(entry, childSchema, root) : entry);
   }
   return out;
 }

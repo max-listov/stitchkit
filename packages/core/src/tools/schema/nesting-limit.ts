@@ -9,6 +9,7 @@
  * widens, it never narrows (ADR 0050) — and the handler still validates with the authored schema.
  */
 import { assertInputNestingDepth } from '../../contract/define-validation';
+import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 import type { ToolPresentationSchema } from './flatten';
 
@@ -75,9 +76,13 @@ export function limitInputNesting(
       const properties: Record<string, unknown> = {};
       for (const [name, child] of Object.entries(node.properties)) {
         const cost = KEYWORD_PROPERTY_NAMES.has(name) ? 2 : 1;
-        properties[name] = isRecord(child)
-          ? visit(child, depth + cost, path === '' ? name : `${path}.${name}`)
-          : child;
+        setOwnMember(
+          properties,
+          name,
+          isRecord(child)
+            ? visit(child, depth + cost, path === '' ? name : `${path}.${name}`)
+            : child,
+        );
       }
       rewritten.properties = properties;
     }

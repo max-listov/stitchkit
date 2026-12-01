@@ -54,29 +54,52 @@ export function resolveSocketIp(req: Request, server: unknown): string | undefin
 /** Options for `extractIp` / `getClientInfo`. */
 export interface ClientIpOptions {
   /**
-   * Trust `x-forwarded-for` / `x-real-ip` for the client IP. Enable only behind
-   * a proxy that overwrites them — they are client-controllable. Default
-   * `false`: the real socket IP (`socketIp`) is used instead.
+   * Honour `x-forwarded-for` from proxies you run. `trustedPeer` answers, for
+   * one address, whether it is such a proxy: the real socket peer must be one
+   * before the header is read at all, and the header is then walked **right to
+   * left** — each hop a trusted proxy appended — until the first address that is
+   * not a trusted proxy. That address is the client. The left end of the header
+   * is whatever the client wrote and is never believed on its own.
+   *
+   * Default: unset — the header is ignored and the real socket peer is used.
+   * `x-real-ip` is never read: it carries no chain to verify.
    */
-  trustProxy?: boolean;
+  trustProxy?: { trustedPeer: (address: string) => boolean };
   /** The real socket peer IP — see `resolveSocketIp`. */
   socketIp?: string;
 }
 
+function unmapIpv4(address: string): string {
+  return address.trim().replace(/^::ffff:/i, '');
+}
+
+function isIpAddress(value: string): boolean {
+  return parseIpv4(value) !== undefined || parseIpv6(value) !== undefined;
+}
+
 /**
- * The client IP for a request. With `trustProxy`, the `x-forwarded-for` /
- * `x-real-ip` client wins (the server sits behind a proxy that rewrites them);
- * otherwise the real, unspoofable socket peer (`socketIp`) is used. Returns
- * `''` when nothing is known.
+ * The client IP for a request: the real socket peer (`socketIp`), or — when that
+ * peer is a proxy `trustProxy.trustedPeer` accepts — the first untrusted
+ * address of `x-forwarded-for` read from the right. Returns `''` when nothing is
+ * known: no socket peer, or a forwarded hop that is not an IP address (an
+ * address nobody can vouch for is not answered with a guess).
  */
 export function extractIp(req: Request, options: ClientIpOptions = {}): string {
-  if (options.trustProxy) {
-    const forwarded = req.headers.get('x-forwarded-for');
-    if (forwarded) return (forwarded.split(',')[0] ?? '').trim().replace(/^::ffff:/, '');
-    const realIp = req.headers.get('x-real-ip');
-    if (realIp) return realIp.trim().replace(/^::ffff:/, '');
+  const peer = unmapIpv4(options.socketIp ?? '');
+  const policy = options.trustProxy;
+  if (!policy || !peer || !policy.trustedPeer(peer)) return peer;
+  const forwarded = req.headers.get('x-forwarded-for');
+  if (!forwarded) return peer;
+  const hops = forwarded.split(',').map(unmapIpv4);
+  let client = peer;
+  for (let index = hops.length - 1; index >= 0; index -= 1) {
+    const hop = hops[index] ?? '';
+    if (!isIpAddress(hop)) return '';
+    client = hop;
+    if (!policy.trustedPeer(hop)) return client;
   }
-  return (options.socketIp ?? '').replace(/^::ffff:/, '');
+  // Every hop is a trusted proxy: the leftmost one is where the request entered.
+  return client;
 }
 
 /** Client identity — IP + user-agent. The one place projects derive both. */

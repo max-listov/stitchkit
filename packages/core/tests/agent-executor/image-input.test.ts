@@ -7,6 +7,10 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import {
+  inlineOrderedParts,
+  isSupportedImageMediaType,
+} from '../../src/agent-executor/image-input';
 import { createClaudeCliDriver } from '../../src/entrypoints/agent-executor/claude';
 import { createClaudeSdkDriver } from '../../src/entrypoints/agent-executor/claude-sdk';
 import { createCodexDriver } from '../../src/entrypoints/agent-executor/codex';
@@ -459,5 +463,36 @@ describe('agent-executor image input: Claude CLI, Claude SDK and Codex', () => {
         expect(await readJsonLines(join(home, 'stdin.jsonl'))).toHaveLength(1);
       }),
     20_000,
+  );
+});
+
+describe('agent-executor image media types', () => {
+  const ACCEPTED = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+  test.each(ACCEPTED)('%s is accepted by the guard and inlined', async (mediaType) => {
+    expect(isSupportedImageMediaType(mediaType)).toBe(true);
+    const inlined = await inlineOrderedParts(
+      [{ type: 'file', mediaType, reference: 'image' }],
+      { driverLabel: 'Test driver', resolveFile: async () => PNG_BYTES },
+    );
+    expect(inlined).toEqual([{ type: 'image', mediaType, base64: PNG_BASE64 }]);
+  });
+
+  test.each(['image/svg+xml', 'image/PNG', 'image/heic', 'application/pdf', ''])(
+    '%p is refused by the guard and before any file is read',
+    async (mediaType) => {
+      expect(isSupportedImageMediaType(mediaType)).toBe(false);
+      let reads = 0;
+      await expect(
+        inlineOrderedParts([{ type: 'file', mediaType, reference: 'image' }], {
+          driverLabel: 'Test driver',
+          resolveFile: async () => {
+            reads += 1;
+            return PNG_BYTES;
+          },
+        }),
+      ).rejects.toThrow('Test driver sends PNG, JPEG, GIF or WebP images only');
+      expect(reads).toBe(0);
+    },
   );
 });

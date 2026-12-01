@@ -7,10 +7,11 @@ import { createRuntimeAdmissionLanes, type RuntimeAdmissionLanes } from './admis
 import { type AgentSessionCoordinator, createAgentSessionCoordinator } from './coordinator';
 import { type AgentInjectionRegistry, createAgentInjectionRegistry } from './injection';
 import { assertAgentRetryPolicy } from './retry-policy';
-import { assertToolApprovalSecret } from './run-approval';
+import { assertToolApprovalSecret } from './run-approval-signature';
 import { createRunExecutor } from './run-execution';
 import type { RunExecutionInput } from './run-execution-state';
 import { assertStepBarriers } from './run-step-barriers';
+import { resolveIdleTimeoutMs } from './run-step-port';
 import { DEFAULT_STEP_SPEND_TIMEOUT_MS } from './run-step-spend';
 import type { AgentRuntimeAdmission, AgentRuntimeConfig } from './runtime';
 import {
@@ -61,9 +62,7 @@ function resolveLoopLimits<CONTEXT, TOOLS extends AgentToolSet>(
   const maxSteps = config.loop?.maxSteps ?? 50;
   // A default, because the alternative is "hang forever" and that is what a
   // consumer who configured nothing used to get.
-  const declaredIdleTimeoutMs = config.loop?.idleTimeoutMs;
-  const idleTimeoutMs =
-    declaredIdleTimeoutMs === null ? undefined : (declaredIdleTimeoutMs ?? 60_000);
+  const idleTimeoutMs = resolveIdleTimeoutMs(config.loop?.idleTimeoutMs);
   const declaredMaxDurationMs = config.loop?.maxDurationMs;
   const maxDurationMs = declaredMaxDurationMs === null ? undefined : declaredMaxDurationMs;
   const stepSpendTimeoutMs = config.stepSpendTimeoutMs ?? DEFAULT_STEP_SPEND_TIMEOUT_MS;

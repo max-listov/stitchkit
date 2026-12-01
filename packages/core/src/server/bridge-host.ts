@@ -404,7 +404,7 @@ export function serveBridge<TServer = unknown>(
 ): BridgeHostHandle {
   if (isTrustProxyHandler(handler)) {
     throw new Error(
-      '[stitchkit] serveBridge cannot wrap a handler configured with trustProxy: true',
+      '[stitchkit] serveBridge cannot wrap a handler configured with trustProxy',
     );
   }
   if (config.origins.length === 0) {

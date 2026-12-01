@@ -17,6 +17,28 @@ test('renders the hydrated starter application and catalogue', async ({ page }) 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('UI components');
 });
 
+test('switches the locale and refuses one it does not support', async ({ page }) => {
+  await page.goto('/en');
+  await page.getByRole('button', { name: 'Change language' }).click();
+  await page.getByRole('menuitem', { name: 'Русский' }).click();
+  await expect(page).toHaveURL(/\/ru$/);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(
+    'Стройте продукт, а не инфраструктурную рутину',
+  );
+
+  await page.getByRole('button', { name: 'Change language' }).click();
+  await page.getByRole('menuitem', { name: 'English' }).click();
+  await expect(page).toHaveURL(/\/en$/);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(
+    'Build the product, not the plumbing',
+  );
+
+  const unsupported = await page.goto('/de');
+  expect(unsupported?.status()).toBe(404);
+});
+
 test('calls the live backend through the typed contract client', async () => {
   const client = createClient(
     systemContract,

@@ -1,0 +1,252 @@
+{
+  "source": "https://openrouter.ai/docs/openapi/openapi.yaml",
+  "apiVersion": "1.0.0",
+  "capturedAt": "2026-11-30T11:55:42.831Z",
+  "operations": {
+    "POST /audio/transcriptions": {
+      "status": 200,
+      "request": {
+        "input_audio": {
+          "data": "UklGRiQA...",
+          "format": "wav"
+        },
+        "language": "en",
+        "model": "openai/whisper-large-v3"
+      },
+      "response": {
+        "text": "Hello, this is a test of OpenAI speech-to-text transcription.",
+        "usage": {
+          "cost": 0.000508,
+          "input_tokens": 83,
+          "output_tokens": 30,
+          "seconds": 9.2,
+          "total_tokens": 113
+        }
+      }
+    },
+    "POST /audio/speech": {
+      "status": 200,
+      "request": {
+        "input": "Hello world",
+        "model": "mistralai/voxtral-mini-tts-2603",
+        "response_format": "pcm",
+        "speed": 1,
+        "voice": "en_paul_neutral"
+      }
+    },
+    "POST /images": {
+      "status": 200,
+      "request": {
+        "model": "bytedance-seed/seedream-4.5",
+        "prompt": "a red panda astronaut floating in space, studio lighting",
+        "response_format": "url"
+      },
+      "response": {
+        "created": 1748372400,
+        "data": [
+          {
+            "media_type": "image/png",
+            "url": "https://storage.googleapis.com/openrouter-generated-media-us/v1/..."
+          }
+        ],
+        "expires_at": 1748458800,
+        "usage": {
+          "completion_tokens": 4175,
+          "cost": 0.04,
+          "prompt_tokens": 0,
+          "total_tokens": 4175
+        }
+      }
+    },
+    "POST /videos": {
+      "status": 202,
+      "request": {
+        "aspect_ratio": "16:9",
+        "duration": 8,
+        "model": "google/veo-3.1",
+        "prompt": "A serene mountain landscape at sunset",
+        "resolution": "720p"
+      },
+      "response": {
+        "generation_id": "gen-xyz789",
+        "id": "job-abc123",
+        "polling_url": "/api/v1/videos/job-abc123",
+        "status": "pending"
+      }
+    },
+    "GET /videos/{jobId}": {
+      "status": 200,
+      "response": {
+        "generation_id": "gen-xyz789",
+        "id": "job-abc123",
+        "polling_url": "/api/v1/videos/job-abc123",
+        "status": "completed",
+        "unsigned_urls": ["https://storage.example.com/video.mp4"],
+        "usage": {
+          "cost": 0.5
+        }
+      }
+    },
+    "POST /embeddings": {
+      "status": 200,
+      "request": {
+        "dimensions": 1536,
+        "input": "The quick brown fox jumps over the lazy dog",
+        "model": "openai/text-embedding-3-small"
+      },
+      "response": {
+        "data": [
+          {
+            "embedding": [0.0023064255, -0.009327292, 0.015797347],
+            "index": 0,
+            "object": "embedding"
+          }
+        ],
+        "model": "openai/text-embedding-3-small",
+        "object": "list",
+        "usage": {
+          "prompt_tokens": 8,
+          "total_tokens": 8
+        }
+      }
+    },
+    "POST /rerank": {
+      "status": 200,
+      "request": {
+        "documents": ["Paris is the capital of France.", "Berlin is the capital of Germany."],
+        "model": "cohere/rerank-v3.5",
+        "query": "What is the capital of France?",
+        "top_n": 3
+      },
+      "response": {
+        "id": "gen-rerank-1234567890-abc",
+        "model": "cohere/rerank-v3.5",
+        "results": [
+          {
+            "document": {
+              "text": "Paris is the capital of France."
+            },
+            "index": 0,
+            "relevance_score": 0.98
+          }
+        ],
+        "usage": {
+          "search_units": 1,
+          "total_tokens": 150
+        }
+      }
+    },
+    "POST /systemone": {
+      "status": 200,
+      "request": {
+        "model": "typesafe/jev-1.13",
+        "questions": {
+          "is_bug": {
+            "criteria": {
+              "false": "The customer is asking a question or requesting a feature.",
+              "true": "The customer describes broken or unexpected product behavior."
+            },
+            "instructions": "Is the customer reporting a software defect?",
+            "type": "noul"
+          },
+          "team": {
+            "criteria": {
+              "account": "Login, permissions, or profile issues.",
+              "frontend": "Rendering, layout, or browser compatibility issues.",
+              "payments": "Checkout, billing, or payment processing issues."
+            },
+            "instructions": "Which team should own this ticket?",
+            "type": "choice"
+          },
+          "urgency": {
+            "criteria": [
+              "Can wait for the next release",
+              "Should be fixed this week",
+              "Blocking revenue right now"
+            ],
+            "instructions": "How urgent is this ticket?",
+            "type": "score"
+          }
+        },
+        "state": {
+          "customer_tier": "enterprise",
+          "ticket": "My checkout page shows a blank screen after I click Pay. I have tried two browsers."
+        }
+      },
+      "response": {
+        "answers": {
+          "is_bug": {
+            "noul": 0.96,
+            "type": "noul"
+          },
+          "team": {
+            "choice": "payments",
+            "confidence": 0.75,
+            "probabilities": {
+              "account": 0,
+              "frontend": 0.16,
+              "payments": 0.84
+            },
+            "type": "choice"
+          },
+          "urgency": {
+            "confidence": 0.99,
+            "legend": {
+              "0": "Can wait for the next release",
+              "1": "Should be fixed this week",
+              "2": "Blocking revenue right now"
+            },
+            "probabilities": {
+              "0": 0,
+              "1": 0.01,
+              "2": 0.99
+            },
+            "score": 1.99,
+            "type": "score"
+          }
+        },
+        "id": "gen-dec-1789738314-X5e5eKGQdvR9rblyX250",
+        "model": "typesafe/jev-1.13-20260917",
+        "provider": "TypeSafe",
+        "usage": {
+          "cost": 0.000019992,
+          "input_tokens": 476,
+          "output_tokens": 70
+        }
+      }
+    }
+  },
+  "components": {
+    "STTSegment": {
+      "avg_logprob": -0.28,
+      "compression_ratio": 1.13,
+      "end": 3.2,
+      "id": 0,
+      "no_speech_prob": 0.01,
+      "seek": 0,
+      "speaker": 0,
+      "start": 0,
+      "temperature": 0,
+      "text": "Hello there.",
+      "tokens": [50364, 2425, 456]
+    },
+    "STTWord": {
+      "confidence": 0.98,
+      "end": 0.4,
+      "speaker": 0,
+      "start": 0,
+      "word": "Hello"
+    },
+    "STTUsage": {
+      "cost": 0.000508,
+      "input_tokens": 83,
+      "output_tokens": 30,
+      "seconds": 9.2,
+      "total_tokens": 113
+    },
+    "STTUrlInputAudio": {
+      "format": "mp3",
+      "url": "https://example.com/meeting.mp3"
+    }
+  }
+}

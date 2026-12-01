@@ -3,8 +3,9 @@ title: Signed HTTP webhooks retain raw JSON text on demand
 description: An HTTP-only contract endpoint may preserve the decoded JSON text for HMAC verification while keeping normal Zod validation.
 type: decision
 status: accepted
+amendedBy: ["0340"]
 created: 2026-08-07
-updated: 2026-08-07
+updated: 2026-11-30
 ---
 
 # 0051 — Signed HTTP webhooks retain raw JSON text on demand
@@ -27,7 +28,8 @@ side-channel the request from the global `onRequest` hook.
   and `req: Request`; `onError` can read the retained text after either parser
   rejects it.
 - Endpoints without the flag do not retain the text after parsing.
-- `maxJsonBodyBytes` is an optional route/server ceiling. When configured, the
+- `maxJsonBodyBytes` is an optional route/server ceiling (amended by ADR 0340:
+  unset, the ceiling is 1 MiB). When configured, the
   stream is cancelled as soon as it crosses the cap, before full buffering.
 - No new pre-parse lifecycle hook: raw-body retention solves the data-ownership
   gap without adding another global execution phase.

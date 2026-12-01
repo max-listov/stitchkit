@@ -1,6 +1,7 @@
 import type { ClientConfig, ClientFetch, HttpClientConfig, SessionOperation } from 'stitchkit';
 import type { ApplicationConfig } from 'stitchkit/application';
 import type { ContractDef } from 'stitchkit/contract';
+import type { NodeServerConfig, NodeServerHandle } from 'stitchkit/node';
 import type { UnixClientTransport } from 'stitchkit/server';
 
 type Assert<T extends true> = T;
@@ -31,6 +32,8 @@ declare const declarations: [
   HttpClientConfig,
   ApplicationConfig,
   ContractDef,
+  NodeServerConfig,
+  NodeServerHandle,
   PublicDeclarationControls,
 ];
 void declarations;

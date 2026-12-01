@@ -6,9 +6,7 @@
  * and a binding run in the React Native 0.88 realm each prove one part of that.
  */
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
-import ts from '@typescript/typescript6';
+import { join } from 'node:path';
 import { z } from 'zod';
 import {
   bindRealtimeClient,
@@ -17,52 +15,9 @@ import {
   type RealtimeClientTransport,
 } from '../../src/entrypoints/realtime';
 import { bundleBrowserIife, CORE_SRC, createRnRealm, ZOD_ENTRY } from './rn-realm';
+import { computedImports, DEFAULT_PEER, ROOT_ENTRY, sourceGraph } from './source-graph';
 
 const REALTIME_ENTRY = join(CORE_SRC, 'entrypoints/realtime.ts');
-const ROOT_ENTRY = join(CORE_SRC, 'entrypoints/index.ts');
-const DEFAULT_PEER = 'browser/socket-io-default-peer.ts';
-
-/** Every dynamic `import()` whose specifier is not a string literal, as written. */
-function computedImports(code: string): string[] {
-  const found: string[] = [];
-  const visit = (node: ts.Node) => {
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      !(node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]))
-    )
-      found.push(node.getText(source));
-    ts.forEachChild(node, visit);
-  };
-  const source = ts.createSourceFile('bundle.js', code, ts.ScriptTarget.Latest, true);
-  visit(source);
-  return found;
-}
-
-const transpiler = new Bun.Transpiler({ loader: 'ts' });
-
-function resolveSource(from: string, specifier: string): string {
-  const base = resolve(dirname(from), specifier);
-  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]) {
-    if (candidate.endsWith('.ts') || candidate.endsWith('.tsx'))
-      if (existsSync(candidate)) return candidate;
-  }
-  throw new Error(`cannot resolve ${specifier} from ${from}`);
-}
-
-/** Every source module a bundler loads from `entry`; type-only imports carry no code. */
-function sourceGraph(entry: string): Set<string> {
-  const seen = new Set<string>();
-  const visit = (file: string) => {
-    if (seen.has(file)) return;
-    seen.add(file);
-    for (const { path } of transpiler.scanImports(readFileSync(file, 'utf8'))) {
-      if (path.startsWith('.')) visit(resolveSource(file, path));
-    }
-  };
-  visit(entry);
-  return new Set([...seen].map((file) => relative(CORE_SRC, file)));
-}
 
 const contract = defineRealtimeContract({
   serverToClient: { changed: { args: z.tuple([z.object({ version: z.number() })]) } },

@@ -1,11 +1,8 @@
 import { z } from 'zod';
 import { nonEmptyString, safeJsonValue } from '../session-primitives';
 import type { ExecutorDelta, ExecutorErrorKind, ExecutorModelUsage } from '../vocabulary';
-import {
-  type ClaudeRuntimeEvent,
-  isClaudeRuntimeSystemSubtype,
-  parseClaudeRuntimeEvent,
-} from './events';
+import type { ClaudeRuntimeEvent } from './events';
+import { isClaudeRuntimeSystemSubtype, parseClaudeRuntimeEvent } from './events-wire';
 import { type ClaudeRecord, ClaudeRecordSchema, ClaudeUnknownRecordSchema } from './protocol';
 
 const MAX_MODEL_USAGE_ENTRIES = 64;

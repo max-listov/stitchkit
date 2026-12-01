@@ -21,7 +21,7 @@ import {
   CodexPermissionsApprovalParamsSchema,
   CodexUserInputAnswersSchema,
   CodexUserInputParamsSchema,
-} from './protocol';
+} from './server-requests';
 
 /** Known Codex app-server request methods handled by the driver. */
 export type CodexServerRequestMethod =

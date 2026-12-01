@@ -119,7 +119,7 @@ export function openAiProvider(
             ...(request.headers !== undefined && { requestHeaders: request.headers }),
             body,
             signal,
-            ...(settings.fetch !== undefined && { fetcher: settings.fetch }),
+            ...(settings.fetch !== undefined && { fetch: settings.fetch }),
             parseError: parseOpenAiError,
           });
           if (response.kind === 'json') {

@@ -7,8 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "check": "bun x tsc --noEmit",
-    "test": "bun test --pass-with-no-tests"
+    "check": "bun x tsc --noEmit"
   },
   "dependencies": {
     "stitchkit": "catalog:",

@@ -1,0 +1,15 @@
+{
+  "name": "stitchkit-consumer-react",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "stitchkit": "TARBALL",
+    "zod": "^4.6.5",
+    "react": "^18.0.0",
+    "@tanstack/react-query": "^5.103.0",
+    "react-query-kit": "^3.3.3"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0"
+  }
+}

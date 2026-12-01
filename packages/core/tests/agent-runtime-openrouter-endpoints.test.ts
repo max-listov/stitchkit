@@ -8,7 +8,6 @@ import {
   loadOpenRouterCatalogSnapshot,
   normalizeOpenRouterUsage,
   OPENROUTER_API_BASE_URL,
-  type OpenRouterCatalogFetch,
   type OpenRouterFetch,
   openRouterAudioSpeech,
   openRouterAudioTranscription,
@@ -33,13 +32,16 @@ function readBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
 }
 
 describe('OPENROUTER_API_BASE_URL and OpenRouterFetch', () => {
-  test('exports canonical base URL and fetch type assignable to providers and catalog', () => {
+  test('exports canonical base URL and one fetch type shared by providers and catalog', () => {
     expect(OPENROUTER_API_BASE_URL).toBe('https://openrouter.ai/api/v1');
     const customFetch: OpenRouterFetch = async () => Response.json({ ok: true });
-    const catalogFetch: OpenRouterCatalogFetch = customFetch;
     const provider = openRouterProvider({ apiKey: 'sk-or-test', fetch: customFetch });
-    expect(typeof catalogFetch).toBe('function');
+    const catalog = openRouterModelCatalog({ fetch: customFetch });
+    // Global fetch is an OpenRouterFetch too: the transport hands it the resolved URL.
+    const globalFetch: OpenRouterFetch = fetch;
+    expect(typeof globalFetch).toBe('function');
     expect(typeof provider.create).toBe('function');
+    expect(typeof catalog.load).toBe('function');
   });
 });
 
@@ -47,12 +49,7 @@ describe('openRouterRequestJson', () => {
   test('resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd', async () => {
     const seen: { url: string; method: string; headers: Headers; body: string | null }[] = [];
     const customFetch: OpenRouterFetch = async (input, init) => {
-      const url =
-        typeof input === 'string'
-          ? input
-          : input instanceof URL
-            ? input.toString()
-            : input.url;
+      const url = input.toString();
       seen.push({
         url,
         method: init?.method ?? 'GET',
@@ -595,8 +592,10 @@ describe('openRouterAudioTranscription and openRouterAudioSpeech', () => {
             text: '',
             language: 'ru',
             duration: 0,
-            segments: [{ start: 0, end: 0, text: '' }],
-            words: [{ word: '', start: 0, end: 0, speaker: 'S1' }],
+            // Diarized words carry an integer `speaker` and an optional `speaker_label`
+            // (OpenRouter STT API reference, `STTWord`).
+            segments: [{ id: 0, start: 0, end: 0, text: '', speaker: 0 }],
+            words: [{ word: '', start: 0, end: 0, speaker: 0, speaker_label: 'speaker_0' }],
             usage: { seconds: 0, total_tokens: 10, cost: 0.0001 },
           },
           { headers: { 'x-generation-id': 'gen-stt-1' } },
@@ -610,10 +609,13 @@ describe('openRouterAudioTranscription and openRouterAudioSpeech', () => {
     expect(base64Body.provider).toEqual({ sort: 'latency' });
     expect(base64Body.custom_hint).toBe('abc');
     expect(base64Res.text).toBe('');
+    expect(base64Res.words).toEqual([
+      { word: '', start: 0, end: 0, speaker: 0, speakerLabel: 'speaker_0' },
+    ]);
     expect(base64Res.generationId).toBe('gen-stt-1');
     expect(base64Res.costUsd).toBe(0.0001);
 
-    // 2) URL JSON mode (`source_url`)
+    // 2) URL JSON mode (`input_audio.url`, OpenRouter STT API reference `STTUrlInputAudio`)
     let urlBody: Record<string, unknown> = {};
     await openRouterAudioTranscription({
       apiKey: 'sk-or-1',
@@ -624,7 +626,8 @@ describe('openRouterAudioTranscription and openRouterAudioSpeech', () => {
         return Response.json({ text: 'hello' });
       },
     });
-    expect(urlBody.source_url).toBe('https://cdn.example/clip.mp3');
+    expect(urlBody.input_audio).toEqual({ url: 'https://cdn.example/clip.mp3' });
+    expect(urlBody).not.toHaveProperty('source_url');
 
     // 3) Multipart file upload with Uint8Array subarray
     const backing = new Uint8Array([0, 1, 2, 3, 4, 5]);
@@ -1000,7 +1003,7 @@ describe('SpendGateway, reconciler, usage normalization, and catalog baseUrl ove
     const reconcile = createOpenRouterSpendReconciler({
       apiKey: 'sk-or-gw',
       baseUrl,
-      fetcher: async (url) => {
+      fetch: async (url) => {
         reconciledUrl = url.toString();
         return Response.json({ data: { total_cost: 0.0012, provider_name: 'TypeSafe' } });
       },
@@ -1036,7 +1039,7 @@ describe('SpendGateway, reconciler, usage normalization, and catalog baseUrl ove
   test('catalog loaders and cache honor baseUrl override and validate it eagerly', async () => {
     const fakeBase = 'http://127.0.0.1:49999/custom/v1';
     const seenUrls: string[] = [];
-    const fetcher: OpenRouterCatalogFetch = async (url) => {
+    const fetcher: OpenRouterFetch = async (url) => {
       seenUrls.push(url.toString());
       if (url.pathname.endsWith('/endpoints')) {
         return Response.json({
@@ -1068,23 +1071,23 @@ describe('SpendGateway, reconciler, usage normalization, and catalog baseUrl ove
       });
     };
 
-    const catalog = await openRouterModelCatalog({ baseUrl: fakeBase, fetcher }).load();
+    const catalog = await openRouterModelCatalog({ baseUrl: fakeBase, fetch: fetcher }).load();
     expect(catalog.models).toHaveLength(1);
 
     const endpoints = await fetchOpenRouterModelEndpoints('author/demo', {
       baseUrl: fakeBase,
-      fetcher,
+      fetch: fetcher,
     });
     expect(endpoints).toHaveLength(1);
 
     const snap = await loadOpenRouterCatalogSnapshot({
       baseUrl: fakeBase,
-      fetcher,
+      fetch: fetcher,
       endpointsFor: ['author/demo'],
     });
     expect(snap.models).toHaveLength(1);
 
-    const cache = createOpenRouterCatalogCache({ baseUrl: fakeBase, fetcher });
+    const cache = createOpenRouterCatalogCache({ baseUrl: fakeBase, fetch: fetcher });
     const read = await cache.read();
     expect(read.status).toBe('current');
 

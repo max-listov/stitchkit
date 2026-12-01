@@ -1,6 +1,6 @@
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type { AgentStepToolCall } from '../providers/models-driver-step';
-import { normalizePersistedToolInput, signToolApproval } from './run-approval';
+import { normalizePersistedToolInput, signToolApproval } from './run-approval-signature';
 import type { RunExecution } from './run-execution-state';
 import type { AgentLoopEvent } from './run-loop-events';
 import type { CallSlotResult, StepExecutionCollector } from './run-tool-call';

@@ -5,10 +5,8 @@ import { declaresDraft07, withDraft2020Keywords } from '../../json-schema/dialec
 import {
   assertKnownJsonSchemaKeywords,
   type ForeignSchemaDialect,
+  mapSubschemas,
   REMOTE_STRIPPED_KEYWORDS,
-  SCHEMA_KEYWORDS,
-  SCHEMA_LIST_KEYWORDS,
-  SCHEMA_MAP_KEYWORDS,
 } from '../../json-schema/keywords';
 import { withServedFormats } from '../../json-schema/string-format';
 import type { RuntimeToolDefinition } from '../runtime-tool';
@@ -80,26 +78,11 @@ function reconcileDialect(schema: Record<string, unknown>): Record<string, unkno
 
 function normalizeForeignNode(node: unknown, dialect: ForeignSchemaDialect): unknown {
   if (!isRecord(node)) return node;
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(node)) {
-    if (REMOTE_STRIPPED_KEYWORDS.has(key)) continue;
-    if (dialect !== 'openapi-3.0' && key === 'nullable') continue;
-    if (SCHEMA_KEYWORDS.includes(key)) {
-      out[key] = Array.isArray(value)
-        ? value.map((item) => normalizeForeignNode(item, dialect))
-        : normalizeForeignNode(value, dialect);
-    } else if (SCHEMA_LIST_KEYWORDS.includes(key) && Array.isArray(value)) {
-      out[key] = value.map((item) => normalizeForeignNode(item, dialect));
-    } else if (SCHEMA_MAP_KEYWORDS.includes(key) && isRecord(value)) {
-      const mapped: Record<string, unknown> = {};
-      for (const [entryKey, entryVal] of Object.entries(value)) {
-        mapped[entryKey] = normalizeForeignNode(entryVal, dialect);
-      }
-      out[key] = mapped;
-    } else {
-      out[key] = value;
-    }
-  }
+  const out = mapSubschemas(node, {
+    schema: (child) => normalizeForeignNode(child, dialect),
+    omit: (key) =>
+      REMOTE_STRIPPED_KEYWORDS.has(key) || (dialect !== 'openapi-3.0' && key === 'nullable'),
+  });
   if (dialect !== 'openapi-3.0' && node.nullable === true) {
     if (typeof out.type === 'string') {
       if (out.type !== 'null') out.type = [out.type, 'null'];

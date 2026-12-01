@@ -60,9 +60,16 @@ Start a production-shaped Next.js, StitchKit and PostgreSQL application:
 ```bash
 bun create stitchkit my-app
 cd my-app
-# Point DATABASE_URL in .env at your PostgreSQL database.
+bun run env:ensure   # writes .env from .env.example
+# Replace USER:PASSWORD in DATABASE_URL in .env with your PostgreSQL role.
 bun run dev
 ```
+
+Two smaller templates start from the same command:
+`bun create stitchkit my-agent --template agent` (a terminal coding agent over
+OpenRouter) and `bun create stitchkit my-bot --template telegram-bot` (a
+long-polling Telegram bot). Each says what to put in `.env`; see
+[`create-stitchkit`](./packages/create-stitchkit/README.md).
 
 To add StitchKit to an existing project instead:
 
@@ -193,17 +200,24 @@ export const users = defineContract({ prefix: 'users' }, {
 
 ```ts
 // server/index.ts
-import { implement, createServer } from 'stitchkit/server'
+import { createServer, implement, notFound } from 'stitchkit/server'
 import { users } from '../shared/contracts'
 
+const db = new Map<string, { id: string; name: string }>()  // your database here
+
 const service = implement(users, {
-  list:   (ctx) => db.users.findMany(),
-  create: (ctx) => db.users.create({ name: ctx.input.name }),
-  get:    (ctx) => db.users.findById(ctx.params.id),
-  delete: (ctx) => db.users.delete(ctx.params.id),
+  list:   ()    => [...db.values()],
+  create: (ctx) => {
+    const user = { id: crypto.randomUUID(), name: ctx.input.name }
+    db.set(user.id, user)
+    return user
+  },
+  get:    (ctx) => db.get(ctx.params.id) ?? notFound(),
+  delete: (ctx) => { db.delete(ctx.params.id) },
 })
 
-createServer({ services: [service], port: 3000 })
+const server = createServer({ services: [service], port: 3000 })
+console.log(`Listening on ${server.url}`)  // serves /users and /users/:id
 ```
 
 ### 3. Use from the client
@@ -213,12 +227,12 @@ createServer({ services: [service], port: 3000 })
 import { createClient, createHttpClient } from 'stitchkit'
 import { users } from '../shared/contracts'
 
-const http = createHttpClient({ baseUrl: '/api' })
+const http = createHttpClient({ baseUrl: 'http://localhost:3000' })
 export const api = createClient(users, http)
 
-await api.list()                  // GET /users → User[]
-await api.create({ name: 'Max' }) // POST /users → User
-await api.get({ id: '123' })      // GET /users/123 → User
+const max = await api.create({ name: 'Max' }) // POST /users → User
+console.log(await api.list())                 // GET /users → User[]
+console.log(await api.get({ id: max.id }))    // GET /users/:id → User
 ```
 
 For many contracts at once, use `createClients(contractRegistry, http)`.

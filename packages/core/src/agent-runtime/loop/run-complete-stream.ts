@@ -5,13 +5,14 @@ import type {
   CompleteTextInput,
   CompleteTextResult,
   CompleteTextStream,
+  StreamCompleteInput,
 } from './run-complete-types';
 
 /** Bounded backpressure buffer limit for `streamComplete().parts` (I10). */
 const STREAM_COMPLETE_BUFFER_LIMIT = 64;
 
-const PARTS_OVERFLOW_MESSAGE =
-  'streamComplete().parts buffer overflowed because parts was not consumed while streaming; iterate parts before awaiting result or pass onPart';
+const PARTS_IGNORED_MESSAGE =
+  "streamComplete().parts is not available with parts: 'ignore'; await result, or drop the option to iterate parts";
 
 /**
  * Drop only queued chunks belonging to the current discarded attempt while retaining
@@ -66,9 +67,14 @@ function waitForQueueCapacity(
  * Bounded single-consumer async stream adapter over `runCompleteLoop` with FIFO
  * multi-producer backpressure, abort wakeups without listener leaks, and in-band
  * retry buffer resets.
+ *
+ * The mode is the caller's statement, never inferred from when `parts` is first read:
+ * `parts: 'iterate'` (the default) buffers up to the limit from the first part and then
+ * pauses the run until the consumer reads, however late iteration starts;
+ * `parts: 'ignore'` keeps no buffer, so `result` alone completes and `parts` refuses.
  */
 export function createCompleteTextStream<TOOLS extends AgentToolSet>(
-  input: CompleteTextInput<TOOLS>,
+  input: StreamCompleteInput<TOOLS>,
   runLoop: (
     loopInput: CompleteTextInput<TOOLS>,
     emitPart: (part: CompleteStreamPart, waitSignal?: AbortSignal) => Promise<void>,
@@ -84,7 +90,7 @@ export function createCompleteTextStream<TOOLS extends AgentToolSet>(
   let hasFailure = false;
   let consumerClosed = false;
   let startedIterating = false;
-  let partsOverflowed = false;
+  const ignoreParts = input.parts === 'ignore';
   let pullWaiter: (() => void) | undefined;
 
   const wakePull = (): void => {
@@ -124,17 +130,7 @@ export function createCompleteTextStream<TOOLS extends AgentToolSet>(
     }
     if (consumerClosed || link.signal.aborted) return;
     if (waitSignal?.aborted) throw abortReason(waitSignal);
-    if (partsOverflowed) return;
-    if (!startedIterating) {
-      if (queue.length < STREAM_COMPLETE_BUFFER_LIMIT) {
-        queue.push(part);
-        wakePull();
-        return;
-      }
-      queue.length = 0;
-      partsOverflowed = true;
-      return;
-    }
+    if (ignoreParts) return;
     while (
       queue.length >= STREAM_COMPLETE_BUFFER_LIMIT &&
       !consumerClosed &&
@@ -198,22 +194,8 @@ export function createCompleteTextStream<TOOLS extends AgentToolSet>(
       if (startedIterating) {
         throw new TypeError('streamComplete().parts can only be iterated once');
       }
+      if (ignoreParts) throw new TypeError(PARTS_IGNORED_MESSAGE);
       startedIterating = true;
-      if (partsOverflowed) {
-        return {
-          async next(): Promise<IteratorResult<CompleteStreamPart>> {
-            while (!done && !consumerClosed) {
-              await new Promise<void>((resolve) => {
-                pullWaiter = resolve;
-              });
-            }
-            if (consumerClosed) return { done: true, value: undefined };
-            if (hasFailure) throw failure;
-            throw new Error(PARTS_OVERFLOW_MESSAGE);
-          },
-          return: closeConsumer,
-        };
-      }
       return {
         async next(): Promise<IteratorResult<CompleteStreamPart>> {
           for (;;) {

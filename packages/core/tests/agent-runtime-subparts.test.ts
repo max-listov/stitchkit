@@ -117,7 +117,6 @@ export const SUBPART_ALLOWED: Readonly<Record<string, readonly string[]>> = {
     'agent',
     'context',
     'coordinator',
-    'deferred',
     'event',
     'injection',
     'invocation',

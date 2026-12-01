@@ -5,7 +5,7 @@ import type { AgentResolvedModel } from '../providers/models';
 import { isToolResultFailure } from '../providers/provider-failure';
 import { abortTerminalReason, jsonValue, mergeModelTotals } from '../runtime-internals';
 import { AgentMessagePartSchema } from '../schemas';
-import { normalizePersistedToolInput } from './run-approval';
+import { normalizePersistedToolInput } from './run-approval-signature';
 import {
   checkpoint,
   type RunExecution,
@@ -30,6 +30,7 @@ import {
   resetStepTextTracking,
   startHeldStepTextSegment,
 } from './run-stream-step-text';
+import { safeToolErrorMessage } from './run-tool-errors';
 
 /** What one stream part needs beyond the run: the model and the attempt it belongs to. */
 export interface StreamPartScope {
@@ -109,6 +110,7 @@ async function applyTextPart<CONTEXT, TOOLS extends AgentToolSet>(
     appendHeldStepTextDelta(state, part.id, part.text, part.provider);
   } else if (part.type === 'text-delta') {
     updateTextBlock(state, part.text, part.provider, part.id);
+    state.transientChars.text += part.text.length;
     await publish({
       type: 'assistant-delta',
       ...transientHead(execution),
@@ -147,6 +149,7 @@ async function applyTextPart<CONTEXT, TOOLS extends AgentToolSet>(
       );
     }
     updateReasoning(state, part.text, part.provider, part.id);
+    state.transientChars.reasoning += part.text.length;
     await publish({
       type: 'reasoning-delta',
       ...transientHead(execution),
@@ -236,9 +239,10 @@ async function applyToolPart<CONTEXT, TOOLS extends AgentToolSet>(
       throw part.error;
     }
     state.stepGuard.toolFailed = true;
+    // What the model was told in the next step is what a later turn reads back from the record.
     const output = isAgentToolError(part.error)
       ? jsonValue(part.error.output)
-      : { message: 'Tool execution failed' };
+      : { message: safeToolErrorMessage(part.error) };
     state.parts.push(
       AgentMessagePartSchema.parse({
         type: 'tool-result',

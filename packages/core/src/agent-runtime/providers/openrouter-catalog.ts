@@ -1,28 +1,27 @@
 import { z } from 'zod';
 import { linkAbortSignals } from '../../internal/abort-race';
 import {
+  assertValidOpenRouterApiKey,
+  type OpenRouterFetch,
+  openRouterRequestJson,
+} from './openrouter-http';
+import {
   assertValidOpenRouterEndpointsFor,
-  assertValidStaticOpenRouterApiKey,
   nonEmptyStrings,
   nonEmptyTrimmed,
   nonNegativeFinite,
-  type OpenRouterCatalogFetch,
   OpenRouterEndpointsResponseSchema,
   type OpenRouterModelSchema,
   OpenRouterModelsResponseSchema,
-  openRouterEndpointsUrl,
-  openRouterJson,
+  openRouterEndpointsPath,
   parseOpenRouterWirePricing,
   parseUnixSecondsIso,
   percentageMetric,
   usdPerMillion,
-  withOpenRouterTimeout,
 } from './openrouter-models';
-import { resolveOpenRouterUrl, validateOpenRouterBaseUrl } from './openrouter-url';
+import { validateOpenRouterBaseUrl } from './openrouter-url';
+import { NonNegativeInt, NonNegativeNum, Percentage } from './provider-usage';
 
-const Price = z.number().nonnegative();
-const NonNegativeMetric = z.number().nonnegative();
-const Percentage = z.number().min(0).max(100);
 const UnknownPricingFieldSchema = z.enum([
   'prompt',
   'completion',
@@ -34,25 +33,25 @@ const UnknownPricingFieldSchema = z.enum([
 ]);
 
 const ConditionalPricingCeilingSchema = z.strictObject({
-  promptUsdPerMillion: Price.optional(),
-  completionUsdPerMillion: Price.optional(),
-  cacheReadUsdPerMillion: Price.optional(),
-  cacheWriteUsdPerMillion: Price.optional(),
-  cacheWrite1hUsdPerMillion: Price.optional(),
-  requestUsd: Price.optional(),
-  imageUsd: Price.optional(),
+  promptUsdPerMillion: NonNegativeNum.optional(),
+  completionUsdPerMillion: NonNegativeNum.optional(),
+  cacheReadUsdPerMillion: NonNegativeNum.optional(),
+  cacheWriteUsdPerMillion: NonNegativeNum.optional(),
+  cacheWrite1hUsdPerMillion: NonNegativeNum.optional(),
+  requestUsd: NonNegativeNum.optional(),
+  imageUsd: NonNegativeNum.optional(),
 });
 
 /** One conditional prompt-volume pricing tier reported in OpenRouter's `pricing.overrides`. */
 export const OpenRouterPricingTierSchema = z.strictObject({
   minPromptTokens: z.int().positive(),
-  promptUsdPerMillion: Price.optional(),
-  completionUsdPerMillion: Price.optional(),
-  cacheReadUsdPerMillion: Price.optional(),
-  cacheWriteUsdPerMillion: Price.optional(),
-  cacheWrite1hUsdPerMillion: Price.optional(),
-  requestUsd: Price.optional(),
-  imageUsd: Price.optional(),
+  promptUsdPerMillion: NonNegativeNum.optional(),
+  completionUsdPerMillion: NonNegativeNum.optional(),
+  cacheReadUsdPerMillion: NonNegativeNum.optional(),
+  cacheWriteUsdPerMillion: NonNegativeNum.optional(),
+  cacheWrite1hUsdPerMillion: NonNegativeNum.optional(),
+  requestUsd: NonNegativeNum.optional(),
+  imageUsd: NonNegativeNum.optional(),
   /** Pricing keys explicitly present with unknown (`null`, `"-1"`, or invalid) values in this tier. */
   unknownPricingFields: z.array(UnknownPricingFieldSchema).min(1).optional(),
 });
@@ -78,21 +77,21 @@ export type OpenRouterModelReasoningMeta = z.infer<typeof OpenRouterModelReasoni
 /** One upstream serving a model, as `/models/{author}/{slug}/endpoints` reports it. */
 export const OpenRouterEndpointSchema = z.strictObject({
   provider: z.string().min(1),
-  contextLength: z.int().nonnegative().optional(),
-  maxCompletionTokens: z.int().nonnegative().optional(),
+  contextLength: NonNegativeInt.optional(),
+  maxCompletionTokens: NonNegativeInt.optional(),
   /** Absent when OpenRouter did not state a real price (it writes `-1` for unknown). */
-  promptUsdPerMillion: Price.optional(),
-  completionUsdPerMillion: Price.optional(),
-  cacheReadUsdPerMillion: Price.optional(),
-  cacheWriteUsdPerMillion: Price.optional(),
-  cacheWrite1hUsdPerMillion: Price.optional(),
+  promptUsdPerMillion: NonNegativeNum.optional(),
+  completionUsdPerMillion: NonNegativeNum.optional(),
+  cacheReadUsdPerMillion: NonNegativeNum.optional(),
+  cacheWriteUsdPerMillion: NonNegativeNum.optional(),
+  cacheWrite1hUsdPerMillion: NonNegativeNum.optional(),
   supportedParameters: z.array(z.string()),
   /** OpenRouter's status code for the endpoint; `0` is up. */
   status: z.int().optional(),
   /** Observed 30-minute P50 latency in milliseconds, when reported. */
-  latencyP50Ms: NonNegativeMetric.optional(),
+  latencyP50Ms: NonNegativeNum.optional(),
   /** Observed 30-minute P50 throughput (tokens/sec), when reported. */
-  throughputP50: NonNegativeMetric.optional(),
+  throughputP50: NonNegativeNum.optional(),
   /** Observed 1-day uptime percentage (0–100), when reported. */
   uptime1d: Percentage.optional(),
   /** OpenRouter endpoint tag, when reported. */
@@ -113,17 +112,17 @@ export const OpenRouterSnapshotModelSchema = z.strictObject({
   inputModalities: z.array(z.string().min(1)).default([]),
   outputModalities: z.array(z.string().min(1)).optional(),
   tokenizer: z.string().min(1).optional(),
-  contextLength: z.int().nonnegative().optional(),
-  topProviderContextLength: z.int().nonnegative().optional(),
-  maxCompletionTokens: z.int().nonnegative().optional(),
+  contextLength: NonNegativeInt.optional(),
+  topProviderContextLength: NonNegativeInt.optional(),
+  maxCompletionTokens: NonNegativeInt.optional(),
   reasoning: OpenRouterModelReasoningMetaSchema.optional(),
-  promptUsdPerMillion: Price.optional(),
-  completionUsdPerMillion: Price.optional(),
-  requestUsd: Price.optional(),
-  imageUsd: Price.optional(),
-  cacheReadUsdPerMillion: Price.optional(),
-  cacheWriteUsdPerMillion: Price.optional(),
-  cacheWrite1hUsdPerMillion: Price.optional(),
+  promptUsdPerMillion: NonNegativeNum.optional(),
+  completionUsdPerMillion: NonNegativeNum.optional(),
+  requestUsd: NonNegativeNum.optional(),
+  imageUsd: NonNegativeNum.optional(),
+  cacheReadUsdPerMillion: NonNegativeNum.optional(),
+  cacheWriteUsdPerMillion: NonNegativeNum.optional(),
+  cacheWrite1hUsdPerMillion: NonNegativeNum.optional(),
   pricingTiers: z.array(OpenRouterPricingTierSchema).optional(),
   hasConditionalPricing: z.boolean().optional(),
   /** Pricing keys explicitly present with unknown (`null`, `"-1"`, or invalid) values on base pricing or non-token overrides. */
@@ -155,7 +154,7 @@ export interface OpenRouterSnapshotOptions {
   readonly apiKey?: string | (() => string | Promise<string>);
   /** OpenRouter API v1 root URL override (defaults to `OPENROUTER_API_BASE_URL`). */
   readonly baseUrl?: string;
-  readonly fetcher?: OpenRouterCatalogFetch;
+  readonly fetch?: OpenRouterFetch;
   /** Per request. Default 10 s. */
   readonly timeoutMs?: number;
   /** Largest response body read. Default 16 MiB. */
@@ -229,25 +228,37 @@ function mapSnapshotModel(
   };
 }
 
+/** One catalog read through the shared OpenRouter transport, whose deadline is the snapshot timeout. */
+async function readOpenRouterCatalog<T>(
+  options: Omit<OpenRouterSnapshotOptions, 'endpointsFor' | 'concurrency'>,
+  schema: z.ZodType<T>,
+  path: string,
+): Promise<T> {
+  const timeoutMs = options.timeoutMs ?? 10_000;
+  const response = await openRouterRequestJson({
+    path,
+    schema,
+    timeoutMs,
+    ...(options.signal !== undefined && { signal: options.signal }),
+    ...(options.baseUrl !== undefined && { baseUrl: options.baseUrl }),
+    ...(options.apiKey !== undefined && { apiKey: options.apiKey }),
+    ...(options.fetch !== undefined && { fetch: options.fetch }),
+    ...(options.maxResponseBytes !== undefined && {
+      maxResponseBytes: options.maxResponseBytes,
+    }),
+  });
+  return response.data;
+}
+
 /** Every upstream of one model; a refused id or empty static key never reaches the network. */
 export async function fetchOpenRouterModelEndpoints(
   modelId: string,
   options: Omit<OpenRouterSnapshotOptions, 'endpointsFor' | 'concurrency'> = {},
 ): Promise<OpenRouterEndpoint[]> {
-  assertValidStaticOpenRouterApiKey(options.apiKey);
+  assertValidOpenRouterApiKey(options.apiKey);
   validateOpenRouterBaseUrl(options.baseUrl);
-  const url = openRouterEndpointsUrl(modelId, options.baseUrl);
-  const parsed = OpenRouterEndpointsResponseSchema.parse(
-    await withOpenRouterTimeout(options.timeoutMs ?? 10_000, options.signal, (signal) =>
-      openRouterJson({
-        fetcher: options.fetcher ?? fetch,
-        url,
-        ...(options.apiKey !== undefined && { apiKey: options.apiKey }),
-        signal,
-        ...(options.maxResponseBytes !== undefined && { maxBytes: options.maxResponseBytes }),
-      }),
-    ),
-  );
+  const path = openRouterEndpointsPath(modelId);
+  const parsed = await readOpenRouterCatalog(options, OpenRouterEndpointsResponseSchema, path);
   return parsed.data.endpoints.map((endpoint) => {
     const prompt = usdPerMillion(endpoint.pricing?.prompt);
     const completion = usdPerMillion(endpoint.pricing?.completion);
@@ -286,20 +297,12 @@ export async function loadOpenRouterCatalogSnapshot(
   const concurrency = options.concurrency ?? 4;
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16)
     throw new RangeError('concurrency must be an integer from 1 to 16');
-  assertValidStaticOpenRouterApiKey(options.apiKey);
+  assertValidOpenRouterApiKey(options.apiKey);
   validateOpenRouterBaseUrl(options.baseUrl);
   assertValidOpenRouterEndpointsFor(options.endpointsFor);
   const observedAt = (options.now?.() ?? new Date()).toISOString();
-  const listing = OpenRouterModelsResponseSchema.parse(
-    await withOpenRouterTimeout(options.timeoutMs ?? 10_000, options.signal, (signal) =>
-      openRouterJson({
-        fetcher: options.fetcher ?? fetch,
-        url: resolveOpenRouterUrl(options.baseUrl, '/models'),
-        ...(options.apiKey !== undefined && { apiKey: options.apiKey }),
-        signal,
-        ...(options.maxResponseBytes !== undefined && { maxBytes: options.maxResponseBytes }),
-      }),
-    ),
+  const listing = (
+    await readOpenRouterCatalog(options, OpenRouterModelsResponseSchema, '/models')
   ).data;
   const wanted = [...new Set(options.endpointsFor ?? [])];
   const endpoints = new Map<string, OpenRouterEndpoint[]>();

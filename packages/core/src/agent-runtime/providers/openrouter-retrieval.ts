@@ -8,13 +8,19 @@ import {
   pickOpenRouterTransport,
 } from './openrouter-http';
 import {
-  type OpenRouterProviderRouting,
+  OpenRouterProviderRoutingSchema,
   serializeOpenRouterProviderRouting,
 } from './openrouter-options';
+import {
+  ExtraBodySchema,
+  type OpenRouterResponseMeta,
+  OpenRouterUsageSchema,
+  parseOpenRouterRequest,
+  RangedNumber,
+  responseMetaOf,
+} from './openrouter-wire';
 import { assertNoExtraBodyClash } from './provider-http';
-
-const NonNegativeInt = z.int().nonnegative();
-const NonNegativeNum = z.number().nonnegative();
+import { NonNegativeInt } from './provider-usage';
 
 const EMBEDDINGS_OWNED_KEYS = [
   'model',
@@ -27,18 +33,6 @@ const EMBEDDINGS_OWNED_KEYS = [
 
 const RERANK_OWNED_KEYS = ['model', 'query', 'documents', 'top_n', 'provider'] as const;
 
-const RetrievalUsageSchema = z
-  .object({
-    prompt_tokens: NonNegativeInt.optional(),
-    completion_tokens: NonNegativeInt.optional(),
-    input_tokens: NonNegativeInt.optional(),
-    output_tokens: NonNegativeInt.optional(),
-    total_tokens: NonNegativeInt.optional(),
-    cost: NonNegativeNum.optional(),
-    is_byok: z.boolean().optional(),
-  })
-  .loose();
-
 const EmbeddingDatumSchema = z
   .object({
     index: NonNegativeInt,
@@ -46,48 +40,48 @@ const EmbeddingDatumSchema = z
   })
   .loose();
 
-const EmbeddingsResponseSchema = z
+/** Zod schema validating OpenRouter's `POST /embeddings` response envelope. */
+export const OpenRouterEmbeddingsResponseSchema = z
   .object({
     model: z.string().min(1).optional(),
     data: z.array(EmbeddingDatumSchema),
-    usage: RetrievalUsageSchema.optional(),
+    usage: OpenRouterUsageSchema.optional(),
   })
   .loose();
 
-/** Parsed OpenRouter `POST /embeddings` wire response. */
-export type OpenRouterEmbeddingsResponse = z.infer<typeof EmbeddingsResponseSchema>;
+/** Parsed OpenRouter `POST /embeddings` wire response inferred from `OpenRouterEmbeddingsResponseSchema`. */
+export type OpenRouterEmbeddingsResponse = z.infer<typeof OpenRouterEmbeddingsResponseSchema>;
 
-/** Input options for {@link openRouterEmbeddings} (`POST /embeddings`). */
-export interface OpenRouterEmbeddingsInput extends OpenRouterTransportOptions {
+const EmbeddingsRequestSchema = z.object({
   /** Embedding model identifier (for example `'openai/text-embedding-3-small'`). */
-  readonly model: string;
+  model: z.string(),
   /** Single text or non-empty array of texts to embed. */
-  readonly input: string | readonly string[];
+  input: z.union([z.string(), z.array(z.string()).min(1).readonly()]),
   /** Vector encoding format (`'float'` or `'base64'`). */
-  readonly encodingFormat?: 'float' | 'base64';
+  encodingFormat: z.enum(['float', 'base64']).optional(),
   /** Optional output embedding dimension count (positive safe integer). */
-  readonly dimensions?: number;
+  dimensions: RangedNumber.optional(),
   /** Optional stable end-user identifier forwarded to OpenRouter. */
-  readonly user?: string;
+  user: z.string().optional(),
   /** Optional OpenRouter upstream provider routing preferences. */
-  readonly provider?: OpenRouterProviderRouting;
+  provider: OpenRouterProviderRoutingSchema.optional(),
   /** Optional additional provider-specific body fields that do not shadow owned request keys. */
-  readonly extraBody?: Readonly<Record<string, unknown>>;
-  /** Maximum JSON response size in bytes (default 16 MiB). */
-  readonly maxResponseBytes?: number;
-}
+  extraBody: ExtraBodySchema.optional(),
+});
+
+/** Input options for {@link openRouterEmbeddings} (`POST /embeddings`): the request fields plus the shared transport. */
+export type OpenRouterEmbeddingsInput = z.input<typeof EmbeddingsRequestSchema> &
+  OpenRouterTransportOptions & {
+    /** Maximum JSON response size in bytes (default 16 MiB). */
+    readonly maxResponseBytes?: number;
+  };
 
 /** Generated embedding vectors and OpenRouter metadata returned by {@link openRouterEmbeddings}. */
-export interface OpenRouterEmbeddingsResult {
+export interface OpenRouterEmbeddingsResult extends OpenRouterResponseMeta {
   readonly model?: string;
   readonly data: OpenRouterEmbeddingsResponse['data'];
   readonly usage?: OpenRouterEmbeddingsResponse['usage'];
   readonly raw: OpenRouterEmbeddingsResponse;
-  readonly status: number;
-  readonly generationId?: string;
-  readonly requestId?: string;
-  readonly costUsd?: number;
-  readonly headers: Readonly<Record<string, string>>;
 }
 
 /** Generate vector embeddings through OpenRouter's `POST /embeddings` endpoint. */
@@ -95,25 +89,27 @@ export async function openRouterEmbeddings(
   input: OpenRouterEmbeddingsInput,
 ): Promise<OpenRouterEmbeddingsResult> {
   assertOpenRouterDirectAuth(input);
-  const model = assertNonEmptyOpenRouterField('openRouterEmbeddings', 'model', input.model);
-  if (Array.isArray(input.input) && input.input.length === 0) {
-    throw new TypeError('openRouterEmbeddings: input array must not be empty');
-  }
-  if (input.dimensions !== undefined)
-    assertPositiveSafeInteger('dimensions', input.dimensions);
-  assertNoExtraBodyClash('openRouterEmbeddings', input.extraBody, EMBEDDINGS_OWNED_KEYS);
+  const request = parseOpenRouterRequest(
+    'openRouterEmbeddings',
+    EmbeddingsRequestSchema,
+    input,
+  );
+  const model = assertNonEmptyOpenRouterField('openRouterEmbeddings', 'model', request.model);
+  if (request.dimensions !== undefined)
+    assertPositiveSafeInteger('dimensions', request.dimensions);
+  assertNoExtraBodyClash('openRouterEmbeddings', request.extraBody, EMBEDDINGS_OWNED_KEYS);
   const provider =
-    input.provider !== undefined
-      ? serializeOpenRouterProviderRouting(input.provider)
+    request.provider !== undefined
+      ? serializeOpenRouterProviderRouting(request.provider)
       : undefined;
 
   const body: Record<string, unknown> = {
-    ...(input.extraBody ?? {}),
+    ...(request.extraBody ?? {}),
     model,
-    input: Array.isArray(input.input) ? [...input.input] : input.input,
-    ...(input.encodingFormat !== undefined && { encoding_format: input.encodingFormat }),
-    ...(input.dimensions !== undefined && { dimensions: input.dimensions }),
-    ...(input.user !== undefined && { user: input.user }),
+    input: typeof request.input === 'string' ? request.input : [...request.input],
+    ...(request.encodingFormat !== undefined && { encoding_format: request.encodingFormat }),
+    ...(request.dimensions !== undefined && { dimensions: request.dimensions }),
+    ...(request.user !== undefined && { user: request.user }),
     ...(provider !== undefined && { provider }),
   };
 
@@ -122,7 +118,7 @@ export async function openRouterEmbeddings(
     path: '/embeddings',
     method: 'POST',
     body,
-    schema: EmbeddingsResponseSchema,
+    schema: OpenRouterEmbeddingsResponseSchema,
   });
 
   return {
@@ -130,66 +126,87 @@ export async function openRouterEmbeddings(
     data: response.data.data,
     ...(response.data.usage !== undefined && { usage: response.data.usage }),
     raw: response.data,
-    status: response.status,
-    ...(response.generationId !== undefined && { generationId: response.generationId }),
-    ...(response.requestId !== undefined && { requestId: response.requestId }),
-    ...(response.costUsd !== undefined && { costUsd: response.costUsd }),
-    headers: response.headers,
+    ...responseMetaOf(response),
   };
 }
+
+/** A rerank candidate: plain text, or `text` and/or `image` (http(s) URL or `data:image/` URI) for multimodal models. */
+const RerankDocumentSchema = z.union([
+  z.string(),
+  z
+    .strictObject({
+      text: z.string().optional(),
+      image: z
+        .string()
+        .refine((value) => /^(?:https?:\/\/|data:image\/)/iu.test(value.trim()), {
+          message: 'image must be an http(s) URL or a data:image/ URI',
+        })
+        .optional(),
+    })
+    .refine((value) => value.text !== undefined || value.image !== undefined, {
+      message: 'a rerank document object needs text or image',
+    }),
+]);
+
+const RerankDocumentsSchema = z.array(RerankDocumentSchema).min(1).readonly();
+
+/** The input document echoed back in a rerank result (text and/or image). */
+const RerankResultDocumentSchema = z
+  .object({ text: z.string().optional(), image: z.string().optional() })
+  .loose();
 
 const RerankResultItemSchema = z
   .object({
     index: NonNegativeInt,
     relevance_score: z.number().finite(),
-    document: z.object({ text: z.string() }).loose().optional(),
+    document: RerankResultDocumentSchema.optional(),
   })
   .loose();
 
-const RerankResponseSchema = z
+/** Zod schema validating OpenRouter's `POST /rerank` response envelope. */
+export const OpenRouterRerankResponseSchema = z
   .object({
     results: z.array(RerankResultItemSchema),
     meta: z.record(z.string(), z.unknown()).optional(),
-    usage: RetrievalUsageSchema.optional(),
+    usage: OpenRouterUsageSchema.optional(),
   })
   .loose();
 
-/** Parsed OpenRouter `POST /rerank` wire response. */
-export type OpenRouterRerankResponse = z.infer<typeof RerankResponseSchema>;
+/** Parsed OpenRouter `POST /rerank` wire response inferred from `OpenRouterRerankResponseSchema`. */
+export type OpenRouterRerankResponse = z.infer<typeof OpenRouterRerankResponseSchema>;
 
-/** Input options for {@link openRouterRerank} (`POST /rerank`). */
-export interface OpenRouterRerankInput extends OpenRouterTransportOptions {
+const RerankRequestSchema = z.object({
   /** Reranking model identifier (for example `'cohere/rerank-v3.5'`). */
-  readonly model: string;
+  model: z.string(),
   /** Query string against which candidate documents are scored. */
-  readonly query: string;
-  /** Non-empty list of candidate documents to rank. */
-  readonly documents: readonly string[];
+  query: z.string(),
+  /** Non-empty list of candidate documents: strings, or `{ text?, image? }` objects for multimodal rerank models. */
+  documents: RerankDocumentsSchema,
   /** Optional maximum number of top-ranked results to return (positive safe integer). */
-  readonly topN?: number;
+  topN: RangedNumber.optional(),
   /** Optional OpenRouter upstream provider routing preferences. */
-  readonly provider?: OpenRouterProviderRouting;
+  provider: OpenRouterProviderRoutingSchema.optional(),
   /** Optional additional provider-specific body fields that do not shadow owned request keys. */
-  readonly extraBody?: Readonly<Record<string, unknown>>;
-  /** Maximum JSON response size in bytes (default 16 MiB). */
-  readonly maxResponseBytes?: number;
-}
+  extraBody: ExtraBodySchema.optional(),
+});
+
+/** Input options for {@link openRouterRerank} (`POST /rerank`): the request fields plus the shared transport. */
+export type OpenRouterRerankInput = z.input<typeof RerankRequestSchema> &
+  OpenRouterTransportOptions & {
+    /** Maximum JSON response size in bytes (default 16 MiB). */
+    readonly maxResponseBytes?: number;
+  };
 
 /** Ranked relevance results and OpenRouter metadata returned by {@link openRouterRerank}. */
-export interface OpenRouterRerankResult {
+export interface OpenRouterRerankResult extends OpenRouterResponseMeta {
   readonly results: readonly {
     readonly index: number;
     readonly relevanceScore: number;
-    readonly document?: { readonly text: string };
+    readonly document?: z.infer<typeof RerankResultDocumentSchema>;
   }[];
   readonly meta?: OpenRouterRerankResponse['meta'];
   readonly usage?: OpenRouterRerankResponse['usage'];
   readonly raw: OpenRouterRerankResponse;
-  readonly status: number;
-  readonly generationId?: string;
-  readonly requestId?: string;
-  readonly costUsd?: number;
-  readonly headers: Readonly<Record<string, string>>;
 }
 
 /** Rerank candidate documents against a query through OpenRouter's `POST /rerank` endpoint. */
@@ -197,24 +214,22 @@ export async function openRouterRerank(
   input: OpenRouterRerankInput,
 ): Promise<OpenRouterRerankResult> {
   assertOpenRouterDirectAuth(input);
-  const model = assertNonEmptyOpenRouterField('openRouterRerank', 'model', input.model);
-  assertNonEmptyOpenRouterField('openRouterRerank', 'query', input.query);
-  if (input.documents.length === 0) {
-    throw new TypeError('openRouterRerank: documents must be a non-empty array');
-  }
-  if (input.topN !== undefined) assertPositiveSafeInteger('topN', input.topN);
-  assertNoExtraBodyClash('openRouterRerank', input.extraBody, RERANK_OWNED_KEYS);
+  const request = parseOpenRouterRequest('openRouterRerank', RerankRequestSchema, input);
+  const model = assertNonEmptyOpenRouterField('openRouterRerank', 'model', request.model);
+  assertNonEmptyOpenRouterField('openRouterRerank', 'query', request.query);
+  if (request.topN !== undefined) assertPositiveSafeInteger('topN', request.topN);
+  assertNoExtraBodyClash('openRouterRerank', request.extraBody, RERANK_OWNED_KEYS);
   const provider =
-    input.provider !== undefined
-      ? serializeOpenRouterProviderRouting(input.provider)
+    request.provider !== undefined
+      ? serializeOpenRouterProviderRouting(request.provider)
       : undefined;
 
   const body: Record<string, unknown> = {
-    ...(input.extraBody ?? {}),
+    ...(request.extraBody ?? {}),
     model,
-    query: input.query,
-    documents: [...input.documents],
-    ...(input.topN !== undefined && { top_n: input.topN }),
+    query: request.query,
+    documents: [...request.documents],
+    ...(request.topN !== undefined && { top_n: request.topN }),
     ...(provider !== undefined && { provider }),
   };
 
@@ -223,7 +238,7 @@ export async function openRouterRerank(
     path: '/rerank',
     method: 'POST',
     body,
-    schema: RerankResponseSchema,
+    schema: OpenRouterRerankResponseSchema,
   });
 
   return {
@@ -235,10 +250,6 @@ export async function openRouterRerank(
     ...(response.data.meta !== undefined && { meta: response.data.meta }),
     ...(response.data.usage !== undefined && { usage: response.data.usage }),
     raw: response.data,
-    status: response.status,
-    ...(response.generationId !== undefined && { generationId: response.generationId }),
-    ...(response.requestId !== undefined && { requestId: response.requestId }),
-    ...(response.costUsd !== undefined && { costUsd: response.costUsd }),
-    headers: response.headers,
+    ...responseMetaOf(response),
   };
 }

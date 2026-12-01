@@ -8,8 +8,7 @@ import {
   effectiveContextLength,
   evaluateOpenRouterPriceLimits,
 } from './openrouter-catalog-query';
-
-const Usd = z.number().nonnegative();
+import { NonNegativeInt, NonNegativeNum } from './provider-usage';
 
 /**
  * What a model must show in the snapshot to be used. Free of roles: which model a
@@ -22,10 +21,10 @@ export const OpenRouterAdmissionPolicySchema = z.strictObject({
   requiredParameters: z.array(z.string().min(1)).default([]),
   /** Input modalities every admitted model accepts (`image` for a vision role). */
   requiredInputModalities: z.array(z.string().min(1)).default([]),
-  minContextLength: z.int().nonnegative().optional(),
-  maxPromptUsdPerMillion: Usd.optional(),
-  maxCompletionUsdPerMillion: Usd.optional(),
-  maxCacheWriteUsdPerMillion: Usd.optional(),
+  minContextLength: NonNegativeInt.optional(),
+  maxPromptUsdPerMillion: NonNegativeNum.optional(),
+  maxCompletionUsdPerMillion: NonNegativeNum.optional(),
+  maxCacheWriteUsdPerMillion: NonNegativeNum.optional(),
   /** Require a known endpoint list with at least one upstream up (`status` 0 or absent). */
   requireLiveEndpoint: z.boolean().default(false),
 });

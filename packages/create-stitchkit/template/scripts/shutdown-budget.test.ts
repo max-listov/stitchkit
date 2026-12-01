@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -93,13 +93,27 @@ describe('the termination budget is an upper bound, not an estimate', () => {
         },
       ],
     ];
-    for (const [label, result] of endings) {
-      let exited: number | undefined;
-      concludeShutdown(result, true, (code) => {
-        exited = code;
-      });
-      expect(`${label}:${exited}`).toBe(`${label}:1`);
+    // The ending is reported, not only coded: capture the report instead of
+    // letting an expected failure print into the test output as if it were one.
+    const reported: string[] = [];
+    const report = spyOn(console, 'error').mockImplementation((...parts: unknown[]) => {
+      reported.push(parts.map(String).join(' '));
+    });
+    try {
+      for (const [label, result] of endings) {
+        let exited: number | undefined;
+        concludeShutdown(result, true, (code) => {
+          exited = code;
+        });
+        expect(`${label}:${exited}`).toBe(`${label}:1`);
+      }
+    } finally {
+      report.mockRestore();
     }
+    expect(reported).toEqual([
+      expect.stringContaining('Shutdown left database unclosed after 5ms'),
+      'Shutdown could not close database: Error: pool already gone',
+    ]);
     process.exitCode = 0;
   });
 

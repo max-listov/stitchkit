@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { GrammyWebhookUnavailableError } from '../src/application/grammy';
 import { ApplicationAdmissionError } from '../src/application/kernel-contract';
+import { invalidInput } from '../src/contract/normalize';
 import {
   AppError,
   type RuntimeContext,
@@ -138,16 +139,26 @@ describe('createErrorHook', () => {
     });
   });
 
-  test('a ZodError (invalid input) is an honest 400, not a 500', async () => {
-    // The regression this locks: a validation failure used to reach `render` as
-    // a raw non-AppError and be dressed as a 500. Normalising first makes it a
-    // VALIDATION_ERROR 400 — remapped through `codeMap` like any stitch code.
+  test('invalid input is an honest 400, not a 500', async () => {
+    // The contract boundary raises invalid input as VALIDATION_ERROR 400 —
+    // remapped through `codeMap` like any stitch code.
     const zodError = z.object({ name: z.string() }).safeParse({ name: 42 }).error;
-    const res = await onError(ctx, zodError);
+    if (!zodError) throw new Error('fixture must fail validation');
+    const res = await onError(ctx, invalidInput(zodError));
     expect(res?.status).toBe(400);
     const body = await res?.json();
     expect(body.error.code).toBe('bad_request'); // VALIDATION_ERROR → codeMap
     expect(body.error.message).toContain('name'); // the offending field surfaces
+  });
+
+  test('a ZodError from handler logic is internal, with no schema detail', async () => {
+    const zodError = z.object({ name: z.string() }).safeParse({ name: 42 }).error;
+    const res = await onError(ctx, zodError);
+    expect(res?.status).toBe(500);
+    expect(await res?.json()).toEqual({
+      ok: false,
+      error: { code: 'internal', message: 'Internal server error' },
+    });
   });
 
   test('the onError observer sees the raw error and resolved info', async () => {

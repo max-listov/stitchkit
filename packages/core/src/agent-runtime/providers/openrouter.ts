@@ -11,13 +11,15 @@ import {
   type OpenRouterBenchmarkFetchOutcome,
   openRouterCapabilities,
 } from './openrouter-benchmarks';
-import { buildOpenRouterBaseHeaders, type OpenRouterFetch } from './openrouter-http';
 import {
-  assertValidStaticOpenRouterApiKey,
+  assertValidOpenRouterApiKey,
+  buildOpenRouterBaseHeaders,
+  type OpenRouterFetch,
+  openRouterRequestJson,
+} from './openrouter-http';
+import {
   nonEmptyTrimmed,
-  type OpenRouterCatalogFetch,
   OpenRouterModelsResponseSchema,
-  openRouterJson,
   usd,
   withOpenRouterTimeout,
 } from './openrouter-models';
@@ -28,18 +30,14 @@ import {
   type OpenRouterWirePolicy,
   resolveOpenRouterWirePolicy,
 } from './openrouter-options';
+import { sendOpenRouterRequest } from './openrouter-request';
 import { normalizeOpenRouterUsageDetails, parseOpenRouterError } from './openrouter-response';
 import { openRouterSessionKey } from './openrouter-route';
-import {
-  OPENROUTER_API_BASE_URL,
-  resolveOpenRouterUrl,
-  validateOpenRouterBaseUrl,
-} from './openrouter-url';
+import { resolveOpenRouterUrl, validateOpenRouterBaseUrl } from './openrouter-url';
 import { openRouterAllowsInlineCacheControl } from './provider-cache';
 import {
   assertNoExtraBodyClash,
-  joinProviderUrl,
-  postProviderStream,
+  readProviderStreamResponse,
   resolveProviderApiKey,
 } from './provider-http';
 import { buildOpenAiChatRequestBody } from './provider-openai-chat';
@@ -48,40 +46,39 @@ import {
   decodeOpenAiChatSseStream,
 } from './provider-openai-chat-sse';
 
-export type { OpenRouterCatalogFetch } from './openrouter-models';
-
 const EMPTY_WIRE_POLICY: OpenRouterWirePolicy = { looseTools: false };
 
 export interface OpenRouterModelCatalogOptions {
   apiKey?: string | (() => string | Promise<string>);
   /** OpenRouter API v1 root URL override (defaults to `OPENROUTER_API_BASE_URL`). */
   baseUrl?: string;
-  fetcher?: OpenRouterCatalogFetch;
+  fetch?: OpenRouterFetch;
   timeoutMs?: number;
   now?: () => Date;
 }
 
-function catalogJson(
-  fetcher: OpenRouterCatalogFetch,
-  url: URL,
-  apiKey: OpenRouterModelCatalogOptions['apiKey'],
+/** One catalog read through the shared OpenRouter transport, under the fan-out's signal. */
+async function catalogJson(
+  options: OpenRouterModelCatalogOptions,
+  timeoutMs: number,
+  path: string,
+  query: Readonly<Record<string, string>>,
   signal: AbortSignal,
 ): Promise<unknown> {
-  return openRouterJson({
-    fetcher,
-    url,
-    ...(apiKey !== undefined && { apiKey }),
+  const response = await openRouterRequestJson({
+    path,
+    query,
     signal,
+    timeoutMs,
+    ...(options.baseUrl !== undefined && { baseUrl: options.baseUrl }),
+    ...(options.apiKey !== undefined && { apiKey: options.apiKey }),
+    ...(options.fetch !== undefined && { fetch: options.fetch }),
   });
+  return response.data;
 }
 
-function benchmarkOutcome(
-  fetcher: OpenRouterCatalogFetch,
-  url: URL,
-  apiKey: OpenRouterModelCatalogOptions['apiKey'],
-  signal: AbortSignal,
-): Promise<OpenRouterBenchmarkFetchOutcome> {
-  return catalogJson(fetcher, url, apiKey, signal).then(
+function benchmarkOutcome(read: Promise<unknown>): Promise<OpenRouterBenchmarkFetchOutcome> {
+  return read.then(
     (value): OpenRouterBenchmarkFetchOutcome => ({ outcome: 'ok', value }),
     (error: unknown): OpenRouterBenchmarkFetchOutcome => ({ outcome: 'error', error }),
   );
@@ -91,33 +88,31 @@ function benchmarkOutcome(
 export function openRouterModelCatalog(options: OpenRouterModelCatalogOptions = {}): {
   load(input?: { signal?: AbortSignal }): Promise<AgentModelCatalog>;
 } {
-  const fetcher = options.fetcher ?? fetch;
   const timeoutMs = options.timeoutMs ?? 10_000;
   assertTimerMs('timeoutMs', timeoutMs);
-  assertValidStaticOpenRouterApiKey(options.apiKey);
+  assertValidOpenRouterApiKey(options.apiKey);
   validateOpenRouterBaseUrl(options.baseUrl);
   return {
     async load(input = {}) {
-      const modelsUrl = resolveOpenRouterUrl(options.baseUrl, '/models', {
-        supported_parameters: 'tools',
-        output_modalities: 'text',
-        sort: 'top-weekly',
-      });
-      const artificialUrl = resolveOpenRouterUrl(options.baseUrl, '/benchmarks', {
-        source: 'artificial-analysis',
-      });
-      const designUrl = resolveOpenRouterUrl(options.baseUrl, '/benchmarks', {
-        source: 'design-arena',
-        arena: 'agents',
-      });
+      const read = (
+        path: string,
+        query: Readonly<Record<string, string>>,
+        signal: AbortSignal,
+      ) => catalogJson(options, timeoutMs, path, query, signal);
       const [modelsRaw, artificialResult, designResult] = await withOpenRouterTimeout(
         timeoutMs,
         input.signal,
         (signal) =>
           Promise.all([
-            catalogJson(fetcher, modelsUrl, options.apiKey, signal),
-            benchmarkOutcome(fetcher, artificialUrl, options.apiKey, signal),
-            benchmarkOutcome(fetcher, designUrl, options.apiKey, signal),
+            read(
+              '/models',
+              { supported_parameters: 'tools', output_modalities: 'text', sort: 'top-weekly' },
+              signal,
+            ),
+            benchmarkOutcome(read('/benchmarks', { source: 'artificial-analysis' }, signal)),
+            benchmarkOutcome(
+              read('/benchmarks', { source: 'design-arena', arena: 'agents' }, signal),
+            ),
           ]),
       );
       const observedAt = (options.now?.() ?? new Date()).toISOString();
@@ -272,6 +267,26 @@ function buildOpenRouterRequestBody(input: {
   });
 }
 
+/** Chat headers: JSON in, SSE out, attribution, then settings headers, then per-request headers (never `content-type`). */
+function chatHeaders(
+  settings: OpenRouterProviderSettings,
+  apiKey: string,
+  requestHeaders: Readonly<Record<string, string>> | undefined,
+): Headers {
+  const headers = new Headers({
+    'content-type': 'application/json',
+    accept: 'text/event-stream',
+  });
+  for (const [k, v] of Object.entries(buildOpenRouterBaseHeaders(settings, apiKey))) {
+    headers.set(k, v);
+  }
+  for (const [k, v] of Object.entries(settings.headers ?? {})) headers.set(k, v);
+  for (const [k, v] of Object.entries(requestHeaders ?? {})) {
+    if (k.toLowerCase() !== 'content-type') headers.set(k, v);
+  }
+  return headers;
+}
+
 /** Native peer-free OpenRouter driver factory over `fetch` and Chat Completions SSE. → ADR 0336. */
 export function openRouterProvider(
   settings: OpenRouterProviderSettings,
@@ -282,10 +297,7 @@ export function openRouterProvider(
     access.defaultPolicy !== undefined
       ? resolveOpenRouterWirePolicy(access.defaultPolicy)
       : EMPTY_WIRE_POLICY;
-  const endpoint = joinProviderUrl(
-    settings.baseUrl ?? OPENROUTER_API_BASE_URL,
-    '/chat/completions',
-  );
+  const endpoint = resolveOpenRouterUrl(settings.baseUrl, '/chat/completions');
   const policyOf = (modelId: string): OpenRouterWirePolicy => {
     const resolved = access.resolvePolicy?.(modelId);
     return resolved !== undefined ? resolveOpenRouterWirePolicy(resolved) : defaultPolicy;
@@ -306,16 +318,17 @@ export function openRouterProvider(
             ...(settings.extraBody !== undefined && { extraBody: settings.extraBody }),
           });
           const apiKey = await resolveProviderApiKey(settings.apiKey);
-          const response = await postProviderStream({
-            provider: 'openrouter',
+          const answer = await sendOpenRouterRequest({
             url: endpoint,
-            headers: buildOpenRouterBaseHeaders(settings, apiKey),
-            ...(settings.headers !== undefined && { extraHeaders: settings.headers }),
-            ...(request.headers !== undefined && { requestHeaders: request.headers }),
-            body,
+            method: 'POST',
+            headers: chatHeaders(settings, apiKey, request.headers),
+            body: JSON.stringify(body),
             signal,
-            ...(settings.fetch !== undefined && { fetcher: settings.fetch }),
-            parseError: parseOpenRouterError,
+            ...(settings.fetch !== undefined && { fetch: settings.fetch }),
+          });
+          const response = await readProviderStreamResponse(answer, {
+            provider: 'openrouter',
+            signal,
           });
           const decodeOptions = {
             provider: 'openrouter',

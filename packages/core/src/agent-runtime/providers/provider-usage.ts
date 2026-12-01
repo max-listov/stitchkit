@@ -1,11 +1,21 @@
 import { z } from 'zod';
 import type { AgentUsage, AgentUsageValue } from '../schemas-usage';
 
-const NonNegativeIntSchema = z.int().nonnegative();
+/** A provider-reported count: a non-negative integer. */
+export const NonNegativeInt = z.int().nonnegative();
+
+/** A provider-reported amount (a price, a cost, a latency, a throughput): a finite non-negative number. */
+export const NonNegativeNum = z.number().nonnegative();
+
+/** A share from 0 to 100 (an uptime). */
+export const Percentage = z.number().min(0).max(100);
+
+/** A probability or confidence from 0 to 1. */
+export const Probability = z.number().min(0).max(1);
 
 /** Construct a provider-reported integer usage counter, or `unavailable` when absent/invalid. */
 export function reportedInt(value: unknown): AgentUsageValue {
-  const parsed = NonNegativeIntSchema.safeParse(value);
+  const parsed = NonNegativeInt.safeParse(value);
   return parsed.success
     ? { value: parsed.data, provenance: 'provider-reported' }
     : { provenance: 'unavailable' };
@@ -13,7 +23,7 @@ export function reportedInt(value: unknown): AgentUsageValue {
 
 /** Construct a computed integer usage counter (e.g. Anthropic total prompt tokens = input + cache). */
 export function computedInt(value: unknown): AgentUsageValue {
-  const parsed = NonNegativeIntSchema.safeParse(value);
+  const parsed = NonNegativeInt.safeParse(value);
   return parsed.success
     ? { value: parsed.data, provenance: 'computed' }
     : { provenance: 'unavailable' };

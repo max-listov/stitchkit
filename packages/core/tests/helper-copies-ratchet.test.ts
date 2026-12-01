@@ -142,3 +142,56 @@ test('a wait past the timer ceiling steps through scheduleAt; the clamps that re
     'telegram/broadcast-failure.ts': 1,
   });
 });
+
+/**
+ * A structural JSON Schema walk written out by hand: a read of a keyword's subschema shape, the
+ * keyword lists the table once exported, or the `dependencies` special case every copy carried.
+ * The one walk is `subschemasOf` / `mapSubschemaValue` in `json-schema/keywords.ts`; a copy that
+ * writes `out[key]` drops a property named `__proto__`.
+ */
+const SUBSCHEMA_WALK = /\.subschema\b|\bSCHEMA_(?:LIST_|MAP_)?KEYWORDS\b|=== 'dependencies'/g;
+
+test('JSON Schema subschemas are walked by one function', () => {
+  for (const copy of [
+    "if (meta.subschema === 'map')",
+    'SCHEMA_MAP_KEYWORDS.includes(key)',
+    'new Set(SCHEMA_KEYWORDS)',
+    "} else if (key === 'dependencies' && isRecord(entry)) {",
+  ])
+    expect(copy.match(SUBSCHEMA_WALK), copy).toHaveLength(1);
+  expect("subschema: 'single',".match(SUBSCHEMA_WALK)).toBeNull();
+  expect(countsOf(SUBSCHEMA_WALK)).toEqual({ 'json-schema/keywords.ts': 2 });
+});
+
+/**
+ * A provider number schema written inline — a count, an amount, a share or a probability — where
+ * `agent-runtime/providers/provider-usage.ts` owns `NonNegativeInt`, `NonNegativeNum`, `Percentage`
+ * and `Probability`. The OpenRouter clients use the owner alone; the other provider files left are
+ * counted and only shrink.
+ */
+const PROVIDER_NUMBER_SCHEMA = /\bz\.(?:number|int)\(\)\.(?:nonnegative\(\)|min\(0\))/g;
+
+test('provider number schemas come from provider-usage.ts; OpenRouter holds no copy', () => {
+  for (const copy of [
+    'const Price = z.number().nonnegative();',
+    'context_length: z.int().nonnegative().nullish(),',
+    'const Percentage = z.number().min(0).max(100);',
+    'confidence: z.number().min(0).max(1).optional(),',
+  ])
+    expect(copy.match(PROVIDER_NUMBER_SCHEMA), copy).toHaveLength(1);
+  for (const other of ['z.int().positive()', 'z.number().min(1)', 'NonNegativeNum.optional()'])
+    expect(other.match(PROVIDER_NUMBER_SCHEMA), other).toBeNull();
+  const providers = Object.fromEntries(
+    Object.entries(countsOf(PROVIDER_NUMBER_SCHEMA)).filter(([path]) =>
+      path.startsWith('agent-runtime/providers/'),
+    ),
+  );
+  expect(providers).toEqual({
+    // The owner: NonNegativeInt, NonNegativeNum, Percentage, Probability.
+    'agent-runtime/providers/provider-usage.ts': 4,
+    'agent-runtime/providers/models-driver-telemetry.ts': 12,
+    'agent-runtime/providers/models.ts': 1,
+    'agent-runtime/providers/provider-content.ts': 1,
+    'agent-runtime/providers/provider-journal.ts': 4,
+  });
+});

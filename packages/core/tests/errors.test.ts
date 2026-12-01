@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
-import { normalizeError } from '../src/contract/normalize';
+import { invalidInput, normalizeError } from '../src/contract/normalize';
 import {
   ApiError,
   zodIssues as barrelZodIssues,
@@ -113,23 +113,36 @@ describe('normalizeError', () => {
     expect(normalizeError(err)).toBe(err);
   });
 
-  test('ZodError → VALIDATION_ERROR', () => {
+  test('a bare ZodError is the server own schema failing → INTERNAL_SERVER_ERROR', () => {
     const schema = z.object({ name: z.string() });
     const result = schema.safeParse({ name: 123 });
     if (result.success) throw new Error('Expected failure');
 
-    const appErr = normalizeError(result.error);
+    const appErr = normalizeError(result.error, { logUnexpected: false });
+    expect(appErr.code).toBe('INTERNAL_SERVER_ERROR');
+    expect(appErr.status).toBe(500);
+    expect(appErr.message).toBe('Internal server error');
+    expect(appErr.details).toBeUndefined();
+  });
+
+  test('invalidInput → VALIDATION_ERROR 400 naming the field, with the ZodError as cause', () => {
+    const schema = z.object({ name: z.string() });
+    const result = schema.safeParse({ name: 123 });
+    if (result.success) throw new Error('Expected failure');
+
+    const appErr = normalizeError(invalidInput(result.error));
     expect(appErr.code).toBe('VALIDATION_ERROR');
     expect(appErr.status).toBe(400);
     expect(appErr.message).toContain('name');
+    expect(appErr.cause).toBe(result.error);
   });
 
-  test('ZodError carries structured field issues in details', () => {
+  test('invalid input carries structured field issues in details', () => {
     const schema = z.object({ name: z.string(), age: z.number() });
     const result = schema.safeParse({ name: 123, age: 'x' });
     if (result.success) throw new Error('Expected failure');
 
-    const appErr = normalizeError(result.error);
+    const appErr = invalidInput(result.error);
     // Machine clients match on fields, not the text message.
     expect(appErr.details?.issues).toEqual([
       { path: 'name', code: 'invalid_type', message: expect.any(String) },
@@ -391,7 +404,7 @@ describe('a refused union names its branches', () => {
   });
 
   test('the envelope a caller receives carries the branch detail', () => {
-    const settled = normalizeError(refusal());
+    const settled = invalidInput(refusal());
     expect(settled.code).toBe('VALIDATION_ERROR');
     const wire = (settled.details as { issues: ZodIssueSummary[] }).issues;
     expect(wire.some((issue) => issue.branch === 2 && issue.path === 'payload.actor')).toBe(
@@ -470,7 +483,7 @@ describe('the refusal presents the field it collected, not the first five lines 
     const all = zodIssues(refusal());
     const atUnionPath = all.filter((issue) => issue.path === '(root)');
     expect(atUnionPath.length).toBeGreaterThan(1);
-    const wire = (normalizeError(refusal()).details as { issues: ZodIssueSummary[] }).issues;
+    const wire = (invalidInput(refusal()).details as { issues: ZodIssueSummary[] }).issues;
     expect(wire).toHaveLength(all.length);
   });
 

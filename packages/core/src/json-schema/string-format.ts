@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { isRecord } from '../internal/typed';
-import { SCHEMA_KEYWORDS, SCHEMA_LIST_KEYWORDS, SCHEMA_MAP_KEYWORDS } from './keywords';
+import { mapSubschemas } from './keywords';
 
 /** The string formats of the JSON Schema validation vocabulary (2020-12, §7.3). */
 export const STANDARD_STRING_FORMATS: ReadonlySet<string> = new Set([
@@ -43,31 +42,9 @@ const SERVED_FORMAT = 'x-stitchkit-served-format';
  * value or a property called "format" is left as written.
  */
 export function withServedFormats(schema: Record<string, unknown>): Record<string, unknown> {
-  const carried: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(schema)) {
-    if (SCHEMA_KEYWORDS.includes(key)) {
-      carried[key] = Array.isArray(child) ? child.map(carriedSchema) : carriedSchema(child);
-    } else if (SCHEMA_LIST_KEYWORDS.includes(key) && Array.isArray(child)) {
-      carried[key] = child.map(carriedSchema);
-    } else if (SCHEMA_MAP_KEYWORDS.includes(key) && isRecord(child)) {
-      carried[key] = Object.fromEntries(
-        Object.entries(child).map(([name, member]) => [name, carriedSchema(member)]),
-      );
-    } else if (key === 'dependencies' && isRecord(child)) {
-      carried[key] = Object.fromEntries(
-        Object.entries(child).map(([name, member]) => [
-          name,
-          isRecord(member) ? carriedSchema(member) : member,
-        ]),
-      );
-    } else carried[key] = child;
-  }
+  const carried = mapSubschemas(schema, { schema: withServedFormats });
   if (typeof schema.format === 'string') carried[SERVED_FORMAT] = schema.format;
   return carried;
-}
-
-function carriedSchema(schema: unknown): unknown {
-  return isRecord(schema) ? withServedFormats(schema) : schema;
 }
 
 type JsonNode = z.core.JSONSchema.BaseSchema;

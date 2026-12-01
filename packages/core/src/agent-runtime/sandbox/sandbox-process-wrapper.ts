@@ -1,5 +1,6 @@
 import { abortReason } from '../../internal/abort-race';
 import { runNativeCommand } from '../../process/command';
+import { BUBBLEWRAP_ISOLATION_ARGS } from './sandbox-bubblewrap-args';
 import { SandboxError } from './sandbox-contract';
 import {
   buildLinuxBubblewrapCommand,
@@ -55,11 +56,7 @@ export async function probeProcessSandbox(
       const result = await runNativeCommand({
         executable,
         args: [
-          '--unshare-all',
-          '--die-with-parent',
-          '--new-session',
-          '--cap-drop',
-          'ALL',
+          ...BUBBLEWRAP_ISOLATION_ARGS,
           '--ro-bind',
           '/usr',
           '/usr',

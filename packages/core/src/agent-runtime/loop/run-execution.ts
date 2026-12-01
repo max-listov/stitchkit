@@ -4,7 +4,7 @@ import { beginAgentInvocation } from './invocations';
 import { acquireRun, beginRunExecution, type RunAcquisition } from './run-acquisition';
 import type { RunExecutionInput, RunExecutorDependencies } from './run-execution-state';
 import { classifyRunFailure } from './run-failure';
-import { runModelAttempts } from './run-model-attempts';
+import { runModelSteps } from './run-model-steps';
 import { commitRunTerminal, settleStreamOutcome } from './run-terminal';
 import { prepareTurn } from './run-turn-preparation';
 import { closeUnacquiredRun } from './run-unacquired';
@@ -70,7 +70,7 @@ export function createRunExecutor<CONTEXT, TOOLS extends AgentToolSet>(
           );
         }
         const turn = await prepareTurn(execution);
-        await runModelAttempts(execution, turn);
+        await runModelSteps(execution, turn);
         await settleStreamOutcome(execution);
       } catch (error) {
         await classifyRunFailure(execution, error);

@@ -863,7 +863,9 @@ bot.catch(({ error }) => logger.error('Telegram handler failed', { error }))
 const telegram = grammyBotResources({
   bot,
   dependsOn: [database, http],             // what handlers need before the first update
-  configure: () => bot.api.setMyCommands([{ command: 'start', description: 'Start' }]),
+  configure: async () => {
+    await bot.api.setMyCommands([{ command: 'start', description: 'Start' }])
+  },
   onEnded: ({ error }) => stopProcess(error), // see below
 })
 

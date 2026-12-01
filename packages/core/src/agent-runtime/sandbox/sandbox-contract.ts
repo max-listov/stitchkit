@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isLoopbackHostname } from '../../internal/loopback-host';
 import { MAX_TIMER_MS } from '../../internal/timers';
 import type { SandboxCodingBinding } from './sandbox-binding';
 
@@ -10,17 +11,25 @@ export const SandboxNetworkPolicySchema = z.union([
       allow: z.array(
         z
           .object({
-            origin: z.url().refine((value) => {
-              const u = new URL(value);
-              return (
-                ['http:', 'https:'].includes(u.protocol) &&
-                !u.username &&
-                !u.password &&
-                u.pathname === '/' &&
-                !u.search &&
-                !u.hash
-              );
-            }, 'Expected an HTTP origin'),
+            origin: z
+              .url()
+              .refine((value) => {
+                const u = new URL(value);
+                return (
+                  ['http:', 'https:'].includes(u.protocol) &&
+                  !u.username &&
+                  !u.password &&
+                  u.pathname === '/' &&
+                  !u.search &&
+                  !u.hash
+                );
+              }, 'Expected an HTTP origin')
+              // The broker attaches the rule's headers (credentials) and relays the sandbox's
+              // bytes; over plain http: both would cross the network in clear text.
+              .refine((value) => {
+                const u = new URL(value);
+                return u.protocol === 'https:' || isLoopbackHostname(u.hostname);
+              }, 'A brokered origin must use https: unless it names a loopback host (localhost, 127.0.0.0/8, [::1])'),
             headers: z
               .record(
                 z

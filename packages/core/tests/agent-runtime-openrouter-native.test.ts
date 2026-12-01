@@ -1242,6 +1242,8 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       ],
     });
     try {
+      // `url` is the API root a provider `baseUrl` takes, not an endpoint URL.
+      expect(new URL(server.url).pathname).toBe('/v1');
       const driver = openRouterProvider({ apiKey: 'test-key', baseUrl: server.url }).create(
         'demo/m',
       );

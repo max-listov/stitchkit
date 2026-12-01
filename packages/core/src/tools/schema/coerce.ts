@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { setOwnMember } from '../../internal/own-member';
 import { safeJsonParse } from '../../internal/safe-json';
 import { isRecord } from '../../internal/typed';
 import { jsonSchemaObjectCoercionMembers } from './json-schema-origin';
@@ -138,7 +139,8 @@ function coerceValue(
     const shape = base.shape;
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(current)) {
-      out[key] = coerceValue(item, shape[key], [...path, key]);
+      const field = Object.hasOwn(shape, key) ? shape[key] : undefined;
+      setOwnMember(out, key, coerceValue(item, field, [...path, key]));
     }
     return out;
   }

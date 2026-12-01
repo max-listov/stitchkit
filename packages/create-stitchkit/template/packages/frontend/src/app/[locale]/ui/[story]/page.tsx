@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { LocaleSchema } from '@/i18n/locales';
+import { localeParam } from '@/i18n/locale-param';
 import { createPageMetadata } from '@/lib/seo/metadata';
 import { getSeoPage } from '@/lib/seo/pages';
 import { isStoryId, StoryHeader, StoryPage, storyIds } from '../_catalogue';
@@ -16,7 +16,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale, story } = await params;
   if (!isStoryId(story)) notFound();
-  return await createPageMetadata(story, LocaleSchema.parse(locale));
+  return await createPageMetadata(story, localeParam(locale));
 }
 
 export default async function UiStoryPage({
@@ -26,7 +26,7 @@ export default async function UiStoryPage({
 }) {
   const { locale, story } = await params;
   if (!isStoryId(story)) notFound();
-  const metadata = getSeoPage(story, LocaleSchema.parse(locale));
+  const metadata = getSeoPage(story, localeParam(locale));
   return (
     <>
       <StoryHeader

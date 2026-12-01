@@ -1,0 +1,541 @@
+{
+  "source": "https://openrouter.ai/docs/openapi/openapi.yaml",
+  "apiVersion": "1.0.0",
+  "capturedAt": "2026-11-30T11:55:42.831Z",
+  "openReferences": ["CostDetails", "ProviderPreferences", "TraceConfig"],
+  "schemas": {
+    "DecisionsRequest": {
+      "properties": {
+        "assets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/DecisionsImageAsset"
+          },
+          "description": "Images keyed by reference string, as in TypeSafe's API. Write a reference wherever the image belongs in `state`, `instructions`, or `criteria`; every asset must be referenced at least once, or the request fails with `400` naming the unused key. TypeSafe Jev endpoints receive `assets` as written and read a reference as a whole string value or inside longer text. Every other provider has each whole-string reference resolved to an `image_url` part before the request is sent, so it is accepted only where that provider reads `image_url` parts (top-level `state` items), and a reference inside longer text fails with `400`. `image_url` parts and `assets` can be mixed in one request.",
+          "type": "object"
+        },
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "allOf": [
+            {},
+            {
+              "description": "Provider routing preferences for the request."
+            }
+          ]
+        },
+        "questions": {
+          "additionalProperties": {
+            "description": "A Decisions question using a boolean, choice, ordered score, or image bounding-box evaluation.",
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DecisionsNoulQuestion"
+              },
+              {
+                "$ref": "#/$defs/DecisionsChoiceQuestion"
+              },
+              {
+                "$ref": "#/$defs/DecisionsScoreQuestion"
+              },
+              {
+                "$ref": "#/$defs/DecisionsBoxQuestion"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "session_id": {
+          "description": "A unique identifier for grouping related requests (e.g., a conversation or agent workflow). Used for observability grouping in Broadcast and private logging; never sent to the provider. If provided in both the request body and the x-session-id header, the body value takes precedence. Maximum of 256 characters.",
+          "maxLength": 256,
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            {
+              "items": {},
+              "type": "array"
+            }
+          ],
+          "description": "The content to evaluate: a plain string, or a JSON object or array of related context."
+        },
+        "trace": {},
+        "user": {
+          "maxLength": 256,
+          "type": "string"
+        }
+      },
+      "required": ["model", "state", "questions"],
+      "type": "object",
+      "$defs": {
+        "DecisionsImageAsset": {
+          "additionalProperties": false,
+          "description": "An image sent once and referenced by its key in the `assets` map. `data_base64` is the PNG or JPEG file in standard base64 with no `data:` prefix. The multipart `part` field of TypeSafe's API is not accepted.",
+          "properties": {
+            "data_base64": {
+              "minLength": 1,
+              "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+              "type": "string"
+            },
+            "format": {
+              "enum": ["png", "jpg", "jpeg"],
+              "type": "string"
+            },
+            "type": {
+              "enum": ["image"],
+              "type": "string"
+            }
+          },
+          "required": ["format", "data_base64"],
+          "type": "object"
+        },
+        "DecisionsNoulQuestion": {
+          "properties": {
+            "criteria": {
+              "properties": {
+                "false": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "additionalProperties": {},
+                      "type": "object"
+                    },
+                    {
+                      "items": {},
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A plain string, or a JSON object or array of structured guidance."
+                },
+                "true": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "additionalProperties": {},
+                      "type": "object"
+                    },
+                    {
+                      "items": {},
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A plain string, or a JSON object or array of structured guidance."
+                }
+              },
+              "type": "object"
+            },
+            "instructions": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A plain string, or a JSON object or array of structured guidance."
+            },
+            "type": {
+              "enum": ["noul"],
+              "type": "string"
+            }
+          },
+          "required": ["type"],
+          "type": "object"
+        },
+        "DecisionsChoiceQuestion": {
+          "properties": {
+            "criteria": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "additionalProperties": {},
+                    "type": "object"
+                  },
+                  {
+                    "items": {},
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A plain string, or a JSON object or array of structured guidance."
+              },
+              "type": "object"
+            },
+            "instructions": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A plain string, or a JSON object or array of structured guidance."
+            },
+            "type": {
+              "enum": ["choice"],
+              "type": "string"
+            }
+          },
+          "required": ["type", "criteria"],
+          "type": "object"
+        },
+        "DecisionsScoreQuestion": {
+          "properties": {
+            "criteria": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "additionalProperties": {},
+                    "type": "object"
+                  },
+                  {
+                    "items": {},
+                    "type": "array"
+                  }
+                ],
+                "description": "A plain string, or a JSON object or array of structured guidance."
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "instructions": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A plain string, or a JSON object or array of structured guidance."
+            },
+            "type": {
+              "enum": ["score"],
+              "type": "string"
+            }
+          },
+          "required": ["type", "criteria"],
+          "type": "object"
+        },
+        "DecisionsBoxQuestion": {
+          "description": "Finds one target in an image in `state` and answers with one bounding box (`top`, `bottom`, `left`, `right` as fractions of the image). Served by TypeSafe Jev endpoints only; every other provider rejects a box question with `400` before anything is sent upstream.",
+          "properties": {
+            "instructions": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                }
+              ],
+              "description": "A description of the target to find, naming the image in `state` it is in; not a command, and no `criteria`."
+            },
+            "type": {
+              "enum": ["box"],
+              "type": "string"
+            }
+          },
+          "required": ["type", "instructions"],
+          "type": "object"
+        }
+      }
+    },
+    "DecisionsResponse": {
+      "properties": {
+        "annotations": {
+          "description": "Sources for the request as a whole, when the provider returns them. Not attributed to individual answers.",
+          "items": {
+            "$ref": "#/$defs/DecisionsUrlCitationAnnotation"
+          },
+          "type": "array"
+        },
+        "answers": {
+          "additionalProperties": {
+            "description": "A Decisions answer using a boolean, choice, score, or image bounding-box evaluation, or a refusal of that question.",
+            "oneOf": [
+              {
+                "$ref": "#/$defs/DecisionsNoulAnswer"
+              },
+              {
+                "$ref": "#/$defs/DecisionsChoiceAnswer"
+              },
+              {
+                "$ref": "#/$defs/DecisionsScoreAnswer"
+              },
+              {
+                "$ref": "#/$defs/DecisionsBoxAnswer"
+              },
+              {
+                "$ref": "#/$defs/DecisionsRefusalAnswer"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "usage": {
+          "properties": {
+            "cost": {
+              "description": "What OpenRouter charges for the request, in credits. On a BYOK request this is the OpenRouter fee only.",
+              "format": "double",
+              "type": "number"
+            },
+            "cost_details": {},
+            "input_tokens": {
+              "type": "integer"
+            },
+            "input_tokens_details": {
+              "$ref": "#/$defs/DecisionsUsageInputTokensDetails"
+            },
+            "is_byok": {
+              "description": "Whether a request was made using a Bring Your Own Key configuration",
+              "type": "boolean"
+            },
+            "output_tokens": {
+              "type": "integer"
+            }
+          },
+          "required": ["input_tokens", "output_tokens"],
+          "type": "object"
+        }
+      },
+      "required": ["model", "answers", "usage"],
+      "type": "object",
+      "$defs": {
+        "DecisionsUrlCitationAnnotation": {
+          "description": "A web source the provider used for this request. Applies to the whole request, not to a specific answer.",
+          "properties": {
+            "type": {
+              "enum": ["url_citation"],
+              "type": "string"
+            },
+            "url_citation": {
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": ["url"],
+              "type": "object"
+            }
+          },
+          "required": ["type", "url_citation"],
+          "type": "object"
+        },
+        "DecisionsNoulAnswer": {
+          "properties": {
+            "confidence": {
+              "format": "double",
+              "type": "number"
+            },
+            "noul": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": {
+              "enum": ["noul"],
+              "type": "string"
+            }
+          },
+          "required": ["type", "noul"],
+          "type": "object"
+        },
+        "DecisionsChoiceAnswer": {
+          "properties": {
+            "choice": {
+              "type": "string"
+            },
+            "confidence": {
+              "format": "double",
+              "type": "number"
+            },
+            "probabilities": {
+              "additionalProperties": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": {
+              "enum": ["choice"],
+              "type": "string"
+            }
+          },
+          "required": ["type", "choice"],
+          "type": "object"
+        },
+        "DecisionsScoreAnswer": {
+          "properties": {
+            "confidence": {
+              "format": "double",
+              "type": "number"
+            },
+            "legend": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "additionalProperties": {},
+                    "type": "object"
+                  },
+                  {
+                    "items": {},
+                    "type": "array"
+                  }
+                ],
+                "description": "A plain string, or a JSON object or array of structured guidance."
+              },
+              "type": "object"
+            },
+            "probabilities": {
+              "additionalProperties": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "score": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": {
+              "enum": ["score"],
+              "type": "string"
+            }
+          },
+          "required": ["type", "score"],
+          "type": "object"
+        },
+        "DecisionsBoxAnswer": {
+          "properties": {
+            "box": {
+              "properties": {
+                "bottom": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "left": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "right": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "top": {
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": ["top", "bottom", "left", "right"],
+              "type": "object"
+            },
+            "confidence": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": {
+              "enum": ["box"],
+              "type": "string"
+            }
+          },
+          "required": ["type", "box"],
+          "type": "object"
+        },
+        "DecisionsRefusalAnswer": {
+          "description": "The provider declined to answer this question; no value or probabilities are returned. Other questions in the same request can still have answers.",
+          "properties": {
+            "type": {
+              "enum": ["refusal"],
+              "type": "string"
+            }
+          },
+          "required": ["type"],
+          "type": "object"
+        },
+        "DecisionsUsageInputTokensDetails": {
+          "description": "Of `input_tokens`, those the provider served from its prompt cache.",
+          "properties": {
+            "cached_tokens": {
+              "type": "integer"
+            }
+          },
+          "required": ["cached_tokens"],
+          "type": "object"
+        }
+      }
+    }
+  }
+}

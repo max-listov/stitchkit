@@ -9,7 +9,7 @@
  * `setRequestDimensions`.
  */
 import type { TransportSource } from '../contract/define';
-import { getClientInfo, resolveSocketIp } from '../internal/request';
+import { type ClientIpOptions, getClientInfo, resolveSocketIp } from '../internal/request';
 import { isUnsafeKey } from '../internal/safe-json';
 import { isRecord } from '../internal/typed';
 import { resolveTraceContext, type TraceContext } from './trace';
@@ -230,10 +230,10 @@ export function setRequestError(error: {
 /** Options for `wrapInRequestContext`. */
 export interface WrapRequestContextOptions {
   /**
-   * Trust `x-forwarded-for` for the client IP — enable only behind a proxy
-   * that rewrites it. Default `false`: the real socket peer IP is used.
+   * Read the client IP from `x-forwarded-for` behind proxies you run — the
+   * same policy as `HandlerConfig.trustProxy`. Unset: the real socket peer.
    */
-  trustProxy?: boolean;
+  trustProxy?: ClientIpOptions['trustProxy'];
 }
 
 /**

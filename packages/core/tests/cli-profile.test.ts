@@ -8,7 +8,7 @@
  * second appears, with nothing in the output to say so.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -93,7 +93,9 @@ describe('a named profile is never substituted', () => {
   test('a world-readable profile is refused, with the command that fixes it', () => {
     const store = storeIn();
     const path = store.pathFor('dev');
-    writeFileSync(path, JSON.stringify(DEV), { mode: 0o644 });
+    writeFileSync(path, JSON.stringify(DEV));
+    // Explicit: `writeFileSync`'s mode is masked by the umask, and a umask of 077 leaves 0600.
+    chmodSync(path, 0o644);
     expect(() => store.read('dev')).toThrow(/chmod 600/);
   });
 

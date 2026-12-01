@@ -578,10 +578,14 @@ describe('scaffoldProject', () => {
     });
 
     const manifest = JSON.parse(await readFile(join(destination, 'package.json'), 'utf8'));
+    const template = JSON.parse(await readFile(join(templateRoot, 'package.json'), 'utf8'));
     // No workspace, so no catalog: Bun reads one only in a workspace root.
     expect(manifest).toMatchObject({
       name: 'terminal-agent',
-      dependencies: { stitchkit: '^0.68.6', 'stitchkit-tui': '^0.5.7' },
+      dependencies: {
+        stitchkit: '^0.68.6',
+        'stitchkit-tui': template.catalog['stitchkit-tui'],
+      },
     });
     expect(manifest.catalog).toBeUndefined();
     expect(await Bun.file(join(destination, 'bun.lock')).exists()).toBeFalse();

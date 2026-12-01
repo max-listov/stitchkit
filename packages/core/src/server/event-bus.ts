@@ -132,7 +132,7 @@ export function createEventBus<M extends Record<string, unknown> = DefaultEventM
         `[stitchkit] event bus: ${verb}("${event}") needs declared topics — pass \`topics\` from defineEvents. Its delivery deadline and undecided outcome come from the declaration, and neither has a default.`,
       );
     }
-    const topic = Reflect.get(declared, event) as EventTopicDeclaration | undefined;
+    const topic = Object.hasOwn(declared, event) ? declared[event] : undefined;
     if (topic === undefined) {
       throw new Error(
         `[stitchkit] event bus: "${event}" is not a declared topic. Declared: ${Object.keys(declared).join(', ') || '(none)'}.`,
@@ -250,10 +250,13 @@ export function createEventBus<M extends Record<string, unknown> = DefaultEventM
         : { outcome: 'deny', reason: 'no listener claimed this event' };
     },
 
+    // Boundary: one subscription table holds every topic's handlers, so it stores them
+    // as handlers of `unknown`; `emit` hands each only the payload typed `M[K]` for its key.
     on<K extends keyof M & string>(event: K, handler: EventHandler<M[K]>) {
       return add(event, handler as EventHandler, false);
     },
 
+    // Boundary: the same table as `on`.
     once<K extends keyof M & string>(event: K, handler: EventHandler<M[K]>) {
       return add(event, handler as EventHandler, true);
     },

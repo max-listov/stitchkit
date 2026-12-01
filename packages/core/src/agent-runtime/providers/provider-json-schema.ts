@@ -1,8 +1,9 @@
+import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 import {
-  SCHEMA_KEYWORDS,
-  SCHEMA_LIST_KEYWORDS,
-  SCHEMA_MAP_KEYWORDS,
+  eachSubschema,
+  mapSubschemaValue,
+  type SubschemaRewrite,
 } from '../../json-schema/keywords';
 import {
   encodePointerSegment,
@@ -11,10 +12,6 @@ import {
   stripWithSchema,
   unwrapSingletonAllOf,
 } from './provider-json-schema-strip';
-
-const SINGLE_SUBSCHEMA_KEYWORDS: ReadonlySet<string> = new Set(SCHEMA_KEYWORDS);
-const LIST_SUBSCHEMA_KEYWORDS: ReadonlySet<string> = new Set(SCHEMA_LIST_KEYWORDS);
-const MAP_SUBSCHEMA_KEYWORDS: ReadonlySet<string> = new Set(SCHEMA_MAP_KEYWORDS);
 
 const OPENAI_UNSUPPORTED_KEYWORDS = new Set(['propertyNames', '$schema', 'examples']);
 
@@ -37,74 +34,8 @@ const ANTHROPIC_STRIP_TO_DESCRIPTION = new Set([
 
 const REGEX_LOOKAROUND = /\(\?[=!<]/u;
 
-function cloneJsonValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(cloneJsonValue);
-  if (!isRecord(value)) return value;
-  const copy: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(value)) copy[key] = cloneJsonValue(entry);
-  return copy;
-}
-
-/**
- * Transform one schema keyword's value using the canonical structural allowlist:
- * recurse only into subschema slots; preserve map keys and literal data keywords verbatim.
- */
-function mapSubschemaEntry(
-  key: string,
-  entry: unknown,
-  visit: (node: unknown) => unknown,
-): unknown {
-  if (SINGLE_SUBSCHEMA_KEYWORDS.has(key)) {
-    if (Array.isArray(entry)) return entry.map(visit);
-    return isRecord(entry) ? visit(entry) : cloneJsonValue(entry);
-  }
-  if (LIST_SUBSCHEMA_KEYWORDS.has(key) && Array.isArray(entry)) {
-    return entry.map(visit);
-  }
-  if (MAP_SUBSCHEMA_KEYWORDS.has(key) && isRecord(entry)) {
-    const mapped: Record<string, unknown> = {};
-    for (const [entryKey, entrySchema] of Object.entries(entry)) {
-      mapped[entryKey] = isRecord(entrySchema)
-        ? visit(entrySchema)
-        : cloneJsonValue(entrySchema);
-    }
-    return mapped;
-  }
-  if (key === 'dependencies' && isRecord(entry)) {
-    const mapped: Record<string, unknown> = {};
-    for (const [depKey, depValue] of Object.entries(entry)) {
-      mapped[depKey] = isRecord(depValue) ? visit(depValue) : cloneJsonValue(depValue);
-    }
-    return mapped;
-  }
-  return cloneJsonValue(entry);
-}
-
-/** Visit every structural subschema child of `node`, skipping literal data keywords and map keys. */
-function eachSubschemaChild(
-  node: Record<string, unknown>,
-  skipDefContainers: boolean,
-  visit: (child: unknown) => void,
-): void {
-  for (const [key, entry] of Object.entries(node)) {
-    if (skipDefContainers && (key === '$defs' || key === 'definitions')) continue;
-    if (SINGLE_SUBSCHEMA_KEYWORDS.has(key)) {
-      if (Array.isArray(entry)) {
-        for (const item of entry) visit(item);
-      } else {
-        visit(entry);
-      }
-    } else if (LIST_SUBSCHEMA_KEYWORDS.has(key) && Array.isArray(entry)) {
-      for (const item of entry) visit(item);
-    } else if (MAP_SUBSCHEMA_KEYWORDS.has(key) && isRecord(entry)) {
-      for (const child of Object.values(entry)) visit(child);
-    } else if (key === 'dependencies' && isRecord(entry)) {
-      for (const child of Object.values(entry)) {
-        if (isRecord(child)) visit(child);
-      }
-    }
-  }
-}
+const isDefinitionMap = (keyword: string): boolean =>
+  keyword === '$defs' || keyword === 'definitions';
 
 function flattenStrictAnyOf(branches: readonly unknown[]): unknown[] {
   const flat: unknown[] = [];
@@ -175,10 +106,13 @@ function closeStrictObjectJsonSchema(out: Record<string, unknown>): void {
     const allKeys = Object.keys(out.properties);
     for (const propKey of allKeys) {
       const propSchema = out.properties[propKey];
-      nextProperties[propKey] =
+      setOwnMember(
+        nextProperties,
+        propKey,
         !existingRequired.has(propKey) && isRecord(propSchema)
           ? makeStrictNullable(propSchema)
-          : propSchema;
+          : propSchema,
+      );
     }
     out.properties = nextProperties;
     out.required = allKeys;
@@ -205,8 +139,13 @@ export function normalizeOpenAiJsonSchema(
   schema: Record<string, unknown>,
   strict: boolean,
 ): Record<string, unknown> {
-  const visitSchema = (value: unknown): unknown => {
-    if (!isRecord(value)) return cloneJsonValue(value);
+  const rewrite: SubschemaRewrite = {
+    schema: (node) => visitSchema(node),
+    literal: structuredClone,
+  };
+  const branchOf = (branch: unknown): unknown =>
+    isRecord(branch) ? visitSchema(branch) : structuredClone(branch);
+  const visitSchema = (value: Record<string, unknown>): Record<string, unknown> => {
     const unwrapped = unwrapSingletonAllOf(value);
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(unwrapped)) {
@@ -215,19 +154,18 @@ export function normalizeOpenAiJsonSchema(
         continue;
       }
       if (strict && (key === 'oneOf' || key === 'anyOf') && Array.isArray(entry)) {
-        const mapped = flattenStrictAnyOf(entry.map(visitSchema));
+        const mapped = flattenStrictAnyOf(entry.map(branchOf));
         out.anyOf = Array.isArray(out.anyOf) ? [...out.anyOf, ...mapped] : mapped;
         continue;
       }
-      out[key] = mapSubschemaEntry(key, entry, visitSchema);
+      setOwnMember(out, key, mapSubschemaValue(key, entry, rewrite));
     }
     if (strict && isObjectSchemaType(out.type)) {
       closeStrictObjectJsonSchema(out);
     }
     return out;
   };
-  const normalized = visitSchema(schema);
-  return isRecord(normalized) ? normalized : {};
+  return visitSchema(schema);
 }
 
 /**
@@ -266,7 +204,11 @@ function assertNoRecursiveRefs(root: Record<string, unknown>): void {
         visited.add(ref);
       }
     }
-    eachSubschemaChild(node, skipDefContainers, (child) => walk(child, false));
+    eachSubschema(
+      node,
+      (child) => walk(child, false),
+      skipDefContainers ? isDefinitionMap : undefined,
+    );
   };
 
   walk(root, true);
@@ -303,8 +245,13 @@ export function prepareAnthropicJsonSchema(
 ): Record<string, unknown> {
   assertNoRecursiveRefs(schema);
 
-  const visitSchema = (value: unknown): unknown => {
-    if (!isRecord(value)) return cloneJsonValue(value);
+  const rewrite: SubschemaRewrite = {
+    schema: (node) => visitSchema(node),
+    literal: structuredClone,
+  };
+  const branchOf = (branch: unknown): unknown =>
+    isRecord(branch) ? visitSchema(branch) : structuredClone(branch);
+  const visitSchema = (value: Record<string, unknown>): Record<string, unknown> => {
     const unwrapped = unwrapSingletonAllOf(value);
     const out: Record<string, unknown> = {};
     const constraintNotes: string[] = [];
@@ -315,11 +262,11 @@ export function prepareAnthropicJsonSchema(
         continue;
       }
       if ((key === 'oneOf' || key === 'anyOf') && Array.isArray(entry)) {
-        const mapped = flattenStrictAnyOf(entry.map(visitSchema));
+        const mapped = flattenStrictAnyOf(entry.map(branchOf));
         out.anyOf = Array.isArray(out.anyOf) ? [...out.anyOf, ...mapped] : mapped;
         continue;
       }
-      out[key] = mapSubschemaEntry(key, entry, visitSchema);
+      setOwnMember(out, key, mapSubschemaValue(key, entry, rewrite));
     }
     if (constraintNotes.length > 0) {
       const existing = typeof out.description === 'string' ? out.description : '';
@@ -336,6 +283,5 @@ export function prepareAnthropicJsonSchema(
     }
     return out;
   };
-  const prepared = visitSchema(schema);
-  return isRecord(prepared) ? prepared : {};
+  return visitSchema(schema);
 }

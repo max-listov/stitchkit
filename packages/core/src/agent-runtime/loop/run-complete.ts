@@ -1,53 +1,36 @@
 import type { z } from 'zod';
 import {
-  type AgentInstructions,
   type AgentModelMessage,
   type AgentModelResponseFormat,
   AgentModelResponseFormatSchema,
-  normalizeAgentInstructions,
 } from '../../agent-parts/model';
 import { assertTimerMs } from '../../internal/deadline';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import { isRecord } from '../../internal/typed';
-import {
-  SCHEMA_KEYWORDS,
-  SCHEMA_LIST_KEYWORDS,
-  SCHEMA_MAP_KEYWORDS,
-} from '../../json-schema/keywords';
+import { mapSubschemas } from '../../json-schema/keywords';
 import { type AgentToolSet, zodToAgentInputJsonSchema } from '../../tools/agent-tools';
-import type { AgentModelRequest, AgentModelToolSpec } from '../providers/models-driver';
-import type { AgentPrepareStepResult, AgentStepResult } from '../providers/models-driver-step';
-import { AgentProviderStreamCutError } from '../providers/provider-failure';
+import type { AgentStepResult } from '../providers/models-driver-step';
 import { stripStrictOptionalNulls } from '../providers/provider-json-schema';
 import { isObjectSchemaType } from '../providers/provider-json-schema-strip';
 import { addUsage } from '../runtime-internals';
 import type { AgentUsage } from '../schemas';
 import { statedUsage, unknownUsage } from '../schemas-usage-state';
-import { chainRepairHooks, deferredToolRepair } from './deferred-tools-internal';
-import { markProviderOrigin } from './provider-origin';
 import { assertAgentRetryPolicy } from './retry-policy';
-import { runStepModelCallWithRetry } from './run-complete-retry';
+import { createStandaloneStepPort, type EmitCompletePart } from './run-complete-port';
 import { createCompleteTextStream } from './run-complete-stream';
 import {
   type AgentCompleteStopPolicy,
   AgentStructuredOutputError,
   type CompleteObjectInput,
   type CompleteObjectResult,
-  type CompleteStreamPart,
   type CompleteTextInput,
   type CompleteTextResult,
   type CompleteTextStream,
+  type StreamCompleteInput,
 } from './run-complete-types';
 import { assertStandaloneStepBarriers } from './run-step-barriers';
-import {
-  assembleStepResult,
-  buildActiveToolSpecs,
-  buildStepTimings,
-  isStepUnsafeForClientTools,
-  mergeStepCallSettings,
-} from './run-step-helpers';
-import { executeStepToolCalls } from './run-tool-executor';
-import { emptyStepToolExecutionResult } from './run-tool-slots';
+import { initialStepLoopState, runModelStepLoop } from './run-step-loop';
+import { resolveIdleTimeoutMs } from './run-step-port';
 
 function resolveInitialMessages(input: {
   readonly prompt?: string;
@@ -72,49 +55,6 @@ function assertCompleteStopPolicies(
     }
     names.add(policy.name);
   }
-}
-
-type EmitCompletePart = (
-  part: CompleteStreamPart,
-  waitSignal?: AbortSignal,
-) => void | Promise<void>;
-
-function buildCompleteStepRequest<TOOLS extends AgentToolSet>(params: {
-  readonly input: CompleteTextInput<TOOLS>;
-  readonly prepared: AgentPrepareStepResult<TOOLS> | undefined;
-  readonly stepInstructions: AgentInstructions;
-  readonly currentMessages: readonly AgentModelMessage[];
-  readonly specs: readonly AgentModelToolSpec[];
-  readonly defaultConversationId: string;
-  readonly callId: string;
-  readonly stepNumber: number;
-}): AgentModelRequest {
-  const { input, prepared, stepInstructions, currentMessages, specs } = params;
-  const toolChoice = prepared?.toolChoice ?? input.toolChoice;
-  const responseFormat = prepared?.responseFormat ?? input.responseFormat;
-  const cacheControl = prepared?.cacheControl ?? input.cacheControl;
-  const providerOptions = prepared?.providerOptions ?? input.providerOptions;
-  const headers = prepared?.headers ?? input.headers;
-  return {
-    instructions: normalizeAgentInstructions(stepInstructions),
-    messages: currentMessages,
-    tools: specs,
-    ...(toolChoice !== undefined && { toolChoice }),
-    ...(responseFormat !== undefined && { responseFormat }),
-    ...(cacheControl !== undefined && { cacheControl }),
-    settings: mergeStepCallSettings(input.settings, prepared),
-    ...(providerOptions !== undefined && { providerOptions }),
-    ...(headers !== undefined && { headers }),
-    correlation: {
-      conversationId: params.defaultConversationId,
-      ...(input.correlation?.runId !== undefined && { runId: input.correlation.runId }),
-      ...(input.correlation?.invocationId !== undefined && {
-        invocationId: input.correlation.invocationId,
-      }),
-      attemptId: input.correlation?.attemptId ?? params.callId,
-      step: params.stepNumber,
-    },
-  };
 }
 
 async function finalizeCompleteResult(params: {
@@ -170,163 +110,34 @@ async function runCompleteLoop<TOOLS extends AgentToolSet>(
   emitPart: EmitCompletePart | undefined,
   effectiveSignal: AbortSignal | undefined,
 ): Promise<CompleteTextResult> {
-  const tools = input.tools;
-  const declaredTools = tools ? Object.keys(tools) : [];
-  const repairToolCall = chainRepairHooks(input.repairToolCall, deferredToolRepair(tools));
+  const declaredTools = input.tools ? Object.keys(input.tools) : [];
   const maxSteps = input.maxSteps ?? (declaredTools.length > 0 ? 10 : 1);
   assertPositiveSafeInteger('completeText.maxSteps', maxSteps, RangeError);
-  assertTimerMs('completeText.idleTimeoutMs', input.idleTimeoutMs);
+  const idleTimeoutMs = resolveIdleTimeoutMs(input.idleTimeoutMs);
+  assertTimerMs('completeText.idleTimeoutMs', idleTimeoutMs);
   if (input.retry) assertAgentRetryPolicy('completeText.retry', input.retry);
   assertCompleteStopPolicies(input.stopPolicies);
   assertStandaloneStepBarriers(input.stepBarriers);
 
   const initialMessages = resolveInitialMessages(input);
-  const initialInstructions: AgentInstructions = input.instructions ?? '';
-  const defaultConversationId = input.correlation?.conversationId ?? crypto.randomUUID();
-
-  let currentMessages: AgentModelMessage[] = [...initialMessages];
-  let carriedInstructions: AgentInstructions = initialInstructions;
-  const responseMessages: AgentModelMessage[] = [];
-  const steps: AgentStepResult[] = [];
-  let totalUsage: AgentUsage | undefined;
-  let stoppedByPolicy: string | undefined;
-
-  for (let stepNumber = 0; stepNumber < maxSteps; stepNumber += 1) {
-    effectiveSignal?.throwIfAborted();
-    const prepared =
-      (await input.prepareStep?.({
-        stepNumber,
-        steps,
-        messages: currentMessages,
-        responseMessages,
-        initialMessages,
-        initialInstructions,
-        instructions: carriedInstructions,
-        driver: input.driver,
-        activeTools: declaredTools,
-      })) ?? undefined;
-
-    currentMessages = [...(prepared?.messages ?? currentMessages)];
-    if (prepared?.instructions !== undefined) {
-      carriedInstructions = prepared.instructions;
-    }
-    const stepInstructions = prepared?.instructions ?? carriedInstructions;
-    const { activeNames, specs } = tools
-      ? buildActiveToolSpecs(tools, prepared?.activeTools)
-      : { activeNames: [], specs: [] };
-    const effectiveDriver = prepared?.driver ?? input.driver;
-    const callId = crypto.randomUUID();
-    const request = buildCompleteStepRequest({
-      input,
-      prepared,
-      stepInstructions,
-      currentMessages,
-      specs,
-      defaultConversationId,
-      callId,
-      stepNumber,
-    });
-
-    const callOutcome = await runStepModelCallWithRetry({
-      driver: effectiveDriver,
-      request,
-      signal: effectiveSignal,
-      idleTimeoutMs: input.idleTimeoutMs,
-      retry: input.retry,
-      onAttemptDiscarded: input.onAttemptDiscarded,
-      onPart: emitPart,
-      priorUsage: totalUsage,
-    });
-    if (callOutcome.discardedUsage !== undefined) {
-      totalUsage = addUsage(totalUsage, callOutcome.discardedUsage);
-    }
-
-    const { consumed, stepStartedAt, responseFinishedAt } = callOutcome;
-    const finishPart = consumed.finishPart;
-    if (!finishPart) {
-      throw markProviderOrigin(
-        new AgentProviderStreamCutError('Provider stream ended without a finish event', {
-          provider: effectiveDriver.provider,
-        }),
-      );
-    }
-
-    const unsafeForClientTools = isStepUnsafeForClientTools(
-      finishPart.finishReason,
-      consumed.sawErrorPart,
-    );
-    const toolStartedAt = performance.now();
-    const toolExecution =
-      unsafeForClientTools || !tools
-        ? emptyStepToolExecutionResult()
-        : await executeStepToolCalls({
-            stepNumber,
-            rawCalls: consumed.rawToolCalls,
-            tools,
-            activeTools: activeNames,
-            repairToolCall,
-            instructions: request.instructions,
-            messages: currentMessages,
-            signal: effectiveSignal ?? new AbortController().signal,
-            mode: {
-              kind: 'standalone',
-              stepBarriers: input.stepBarriers,
-              beforeStepToolCalls: input.beforeStepToolCalls,
-              ...(emitPart !== undefined && { onPart: emitPart }),
-            },
-          });
-    const stepFinishedAt = performance.now();
-    const toolExecutionMs =
-      unsafeForClientTools || !tools ? 0 : Math.max(0, stepFinishedAt - toolStartedAt);
-    const timings = buildStepTimings({
-      stepStartedAt,
-      responseFinishedAt,
-      stepFinishedAt,
-      firstOutputAt: consumed.firstOutputAt,
-      toolExecutionMs,
-      outputChunkTimestamps: consumed.outputChunkTimestamps,
-    });
-
-    const stepUsage = statedUsage(finishPart.usage);
-    totalUsage = addUsage(totalUsage, stepUsage);
-    const { stepResponseMessages, stepResult } = assembleStepResult({
-      stepNumber,
-      callId,
-      model: { provider: effectiveDriver.provider, modelId: effectiveDriver.modelId },
-      consumed,
-      finishPart,
-      toolExecution,
-      timings,
-      stepUsage,
-    });
-    currentMessages = [...currentMessages, ...stepResponseMessages];
-    responseMessages.push(...stepResponseMessages);
-    steps.push(stepResult);
-    await emitPart?.({ type: 'finish-step', step: stepResult }, effectiveSignal);
-    await input.onStepFinish?.(stepResult);
-
-    const canContinue =
-      !unsafeForClientTools &&
-      toolExecution.clientToolCallCount > 0 &&
-      toolExecution.settledClientToolCount === toolExecution.clientToolCallCount;
-    if (!canContinue) break;
-
-    let halted = false;
-    for (const policy of input.stopPolicies ?? []) {
-      if (await policy.when({ steps })) {
-        stoppedByPolicy = policy.name;
-        halted = true;
-        break;
-      }
-    }
-    if (halted) break;
-  }
-
+  const { port, stoppedByPolicy } = createStandaloneStepPort({
+    input,
+    initialMessages,
+    maxSteps,
+    idleTimeoutMs,
+    emitPart,
+    callerSignal: effectiveSignal,
+  });
+  const state = initialStepLoopState(initialMessages, port.initialInstructions);
+  await runModelStepLoop(port, state);
   return finalizeCompleteResult({
-    steps,
-    responseMessages,
-    totalUsage,
-    stoppedByPolicy,
+    steps: state.steps,
+    responseMessages: state.responseMessages,
+    totalUsage:
+      state.discardedUsage !== undefined
+        ? addUsage(state.stepUsage, state.discardedUsage)
+        : state.stepUsage,
+    stoppedByPolicy: stoppedByPolicy(),
     emitPart,
     effectiveSignal,
   });
@@ -351,34 +162,13 @@ export async function completeText<TOOLS extends AgentToolSet = AgentToolSet>(
  * backpressure queue and resolves `result` upon settlement.
  */
 export function streamComplete<TOOLS extends AgentToolSet = AgentToolSet>(
-  input: CompleteTextInput<TOOLS>,
+  input: StreamCompleteInput<TOOLS>,
 ): CompleteTextStream {
   return createCompleteTextStream(input, runCompleteLoop);
 }
 
-function closeStrictObjectNodes(value: unknown): unknown {
-  if (!isRecord(value)) return value;
-  const out: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (SCHEMA_KEYWORDS.includes(key)) {
-      out[key] = Array.isArray(entry)
-        ? entry.map(closeStrictObjectNodes)
-        : closeStrictObjectNodes(entry);
-    } else if (SCHEMA_LIST_KEYWORDS.includes(key) && Array.isArray(entry)) {
-      out[key] = entry.map(closeStrictObjectNodes);
-    } else if (
-      (SCHEMA_MAP_KEYWORDS.includes(key) || key === 'dependencies') &&
-      isRecord(entry)
-    ) {
-      const mapped: Record<string, unknown> = {};
-      for (const [subKey, subEntry] of Object.entries(entry)) {
-        mapped[subKey] = isRecord(subEntry) ? closeStrictObjectNodes(subEntry) : subEntry;
-      }
-      out[key] = mapped;
-    } else {
-      out[key] = entry;
-    }
-  }
+function closeStrictObjectNodes(node: Record<string, unknown>): Record<string, unknown> {
+  const out = mapSubschemas(node, { schema: closeStrictObjectNodes });
   if (
     isObjectSchemaType(out.type) &&
     isRecord(out.properties) &&
@@ -409,7 +199,7 @@ export async function completeObject<
   const responseFormat: AgentModelResponseFormat = AgentModelResponseFormatSchema.parse({
     type: 'json-schema',
     name: schemaName ?? 'output',
-    schema: isRecord(wireSchema) ? wireSchema : jsonSchema,
+    schema: wireSchema,
     ...(schemaDescription !== undefined && { description: schemaDescription }),
     strict: effectiveStrict,
   });

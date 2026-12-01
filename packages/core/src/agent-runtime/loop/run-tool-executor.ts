@@ -21,10 +21,10 @@ import {
   type CallSlotResult,
   createCallSlotResult,
   preflightStandaloneApprovals,
-  type RawProviderToolCall,
   runSingleToolExecution,
   type StepExecutionCollector,
 } from './run-tool-call';
+import type { RawProviderToolCall } from './run-tool-call-input';
 import {
   collectStepToolExecutionResult,
   createDurableStepToolEventSink,

@@ -430,7 +430,9 @@ never runs.
 - **It does not gate operations.** "Only from this machine" is a property of an
   operation, and an operation is known after routing, not before it. Write it as
   an auth rule over `ctx.ipAddress` — `isLoopbackAddress` is exported for
-  exactly that — where it composes with your other rules.
+  exactly that — where it composes with your other rules. Behind a proxy on the
+  same host every peer is loopback: resolve the visitor with `trustProxy` first
+  ([server guide](./server.md#client-ip-behind-a-proxy)).
 - **It does not re-check an open connection.** Both lanes check at admission.
 - **It does not see an `OPTIONS` preflight** when `cors` is configured; that is
   answered earlier. The preflight carries no operation and no body, and the

@@ -1,5 +1,337 @@
 # Upgrading stitchkit
 
+## Unreleased migration: trusted-proxy-chain
+
+**Who must act:** applications passing `trustProxy` to `createServer`, `createHandler`, `serveNode`, `wrapInRequestContext`, `extractIp` or `getClientInfo`.
+
+`trustProxy: true` believed the leftmost `x-forwarded-for` entry, which the client writes, so any visitor could claim `127.0.0.1` and pass a loopback rule. `trustProxy` now names the proxies you run; the client IP is read from the right, past every trusted proxy, and only when the socket peer is one of them:
+
+```ts
+// Before
+createServer({ trustProxy: true, services })
+
+// After — nginx on this host appends with $proxy_add_x_forwarded_for
+import { isLoopbackAddress } from 'stitchkit/server'
+createServer({ trustProxy: { trustedPeer: isLoopbackAddress }, services })
+```
+
+For proxies on an internal network, pass a predicate over their addresses (`(address) => address.startsWith('10.0.')`, or a CIDR check). The proxy must append to `X-Forwarded-For`; `x-real-ip` is no longer read.
+
+Inside a handler, read `ctx.ipAddress` — the framework already resolved it with the server's policy. Outside one, `extractIp` / `getClientInfo` need the real peer; without `socketIp` the header is ignored and the address is `''`:
+
+```ts
+// Before
+getClientInfo(req, { trustProxy: true })
+
+// After
+getClientInfo(req, { trustProxy: { trustedPeer: isLoopbackAddress }, socketIp: resolveSocketIp(req, server) })
+```
+
+`wrapInRequestContext(fetch, { trustProxy: { trustedPeer } })` takes the same policy.
+
+## Unreleased migration: json-body-default-limit
+
+**Who must act:** applications whose endpoints accept JSON request bodies larger than 1 MiB without setting `maxJsonBodyBytes`.
+
+An unset `maxJsonBodyBytes` used to mean "read the whole body", which let any client make the server buffer a body of its chosen size. It now means 1 MiB; a larger body is a `400 BAD_REQUEST` before the handler runs. Declare the size an endpoint really accepts:
+
+```ts
+// Before: no limit, any size accepted
+importItems: { method: 'POST', path: '/import', desc: 'Import items', input: ImportSchema, output: ResultSchema }
+
+// After: the endpoint names its ceiling (or set it once on createServer / createHandler)
+importItems: { method: 'POST', path: '/import', desc: 'Import items', input: ImportSchema, output: ResultSchema, maxJsonBodyBytes: 8 * 1024 * 1024 }
+```
+
+A route value wins over the handler value. Uploads belong in `multipart`, which has its own per-file limits.
+
+## Unreleased migration: validation-error-is-input-only
+
+**Who must act:** applications whose handlers throw a `ZodError` to refuse the caller's input, and applications whose own `onError` checks `instanceof ZodError`.
+
+`VALIDATION_ERROR` 400 now comes only from the contract boundary — the endpoint's `params`, `input` and multipart fields. A `ZodError` thrown by handler code is answered as `INTERNAL_SERVER_ERROR` 500, because it is usually the server's own schema failing on an upstream answer or a stored row, and its paths are internal. To refuse the caller from inside a handler, say so:
+
+```ts
+// Before: a ZodError thrown here became a 400
+const extra = ExtraSchema.parse(input.extra)
+
+// After
+const parsed = ExtraSchema.safeParse(input.extra)
+if (!parsed.success) badRequest('extra is invalid', { issues: zodIssues(parsed.error) })
+```
+
+A bespoke `onError` receives invalid input as an `AppError`, with the `ZodError` as `cause`:
+
+```ts
+// Before
+if (error instanceof ZodError) return validationFailed(zodIssues(error))
+
+// After
+if (AppError.is(error) && error.code === 'VALIDATION_ERROR') return validationFailed(error.details?.issues)
+```
+
+## Unreleased migration: safe-auth-defaults
+
+**Who must act:** applications serving files whose names start with a dot through `staticRoute`, verifying JWTs that carry no `exp` with `verifyJwt`, or calling `verifyTelegramInitData` without `maxAgeSeconds` and accepting strings older than a day.
+
+Three defaults stopped trusting what nobody bounded:
+
+```ts
+// staticRoute: dot segments answer 404 — name the ones you publish
+staticRoute('/', './public', { allowedDotNames: ['.well-known'] })
+
+// verifyJwt: a token must carry exp — sign with a lifetime…
+await signJwt(claims, secret, { expiresInSec: 3600 })
+// …or accept a token whose lifetime you bound elsewhere
+await verifyJwt(token, secret, { expiration: 'optional' })
+
+// verifyTelegramInitData: one day unless you say otherwise
+await verifyTelegramInitData({ initData, botToken, maxAgeSeconds: 7 * 86_400 })
+```
+
+There is no unbounded `maxAgeSeconds`: pass the longest lifetime your Mini App session needs.
+
+## Unreleased migration: react-query-floor
+
+**Who must act:** applications importing `stitchkit/react` with `@tanstack/react-query` older than 5.103.0.
+
+`stitchkit/react` needs `environmentManager` (exported by `@tanstack/react-query` from 5.91.0) and `MutationCacheConfig` (from 5.103.0); the declared `>=5` admitted versions on which the entry did not load. Raise the dependency:
+
+```sh
+bun add @tanstack/react-query@^5.103.0
+```
+
+## Unreleased migration: openrouter-tts-formats
+
+**Who must act:** applications passing `responseFormat: 'opus'`, `'aac'` or `'flac'` to `openRouterAudioSpeech` in `stitchkit/agent-runtime/openrouter`.
+
+OpenRouter's `POST /audio/speech` accepts `mp3`, `pcm` (its default) and `wav` (Gemini TTS only); the other formats were typed but answered with a 400. `OpenRouterSpeechFormat` is now `'mp3' | 'pcm' | 'wav'`, and `openRouterAudioSpeech` refuses anything else before the request:
+
+```ts
+// Before (typed, rejected by OpenRouter)
+await openRouterAudioSpeech({ model, input, voice, responseFormat: 'flac' });
+
+// After
+await openRouterAudioSpeech({ model, input, voice, responseFormat: 'mp3' });
+```
+
+## Unreleased migration: openrouter-stt-integer-speaker
+
+**Who must act:** applications reading diarized `segments` / `words` from `openRouterAudioTranscription` in `stitchkit/agent-runtime/openrouter`.
+
+OpenRouter returns a diarized speaker as a zero-based integer `speaker` plus an optional `speaker_label`. `openRouterAudioTranscription` now parses that shape and returns `segments` / `words` as typed projections (`OpenRouterTranscriptionSegment`, `OpenRouterTranscriptionWord`); the full wire objects stay on `raw`:
+
+```ts
+// Before (string speaker, wire objects with snake_case extras)
+const who: string | undefined = result.words?.[0]?.speaker;
+const logprob = result.segments?.[0]?.avg_logprob;
+
+// After (integer index, provider label, wire extras on raw)
+const who: number | undefined = result.words?.[0]?.speaker;
+const label: string | undefined = result.words?.[0]?.speakerLabel;
+const logprob = result.raw.segments?.[0]?.avg_logprob;
+```
+
+## Unreleased migration: openrouter-base-url-rule
+
+**Who must act:** applications whose OpenRouter `baseUrl` uses plain `http:` to a non-loopback host, names the `/chat/completions` endpoint instead of the API root, or carries credentials, a query string or a fragment, in `stitchkit/agent-runtime/openrouter`; tests that derive a provider `baseUrl` from `createFaultProviderServer().url` in `stitchkit/agent-runtime/testing`.
+
+Every OpenRouter path — `openRouterProvider`, the catalog and its cache, the spend helpers and the non-chat clients — now applies one rule: `https:`, or `http:` only to `localhost`, `127.0.0.0/8` or `[::1]`; no `user:pass@`, `?…` or `#…`. Move a gateway behind TLS (or onto loopback), and send what the query carried as a header:
+
+```ts
+// Before (key in clear text to a remote host; the query rode along on every request)
+openRouterProvider({ apiKey, baseUrl: 'http://gateway.internal/api/v1?team=a' });
+
+// After
+openRouterProvider({
+  apiKey,
+  baseUrl: 'https://gateway.internal/api/v1',
+  headers: { 'x-team': 'a' },
+});
+```
+
+`baseUrl` is the API root: every path appends its own endpoint (`/chat/completions`, `/models`, `/audio/speech`, …), so a `baseUrl` ending in `/chat/completions` is refused with a `TypeError` when the provider or client is created. Pass the root:
+
+```ts
+// Before
+openRouterProvider({ apiKey, baseUrl: 'https://openrouter.ai/api/v1/chat/completions' });
+
+// After
+openRouterProvider({ apiKey, baseUrl: 'https://openrouter.ai/api/v1' });
+```
+
+`createFaultProviderServer()` from `stitchkit/agent-runtime/testing` now answers `url` as that root (`http://127.0.0.1:<port>/v1`) instead of the `/v1/chat/completions` endpoint. Pass it to any provider as is; drop a path you derived from it:
+
+```ts
+// Before
+anthropicProvider({ apiKey: 'test-key', baseUrl: new URL('/v1', server.url).toString() });
+
+// After
+anthropicProvider({ apiKey: 'test-key', baseUrl: server.url });
+```
+
+## Unreleased migration: openrouter-one-transport
+
+**Who must act:** applications that catch `OpenRouterHttpError`, type a fetch as `OpenRouterCatalogFetch`, read the request URL in a custom `OpenRouterFetch` as a string, catch the catalog's `RangeError` for an oversized body, or pass `fetcher` to `openRouterModelCatalog`, `loadOpenRouterCatalogSnapshot`, `fetchOpenRouterModelEndpoints`, `createOpenRouterCatalogCache` or `createOpenRouterSpendReconciler`, in `stitchkit/agent-runtime/openrouter`.
+
+Chat, catalog, spend and non-chat clients share one transport and one error class. Check the status on `AgentProviderError`, use `OpenRouterFetch` everywhere, read its first argument as a `URL`, and pass it as `fetch` (the catalog, snapshot, cache and spend reconciler called it `fetcher`):
+
+```ts
+// Before
+import { OpenRouterHttpError, type OpenRouterCatalogFetch } from 'stitchkit/agent-runtime/openrouter';
+if (error instanceof OpenRouterHttpError && error.status === 404) return undefined;
+const fetcher: OpenRouterCatalogFetch = (url) => fetch(url);
+const custom: OpenRouterFetch = (input) => fetch((input as string).replace('/v1', '/v1beta'));
+await loadOpenRouterCatalogSnapshot({ apiKey, fetcher });
+
+// After
+import { AgentProviderError } from 'stitchkit/agent-runtime';
+import type { OpenRouterFetch } from 'stitchkit/agent-runtime/openrouter';
+if (error instanceof AgentProviderError && error.statusCode === 404) return undefined;
+const fetcher: OpenRouterFetch = (url) => fetch(url);
+const custom: OpenRouterFetch = (url) => fetch(url.href.replace('/v1', '/v1beta'));
+await loadOpenRouterCatalogSnapshot({ apiKey, fetch: fetcher });
+```
+
+## Unreleased migration: deferred-tools-explicit-repair
+
+**Who must act:** applications using `createDeferredAgentToolSurface` from `stitchkit/agent-runtime` that relied on inactive-call repair without passing `repairToolCall`.
+
+The repair used to ride on the mounted tool set as a hidden property, which a spread of the search tool lost and which, across two merged mounts, always resolved to the first surface. It is now only the hook the controller returns; pass it where the loop takes `repairToolCall`. Without it, a call to a known but inactive tool fails like an unknown one instead of taking the `SEARCH_REQUIRED` round:
+
+```ts
+// Before (repair found on the mounted tools)
+createAgentRuntime({
+  tools: (runContext) => deferred.mount(runContext, mountConfig),
+  loop: { prepareStep: deferred.prepareStep() },
+});
+await completeText({ driver, prompt, tools });
+
+// After
+createAgentRuntime({
+  tools: (runContext) => deferred.mount(runContext, mountConfig),
+  loop: { prepareStep: deferred.prepareStep(), repairToolCall: deferred.repairToolCall() },
+});
+await completeText({ driver, prompt, tools, repairToolCall: deferred.repairToolCall() });
+
+// Two surfaces, the application's hook first
+const repairToolCall = first.repairToolCall(second.repairToolCall(applicationRepairToolCall));
+```
+
+## Unreleased migration: linux-deny-paths-inside-mounts
+
+**Who must act:** Linux applications whose `createProcessSandbox` `denyPaths` name a path strictly inside a mounted directory (the workspace, `readOnlyPaths`, `writableDirs`, `privateTmpDir` or a system root such as `/usr`), in `stitchkit/agent-runtime/sandbox`.
+
+Such a deny now fails `wrapCommand` with `SandboxError('SANDBOX_UNAVAILABLE')` naming the path and the mount: Bubblewrap could hide it only until the host renamed a file over it or created it after start. Move the secret out of every mounted tree, or deny a whole mounted path:
+
+```ts
+// Before (the mask was lost after an atomic rewrite of /srv/ws/.env on the host)
+createProcessSandbox({ profile: 'workspace-strict', workspace: '/srv/ws', denyPaths: ['/srv/ws/.env'] });
+
+// After: the secret lives outside the mounted workspace, where nothing is visible
+createProcessSandbox({ profile: 'workspace-strict', workspace: '/srv/ws', denyPaths: ['/srv/secrets/.env'] });
+
+// Or: deny the whole mounted directory, which is then replaced by an empty tmpfs
+createProcessSandbox({
+  profile: 'workspace-strict',
+  workspace: '/srv/ws',
+  readOnlyPaths: ['/srv/shared'],
+  denyPaths: ['/srv/shared'],
+});
+```
+
+macOS Seatbelt matches `denyPaths` by path and keeps accepting paths inside the workspace.
+
+## Unreleased migration: sandbox-gateway-https-origins
+
+**Who must act:** applications whose sandbox network policy (`createBubblewrapSandboxBackend` `create({ network })`, `setNetworkPolicy`, `createSandboxSession`) allows a plain-`http:` origin on a host other than `localhost`, `127.0.0.0/8` or `[::1]`, in `stitchkit/agent-runtime/sandbox`.
+
+Such a policy is now refused when it is parsed (a `ZodError` at `allow[i].origin`): the gateway would send the rule's headers and the guest's request in clear text. Point the rule at the upstream's `https:` origin; guests keep speaking HTTP to the gateway socket, and the host establishes TLS:
+
+```ts
+// Before
+await handle.session.setNetworkPolicy({
+  allow: [{ origin: 'http://api.internal', headers: { authorization: hostCredential } }],
+});
+
+// After
+await handle.session.setNetworkPolicy({
+  allow: [{ origin: 'https://api.internal', headers: { authorization: hostCredential } }],
+});
+```
+
+An upstream without TLS stays reachable only through a loopback origin on the host (for example a local TLS-terminating proxy at `http://127.0.0.1:8080`).
+
+## Unreleased migration: bubblewrap-no-nested-user-namespaces
+
+**Who must act:** Linux applications in `stitchkit/agent-runtime/sandbox` (`createBubblewrapSandboxBackend`, `createProcessSandbox`) that run software needing its own user namespace inside the sandbox, or whose hosts run a setuid `bwrap` or cannot give Bubblewrap a user namespace.
+
+Bubblewrap now starts with `--unshare-user --disable-userns`, so `unshare -U`, a nested `bwrap` or a browser's namespace sandbox fails inside the sandbox (`ENOSPC`). Run such software with its own namespace sandbox turned off, or outside the StitchKit sandbox. On a host where `probeProcessSandbox` now reports `available: false`, install the non-setuid `bwrap` and allow it unprivileged user namespaces (for example the distribution's AppArmor profile for `bwrap`); the sandbox has no mode without the lock. Check a host with:
+
+```sh
+bwrap --unshare-all --unshare-user --disable-userns --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 -- /usr/bin/true && echo ok
+```
+
+## Unreleased migration: stream-complete-parts-mode
+
+**Who must act:** applications in `stitchkit/agent-runtime` that await `streamComplete(...).result` without iterating `parts`.
+
+`streamComplete` no longer infers whether `parts` will be read from whether it was read before 64 parts had passed. By default it backpressures from the first part, so a late `for await` gets every part instead of an overflow error — and a run nobody reads pauses at the full buffer. Say result-only explicitly:
+
+```ts
+// Before (buffer dropped silently after 64 parts)
+const { text } = await streamComplete({ driver, prompt, onPart }).result;
+
+// After
+const { text } = await streamComplete({ driver, prompt, onPart, parts: 'ignore' }).result;
+// or, with no stream handle at all
+const { text } = await completeText({ driver, prompt, onPart });
+```
+
+## Unreleased migration: one-model-step-loop
+
+**Who must act:** applications in `stitchkit/agent-runtime` that use `loop.retry` and expect a retry to start the run's model steps over (or `prepareStep` to run again for it), subscribers with a hand-written `attempt-reset` reducer, and standalone completions that rely on having no idle deadline.
+
+The runtime and the standalone completions run one loop of model steps. A retry repeats the failed call of one step with the request already prepared; earlier steps and their tools stand. Code that counted `prepareStep` calls or reset state in `onAttemptDiscarded` for a fresh start sees one call per step instead:
+
+```ts
+// Before: a 503 in step 2 after a tool ran in step 1 ended the run as provider_failure;
+// a 503 in step 0 re-ran prepareStep and every step from 0.
+// After: the failed call of that step is resent as prepared; attempt counts that step's calls.
+loop: {
+  retry: { maxAttempts: 3, delayMs: () => 500 },
+  onAttemptDiscarded: ({ attempt, reason }) => log.warn({ attempt, reason }),
+}
+```
+
+A subscriber with its own reducer drops only what an `attempt-reset` withdraws — the failed call's tail — and keeps the earlier steps instead of clearing the run. Count from the end: a subscriber that joined mid-run holds less than the whole run.
+
+```ts
+// Before
+case 'attempt-reset': return { text: '', reasoning: '' };
+// After
+case 'attempt-reset':
+  return event.withdrawn === undefined
+    ? { text: '', reasoning: '' }
+    : {
+        text: view.text.slice(0, Math.max(0, view.text.length - event.withdrawn.text)),
+        reasoning: view.reasoning.slice(
+          0,
+          Math.max(0, view.reasoning.length - event.withdrawn.reasoning),
+        ),
+      };
+```
+
+Standalone completions now stop a silent provider after 60 000 ms, as the runtime does:
+
+```ts
+// Before (no deadline unless passed)
+await completeText({ driver, prompt });
+
+// After: same call, 60 s idle deadline; keep none explicitly
+await completeText({ driver, prompt, idleTimeoutMs: null });
+```
+
 ## Released migration: 0.135.0
 
 ### explicit-deadline-propagation
@@ -61,6 +393,21 @@ evaluateOpenRouterModelAdmission({
 listOpenRouterModels(snapshot, { maxPromptUsdPerMillion: 6, maxCacheWriteUsdPerMillion: 6 });
 ```
 
+### openrouter-strict-chat-stream-end
+
+**Who must act:** applications pointing `openRouterProvider({ baseUrl })` from `stitchkit/agent-runtime/openrouter` at an OpenAI-compatible server whose Chat Completions stream ends after `finish_reason` with neither a usage chunk nor `data: [DONE]`. OpenRouter itself and servers that end with `data: [DONE]` need no change.
+
+Since 0.135.0 such an ending is a stream cut: the step fails with a retryable `AgentProviderStreamCutError` (`classifyProviderFailure` → `reason: 'stream-cut'`) instead of finishing with the usage silently missing, so a retry policy retries it and a server that always ends that way fails every step. Make the server terminate its stream:
+
+```text
+// Before (accepted by 0.134.x, a stream cut since 0.135.0)
+data: {"choices":[{"index":0,"delta":{"content":"Answer"},"finish_reason":"stop"}]}
+
+// After (either ending completes the step)
+data: {"choices":[{"index":0,"delta":{"content":"Answer"},"finish_reason":"stop"}]}
+data: [DONE]
+```
+
 ## Released migration: 0.134.0
 
 ### agent-runtime-native-model-port
@@ -72,7 +419,7 @@ listOpenRouterModels(snapshot, { maxPromptUsdPerMillion: 6, maxCacheWriteUsdPerM
 #### Step 1 — Mechanical compatibility (keep existing AI SDK models and tools)
 
 1. Rename `AgentLanguageModelProvider` to `AgentModelDriverFactory` and `AgentResolvedModel.model` to `AgentResolvedModel.driver`.
-2. Wrap any AI SDK v4 `LanguageModel` with `fromAiSdkModel` and any AI SDK `ToolSet` (including `mountAgent(...)`) with `fromAiSdkTools` from `stitchkit/agent-runtime/ai-sdk`.
+2. Wrap any AI SDK `LanguageModel` (`ai@7`, specification `v4`) with `fromAiSdkModel` and any AI SDK `ToolSet` (including `mountAgent(...)`) with `fromAiSdkTools` from `stitchkit/agent-runtime/ai-sdk`.
 3. Update `history.resolveFile` to return tagged `AgentModelFileData` (`{ type: 'data', data }`, `{ type: 'url', url }`, `{ type: 'reference', reference }`, or `{ type: 'text', text }`), and read `AgentGeneratedFile` (`file.mediaType`, `file.data`, `file.uint8Array`, `file.base64`, `file.url`) in `persistGeneratedFile`.
 4. Update `prepareStep` and `stopPolicies` to read peer-free `AgentStepResult` / `AgentModelMessage` / `AgentInstructions`. `AgentRuntimeStopPolicy<CONTEXT>` now takes a single `<CONTEXT>` generic (removing the unused first generic), and all tool events in `AgentModelStreamPart` and `CompleteStreamPart` use unified `toolCallId`.
 

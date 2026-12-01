@@ -4,7 +4,7 @@ description: Why casts are a counted review rule, why every declared option must
 type: architecture
 status: active
 created: 2026-09-23
-updated: 2026-11-24
+updated: 2026-11-30
 ---
 
 # Engineering rules — the reasoning behind the review rules
@@ -31,9 +31,15 @@ fix them there. The design that removed the request path's casts is
 `HandlerContext` is typed, and `implement()` is the bridge.
 
 Nothing enforces this mechanically — it is a review rule over a small, countable set, not a gate:
-47 `AsExpression` nodes in `packages/core/src` on 2026-09-06, counted by the TypeScript AST with
-`as const` excluded (a text search over-counts comments and strings). A rising count is a review
-question.
+52 assertion nodes in `packages/core/src` on 2026-11-30, counted by the
+TypeScript AST with `as const` excluded — a text search over-counts comments and strings, and
+`x as unknown as T` is two nodes. From `packages/core`:
+
+```sh
+bun -e "import ts from '@typescript/typescript6';let n=0;for(const f of new Bun.Glob('src/**/*.{ts,tsx}').scanSync('.')){const s=ts.createSourceFile(f,await Bun.file(f).text(),99,true,f.endsWith('x')?4:3);const v=(x)=>{if((ts.isAsExpression(x)||ts.isTypeAssertionExpression(x))&&x.type.getText()!=='const')n++;ts.forEachChild(x,v)};v(s)}console.log(n)"
+```
+
+A rising count is a review question.
 
 ## A declared option is load-bearing, and proven
 

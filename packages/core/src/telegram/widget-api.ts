@@ -1,17 +1,19 @@
 /**
- * The three Bot API 10.4 widget methods over a grammY client the bot already has.
+ * The Bot API 10.4 widget methods over a grammY client the bot already has.
  *
- * grammY 1.46 does not type `sendWidget`, `editMessageWidgetData` or
- * `answerWidgetQuery`, and a bot that reaches for them builds a second client
- * or a second token reader, and with it a second limiter. `api.raw` needs none:
- * grammY's proxy sends any method name through the client's own transformers —
- * the outbound budget, a sandbox, error capture — so a widget send waits for
- * the same slot as every other message of the token and an answer, which costs
- * no message, does not.
+ * The parameter types are written here, not taken from grammY: the supported
+ * peer range starts at grammY 1.46, whose `@grammyjs/types` 5.0.0 has no widget
+ * method at all (1.48 types them), and a bot that reaches for an untyped method
+ * builds a second client or a second token reader, and with it a second
+ * limiter. `api.raw` needs none: grammY's proxy sends any method name through
+ * the client's own transformers — the outbound budget, a sandbox, error
+ * capture — so a widget send waits for the same slot as every other message of
+ * the token, and an answer or a shared widget's data edit, which cost no
+ * message, do not. A type test keeps each parameter type assignable to the
+ * installed grammY's own, so the two cannot drift apart.
  *
  * The methods keep the Bot API's names and parameters, so the call reads as the
- * grammY call it will become once grammY types it, and a new Telegram parameter
- * needs no second name here. Each call:
+ * grammY call, and a new Telegram parameter needs no second name here. Each call:
  *
  * 1. checks its input against Telegram's limits and throws `ZodError` — nothing
  *    was sent, and the same input will be refused again;
@@ -51,14 +53,6 @@ export interface TelegramSendWidgetParams {
   readonly chat_id: number | string;
   /** The forum topic, for forum supergroups and private chats with topics. */
   readonly message_thread_id?: number;
-  /** 1–32768 UTF-8 bytes, at most 4096 once compressed by zlib level 9. */
-  readonly html: string;
-  /** Logical pixels; omitted, the widget takes the bubble's width. */
-  readonly width?: number;
-  /** Logical pixels; omitted, the height is not fixed. */
-  readonly height?: number;
-  /** 0–1024 UTF-8 bytes, visible wherever the widget is shown. */
-  readonly public_data?: string;
   /** 0–1024 UTF-8 bytes, specific to this message. */
   readonly chat_data?: string;
   /** Shown by an app that cannot draw the widget too; 0–1024 characters. */
@@ -66,8 +60,6 @@ export interface TelegramSendWidgetParams {
   readonly parse_mode?: ParseMode;
   readonly caption_entities?: readonly MessageEntity[];
   readonly show_caption_above_media?: boolean;
-  /** Let the widget send queries to the bot. */
-  readonly allow_queries?: boolean;
   readonly disable_notification?: boolean;
   readonly protect_content?: boolean;
   readonly allow_paid_broadcast?: boolean;
@@ -78,6 +70,52 @@ export interface TelegramSendWidgetParams {
     | ReplyKeyboardMarkup
     | ReplyKeyboardRemove
     | ForceReply;
+  /** 1–32768 UTF-8 bytes, at most 4096 once compressed by zlib level 9. */
+  readonly html: string;
+  /** Logical pixels; omitted, the widget takes the bubble's width. */
+  readonly width?: number;
+  /** Logical pixels; omitted, the height is not fixed. */
+  readonly height?: number;
+  /** 0–1024 UTF-8 bytes, visible wherever the widget is shown; one value for every message of a shared widget. */
+  readonly public_data?: string;
+  /** Let the widget send queries to the bot. */
+  readonly allow_queries?: boolean;
+  /**
+   * Create a shared widget: the answer's `widget.id` sends it again with
+   * `sendSharedWidget`, and `editSharedWidgetData` changes its public data in
+   * every message at once.
+   */
+  readonly is_shared?: boolean;
+}
+
+/**
+ * `sendSharedWidget` parameters, as the Bot API names them: an existing shared
+ * widget, sent again. The message fields are `sendWidget`'s, without the
+ * widget's own HTML, size, public data and query permission.
+ */
+export interface TelegramSendSharedWidgetParams {
+  readonly chat_id: number | string;
+  /** The forum topic, for forum supergroups and private chats with topics. */
+  readonly message_thread_id?: number;
+  /** 0–1024 UTF-8 bytes, specific to this message. */
+  readonly chat_data?: string;
+  /** Shown by an app that cannot draw the widget too; 0–1024 characters. */
+  readonly caption?: string;
+  readonly parse_mode?: ParseMode;
+  readonly caption_entities?: readonly MessageEntity[];
+  readonly show_caption_above_media?: boolean;
+  readonly disable_notification?: boolean;
+  readonly protect_content?: boolean;
+  readonly allow_paid_broadcast?: boolean;
+  readonly message_effect_id?: string;
+  readonly reply_parameters?: ReplyParameters;
+  readonly reply_markup?:
+    | InlineKeyboardMarkup
+    | ReplyKeyboardMarkup
+    | ReplyKeyboardRemove
+    | ForceReply;
+  /** The `widget.id` of the message that created the shared widget. */
+  readonly widget_id: string;
 }
 
 /**
@@ -102,6 +140,19 @@ export type TelegramEditMessageWidgetDataParams = (
     | { readonly public_data: string; readonly chat_data?: string }
   );
 
+/**
+ * `editSharedWidgetData` parameters, as the Bot API names them: the public data
+ * of every message with the shared widget. Telegram allows one edit per second
+ * per shared widget.
+ */
+export interface TelegramEditSharedWidgetDataParams {
+  readonly widget_id: string;
+  /** 0–1024 UTF-8 bytes; an empty string removes the public data. */
+  readonly public_data: string;
+  /** Seconds the app may cache the public data, 5–3600; omitted, the current value (30 by default) is kept. */
+  readonly cache_time?: number;
+}
+
 /** `answerWidgetQuery` parameters, as the Bot API names them. */
 export interface TelegramAnswerWidgetQueryParams {
   readonly widget_query_id: string;
@@ -117,14 +168,40 @@ export interface TelegramWidgetCallOptions {
 
 /** The widget methods of one grammY client. */
 export interface TelegramWidgetApi {
+  /**
+   * Create a shared widget. Resolves to the sent message, whose `widget.id` —
+   * always present: an answer without it is refused — sends it again with
+   * `sendSharedWidget` and edits it with `editSharedWidgetData`.
+   */
+  sendWidget(
+    params: TelegramSendWidgetParams & { readonly is_shared: true },
+    options?: TelegramWidgetCallOptions,
+  ): Promise<TelegramWidgetMessage & { readonly widget: { readonly id: string } }>;
   /** Send a widget message. Resolves to the sent message with its widget. */
   sendWidget(
     params: TelegramSendWidgetParams,
     options?: TelegramWidgetCallOptions,
   ): Promise<TelegramWidgetMessage>;
+  /**
+   * Send an existing shared widget again. Resolves to the sent message, whose
+   * `widget.id` is the one asked for.
+   */
+  sendSharedWidget(
+    params: TelegramSendSharedWidgetParams,
+    options?: TelegramWidgetCallOptions,
+  ): Promise<TelegramWidgetMessage & { readonly widget: { readonly id: string } }>;
   /** Change a widget's data. Data already as asked (`message is not modified`) is success. */
   editMessageWidgetData(
     params: TelegramEditMessageWidgetDataParams,
+    options?: TelegramWidgetCallOptions,
+  ): Promise<void>;
+  /**
+   * Change a shared widget's public data in every message with it. Costs no
+   * message: Telegram's own limit of one edit per second per widget is the
+   * caller's to keep.
+   */
+  editSharedWidgetData(
+    params: TelegramEditSharedWidgetDataParams,
     options?: TelegramWidgetCallOptions,
   ): Promise<void>;
   /** Answer a widget query; costs no message and waits for no outbound budget. */
@@ -136,12 +213,44 @@ export interface TelegramWidgetApi {
 
 const ChatIdSchema = z.union([z.int(), z.string().min(1)]);
 
+const WidgetIdSchema = z.string().min(1);
+
 const SendInputSchema = z.object({
   chat_id: ChatIdSchema,
   html: TelegramWidgetHtmlSchema,
   public_data: TelegramWidgetDataSchema.optional(),
   chat_data: TelegramWidgetDataSchema.optional(),
+  is_shared: z.boolean().optional(),
 });
+
+const SendSharedInputSchema = z.object({
+  chat_id: ChatIdSchema,
+  widget_id: WidgetIdSchema,
+  chat_data: TelegramWidgetDataSchema.optional(),
+});
+
+const EditSharedInputSchema = z.object({
+  widget_id: WidgetIdSchema,
+  public_data: TelegramWidgetDataSchema,
+  cache_time: z.int().min(5).max(3_600).optional(),
+});
+
+/**
+ * A shared widget's message: the answer to `sendWidget` with `is_shared` and to
+ * `sendSharedWidget` carries the widget's id, the one handle to send or edit it
+ * again, so an answer without it is not the answer the request was due.
+ */
+const SharedWidgetMessageSchema = TelegramWidgetMessageSchema.extend({
+  widget: TelegramWidgetMessageSchema.shape.widget.extend({ id: WidgetIdSchema }),
+});
+
+/** The answer to `sendSharedWidget`: the shared widget's message, carrying the id it was sent. */
+function sentSharedWidgetMessageSchema(widgetId: string) {
+  return SharedWidgetMessageSchema.refine((message) => message.widget.id === widgetId, {
+    message: 'A shared widget message carries the shared widget id',
+    path: ['widget', 'id'],
+  });
+}
 
 const EditInputSchema = z
   .object({
@@ -214,12 +323,36 @@ function answered<T>(method: string, schema: z.ZodType<T>, value: unknown): T {
  * budget.
  */
 export function telegramWidgetApi(api: Pick<Api<RawApi>, 'raw'>): TelegramWidgetApi {
+  function sendWidget(
+    params: TelegramSendWidgetParams & { readonly is_shared: true },
+    options?: TelegramWidgetCallOptions,
+  ): Promise<TelegramWidgetMessage & { readonly widget: { readonly id: string } }>;
+  function sendWidget(
+    params: TelegramSendWidgetParams,
+    options?: TelegramWidgetCallOptions,
+  ): Promise<TelegramWidgetMessage>;
+  async function sendWidget(
+    params: TelegramSendWidgetParams,
+    options?: TelegramWidgetCallOptions,
+  ): Promise<TelegramWidgetMessage> {
+    const payload = payloadOf(params);
+    const input = SendInputSchema.parse(payload);
+    const value = await dispatch(api, 'sendWidget', payload, options?.signal);
+    return input.is_shared === true
+      ? answered('sendWidget', SharedWidgetMessageSchema, value)
+      : answered('sendWidget', TelegramWidgetMessageSchema, value);
+  }
   return {
-    async sendWidget(params, options) {
+    sendWidget,
+    async sendSharedWidget(params, options) {
       const payload = payloadOf(params);
-      SendInputSchema.parse(payload);
-      const value = await dispatch(api, 'sendWidget', payload, options?.signal);
-      return answered('sendWidget', TelegramWidgetMessageSchema, value);
+      const input = SendSharedInputSchema.parse(payload);
+      const value = await dispatch(api, 'sendSharedWidget', payload, options?.signal);
+      return answered(
+        'sendSharedWidget',
+        sentSharedWidgetMessageSchema(input.widget_id),
+        value,
+      );
     },
     async editMessageWidgetData(params, options) {
       const payload = payloadOf(params);
@@ -232,6 +365,12 @@ export function telegramWidgetApi(api: Pick<Api<RawApi>, 'raw'>): TelegramWidget
         throw error;
       }
       answered('editMessageWidgetData', TrueSchema, value);
+    },
+    async editSharedWidgetData(params, options) {
+      const payload = payloadOf(params);
+      EditSharedInputSchema.parse(payload);
+      const value = await dispatch(api, 'editSharedWidgetData', payload, options?.signal);
+      answered('editSharedWidgetData', TrueSchema, value);
     },
     async answerWidgetQuery(params, options) {
       const payload = payloadOf(params);

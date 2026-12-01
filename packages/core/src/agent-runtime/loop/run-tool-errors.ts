@@ -1,4 +1,5 @@
 import { isRecord } from '../../internal/typed';
+import { isAgentToolError } from '../../tools/agent-tool-error';
 
 function formatSafeValidationIssues(cause: unknown): string | undefined {
   if (!isRecord(cause) || !Array.isArray(cause.issues) || cause.issues.length === 0) {
@@ -80,4 +81,19 @@ export class AgentInvalidToolInputError extends Error {
     this.toolName = toolName;
     this.reason = options.reason;
   }
+}
+
+/**
+ * Model-safe tool error text, the same in the step that follows and in the durable record a later
+ * turn reads back: echoes only typed tool/validation errors, never raw internal throws.
+ */
+export function safeToolErrorMessage(error: unknown): string {
+  if (
+    isAgentToolError(error) ||
+    error instanceof AgentUnknownToolError ||
+    error instanceof AgentInvalidToolInputError
+  ) {
+    return error.message;
+  }
+  return 'Tool execution failed';
 }

@@ -8,6 +8,7 @@
  * and foreign schema admission (`tools/connections/runtime.ts`) all derive
  * from this one table.
  */
+import { setOwnMember } from '../internal/own-member';
 import { isRecord } from '../internal/typed';
 
 /** How the foreign schema reader treats a keyword on one dialect path. */
@@ -280,21 +281,6 @@ export function lookupJsonSchemaKeyword(keyword: string): KeywordRow | undefined
 
 const entries: readonly [string, KeywordRow][] = [...KEYWORD_MAP.entries()];
 
-/** Keywords whose value is one subschema — derived from {@link JSON_SCHEMA_KEYWORDS}. */
-export const SCHEMA_KEYWORDS: readonly string[] = entries
-  .filter(([, meta]) => meta.subschema === 'single')
-  .map(([name]) => name);
-
-/** Keywords whose value is a list of subschemas — derived from {@link JSON_SCHEMA_KEYWORDS}. */
-export const SCHEMA_LIST_KEYWORDS: readonly string[] = entries
-  .filter(([, meta]) => meta.subschema === 'list')
-  .map(([name]) => name);
-
-/** Keywords whose value maps names to subschemas — derived from {@link JSON_SCHEMA_KEYWORDS}. */
-export const SCHEMA_MAP_KEYWORDS: readonly string[] = entries
-  .filter(([, meta]) => meta.subschema === 'map')
-  .map(([name]) => name);
-
 /** Keywords any one of which tells a model what a value may be — derived from {@link JSON_SCHEMA_KEYWORDS}. */
 export const TYPE_DEFINING_KEYWORDS: readonly string[] = entries
   .filter(([, meta]) => meta.typesValue === true)
@@ -328,20 +314,85 @@ export function assertKnownJsonSchemaKeywords(
     if (outcome === 'refused') {
       throw new Error(`JSON Schema keyword "${key}" is refused: ${meta.reason}`);
     }
-    if (meta.subschema === 'single') {
-      if (Array.isArray(value)) {
-        for (const item of value) assertKnownJsonSchemaKeywords(item, dialect);
-      } else {
-        assertKnownJsonSchemaKeywords(value, dialect);
-      }
-    } else if (meta.subschema === 'list' && Array.isArray(value)) {
-      for (const item of value) assertKnownJsonSchemaKeywords(item, dialect);
-    } else if (meta.subschema === 'map' && isRecord(value)) {
-      for (const child of Object.values(value)) assertKnownJsonSchemaKeywords(child, dialect);
-    } else if (meta.subschema === 'dependencies' && isRecord(value)) {
-      for (const child of Object.values(value)) {
-        if (isRecord(child)) assertKnownJsonSchemaKeywords(child, dialect);
-      }
-    }
+    for (const child of subschemasOf(key, value))
+      assertKnownJsonSchemaKeywords(child, dialect);
   }
+}
+
+/**
+ * The subschemas in one keyword's value, by the keyword's {@link SubschemaShape} in the table —
+ * never by the value's own shape, so literal data (`default`, `const`, `enum`) and the names of a
+ * map are never taken for schemas. Only object subschemas are returned.
+ */
+export function subschemasOf(keyword: string, value: unknown): Record<string, unknown>[] {
+  const found: Record<string, unknown>[] = [];
+  mapSubschemaValue(keyword, value, {
+    schema: (child) => {
+      found.push(child);
+      return child;
+    },
+  });
+  return found;
+}
+
+/** Visit every object subschema directly under `node`, skipping the keywords `omit` names. */
+export function eachSubschema(
+  node: Record<string, unknown>,
+  visit: (subschema: Record<string, unknown>) => void,
+  omit?: (keyword: string) => boolean,
+): void {
+  for (const [keyword, value] of Object.entries(node)) {
+    if (omit?.(keyword)) continue;
+    for (const child of subschemasOf(keyword, value)) visit(child);
+  }
+}
+
+/** How {@link mapSubschemas} rebuilds the values of one schema node. */
+export interface SubschemaRewrite {
+  /** An object subschema in a slot the keyword table names. */
+  readonly schema: (subschema: Record<string, unknown>) => unknown;
+  /** Every other value — literal data, a boolean schema, a map member that is not an object. As written by default. */
+  readonly literal?: (value: unknown) => unknown;
+  /** A keyword left out of the rebuilt node. */
+  readonly omit?: (keyword: string) => boolean;
+}
+
+const asWritten = (value: unknown): unknown => value;
+
+/** Rebuild one keyword's value: its subschemas through `rewrite.schema`, the rest through `rewrite.literal`. */
+export function mapSubschemaValue(
+  keyword: string,
+  value: unknown,
+  rewrite: SubschemaRewrite,
+): unknown {
+  const literal = rewrite.literal ?? asWritten;
+  const each = (child: unknown): unknown =>
+    isRecord(child) ? rewrite.schema(child) : literal(child);
+  const shape = lookupJsonSchemaKeyword(keyword)?.subschema;
+  if (shape === 'single') return Array.isArray(value) ? value.map(each) : each(value);
+  if (shape === 'list' && Array.isArray(value)) return value.map(each);
+  if ((shape === 'map' || shape === 'dependencies') && isRecord(value)) {
+    const mapped: Record<string, unknown> = {};
+    for (const [name, member] of Object.entries(value))
+      setOwnMember(mapped, name, each(member));
+    return mapped;
+  }
+  return literal(value);
+}
+
+/**
+ * Rebuild a schema node with every subschema replaced by `rewrite.schema`. The one structural
+ * walk over {@link JSON_SCHEMA_KEYWORDS}: every member is written as an own member, so a
+ * property named `__proto__` survives the rebuild.
+ */
+export function mapSubschemas(
+  node: Record<string, unknown>,
+  rewrite: SubschemaRewrite,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [keyword, value] of Object.entries(node)) {
+    if (rewrite.omit?.(keyword)) continue;
+    setOwnMember(out, keyword, mapSubschemaValue(keyword, value, rewrite));
+  }
+  return out;
 }

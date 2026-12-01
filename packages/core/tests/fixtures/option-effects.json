@@ -124,9 +124,34 @@
       "test": "a 300 KB multipart body is counted to the length the server received"
     }
   },
+  "ClientIpOptions": {
+    "trustProxy": {
+      "test": "a client-written loopback at the left of the chain is not the client"
+    },
+    "socketIp": {
+      "test": "the header is ignored unless the socket peer itself is a trusted proxy"
+    }
+  },
+  "VerifyJwtOptions": {
+    "leewaySeconds": {
+      "test": "leewaySeconds, issuer and audience each decide a verdict"
+    },
+    "issuer": {
+      "test": "leewaySeconds, issuer and audience each decide a verdict"
+    },
+    "audience": {
+      "test": "leewaySeconds, issuer and audience each decide a verdict"
+    },
+    "expiration": {
+      "test": "expiration: optional accepts it, and still enforces a present exp"
+    }
+  },
   "StaticRouteOptions": {
     "cacheControl": {
       "test": "cacheControl sets Cache-Control on the full body, a range and a 304"
+    },
+    "allowedDotNames": {
+      "test": "allowedDotNames serves exactly the names it lists"
     }
   },
   "ShutdownOptions": {
@@ -257,10 +282,10 @@
       "test": "another bot s token does not verify this bot s string"
     },
     "maxAgeSeconds": {
-      "test": "maxAgeSeconds bounds a signature that would otherwise last forever"
+      "test": "maxAgeSeconds bounds a signature, and omitted it is one day"
     },
     "now": {
-      "test": "maxAgeSeconds bounds a signature that would otherwise last forever"
+      "test": "maxAgeSeconds bounds a signature, and omitted it is one day"
     }
   },
   "DiagnosticJournalConfig": {
@@ -3406,7 +3431,7 @@
     "endpointsFor": {
       "test": "reads prices per million, never turns an unknown price into zero, and fetches endpoints"
     },
-    "fetcher": {
+    "fetch": {
       "test": "the snapshot sends the key, stamps its time, runs endpoint requests at most concurrency at once"
     },
     "maxResponseBytes": {
@@ -4532,6 +4557,83 @@
       "test": "completeText executes multi-step tools with prepareStep, deterministic order, and safe error redaction"
     }
   },
+  "StreamCompleteInput": {
+    "beforeStepToolCalls": {
+      "test": "parity: beforeStepToolCalls allows and refuses calls with safe error redaction across createAgentRuntime, completeText, streamComplete, and completeObject"
+    },
+    "cacheControl": {
+      "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
+    },
+    "correlation": {
+      "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
+    },
+    "driver": {
+      "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
+    },
+    "headers": {
+      "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
+    },
+    "idleTimeoutMs": {
+      "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
+    },
+    "instructions": {
+      "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
+    },
+    "maxSteps": {
+      "test": "completeText executes multi-step tools with prepareStep, deterministic order, and safe error redaction"
+    },
+    "messages": {
+      "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
+    },
+    "onAttemptDiscarded": {
+      "test": "completeText retries transient failures, reports onAttemptDiscarded, and throws AgentRetryExhaustedError with accumulated usage"
+    },
+    "onPart": {
+      "test": "streamComplete and onPart stream reasoning, text, streaming tool results, and abort cleanly on early break"
+    },
+    "onStepFinish": {
+      "test": "completeText executes multi-step tools with prepareStep, deterministic order, and safe error redaction"
+    },
+    "parts": {
+      "test": "streamComplete parts read late, past the buffer, keep backpressure and every part"
+    },
+    "prepareStep": {
+      "test": "completeText executes multi-step tools with prepareStep, deterministic order, and safe error redaction"
+    },
+    "prompt": {
+      "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
+    },
+    "providerOptions": {
+      "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
+    },
+    "repairToolCall": {
+      "test": "defineAgentTool and completeText/completeObject honor cacheControl, providerOptions, strict, flattenUnionInput, toModelOutput, toolChoice, repairToolCall, signal, and responseFormat"
+    },
+    "responseFormat": {
+      "test": "defineAgentTool and completeText/completeObject honor cacheControl, providerOptions, strict, flattenUnionInput, toModelOutput, toolChoice, repairToolCall, signal, and responseFormat"
+    },
+    "retry": {
+      "test": "completeText retries transient failures, reports onAttemptDiscarded, and throws AgentRetryExhaustedError with accumulated usage"
+    },
+    "settings": {
+      "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
+    },
+    "signal": {
+      "test": "defineAgentTool and completeText/completeObject honor cacheControl, providerOptions, strict, flattenUnionInput, toModelOutput, toolChoice, repairToolCall, signal, and responseFormat"
+    },
+    "stepBarriers": {
+      "test": "parity: stepBarriers enforces maxToolCallsPerStep, toolDependencies ordering, and onPredecessorFailure refuse across createAgentRuntime, completeText, streamComplete, and completeObject"
+    },
+    "stopPolicies": {
+      "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
+    },
+    "toolChoice": {
+      "test": "defineAgentTool and completeText/completeObject honor cacheControl, providerOptions, strict, flattenUnionInput, toModelOutput, toolChoice, repairToolCall, signal, and responseFormat"
+    },
+    "tools": {
+      "test": "completeText executes multi-step tools with prepareStep, deterministic order, and safe error redaction"
+    }
+  },
   "CompleteObjectInput": {
     "beforeStepToolCalls": {
       "test": "parity: beforeStepToolCalls allows and refuses calls with safe error redaction across createAgentRuntime, completeText, streamComplete, and completeObject"
@@ -4690,7 +4792,7 @@
       "test": "buildSeatbeltProfile denies writes to workspace in workspace-readonly and enforces denyPaths and network policy"
     },
     "privateTmpDir": {
-      "test": "bind-mounts privateTmpDir, masks denyPaths under /bin, and falls back to workspace when cwd is outside mounted roots"
+      "test": "bind-mounts privateTmpDir, masks a denied system mount, and falls back to workspace when cwd is outside mounted roots"
     },
     "profile": {
       "test": "validates ProcessSandboxSpec strictly and refuses writableDirs overlapping workspace in workspace-readonly"
@@ -4903,7 +5005,7 @@
     "endpointsFor": {
       "test": "hydrates from pluggable store, tolerates corrupted/failing store reads and writes, and passes snapshot options through"
     },
-    "fetcher": {
+    "fetch": {
       "test": "hydrates from pluggable store, tolerates corrupted/failing store reads and writes, and passes snapshot options through"
     },
     "freshMs": {
@@ -4935,7 +5037,7 @@
     "baseUrl": {
       "test": "catalog loaders and cache honor baseUrl override and validate it eagerly"
     },
-    "fetcher": {
+    "fetch": {
       "test": "keeps the complete popularity order and joins sourced benchmark facts"
     },
     "now": {
@@ -5113,6 +5215,9 @@
     "appUrl": {
       "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
     },
+    "assets": {
+      "test": "sends a one-criterion score, a box question, assets, session_id and user as the spec writes them"
+    },
     "baseUrl": {
       "test": "sends typed questions (noul/choice/score), provider routing, extraBody and parses answers + metadata"
     },
@@ -5143,6 +5248,9 @@
     "questions": {
       "test": "sends typed questions (noul/choice/score), provider routing, extraBody and parses answers + metadata"
     },
+    "sessionId": {
+      "test": "sends a one-criterion score, a box question, assets, session_id and user as the spec writes them"
+    },
     "signal": {
       "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
     },
@@ -5151,6 +5259,9 @@
     },
     "timeoutMs": {
       "test": "respects pre-aborted AbortSignal before resolving apiKey/fetch and aborts on timeoutMs"
+    },
+    "user": {
+      "test": "sends a one-criterion score, a box question, assets, session_id and user as the spec writes them"
     }
   },
   "OpenRouterAudioTranscriptionInput": {
@@ -5243,11 +5354,17 @@
     "input": {
       "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
     },
+    "instructions": {
+      "test": "sends multi-speaker turns like the TTS guide example"
+    },
     "maxErrorBytes": {
       "test": "maps HTTP 4xx/5xx, 402 in-flight budget, x-should-retry, Retry-After, maxErrorBytes and redirects"
     },
     "model": {
       "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    },
+    "outputDelivery": {
+      "test": "outputDelivery url sends output_delivery and returns the signed URL of the TTS guide"
     },
     "provider": {
       "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
@@ -5420,6 +5537,9 @@
     "headers": {
       "test": "resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd"
     },
+    "index": {
+      "test": "sends index as a query parameter, and none when omitted"
+    },
     "jobId": {
       "test": "supports async video submit, poll, download, and rejects jobId traversal"
     },
@@ -5546,6 +5666,35 @@
     },
     "topN": {
       "test": "calls POST /embeddings and POST /rerank cleanly"
+    }
+  },
+  "OpenRouterClientOptions": {
+    "apiKey": {
+      "test": "applies the client transport settings to every call and lets a call override them"
+    },
+    "appName": {
+      "test": "applies the client transport settings to every call and lets a call override them"
+    },
+    "appUrl": {
+      "test": "applies the client transport settings to every call and lets a call override them"
+    },
+    "baseUrl": {
+      "test": "applies the client transport settings to every call and lets a call override them"
+    },
+    "fetch": {
+      "test": "applies the client transport settings to every call and lets a call override them"
+    },
+    "headers": {
+      "test": "applies the client transport settings to every call and lets a call override them"
+    },
+    "maxErrorBytes": {
+      "test": "bounds calls by the client timeoutMs and maxErrorBytes"
+    },
+    "providerApiKeys": {
+      "test": "applies the client transport settings to every call and lets a call override them"
+    },
+    "timeoutMs": {
+      "test": "bounds calls by the client timeoutMs and maxErrorBytes"
     }
   }
 }

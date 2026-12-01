@@ -7,12 +7,28 @@ import { runDeclaredReleaseSteps } from './release-steps';
 import { inheritToolingEnvironment } from './tooling-env';
 
 const root = resolve(import.meta.dir, '..');
-async function run(command: string[], environment?: Record<string, string>): Promise<void> {
+
+/**
+ * This application's development processes, named from the declaration. PM2 is
+ * one daemon per user, shared with every other project on the machine; `dev`,
+ * `dev:logs` and `dev:stop` address these names and nothing else.
+ */
+const developmentProcesses = appDeclaration.roles.map(
+  (role) => `${appDeclaration.identity.slug}-${role.name}-dev`,
+);
+
+async function run(
+  command: string[],
+  environment?: Record<string, string>,
+  output: 'inherit' | 'ignore' = 'inherit',
+): Promise<void> {
   const child = Bun.spawn(command, {
     cwd: root,
     env: environment ? inheritToolingEnvironment(environment) : undefined,
     stdin: 'inherit',
-    stdout: 'inherit',
+    // `ignore` is for PM2 commands that print the table of EVERY process in the daemon.
+    // Their errors still reach stderr, and the exit code still decides.
+    stdout: output,
     stderr: 'inherit',
   });
   const exitCode = await child.exited;
@@ -23,9 +39,12 @@ export async function runDevelopment(environment?: Record<string, string>): Prom
   ensureLocalEnvironment(root);
   // Before pm2, before anything: an unusable environment is the reader's problem to fix, and
   // making them read a supervisor error first only delays the sentence that matters.
-  assertUsableEnvironment(root);
+  assertUsableEnvironment(
+    root,
+    appDeclaration.env.variables.map((variable) => variable.name),
+  );
   assertToolAvailable('pm2', 'Install PM2 with `bun add --global pm2`, then rerun.');
-  await run(['pm2', 'ping']);
+  await run(['pm2', 'ping'], undefined, 'ignore');
   const environmentForRun = await developmentEnvironment(environment);
   // Kept for an environment supplied from the shell rather than from `.env`, which the file
   // check above cannot see.
@@ -43,7 +62,27 @@ export async function runDevelopment(environment?: Record<string, string>): Prom
   await run(
     ['pm2', 'startOrReload', 'ecosystem.dev.config.cjs', '--update-env'],
     environmentForRun,
+    'ignore',
   );
+}
+
+/** `bun run dev:stop`: remove this application's development processes, and only them. */
+async function stopDevelopment(): Promise<void> {
+  assertToolAvailable('pm2', 'Install PM2 with `bun add --global pm2`, then rerun.');
+  const registered = await registeredPm2Names();
+  const running = developmentProcesses.filter((name) => registered.has(name));
+  if (running.length === 0) {
+    console.log(`${appDeclaration.identity.name} has no development processes running`);
+    return;
+  }
+  await run(['pm2', 'delete', ...running], undefined, 'ignore');
+  console.log(`Stopped ${running.join(', ')}`);
+}
+
+/** `bun run dev:logs`: follow this application's development processes, and only them. */
+async function followDevelopmentLogs(): Promise<void> {
+  assertToolAvailable('pm2', 'Install PM2 with `bun add --global pm2`, then rerun.');
+  await run(['pm2', 'logs', `/^(${developmentProcesses.join('|')})$/`]);
 }
 
 /**
@@ -53,10 +92,7 @@ export async function runDevelopment(environment?: Record<string, string>): Prom
  */
 async function assertPortsAvailable(environment: Record<string, string>): Promise<void> {
   const registered = await registeredPm2Names();
-  const managed = appDeclaration.roles.map(
-    (role) => `${appDeclaration.identity.slug}-${role.name}-dev`,
-  );
-  if (managed.some((name) => registered.has(name))) return;
+  if (developmentProcesses.some((name) => registered.has(name))) return;
   // Which ports to probe comes from the declaration, not from a second list
   // of variable names here: a new role is covered by declaring it.
   for (const role of appDeclaration.roles) {
@@ -122,9 +158,9 @@ export async function developmentEnvironment(
   return { ...declared, ...overrides };
 }
 
-if (import.meta.main) {
+/** Start (or reload) the processes and report where they answer once every role does. */
+async function startAndReport(): Promise<void> {
   await runDevelopment();
-
   const environment = await developmentEnvironment();
   const roles = declaredRoleReadiness(appDeclaration, environment);
   // The supervisor returns at spawn; a development build needs time before it
@@ -133,4 +169,23 @@ if (import.meta.main) {
   await awaitRolesAnswering(roles);
   console.log(`${appDeclaration.identity.name} development processes are running`);
   for (const role of roles) console.log(`${role.name}: ${role.url}`);
+  console.log(`\nUnder PM2 as ${developmentProcesses.join(', ')}.`);
+  console.log('Logs: bun run dev:logs · Stop: bun run dev:stop');
+}
+
+const commands: Record<string, () => Promise<void>> = {
+  start: startAndReport,
+  stop: stopDevelopment,
+  logs: followDevelopmentLogs,
+};
+
+if (import.meta.main) {
+  const name = Bun.argv[2] ?? 'start';
+  const command = commands[name];
+  if (!command) {
+    throw new Error(
+      `Unknown dev command: ${name} (choose one of: ${Object.keys(commands).join(', ')})`,
+    );
+  }
+  await command();
 }

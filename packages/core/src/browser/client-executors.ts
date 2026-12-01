@@ -5,6 +5,7 @@
  * response into an `ApiError` with the same message and cause.
  */
 
+import { z } from 'zod';
 import type { ClientRequestOptions } from '../contract/client-types';
 import type { EndpointDef } from '../contract/define';
 import { linkAbortSignals } from '../internal/abort-race';
@@ -124,6 +125,9 @@ async function deliverWithReplay(
   }
 }
 
+/** The adapter's method names: the declared verbs, lower-cased. */
+const AdapterMethodSchema = z.enum(['get', 'head', 'post', 'put', 'patch', 'delete']);
+
 /**
  * Validate a resolved response through the endpoint's `output` schema when it
  * declares one — the contract's documented guarantee ("the client parses the
@@ -170,13 +174,7 @@ export function createHttpExecutor<K extends string>(
   client: HttpAdapter,
   config?: ContractClientConfig<K>,
 ): ClientRequestExecutor {
-  const httpMethod = endpoint.method.toLowerCase() as
-    | 'get'
-    | 'head'
-    | 'post'
-    | 'put'
-    | 'patch'
-    | 'delete';
+  const httpMethod = AdapterMethodSchema.parse(endpoint.method.toLowerCase());
   return (requestArgs, options) => {
     const plan = planClientRequest(endpoint, prefix, requestArgs, config);
     const streamAbort = 'stream' in endpoint ? new AbortController() : undefined;

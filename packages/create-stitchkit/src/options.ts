@@ -1,26 +1,50 @@
+import { z } from 'zod';
+
+/** The project shapes, in the order help lists them; the first is the default. */
+export const TemplateSchema = z.enum(['application', 'agent', 'telegram-bot']);
+export type Template = z.infer<typeof TemplateSchema>;
+
+/** Isolated runnable examples layered over the application template. */
+export const ExampleSchema = z.enum(['repository']);
+
 export interface CliOptions {
   destination: string;
   install: boolean;
-  template: 'application' | 'agent' | 'telegram-bot';
-  example?: 'repository';
+  template: Template;
+  example?: z.infer<typeof ExampleSchema>;
   displayName?: string;
 }
 
 const HELP = `Create a production-shaped StitchKit application.
 
 Usage:
-  bun create stitchkit <directory> [--template application|agent|telegram-bot] [--display-name "Product Name"] [--example repository] [--no-install]
+  bun create stitchkit <directory> [--template ${TemplateSchema.options.join('|')}] [--display-name "Product Name"] [--example ${ExampleSchema.options.join('|')}] [--no-install]
+
+The directory name becomes the project slug: lowercase letters, numbers and single hyphens.
 
 Options:
   --no-install  Generate files without installing dependencies
-  --template    Select the project shape (default: application)
-  --example     Add an isolated runnable example (supported: repository)
+  --template    Select the project shape (default: ${TemplateSchema.options[0]})
+  --example     Add an isolated runnable example (supported: ${ExampleSchema.options.join(', ')})
   --display-name  Set the initial public application name
   --help        Show this help
 `;
 
 export function helpText(): string {
   return HELP;
+}
+
+/** One closed value set, refused in one readable line that lists what it accepts. */
+function oneOf<Value extends string>(
+  schema: z.ZodEnum<{ [Key in Value]: Key }>,
+  flag: string,
+  value: string,
+): Value {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  throw new Error(
+    `Unknown ${flag.slice(2)}: ${value} (choose one of: ${schema.options.join(', ')})`,
+  );
 }
 
 export function parseOptions(args: string[]): CliOptions | 'help' {
@@ -35,26 +59,30 @@ export function parseOptions(args: string[]): CliOptions | 'help' {
       arg !== '--display-name',
   );
   if (unknown.length > 0) {
-    throw new Error(`Unknown option: ${unknown[0]}`);
+    throw new Error(`Unknown option: ${unknown[0]} (run with --help for the options)`);
   }
 
   const exampleFlagIndex = args.indexOf('--example');
-  const example = exampleFlagIndex === -1 ? undefined : args[exampleFlagIndex + 1];
-  if (exampleFlagIndex !== -1 && example === undefined) {
-    throw new Error('--example requires a value');
+  const exampleValue = exampleFlagIndex === -1 ? undefined : args[exampleFlagIndex + 1];
+  if (exampleFlagIndex !== -1 && exampleValue === undefined) {
+    throw new Error(
+      `--example requires a value (one of: ${ExampleSchema.options.join(', ')})`,
+    );
   }
-  if (example !== undefined && example !== 'repository') {
-    throw new Error(`Unknown example: ${example}`);
-  }
+  const example =
+    exampleValue === undefined ? undefined : oneOf(ExampleSchema, '--example', exampleValue);
 
   const templateFlagIndex = args.indexOf('--template');
-  const template = templateFlagIndex === -1 ? 'application' : args[templateFlagIndex + 1];
-  if (templateFlagIndex !== -1 && template === undefined) {
-    throw new Error('--template requires a value');
+  const templateValue = templateFlagIndex === -1 ? undefined : args[templateFlagIndex + 1];
+  if (templateFlagIndex !== -1 && templateValue === undefined) {
+    throw new Error(
+      `--template requires a value (one of: ${TemplateSchema.options.join(', ')})`,
+    );
   }
-  if (template !== 'application' && template !== 'agent' && template !== 'telegram-bot') {
-    throw new Error(`Unknown template: ${template}`);
-  }
+  const template =
+    templateValue === undefined
+      ? TemplateSchema.options[0]
+      : oneOf(TemplateSchema, '--template', templateValue);
   if (template !== 'application' && example !== undefined) {
     throw new Error('--example is only supported by the application template');
   }

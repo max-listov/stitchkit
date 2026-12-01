@@ -9,7 +9,10 @@ import type {
   DeferredAgentToolSurfaceDefinition,
   DeferredResolvedSurface,
 } from '../deferred-tool-types';
-import type { AgentToolCallRepairFunction } from '../providers/models-driver-step';
+import type {
+  AgentToolCallRepairFunction,
+  AgentToolCallRepairInput,
+} from '../providers/models-driver-step';
 import { createDeferredSearchTool, placeholderDeferredSearch } from './deferred-tool-search';
 import {
   latestSelection,
@@ -18,16 +21,21 @@ import {
   uniqueKnown,
   utf8Bytes,
 } from './deferred-tool-selection';
-import {
-  deferredToolCatalog,
-  markDeferredRepairWrapper,
-  registerDeferredToolCatalog,
-  registerDeferredToolRepair,
-  repairedSearchCall,
-} from './deferred-tools-internal';
 import type { AgentRuntimePrepareStep, AgentRuntimeRunContext } from './runtime';
 
 export * from '../deferred-tool-types';
+
+/** The search call a known inactive call becomes: its exact name, marked by the runtime. */
+function repairedSearchCall(
+  toolCall: AgentToolCallRepairInput['toolCall'],
+  searchName: string,
+): AgentToolCallRepairInput['toolCall'] {
+  return {
+    ...toolCall,
+    toolName: searchName,
+    input: JSON.stringify({ query: toolCall.toolName, reason: 'inactive_call' }),
+  };
+}
 
 function configuredSurfaces<CONTEXT>(
   config: DeferredAgentToolSurfaceConfig<CONTEXT>,
@@ -182,17 +190,27 @@ export function createDeferredAgentToolSurface<CONTEXT>(
   const surfaces = resolveAllSurfaces(config, projection);
   assertConstructionBudgets(config, surfaces);
 
-  const baseRepair: AgentToolCallRepairFunction = async ({
+  const catalog = new Set(
+    [...surfaces.values()].flatMap((surface) => [...surface.byName.keys()]),
+  );
+  /**
+   * A call to a catalog tool that is mounted but not active becomes a search round. The tool set
+   * it reads is the one the loop holds — the mount, however the application spread or merged it —
+   * so the repair needs nothing attached to the tools.
+   */
+  const baseRepair: AgentToolCallRepairFunction = ({
     toolCall,
     activeTools,
     tools,
     error,
   }) => {
-    const catalog = deferredToolCatalog(tools, config.search.name);
+    const name = toolCall.toolName;
     if (
       error.kind !== 'unknown-tool' ||
-      !catalog?.has(toolCall.toolName) ||
-      activeTools.includes(toolCall.toolName)
+      !catalog.has(name) ||
+      !Object.hasOwn(tools, name) ||
+      !Object.hasOwn(tools, config.search.name) ||
+      activeTools.includes(name)
     ) {
       return null;
     }
@@ -208,14 +226,11 @@ export function createDeferredAgentToolSurface<CONTEXT>(
         ...executableAgentRuntimeTools(surface.definition.runtimeTools ?? []),
         createDeferredSearchTool(config, runContext, surface),
       ];
-      const tools = mountAgentTools([...(surface.definition.services ?? [])], {
+      return mountAgentTools([...(surface.definition.services ?? [])], {
         ...mountConfig,
         ...projection,
         runtimeTools,
       });
-      registerDeferredToolCatalog(tools, config.search.name, new Set(surface.byName.keys()));
-      registerDeferredToolRepair(tools, baseRepair, config.search.name);
-      return tools;
     },
     prepareStep(applicationPrepareStep) {
       const prepared: AgentRuntimePrepareStep<CONTEXT> = async (input) => {
@@ -280,9 +295,7 @@ export function createDeferredAgentToolSurface<CONTEXT>(
     },
     repairToolCall(applicationRepairToolCall) {
       if (!applicationRepairToolCall) return baseRepair;
-      const composed: AgentToolCallRepairFunction = async (input) =>
-        (await applicationRepairToolCall(input)) ?? baseRepair(input);
-      return markDeferredRepairWrapper(composed, baseRepair);
+      return async (input) => (await applicationRepairToolCall(input)) ?? baseRepair(input);
     },
   };
 }

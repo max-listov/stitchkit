@@ -62,7 +62,11 @@ function completeSse(response: ServerResponse, text: string, includeUsage: boole
   response.end('data: [DONE]\n\n');
 }
 
-/** Credential-free OpenAI-compatible SSE endpoint with a deterministic fault sequence. */
+/**
+ * Credential-free OpenAI-compatible SSE endpoint with a deterministic fault sequence. `url` is the
+ * API root (`http://127.0.0.1:<port>/v1`) a provider's `baseUrl` takes; the server answers every
+ * path below it with the next step.
+ */
 export async function createFaultProviderServer(input: {
   scenario: readonly AgentFaultStep[];
 }): Promise<{ url: string; calls(): number; close(): Promise<void> }> {
@@ -125,7 +129,7 @@ export async function createFaultProviderServer(input: {
   if (!address || typeof address === 'string')
     throw new Error('Fault server has no TCP address');
   return {
-    url: `http://127.0.0.1:${address.port}/v1/chat/completions`,
+    url: `http://127.0.0.1:${address.port}/v1`,
     calls: () => calls,
     close: () =>
       new Promise<void>((resolve, reject) =>

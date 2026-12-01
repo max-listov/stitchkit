@@ -346,6 +346,8 @@ export function createWatchClient<T extends Record<string, EndpointDef>>(
         const current = entry;
         if (current.listeners.size >= maxListeners)
           throw new Error('Watch listener capacity exceeded');
+        // Boundary: an entry is shared by every handle of one (service, action, args) key and
+        // stores listeners of `unknown`; it only ever delivers that action's output, `TValue`.
         const registered = listeners as WatchListeners<unknown>;
         mine.add(registered);
         current.listeners.add(registered);

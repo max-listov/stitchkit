@@ -17,15 +17,14 @@ import type {
 import { envelopeToProviderOptions } from '../providers/provider-media';
 import type { CompleteStreamPart } from './run-complete-types';
 import type { AgentLoopEvent } from './run-loop-events';
-import {
-  type CallSlotResult,
-  type RawProviderToolCall,
-  resolveToolCallInput,
-  type SingleToolExecutionHooks,
-  type SingleToolExecutionOutcome,
-  type StepExecutionCollector,
-  safeToolErrorMessage,
+import type {
+  CallSlotResult,
+  SingleToolExecutionHooks,
+  SingleToolExecutionOutcome,
+  StepExecutionCollector,
 } from './run-tool-call';
+import { type RawProviderToolCall, resolveToolCallInput } from './run-tool-call-input';
+import { safeToolErrorMessage } from './run-tool-errors';
 
 export interface StepToolExecutionResult {
   readonly assistantParts: AgentModelAssistantContentPart[];

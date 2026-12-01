@@ -19,12 +19,10 @@ import {
 } from './logger';
 import { collectExtraLogFields, shouldSkipLog } from './logging';
 import { isProtocolOutcome } from './protocol-outcome';
+import { DEFAULT_REQUEST_BODY_BYTES } from './request-body';
 import type { LoggingConfig } from './types';
 
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-
-/** Audit body limit when neither the sink nor the handler names one. */
-const DEFAULT_PAYLOAD_LOG_BYTES = 1024 * 1024;
 
 /** What an audit row learned of the request body. */
 interface PayloadRead {
@@ -74,7 +72,7 @@ export function openRequestCompletion<TServer>(
           req.clone(),
           observability.payloadMaxBytes ??
             state.config.maxJsonBodyBytes ??
-            DEFAULT_PAYLOAD_LOG_BYTES,
+            DEFAULT_REQUEST_BODY_BYTES,
         )
       : undefined;
 

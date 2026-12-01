@@ -16,7 +16,7 @@ import type {
   AgentStepToolCall,
   AgentStepToolResult,
 } from '../providers/models-driver-step';
-import type { RawProviderToolCall } from './run-tool-call';
+import type { RawProviderToolCall } from './run-tool-call-input';
 
 /** Upper bound on recorded output-chunk timestamps per step (I10). */
 const MAX_CHUNK_TIMESTAMPS = 32_768;

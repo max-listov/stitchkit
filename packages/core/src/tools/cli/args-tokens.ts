@@ -3,8 +3,6 @@ import { isUnsafeKey } from '../../internal/safe-json';
 import type { CliRunOptions } from './args';
 import {
   classifyLongOptionToken,
-  consumeFrameworkOptionToken,
-  type FrameworkFlagState,
   isOptionToken,
   looksLikeOption,
   RESERVED_CLI_OPTIONS,
@@ -15,6 +13,7 @@ import {
   parseReservedBool,
   separateBoolValue,
 } from './args-fields';
+import { consumeFrameworkOptionToken, type FrameworkFlagState } from './args-framework';
 import { appendCliFieldValue, cliFieldOption } from './args-json';
 import { CliArgumentError } from './argument-error';
 

@@ -111,6 +111,7 @@ export async function acquireRun<CONTEXT, TOOLS extends AgentToolSet>(
     absorbed: new Map<string, string[]>(),
     eventsSinceCheckpoint: 0,
     sequence: 0,
+    transientChars: { text: 0, reasoning: 0 },
     settledToolCalls: new Set<string>(),
     terminalReason: 'success',
     nonModelUsage: input.acceptedRun.usage,

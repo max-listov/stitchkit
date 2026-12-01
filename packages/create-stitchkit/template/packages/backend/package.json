@@ -7,7 +7,6 @@
     "build": "rm -rf dist && bun build src/index.ts src/cli.ts src/tools.ts --outdir dist --target bun --packages external",
     "start": "bun scripts/ensure-built.ts && bun dist/index.js",
     "check": "bun x tsc --noEmit",
-    "test": "bun test --pass-with-no-tests",
     "cli": "bun src/cli.ts",
     "tools": "bun src/tools.ts"
   },
@@ -18,7 +17,6 @@
     "@modelcontextprotocol/server": "^2.4.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@socket.io/bun-engine": "^0.1.2",
-    "ai": "^7.0.173",
     "socket.io": "^4.8.4",
     "stitchkit": "catalog:",
     "zod": "^4.6.7"

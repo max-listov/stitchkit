@@ -56,15 +56,23 @@ export const AgentReasoningEndEventSchema = AgentTransientReasoningIdentitySchem
   type: z.literal('reasoning-end'),
 });
 /**
- * A retried attempt starts over: everything transient this run published
- * before it — deltas, reasoning — is withdrawn. Without this a subscriber
- * concatenated the cut attempt's partial text with the recovered answer.
+ * A failed provider call is repeated: what it streamed is withdrawn. Without
+ * this a subscriber concatenated the cut call's partial text with the
+ * recovered answer. `withdrawn` is how many characters of transient text and
+ * reasoning the cut call published — the tail of what the run published, so a
+ * subscriber drops that many from the end and keeps the rest (earlier steps,
+ * which stand). Counting from the end holds for a subscriber that joined
+ * mid-run and saw only part of the run's deltas. Without `withdrawn`
+ * everything transient this run published is withdrawn.
  */
 export const AgentAttemptResetEventSchema = EventIdentitySchema.extend({
   type: z.literal('attempt-reset'),
   runtimeEpoch: z.string().min(1),
   sequence: z.int().nonnegative(),
   attempt: z.int().positive(),
+  withdrawn: z
+    .object({ text: z.int().nonnegative(), reasoning: z.int().nonnegative() })
+    .optional(),
 });
 export const AgentCheckpointEventSchema = EventIdentitySchema.extend({
   type: z.literal('assistant-checkpoint'),

@@ -133,7 +133,7 @@ export function anthropicProvider(
             ...(requestExtraHeaders !== undefined && { requestHeaders: requestExtraHeaders }),
             body: built.body,
             signal,
-            ...(settings.fetch !== undefined && { fetcher: settings.fetch }),
+            ...(settings.fetch !== undefined && { fetch: settings.fetch }),
             parseError: parseAnthropicError,
           });
           const responseTimestamp = parseHttpDateHeader(response.headers);

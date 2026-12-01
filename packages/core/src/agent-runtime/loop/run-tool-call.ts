@@ -4,11 +4,9 @@ import type {
   AgentModelToolContentPart,
   AgentToolModelOutput,
 } from '../../agent-parts/model';
-import type { AgentProviderEnvelope } from '../../agent-parts/parts';
 import type { LocalStepDurability } from '../../durability/contract';
 import { createLocalStepDurability } from '../../durability/engine';
 import { isAsyncIterable } from '../../internal/typed';
-import { isAgentToolError } from '../../tools/agent-tool-error';
 import {
   type AgentTool,
   type AgentToolCall,
@@ -20,7 +18,6 @@ import type {
   AgentStepContentPart,
   AgentStepToolCall,
   AgentStepToolResult,
-  AgentToolCallRepairFunction,
 } from '../providers/models-driver-step';
 import { isToolResultFailure } from '../providers/provider-failure';
 import { jsonValue } from '../runtime-internals';
@@ -28,17 +25,9 @@ import { AgentToolApprovalError, evaluateToolApprovalPolicy } from './run-approv
 import type { RunExecution } from './run-execution-state';
 import { failureThisRuntimeOwns } from './run-failure';
 import type { AgentLoopEvent } from './run-loop-events';
-import { AgentInvalidToolInputError, AgentUnknownToolError } from './run-tool-errors';
+import type { RawProviderToolCall } from './run-tool-call-input';
+import { safeToolErrorMessage } from './run-tool-errors';
 import { createToolProgressReporter } from './run-tool-progress';
-
-export interface RawProviderToolCall {
-  readonly toolCallId: string;
-  readonly toolName: string;
-  readonly input: string;
-  readonly providerExecuted?: boolean;
-  readonly dynamic?: boolean;
-  readonly provider?: AgentProviderEnvelope;
-}
 
 /** Deterministic per-call result slot assembled in original tool-call order. */
 export interface CallSlotResult {
@@ -65,30 +54,6 @@ export function createCallSlotResult(): CallSlotResult {
     toolCalls: [],
     toolResults: [],
   };
-}
-
-/** Model-safe wire error text: echoes only typed tool/validation errors, never raw internal throws. */
-export function safeToolErrorMessage(error: unknown): string {
-  if (
-    isAgentToolError(error) ||
-    error instanceof AgentUnknownToolError ||
-    error instanceof AgentInvalidToolInputError
-  ) {
-    return error.message;
-  }
-  return 'Tool execution failed';
-}
-
-function parseJsonArgs(
-  raw: string,
-): { ok: true; value: unknown } | { ok: false; error: unknown } {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) return { ok: true, value: {} };
-  try {
-    return { ok: true, value: JSON.parse(trimmed) };
-  } catch (error) {
-    return { ok: false, error };
-  }
 }
 
 export function defaultToolWireOutput(output: unknown): AgentToolModelOutput {
@@ -121,97 +86,6 @@ function buildToolDurability<CONTEXT, TOOLS extends AgentToolSet>(
     runId: JSON.stringify([state.run.id, toolName, toolCallId]),
     signal,
   });
-}
-
-export async function resolveToolCallInput(input: {
-  raw: RawProviderToolCall;
-  tools: AgentToolSet;
-  activeTools: readonly string[];
-  messages: readonly AgentModelMessage[];
-  repairToolCall: AgentToolCallRepairFunction | undefined;
-}): Promise<
-  | { ok: true; toolName: string; tool: AgentTool; parsedInput: unknown }
-  | {
-      ok: false;
-      kind: 'unknown-tool' | 'invalid-input';
-      toolName: string;
-      parsedInput: unknown;
-      error: AgentUnknownToolError | AgentInvalidToolInputError;
-    }
-> {
-  const activeSet = new Set(input.activeTools);
-  const attemptResolve = async (
-    name: string,
-    rawArgs: string,
-  ): Promise<
-    | { ok: true; toolName: string; tool: AgentTool; parsedInput: unknown }
-    | {
-        ok: false;
-        kind: 'unknown-tool' | 'invalid-input';
-        toolName: string;
-        parsedInput: unknown;
-        error: AgentUnknownToolError | AgentInvalidToolInputError;
-      }
-  > => {
-    const tool =
-      activeSet.has(name) && Object.hasOwn(input.tools, name) ? input.tools[name] : undefined;
-    if (!tool) {
-      return {
-        ok: false,
-        kind: 'unknown-tool',
-        toolName: name,
-        parsedInput: rawArgs,
-        error: new AgentUnknownToolError(name, { activeTools: input.activeTools }),
-      };
-    }
-    const json = parseJsonArgs(rawArgs);
-    if (!json.ok) {
-      return {
-        ok: false,
-        kind: 'invalid-input',
-        toolName: name,
-        parsedInput: rawArgs,
-        error: new AgentInvalidToolInputError(name, {
-          reason: 'invalid-json',
-          cause: json.error,
-        }),
-      };
-    }
-    if (tool.parseInput) {
-      const checked = await tool.parseInput(json.value);
-      if (!checked.ok) {
-        return {
-          ok: false,
-          kind: 'invalid-input',
-          toolName: name,
-          parsedInput: json.value,
-          error: new AgentInvalidToolInputError(name, {
-            reason: 'validation-failed',
-            cause: checked.error,
-          }),
-        };
-      }
-      return { ok: true, toolName: name, tool, parsedInput: checked.value };
-    }
-    return { ok: true, toolName: name, tool, parsedInput: json.value };
-  };
-
-  const first = await attemptResolve(input.raw.toolName, input.raw.input);
-  if (first.ok || !input.repairToolCall) return first;
-  const repaired = await input.repairToolCall({
-    toolCall: {
-      toolCallId: input.raw.toolCallId,
-      toolName: input.raw.toolName,
-      input: input.raw.input,
-    },
-    activeTools: input.activeTools,
-    tools: input.tools,
-    messages: input.messages,
-    error: { kind: first.kind, toolName: first.toolName, cause: first.error },
-  });
-  if (!repaired) return first;
-  // Repaired calls remain bound by `activeTools` so a repair hook cannot bypass inactive-tool fencing.
-  return attemptResolve(repaired.toolName, repaired.input);
 }
 
 export type SingleToolExecutionOutcome =

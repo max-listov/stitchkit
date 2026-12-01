@@ -23,6 +23,7 @@
  * about a transport, the same kind of fact as a bearer token being well-formed.
  */
 
+import { setOwnMember } from '../internal/own-member';
 import { secretsEqual } from '../internal/secret-equal';
 import { hmacSha256, toHex } from './crypto';
 import { parseTelegramUser, type TelegramUser } from './user';
@@ -81,17 +82,20 @@ export interface VerifyTelegramInitDataOptions {
   /** The bot the Mini App belongs to. Never leaves this function. */
   botToken: string;
   /**
-   * Refuse a signature older than this many seconds.
+   * Refuse a signature older than this many seconds. Default `86400` (one day).
    *
    * A signed string stays valid forever unless something bounds it, so a
-   * captured one is a permanent credential. Omitted means no bound, which is a
-   * deliberate choice rather than a default: only the application knows how
-   * long its own session is worth.
+   * captured one would be a permanent credential; there is no unbounded mode.
+   * Set the lifetime your session is worth — shorter for a sign-in exchange,
+   * longer for a Mini App that stays open for days.
    */
   maxAgeSeconds?: number;
   /** Epoch milliseconds, for a caller that owns its own clock. */
   now?: () => number;
 }
+
+/** How old a signed `initData` may be when `maxAgeSeconds` is not given: one day. */
+const DEFAULT_INIT_DATA_MAX_AGE_SECONDS = 86_400;
 
 function optionalUser(raw: Record<string, string>, key: string): TelegramUser | undefined {
   const encoded = raw[key];
@@ -128,7 +132,8 @@ export async function verifyTelegramInitData(
   const signed: Record<string, string> = {};
   for (const [key, value] of params) {
     if (key === 'hash') continue;
-    signed[key] = value;
+    // Every pair is signed, `__proto__` too: an assignment would drop it from the check.
+    setOwnMember(signed, key, value);
   }
 
   // Telegram's data-check string: every remaining pair, sorted by key, joined
@@ -153,7 +158,8 @@ export async function verifyTelegramInitData(
   }
   const nowMs = options.now?.() ?? Date.now();
   const ageSeconds = Math.floor(nowMs / 1000) - authDateSeconds;
-  if (options.maxAgeSeconds !== undefined && ageSeconds > options.maxAgeSeconds) {
+  const maxAgeSeconds = options.maxAgeSeconds ?? DEFAULT_INIT_DATA_MAX_AGE_SECONDS;
+  if (ageSeconds > maxAgeSeconds) {
     return { valid: false, reason: 'expired', ageSeconds };
   }
 

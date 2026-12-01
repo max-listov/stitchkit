@@ -140,6 +140,7 @@ test('every model call goes through the spend gateway', async () => {
           module: 'stitchkit/agent-runtime/openrouter',
           symbols: [
             'openRouterProvider',
+            'createOpenRouterClient',
             'openRouterRequestJson',
             'openRouterRequestStream',
             'openRouterSystemOne',

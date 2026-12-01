@@ -119,6 +119,25 @@ export const TelegramWidgetMessageSchema = z.looseObject({
 export type TelegramWidgetMessage = z.infer<typeof TelegramWidgetMessageSchema>;
 
 /**
+ * What a widget query asks: one of the three kinds the Bot API documents. A kind
+ * it adds later fails this schema, and the parse still returns the query's id so
+ * it can be refused instead of left to time out.
+ */
+const QueryTypeSchema = z.discriminatedUnion('type', [
+  z.looseObject({ type: z.literal('data'), wallet_card: z.looseObject({}).optional() }),
+  z.looseObject({
+    type: z.literal('sign_data'),
+    wallet: WalletSchema,
+    sign_data: z.string(),
+  }),
+  z.looseObject({
+    type: z.literal('sent_transaction'),
+    wallet: WalletSchema,
+    msg_hash: z.string(),
+  }),
+]);
+
+/**
  * `Update.widget_query`: a query from a widget in a message the bot sent. The
  * message is `chat` with `message_id`, or `inline_message_id` for an inline
  * one; `from` is filled in by Telegram. `type` is one of the three kinds the
@@ -135,19 +154,7 @@ export const TelegramWidgetQuerySchema = z.looseObject({
   chat_instance: z.string(),
   /** For an inline message: `sender`, `private`, `group`, `supergroup` or `channel`. */
   chat_type: z.string().optional(),
-  type: z.discriminatedUnion('type', [
-    z.looseObject({ type: z.literal('data'), wallet_card: z.looseObject({}).optional() }),
-    z.looseObject({
-      type: z.literal('sign_data'),
-      wallet: WalletSchema,
-      sign_data: z.string(),
-    }),
-    z.looseObject({
-      type: z.literal('sent_transaction'),
-      wallet: WalletSchema,
-      msg_hash: z.string(),
-    }),
-  ]),
+  type: QueryTypeSchema,
   data: QueryDataSchema,
   /** Present only when a shared widget sent the query. */
   widget_id: z.string().optional(),
@@ -156,12 +163,39 @@ export const TelegramWidgetQuerySchema = z.looseObject({
 export type TelegramWidgetQuery = z.infer<typeof TelegramWidgetQuerySchema>;
 
 /**
+ * `Update.shared_widget_query`: a query from a shared widget in a message the
+ * bot did not send — one a user forwarded. There is no chat or message, only
+ * the shared widget's `widget_id`; it is answered with `answerWidgetQuery` like
+ * any other query.
+ */
+export const TelegramSharedWidgetQuerySchema = z.looseObject({
+  id: z.string().min(1),
+  from: z.looseObject({ id: z.int() }),
+  type: QueryTypeSchema,
+  data: QueryDataSchema,
+  widget_id: z.string().min(1),
+});
+/** One shared widget query, as `TelegramSharedWidgetQuerySchema` reads it. */
+export type TelegramSharedWidgetQuery = z.infer<typeof TelegramSharedWidgetQuerySchema>;
+
+/**
  * A parsed widget query, or the id of one that did not parse together with why.
  * The id is enough to answer: an unparsed query still gets a refusal.
  */
-export type TelegramWidgetQueryParse =
-  | { readonly query: TelegramWidgetQuery }
+export type TelegramWidgetQueryParse<Query = TelegramWidgetQuery> =
+  | { readonly query: Query }
   | { readonly id: string; readonly error: z.ZodError };
+
+function parseQuery<Query>(
+  schema: z.ZodType<Query>,
+  value: unknown,
+): TelegramWidgetQueryParse<Query> | undefined {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return { query: parsed.data };
+  const id: unknown =
+    typeof value === 'object' && value !== null ? Reflect.get(value, 'id') : undefined;
+  return typeof id === 'string' && id.length > 0 ? { id, error: parsed.error } : undefined;
+}
 
 /**
  * Read `update.widget_query`. Returns the query, the id and parse error of one
@@ -170,9 +204,16 @@ export type TelegramWidgetQueryParse =
 export function parseTelegramWidgetQuery(
   value: unknown,
 ): TelegramWidgetQueryParse | undefined {
-  const parsed = TelegramWidgetQuerySchema.safeParse(value);
-  if (parsed.success) return { query: parsed.data };
-  const id: unknown =
-    typeof value === 'object' && value !== null ? Reflect.get(value, 'id') : undefined;
-  return typeof id === 'string' && id.length > 0 ? { id, error: parsed.error } : undefined;
+  return parseQuery(TelegramWidgetQuerySchema, value);
+}
+
+/**
+ * Read `update.shared_widget_query` the way {@link parseTelegramWidgetQuery}
+ * reads `update.widget_query`: the query, the id and parse error of one that
+ * does not match, or `undefined` when there is no query id to answer.
+ */
+export function parseTelegramSharedWidgetQuery(
+  value: unknown,
+): TelegramWidgetQueryParse<TelegramSharedWidgetQuery> | undefined {
+  return parseQuery(TelegramSharedWidgetQuerySchema, value);
 }

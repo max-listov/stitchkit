@@ -7,64 +7,81 @@ import {
   pickOpenRouterTransport,
 } from './openrouter-http';
 import {
-  type OpenRouterProviderRouting,
+  OpenRouterProviderRoutingSchema,
   serializeOpenRouterProviderRouting,
 } from './openrouter-options';
+import {
+  ExtraBodySchema,
+  type OpenRouterResponseMeta,
+  OpenRouterUsageSchema,
+  parseOpenRouterRequest,
+  responseMetaOf,
+} from './openrouter-wire';
 import { assertNoExtraBodyClash } from './provider-http';
+import { Probability } from './provider-usage';
 
 const SYSTEMONE_OWNED_KEYS = [
   'model',
   'state',
   'questions',
+  'assets',
   'provider',
+  'session_id',
+  'user',
   'response_format',
 ] as const;
 
-const ProbabilitySchema = z.number().min(0).max(1);
-const NonNegativeInt = z.int().nonnegative();
-const NonNegativeNum = z.number().nonnegative();
+/** Guidance as OpenRouter's System One API takes it: a plain string, or a JSON object or array. */
+const GuidanceSchema = z.union([
+  z.string(),
+  z.record(z.string(), z.unknown()).readonly(),
+  z.array(z.unknown()).readonly(),
+]);
 
 const SystemOneNoulQuestionSchema = z.strictObject({
   type: z.literal('noul'),
-  instructions: z.string().min(1),
+  instructions: GuidanceSchema.nullable().optional(),
   criteria: z
-    .object({
-      true: z.string().nullable().optional(),
-      false: z.string().nullable().optional(),
+    .strictObject({
+      true: GuidanceSchema.nullable().optional(),
+      false: GuidanceSchema.nullable().optional(),
     })
-    .loose()
     .optional(),
 });
 
 const SystemOneChoiceQuestionSchema = z.strictObject({
   type: z.literal('choice'),
-  instructions: z.string().min(1),
-  criteria: z
-    .record(z.string().min(1), z.string().nullable())
-    .refine((value) => Object.keys(value).length >= 2, {
-      message: 'System One choice question requires at least 2 criteria entries',
-    }),
+  instructions: GuidanceSchema.nullable().optional(),
+  criteria: z.record(z.string().min(1), GuidanceSchema.nullable()).readonly(),
 });
 
 const SystemOneScoreQuestionSchema = z.strictObject({
   type: z.literal('score'),
-  instructions: z.string().min(1),
-  criteria: z.array(z.string().min(1)).min(2),
+  instructions: GuidanceSchema.nullable().optional(),
+  criteria: z.array(GuidanceSchema).min(1).readonly(),
+});
+
+/** One bounding box around a target in an image of `state`; served by TypeSafe Jev endpoints only. */
+const SystemOneBoxQuestionSchema = z.strictObject({
+  type: z.literal('box'),
+  instructions: GuidanceSchema,
 });
 
 const SystemOneQuestionSchema = z.discriminatedUnion('type', [
   SystemOneNoulQuestionSchema,
   SystemOneChoiceQuestionSchema,
   SystemOneScoreQuestionSchema,
+  SystemOneBoxQuestionSchema,
 ]);
 
-/** Structured question definition for OpenRouter's `POST /systemone` decision endpoint (`noul`, `choice`, or `score`). */
+/** Structured question definition for OpenRouter's `POST /systemone` decision endpoint (`noul`, `choice`, `score`, or `box`). */
 export type OpenRouterSystemOneQuestion = z.infer<typeof SystemOneQuestionSchema>;
 
 const SystemOneNoulAnswerSchema = z
   .object({
     type: z.literal('noul'),
-    noul: ProbabilitySchema,
+    noul: Probability,
+    confidence: Probability.optional(),
   })
   .loose();
 
@@ -72,8 +89,8 @@ const SystemOneChoiceAnswerSchema = z
   .object({
     type: z.literal('choice'),
     choice: z.string(),
-    confidence: ProbabilitySchema.optional(),
-    probabilities: z.record(z.string(), ProbabilitySchema).optional(),
+    confidence: Probability.optional(),
+    probabilities: z.record(z.string(), Probability).optional(),
   })
   .loose();
 
@@ -81,28 +98,38 @@ const SystemOneScoreAnswerSchema = z
   .object({
     type: z.literal('score'),
     score: z.number().finite(),
-    confidence: ProbabilitySchema.optional(),
-    legend: z.union([z.array(z.string()), z.record(z.string(), z.string())]).optional(),
-    probabilities: z.record(z.string(), ProbabilitySchema).optional(),
+    confidence: Probability.optional(),
+    legend: z.record(z.string(), GuidanceSchema).optional(),
+    probabilities: z.record(z.string(), Probability).optional(),
   })
   .loose();
+
+/** Edges of the box as fractions of the image. */
+const SystemOneBoxAnswerSchema = z
+  .object({
+    type: z.literal('box'),
+    box: z
+      .object({
+        top: z.number().finite(),
+        bottom: z.number().finite(),
+        left: z.number().finite(),
+        right: z.number().finite(),
+      })
+      .loose(),
+    confidence: Probability.optional(),
+  })
+  .loose();
+
+/** The provider declined this question; the other answers of the request still stand. */
+const SystemOneRefusalAnswerSchema = z.object({ type: z.literal('refusal') }).loose();
 
 const SystemOneAnswerSchema = z.discriminatedUnion('type', [
   SystemOneNoulAnswerSchema,
   SystemOneChoiceAnswerSchema,
   SystemOneScoreAnswerSchema,
+  SystemOneBoxAnswerSchema,
+  SystemOneRefusalAnswerSchema,
 ]);
-
-const SystemOneUsageSchema = z
-  .object({
-    input_tokens: NonNegativeInt.optional(),
-    output_tokens: NonNegativeInt.optional(),
-    prompt_tokens: NonNegativeInt.optional(),
-    completion_tokens: NonNegativeInt.optional(),
-    total_tokens: NonNegativeInt.optional(),
-    cost: NonNegativeNum.optional(),
-  })
-  .loose();
 
 /** Zod schema validating OpenRouter's `POST /systemone` wire response envelope. */
 export const OpenRouterSystemOneResponseSchema = z
@@ -110,67 +137,96 @@ export const OpenRouterSystemOneResponseSchema = z
     id: z.string().min(1).optional(),
     model: z.string().min(1).optional(),
     answers: z.record(z.string(), SystemOneAnswerSchema),
-    usage: SystemOneUsageSchema.optional(),
+    usage: OpenRouterUsageSchema.optional(),
   })
   .loose();
 
 /** Parsed OpenRouter `POST /systemone` wire response inferred from `OpenRouterSystemOneResponseSchema`. */
 export type OpenRouterSystemOneResponse = z.infer<typeof OpenRouterSystemOneResponseSchema>;
 
-/** Input options for {@link openRouterSystemOne} (`POST /systemone`). */
-export interface OpenRouterSystemOneInput extends OpenRouterTransportOptions {
+/** `state` as OpenRouter's System One API defines it: a string, a JSON object, or a JSON array. */
+const SystemOneStateSchema = z.union(
+  [z.string(), z.record(z.string(), z.unknown()).readonly(), z.array(z.unknown()).readonly()],
+  { error: 'state must be a string, a JSON object, or a JSON array' },
+);
+
+const SystemOneQuestionsMapSchema = z
+  .record(z.string().min(1), SystemOneQuestionSchema)
+  .readonly()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'openRouterSystemOne requires at least one question',
+  });
+
+/** A PNG or JPEG image sent once and referenced by its key wherever it belongs in `state`, `instructions` or `criteria`. */
+const SystemOneImageAssetSchema = z.strictObject({
+  format: z.enum(['png', 'jpg', 'jpeg']),
+  /** Standard base64 of the file, without a `data:` prefix. */
+  dataBase64: z.base64().min(1),
+});
+
+const SystemOneRequestSchema = z.object({
   /** Decision model identifier (for example `'typesafe/jev-1.13'`). */
-  readonly model: string;
-  /** Application state evaluated by the decision model (plain text or structured JSON object). */
-  readonly state: string | Readonly<Record<string, unknown>>;
-  /** Named map of typed decision questions (`noul`, `choice`, or `score`); must contain at least one question. */
-  readonly questions: Readonly<Record<string, OpenRouterSystemOneQuestion>>;
+  model: z.string(),
+  /** Content the decision model evaluates: plain text, or a JSON object or array of related context. */
+  state: SystemOneStateSchema,
+  /** Named map of typed decision questions (`noul`, `choice`, `score`, or `box`); must contain at least one question. */
+  questions: SystemOneQuestionsMapSchema,
+  /** Images keyed by the reference string written where each belongs; every asset must be referenced. */
+  assets: z.record(z.string().min(1), SystemOneImageAssetSchema).readonly().optional(),
+  /** Groups related requests in OpenRouter's observability; never sent to the provider (max 256 characters). */
+  sessionId: z.string().min(1).max(256).optional(),
+  /** End-user id for OpenRouter's logging; never sent to the provider (max 256 characters). */
+  user: z.string().min(1).max(256).optional(),
   /** Optional OpenRouter upstream provider routing preferences. */
-  readonly provider?: OpenRouterProviderRouting;
+  provider: OpenRouterProviderRoutingSchema.optional(),
   /** Optional additional provider-specific body fields that do not shadow owned request keys. */
-  readonly extraBody?: Readonly<Record<string, unknown>>;
-  /** Maximum JSON response size in bytes (default 16 MiB). */
-  readonly maxResponseBytes?: number;
-}
+  extraBody: ExtraBodySchema.optional(),
+});
+
+/** Input options for {@link openRouterSystemOne} (`POST /systemone`): the request fields plus the shared transport. */
+export type OpenRouterSystemOneInput = z.input<typeof SystemOneRequestSchema> &
+  OpenRouterTransportOptions & {
+    /** Maximum JSON response size in bytes (default 16 MiB). */
+    readonly maxResponseBytes?: number;
+  };
 
 /** Structured decision answers and OpenRouter metadata returned by {@link openRouterSystemOne}. */
-export interface OpenRouterSystemOneResult {
+export interface OpenRouterSystemOneResult extends OpenRouterResponseMeta {
   readonly model?: string;
   readonly answers: OpenRouterSystemOneResponse['answers'];
   readonly usage?: OpenRouterSystemOneResponse['usage'];
   readonly raw: OpenRouterSystemOneResponse;
-  readonly status: number;
-  readonly generationId?: string;
-  readonly requestId?: string;
-  readonly costUsd?: number;
-  readonly headers: Readonly<Record<string, string>>;
 }
-
-const SystemOneQuestionsMapSchema = z
-  .record(z.string().min(1), SystemOneQuestionSchema)
-  .refine((value) => Object.keys(value).length > 0, {
-    message: 'openRouterSystemOne requires at least one question',
-  });
 
 /** Call OpenRouter's `POST /systemone` decision endpoint with typed questions and calibrated probability answers. */
 export async function openRouterSystemOne(
   input: OpenRouterSystemOneInput,
 ): Promise<OpenRouterSystemOneResult> {
   assertOpenRouterDirectAuth(input);
-  const model = assertNonEmptyOpenRouterField('openRouterSystemOne', 'model', input.model);
-  const questions = SystemOneQuestionsMapSchema.parse(input.questions);
-  assertNoExtraBodyClash('openRouterSystemOne', input.extraBody, SYSTEMONE_OWNED_KEYS);
+  const request = parseOpenRouterRequest('openRouterSystemOne', SystemOneRequestSchema, input);
+  const model = assertNonEmptyOpenRouterField('openRouterSystemOne', 'model', request.model);
+  assertNoExtraBodyClash('openRouterSystemOne', request.extraBody, SYSTEMONE_OWNED_KEYS);
   const provider =
-    input.provider !== undefined
-      ? serializeOpenRouterProviderRouting(input.provider)
+    request.provider !== undefined
+      ? serializeOpenRouterProviderRouting(request.provider)
       : undefined;
 
   const body: Record<string, unknown> = {
-    ...(input.extraBody ?? {}),
+    ...(request.extraBody ?? {}),
     model,
-    state: input.state,
-    questions,
+    state: request.state,
+    questions: request.questions,
+    ...(request.assets !== undefined && {
+      assets: Object.fromEntries(
+        Object.entries(request.assets).map(([key, asset]) => [
+          key,
+          { type: 'image', format: asset.format, data_base64: asset.dataBase64 },
+        ]),
+      ),
+    }),
     ...(provider !== undefined && { provider }),
+    ...(request.sessionId !== undefined && { session_id: request.sessionId }),
+    ...(request.user !== undefined && { user: request.user }),
   };
 
   const response = await openRouterRequestJson({
@@ -186,10 +242,6 @@ export async function openRouterSystemOne(
     answers: response.data.answers,
     ...(response.data.usage !== undefined && { usage: response.data.usage }),
     raw: response.data,
-    status: response.status,
-    ...(response.generationId !== undefined && { generationId: response.generationId }),
-    ...(response.requestId !== undefined && { requestId: response.requestId }),
-    ...(response.costUsd !== undefined && { costUsd: response.costUsd }),
-    headers: response.headers,
+    ...responseMetaOf(response),
   };
 }

@@ -12,7 +12,7 @@
  * screens depend on. Nothing here imports grammY at run time; the bot brings it.
  */
 import type { Bot, BotError, Context } from 'grammy';
-import type { InlineKeyboardMarkup, Message, Update, UserFromGetMe } from 'grammy/types';
+import type { BotFullInfo, InlineKeyboardMarkup, Message, Update } from 'grammy/types';
 import { isRecord, transportResult } from '../../internal/typed';
 import {
   createFakeTelegram,
@@ -92,16 +92,19 @@ export function createScreenTestChat<C extends Context>(
     first_name: 'Screens',
     username: 'screens_test_bot',
   };
-  const botInfo: UserFromGetMe = {
+  const botInfo: BotFullInfo = {
     ...botUser,
     is_bot: true,
     can_join_groups: true,
     can_read_all_group_messages: false,
+    supports_guest_queries: false,
     supports_inline_queries: false,
+    needs_inline_query_location: false,
     can_connect_to_business: false,
     has_main_web_app: false,
     has_topics_enabled: false,
     allows_users_to_create_topics: false,
+    has_topic_sidebar: false,
     can_manage_bots: false,
     supports_join_request_queries: false,
   };

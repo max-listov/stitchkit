@@ -6,6 +6,7 @@ import {
 } from '../../agent-parts/model';
 import { isRecord } from '../../internal/typed';
 import { assertNoExtraBodyClash, recordField } from './provider-http';
+import { NonNegativeNum } from './provider-usage';
 
 /** Request keys owned by the OpenRouter policy or protocol; `extraBody` cannot silently shadow them. */
 export const OPENROUTER_POLICY_KEYS = [
@@ -43,14 +44,12 @@ export const OpenRouterReasoningEffortSchema = z.enum([
 /** Reasoning effort level inferred from `OpenRouterReasoningEffortSchema`. */
 export type OpenRouterReasoningEffort = z.infer<typeof OpenRouterReasoningEffortSchema>;
 
-const Usd = z.number().nonnegative();
-
 /** The most this request may cost; OpenRouter routes only to endpoints under it. */
 export const OpenRouterMaxPriceSchema = z.strictObject({
-  promptUsdPerMillion: Usd.optional(),
-  completionUsdPerMillion: Usd.optional(),
-  requestUsd: Usd.optional(),
-  imageUsd: Usd.optional(),
+  promptUsdPerMillion: NonNegativeNum.optional(),
+  completionUsdPerMillion: NonNegativeNum.optional(),
+  requestUsd: NonNegativeNum.optional(),
+  imageUsd: NonNegativeNum.optional(),
 });
 /** Maximum per-request price ceiling inferred from `OpenRouterMaxPriceSchema`. */
 export type OpenRouterMaxPrice = z.infer<typeof OpenRouterMaxPriceSchema>;
@@ -69,6 +68,12 @@ export const OpenRouterProviderRoutingSchema = z.strictObject({
   sort: z.enum(['price', 'throughput', 'latency']).optional(),
   /** Only upstreams serving one of these weight formats (`fp8`, `bf16`, …). */
   quantizations: z.array(z.string().min(1).max(16)).min(1).optional(),
+  /**
+   * Provider-specific request fields keyed by provider slug (the `tag` of an endpoint record),
+   * sent under the provider's own field names; OpenRouter forwards only the entry of the
+   * provider that serves the request — `{ azure: { diarization: { enabled: true } } }`.
+   */
+  options: z.record(Slug, z.record(z.string(), z.json())).optional(),
 });
 /** Upstream provider routing preferences inferred from `OpenRouterProviderRoutingSchema`. */
 export type OpenRouterProviderRouting = z.infer<typeof OpenRouterProviderRoutingSchema>;
@@ -161,6 +166,7 @@ export function serializeOpenRouterProviderRouting(
     ...(routing.zdr !== undefined && { zdr: routing.zdr }),
     ...(routing.sort && { sort: routing.sort }),
     ...(routing.quantizations && { quantizations: routing.quantizations }),
+    ...(routing.options && { options: routing.options }),
   };
   return Object.keys(wire).length > 0 ? wire : undefined;
 }

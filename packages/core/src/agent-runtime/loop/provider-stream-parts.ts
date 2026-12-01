@@ -15,6 +15,18 @@ import {
 } from './provider-stream-segments';
 import type { AgentLoopEvent } from './run-loop-events';
 
+/**
+ * Whether a provider part shows a tool has acted in this call: a provider-executed tool call, or
+ * any tool result (a preliminary one too — the tool is running). A client tool call has not run
+ * yet. A call that carried such a part is never repeated, in the runtime or standalone.
+ */
+export function providerToolActed(part: AgentModelStreamPart): boolean {
+  return (
+    (part.type === 'tool-call' && part.providerExecuted === true) ||
+    part.type === 'tool-result'
+  );
+}
+
 async function handleProviderToolResult(
   result: ConsumedStepStream,
   part: Extract<AgentModelStreamPart, { type: 'tool-result' }>,

@@ -1,4 +1,5 @@
 import { basename } from 'node:path';
+import type { z } from 'zod';
 import {
   PROJECT_DECLARATION_SCHEMA_VERSION,
   type ProjectDeclaration,
@@ -62,9 +63,16 @@ export function createApplicationIdentity(
   destination: string,
   displayName?: string,
 ): ApplicationIdentity {
-  const slug = ProjectSlugSchema.parse(basename(destination));
+  const directory = basename(destination);
+  const slugResult = ProjectSlugSchema.safeParse(directory);
+  if (!slugResult.success) {
+    throw new Error(
+      `Invalid project directory name "${directory}": it becomes the project slug. ${issueText(slugResult.error)}`,
+    );
+  }
+  const slug = slugResult.data;
   const name = displayName?.trim() || displayNameFromSlug(slug);
-  return ProjectIdentitySchema.parse({
+  const identity = ProjectIdentitySchema.safeParse({
     slug,
     name,
     description: {
@@ -72,6 +80,19 @@ export function createApplicationIdentity(
       ru: `${name} — production-приложение на StitchKit.`,
     },
   });
+  if (!identity.success) {
+    throw new Error(`Invalid display name "${name}": ${issueText(identity.error)}`);
+  }
+  return identity.data;
+}
+
+/** A refusal a person reads: each issue's message, with the field it concerns when there is one. */
+function issueText(error: z.ZodError): string {
+  return error.issues
+    .map((issue) =>
+      issue.path.length > 0 ? `${issue.path.join('.')}: ${issue.message}` : issue.message,
+    )
+    .join('; ');
 }
 
 /**

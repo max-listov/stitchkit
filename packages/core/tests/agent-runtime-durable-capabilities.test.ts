@@ -556,7 +556,7 @@ describe('agent runtime durable capabilities', () => {
     await runtime.close();
   });
 
-  test('runtime never retries a provider failure after a tool has executed', async () => {
+  test('a retry repeats the failed call and never a tool an earlier step executed', async () => {
     let providerCalls = 0;
     let toolCalls = 0;
     const driver = createScriptedModelDriver({
@@ -578,6 +578,17 @@ describe('agent runtime durable capabilities', () => {
           },
         ],
         [{ type: 'error', error: new AgentProviderStreamCutError() }],
+        [
+          { type: 'text-delta', id: 'done', delta: 'done' },
+          {
+            type: 'finish',
+            finishReason: 'stop',
+            usage: {
+              inputTokens: { value: 1, provenance: 'provider-reported' },
+              outputTokens: { value: 1, provenance: 'provider-reported' },
+            },
+          },
+        ],
       ],
     });
     const store = createMemoryAgentRuntimeStore();
@@ -619,9 +630,9 @@ describe('agent runtime durable capabilities', () => {
       parts: [{ type: 'text', text: 'go' }],
     }).result;
     expect({ providerCalls, toolCalls, reason: result.reason }).toEqual({
-      providerCalls: 2,
+      providerCalls: 3,
       toolCalls: 1,
-      reason: 'provider_failure',
+      reason: 'success',
     });
     expect(
       (
@@ -629,8 +640,8 @@ describe('agent runtime durable capabilities', () => {
           conversationId: 'runtime-no-retry-after-tool',
           limit: 100,
         })
-      ).items.some((event) => event.kind === 'retry/scheduled'),
-    ).toBe(false);
+      ).items.filter((event) => event.kind === 'retry/scheduled'),
+    ).toHaveLength(1);
     await runtime.close();
   });
 

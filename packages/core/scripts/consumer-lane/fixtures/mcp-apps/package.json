@@ -1,0 +1,12 @@
+{
+  "name": "stitchkit-consumer-mcp-apps",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "stitchkit": "TARBALL",
+    "zod": "^4.6.5",
+    "@modelcontextprotocol/client": "^2.0.0",
+    "@modelcontextprotocol/server": "^2.0.0",
+    "@modelcontextprotocol/ext-apps": "^2.0.0"
+  }
+}

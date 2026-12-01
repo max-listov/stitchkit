@@ -192,6 +192,16 @@ describe('the bus is closed by the declaration', () => {
     expect(() => b.emit('notes.nope', {})).toThrow(/is not a declared topic/);
   });
 
+  test('a name the topic record inherits is not a declared topic', async () => {
+    const b = bus();
+    // @ts-expect-error — inherited names are not in the payload map either
+    expect(() => b.emit('toString', {})).toThrow(/"toString" is not a declared topic/);
+    // @ts-expect-error — as above
+    expect(b.decide('constructor', {})).rejects.toThrow(
+      /"constructor" is not a declared topic/,
+    );
+  });
+
   test('a topic is delivered by the verb its declaration chose, and no other', () => {
     const b = bus();
     expect(() => b.emit('notes.archiving', { folder: 'a' })).toThrow(

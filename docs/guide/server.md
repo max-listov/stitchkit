@@ -131,8 +131,10 @@ To type `ctx` with your app's extras (the user an auth hook injects), fix the
 context type once:
 
 ```ts
+import type { RuntimeContext } from 'stitchkit'
 import { createImplement } from 'stitchkit/server'
 
+interface User { id: string; name: string }
 interface AppContext extends RuntimeContext { user: User | null }
 
 export const implement = createImplement<AppContext>()
@@ -148,7 +150,20 @@ there. `createScopedImplement` types each handler by its endpoint's **effective*
 scope instead — the endpoint's own `scope`, else the contract's:
 
 ```ts
+import { defineContract } from 'stitchkit'
 import { createScopedImplement } from 'stitchkit/server'
+import { z } from 'zod'
+
+const Post = z.object({ id: z.string(), title: z.string() })
+
+const postsContract = defineContract({ prefix: 'posts', scope: 'user' }, {
+  list:  { method: 'GET',    path: '/',      desc: 'List my posts',  output: z.array(Post) },
+  purge: { method: 'DELETE', path: '/',      desc: 'Purge all posts', scope: 'admin', output: z.array(Post) },
+  ping:  { method: 'GET',    path: '/ping',  desc: 'Health check',   scope: 'public', output: z.object({ ok: z.boolean() }) },
+})
+
+declare function listPosts(userId: string): Array<z.infer<typeof Post>>
+declare function purge(): Array<z.infer<typeof Post>>
 
 export const implementFor = createScopedImplement<{
   public: object                                 // no extra fields
@@ -324,7 +339,7 @@ server. See [Testing & deployment](./testing-and-deployment.md).
 | `groups` | route groups — a shared path prefix and hooks (see below) |
 | `scopePrefixes` | `scope → path prefix` map — mount `services` by `service.scope` (see below) |
 | `rawRoutes` | non-contract routes (see below) |
-| `maxJsonBodyBytes` | optional JSON body cap (bytes); per-route value overrides; unset preserves existing behaviour |
+| `maxJsonBodyBytes` | JSON body cap in bytes, **1 MiB by default**; a per-route value overrides it; a larger body is refused with `400 BAD_REQUEST` before it is buffered or parsed |
 | `port` / `hostname` | listen address — port defaults to `3000` |
 | `unix` | listen on a unix domain socket instead of TCP — `'/run/app.sock'` or `{ path, mode }` (see below) |
 | `cors` | CORS policy — `{ origin, credentials, methods, headers, exposeHeaders }`. `origin` is **required** when `cors` is present: pass an explicit origin (or list), or `'*'` to deliberately allow every origin — an origin-less config is a construction error, never a silent wildcard. `origin` may also be a function that answers each request origin with or without credentials ([below](#cors-decided-per-request)). Omit `cors` entirely to emit no CORS headers. |
@@ -332,6 +347,7 @@ server. See [Testing & deployment](./testing-and-deployment.md).
 | `logging` | `true` for built-in request logs, or a `LoggingConfig` (see below) |
 | `traceId` | override per-request trace-id resolution — may return `undefined` to fall back |
 | `wrapFetch` | compose wrappers around the finished handler (request context, audit) |
+| `trustProxy` | client IP behind proxies you run: `{ trustedPeer(address) }`; `x-forwarded-for` is read right to left from a trusted socket peer ([below](#client-ip-behind-a-proxy)); unset, `ctx.ipAddress` is the socket peer |
 | `proxyOrigin` | Bun TCP ingress policy: `{ trustedPeer(socketIp) }` restores the external scheme before all composition; independent of client-IP `trustProxy` |
 | `socket` | full StitchKit Socket.IO handle; route, default WebSocket handler and shutdown are mounted once |
 | `websocket` | custom Bun WebSocket handler; with `socket`, this is the explicit composed handler |
@@ -381,6 +397,43 @@ createServer({
   does not stop the endpoint. Authorization still decides whether work runs.
 - A `safelistedBody` endpoint reads a `text/plain` body only from an origin
   granted with credentials ([below](#safelisted-request-bodies-beacons)).
+
+### Client IP behind a proxy
+
+Without `trustProxy`, `ctx.ipAddress` is the real socket peer and no header can
+change it. Behind a reverse proxy that peer is the proxy, so name the proxies you
+run:
+
+```ts
+import { createServer, isLoopbackAddress } from 'stitchkit/server'
+
+const server = createServer({
+  hostname: '127.0.0.1',
+  trustProxy: { trustedPeer: isLoopbackAddress }, // nginx on this host
+  services,
+})
+```
+
+`x-forwarded-for` is read only when the socket peer is a trusted proxy, and then
+from the **right**: each proxy appends the address it received the request from,
+so the rightmost entries are written by your proxies and the leftmost by the
+client. The first address `trustedPeer` does not accept is the client; when every
+hop is trusted, the leftmost one is. A hop that is not an IP address makes the
+client unknown (`ctx.ipAddress` is `undefined`), never a guess. `x-real-ip` is
+not read — it carries no chain to check.
+
+The proxy must **append** (nginx: `proxy_set_header X-Forwarded-For
+$proxy_add_x_forwarded_for;`). For a chain of proxies, `trustedPeer` accepts each
+of them — a CIDR check for an internal network, for example. The same option
+exists on `wrapInRequestContext` and on `extractIp` / `getClientInfo`, which also
+need the real peer: pass `socketIp: resolveSocketIp(req, server)`; without it the
+header is ignored and the answer is `''`.
+
+⚠️ **A proxy on the same host makes every request loopback.** Without
+`trustProxy`, a server behind nginx on `127.0.0.1` sees `127.0.0.1` as the peer of
+every visitor, so a rule like `isLoopbackAddress(ctx.ipAddress)` admits the whole
+internet. Either configure `trustProxy` so the visitor's address is resolved, or
+listen where the proxy cannot forward the privileged operation.
 
 ### External origin behind a trusted proxy
 
@@ -1001,7 +1054,7 @@ Runtime requirements and boundaries:
 - **Origin trust and navigation lock-down.** A `postMessage` bridge has no loopback `Host` header,
   so `createLocalHostGuard` does not apply. `serveBridge` validates the native container-reported
   `origin` against the exact `origins` allow-list, strips `host`, `origin`, `x-forwarded-for`,
-  `x-real-ip` and `forwarded` from every frame, refuses a handler with `trustProxy: true`, and
+  `x-real-ip` and `forwarded` from every frame, refuses a handler configured with `trustProxy`, and
   optionally verifies a per-start `secret` in constant time. Refusal reasons are logged on the host
   and never disclosed to the window. Because any page a WebView navigates to receives
   `window.ReactNativeWebView`, always lock navigation down in the WebView itself
@@ -1045,8 +1098,8 @@ This endpoint is HTTP-only and cannot be multipart or exposed as a tool. The
 router sets `ctx.rawBody` before JSON/Zod validation, so `onError` can inspect it
 after malformed JSON or a schema failure. Endpoints without `rawBody: true` do
 not retain the text. `maxJsonBodyBytes` may also be set once on `createServer` /
-`createHandler`; a route value wins. Both limits are opt-in and abort an
-oversized stream before it is fully buffered. → ADR 0051
+`createHandler`; a route value wins. Without either the ceiling is 1 MiB; every
+limit aborts an oversized stream before it is fully buffered. → ADR 0051, ADR 0340
 
 ## Safelisted request bodies (beacons)
 
@@ -1350,11 +1403,16 @@ contract route does.
 
 ### Serving files & Range requests
 
-`staticRoute(prefix, dir, { cacheControl })` serves a directory: it checks
-containment, then answers the file through `serveFile`, so a static image or
-video carries `ETag`, `Last-Modified` and `Accept-Ranges`, revalidates to `304`
-and seeks with `206`. `cacheControl` sets `Cache-Control` on every answer; by
-default none is sent.
+`staticRoute(prefix, dir, { cacheControl, allowedDotNames })` serves a directory:
+it checks containment, then answers the file through `serveFile`, so a static
+image or video carries `ETag`, `Last-Modified` and `Accept-Ranges`, revalidates
+to `304` and seeks with `206`. `cacheControl` sets `Cache-Control` on every
+answer; by default none is sent.
+
+A path with a segment that starts with a dot — `/.env`, `/.git/config`,
+`/assets/.npmrc` — answers `404`, so a hidden file that ends up in the served
+directory never leaves it. Name the ones you mean to publish:
+`allowedDotNames: ['.well-known']`.
 
 ```ts
 import { createServer, staticRoute } from 'stitchkit/server'

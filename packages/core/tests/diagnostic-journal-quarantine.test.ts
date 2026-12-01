@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from 'bun:test';
-import { spawnSync } from 'node:child_process';
 import {
   chmod,
   mkdir,
@@ -19,6 +18,7 @@ import { createStartupRefusalHandler } from '../src/application/diagnostic-journ
 import { DiagnosticJournalRecoveryError } from '../src/application/diagnostic-journal-read-contract';
 import { createApplication } from '../src/application/kernel';
 import { defineManagedResource } from '../src/application/resource';
+import { runUnprivilegedNodeBundle } from './support/unprivileged';
 
 const eventSchema = z.object({ message: z.string() }).strict();
 const limits = {
@@ -205,15 +205,8 @@ test('an unreadable retained file is quarantined with its code, with a readable 
   });
   const probe = built.outputs[0];
   if (!built.success || !probe) throw new Error('expected the Node probe');
-  const node = Bun.which('node');
-  if (!node) throw new Error('Node is required to verify journal permission handling');
-  const privilege = process.getuid?.() === 0 ? { uid: 65534, gid: 65534 } : {};
   const run = (path: string, policy: DiagnosticJournalStartupRefusalPolicy) => {
-    const result = spawnSync(node, [probe.path, path, policy], {
-      encoding: 'utf8',
-      timeout: 10_000,
-      ...privilege,
-    });
+    const result = runUnprivilegedNodeBundle(probe.path, [path, policy]);
     expect(result.stderr).toBe('');
     return z
       .looseObject({ outcome: z.enum(['started', 'refused']) })
@@ -221,7 +214,9 @@ test('an unreadable retained file is quarantined with its code, with a readable 
   };
 
   const path = join(root, 'audit.jsonl');
-  await writeFile(`${path}.1`, frame, { mode: 0o644 });
+  await writeFile(`${path}.1`, frame);
+  // Explicit: a root umask of 077 would leave the readable control unreadable to the probe.
+  await chmod(`${path}.1`, 0o644);
   expect(run(path, 'quarantine')).toEqual({ outcome: 'started' });
 
   await chmod(`${path}.1`, 0);

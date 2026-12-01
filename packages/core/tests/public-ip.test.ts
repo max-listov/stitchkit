@@ -121,7 +121,14 @@ describe('what it will not affirm', () => {
     const request = new Request('https://example.test/', {
       headers: { 'x-forwarded-for': '203.0.114.9, 10.0.0.1' },
     });
-    expect(isPublicIp(extractIp(request, { trustProxy: true }))).toBe(true);
+    expect(
+      isPublicIp(
+        extractIp(request, {
+          trustProxy: { trustedPeer: (address) => address.startsWith('10.') },
+          socketIp: '10.0.0.2',
+        }),
+      ),
+    ).toBe(true);
     // Nothing known is not a public peer either.
     expect(isPublicIp(extractIp(request))).toBe(false);
   });

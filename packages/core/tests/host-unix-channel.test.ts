@@ -36,6 +36,7 @@ import {
 } from '../src/entrypoints/server';
 import { MAX_UNIX_SOCKET_PATH_BYTES } from '../src/internal/unix-socket';
 import type { AuthorizationContext, MethodDef } from '../src/server/types';
+import { UNPRIVILEGED_ID } from './support/unprivileged';
 
 const OwnerIdentitySchema = z.object({
   id: z.string(),
@@ -476,7 +477,7 @@ describe('unix socket directory and owner checks', () => {
   test.skipIf(typeof process.getuid !== 'function' || process.getuid() !== 0)(
     'refuses a socket and a parent directory owned by another uid',
     async () => {
-      const nobody = 65534;
+      const nobody = UNPRIVILEGED_ID;
       const dir = join(root, 'foreign-sock-dir');
       mkdirSync(dir, { mode: 0o700 });
       chmodSync(dir, 0o700);

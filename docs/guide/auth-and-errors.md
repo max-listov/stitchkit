@@ -291,7 +291,11 @@ Use it as `createMcpHandler`'s `auth`, or inside `createAuthHook`'s `resolve`.
 
 `verifyJwt(token, secret)` verifies an HS256 JWT and returns its payload, or
 throws `unauthorized`. It pins the algorithm (the token's own `alg` can never
-pick the scheme), and checks `exp` and `nbf`.
+pick the scheme), checks `exp` and `nbf`, and **requires `exp`**: a token
+without one would stay valid for as long as the secret does. Pass
+`expiration: 'optional'` only for tokens whose lifetime you bound elsewhere (a
+session row, a revocation list); a present `exp` is still enforced. Sign with
+`signJwt(payload, secret, { expiresInSec })`.
 
 ```ts
 import { verifyJwt, extractToken } from 'stitchkit/server'
@@ -358,7 +362,7 @@ import { env } from './env'
 const result = await verifyTelegramInitData({
   initData,
   botToken: env.BOT_TOKEN,
-  maxAgeSeconds: 3600,          // a signed string is otherwise valid forever
+  maxAgeSeconds: 3600,          // default: one day
 })
 if (!result.valid) {
   // 'missing-hash' | 'signature-mismatch' | 'malformed' | 'expired'
@@ -381,9 +385,10 @@ A bot meets the same person as grammY's `ctx.from`, in Telegram's `snake_case`;
 `parseTelegramUser(ctx.from)` gives the same `TelegramUser`, so one
 `ensureAccount(user)` serves the Mini App and the chat.
 
-`maxAgeSeconds` is optional and there is no default: only the application knows
-how long its own session is worth. Omitting it means the string never expires,
-which is a decision rather than an oversight.
+`maxAgeSeconds` defaults to one day (`86400`): a signed string is otherwise a
+credential that never expires, so there is no unbounded mode. Set the lifetime
+your session is worth — shorter for a sign-in exchange, longer for a Mini App
+kept open for days.
 
 The module is server-only and pulls in no bot library — the token never belongs
 in a browser bundle. `stitchkit/application/grammy` remains the lifecycle
@@ -846,21 +851,28 @@ const onError = createErrorHook({
 Synchronous callbacks and renderers that declare fewer parameters continue to
 work normally.
 
-Invalid input (a `ZodError`) is classified as `VALIDATION_ERROR` 400 before it
-reaches `render` — a client fault is an honest 400, not a 500 — and the
+Input that fails the contract's `params` / `input` schema reaches `render` as
+`VALIDATION_ERROR` 400 — a client fault is an honest 400, not a 500 — and the
 offending fields arrive as structured `info.details.issues`, so your `render`
 can surface them to a machine client without parsing the message.
 
+Only the contract boundary produces `VALIDATION_ERROR`. A `ZodError` your
+handler throws — parsing an upstream answer, a database row, a config value —
+is the server's own schema failing: it is answered as `INTERNAL_SERVER_ERROR`
+500 with the generic message, and the `ZodError` text goes to the log and the
+audit row, never to the caller. To refuse the caller's input from inside a
+handler, throw `badRequest(message, details)` (or an `AppError`) yourself.
+
 If you write a **bespoke** `onError` instead of using `createErrorHook`, run the
-thrown value through the exported `normalizeError` to get the same classification
-(a raw `ZodError` reaches your hook untouched, so the framework can inspect it —
-call `zodIssues(err)` yourself if you want the structured fields):
+thrown value through the exported `normalizeError` to get the same classification.
+Invalid input reaches your hook as an `AppError` with code `VALIDATION_ERROR`,
+its `details.issues` and the `ZodError` as `cause`:
 
 ```ts
 import { normalizeError } from 'stitchkit/server'
 
 onError: (ctx, err) => {
-  const e = normalizeError(err)   // ZodError → VALIDATION_ERROR 400, else generic 500
+  const e = normalizeError(err)   // AppError as is (VALIDATION_ERROR 400 for input), else generic 500
   return jsonError(e.code, e.status, e.message)
 }
 ```

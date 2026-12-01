@@ -1,3 +1,4 @@
+import { localeParam } from '@/i18n/locale-param';
 import { redirect } from '@/i18n/navigation';
 
 export default async function UiCataloguePage({
@@ -6,5 +7,5 @@ export default async function UiCataloguePage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  redirect({ href: '/ui/components', locale });
+  redirect({ href: '/ui/components', locale: localeParam(locale) });
 }

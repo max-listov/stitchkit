@@ -39,7 +39,7 @@ import type { FetchHandler, HandlerConfig } from './types';
 export function createHandler<TServer = unknown>(
   config: HandlerConfig<TServer>,
 ): FetchHandler<TServer> {
-  const { trustProxy = false, observability } = config;
+  const { trustProxy, observability } = config;
   const state = createHandlerState(config);
 
   const handler: FetchHandler<TServer> = async (
@@ -51,8 +51,8 @@ export function createHandler<TServer = unknown>(
     const url = new URL(req.url, 'http://localhost');
     const requestStartedAt = performance.now();
     // Resolve the real socket peer once per request — the adapter (Bun server
-    // / srvx) knows it; `extractIp` prefers `x-forwarded-for` over it only
-    // when `trustProxy` is set.
+    // / srvx) knows it; `extractIp` reads `x-forwarded-for` only when that peer
+    // is a proxy `trustProxy` trusts.
     const clientIp: ClientIpOptions = {
       trustProxy,
       socketIp: resolveSocketIp(req, server),

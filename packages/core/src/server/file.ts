@@ -15,16 +15,35 @@ import { isWithinDir, realPathWithinDir } from '../internal/within-dir';
 import { mimeForPath } from './mime';
 import type { RawRoute } from './types';
 
-/** What a `staticRoute` adds to every file it serves. */
+/** What a `staticRoute` adds to every file it serves, and which hidden names it serves. */
 export interface StaticRouteOptions {
   /** Value for the `Cache-Control` header, verbatim. */
   cacheControl?: string;
+  /**
+   * Path segments starting with a dot that may be served, by exact name —
+   * `['.well-known']`. Every other dot segment (`.env`, `.git`, `.npmrc`) answers
+   * `404`, wherever it sits in the path. Default: none.
+   */
+  allowedDotNames?: readonly string[];
+}
+
+function assertDotNames(names: readonly string[]): ReadonlySet<string> {
+  for (const name of names) {
+    if (!/^\.[^/\\]+$/.test(name) || name === '..') {
+      throw new Error(
+        `staticRoute: allowedDotNames entry ${JSON.stringify(name)} is not one dot-segment name (like ".well-known")`,
+      );
+    }
+  }
+  return new Set(names);
 }
 
 /**
  * Build a static-file route. URL-derived paths pass both lexical and realpath
- * containment checks, so an in-root symlink cannot escape `dir`; the file
- * itself is answered by `serveFile` (Range, validators, `304`, streaming).
+ * containment checks, so an in-root symlink cannot escape `dir`; a path with a
+ * dot segment (`/.env`, `/.git/config`) answers `404` unless the name is in
+ * `allowedDotNames`; the file itself is answered by `serveFile` (Range,
+ * validators, `304`, streaming).
  */
 export function staticRoute(
   prefix: string,
@@ -33,6 +52,7 @@ export function staticRoute(
 ): RawRoute {
   const cleanPrefix = prefix.replace(/\/+$/, '');
   const root = resolve(dir.replace(/\/+$/, ''));
+  const allowedDotNames = assertDotNames(options.allowedDotNames ?? []);
   return {
     method: 'GET',
     path: `${cleanPrefix}/*filePath`,
@@ -46,6 +66,13 @@ export function staticRoute(
       }
       const target = resolve(root, rel);
       if (!isWithinDir(root, target)) return new Response('Forbidden', { status: 403 });
+      // Hidden files are refused by name before the filesystem is asked, so a
+      // `.env` or `.git` that happens to sit in the served directory never
+      // leaves it. `404`, as for a file that is not there.
+      const hidden = rel
+        .split('/')
+        .some((segment) => segment.startsWith('.') && !allowedDotNames.has(segment));
+      if (hidden) return new Response('Not found', { status: 404 });
       const realTarget = await realPathWithinDir(root, target);
       if (realTarget === null) return new Response('Not found', { status: 404 });
       return serveFile(req, { path: realTarget, cacheControl: options.cacheControl });

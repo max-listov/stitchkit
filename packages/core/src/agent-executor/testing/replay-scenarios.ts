@@ -7,6 +7,17 @@ import {
   formatReplayTranscript,
 } from './replay-transcript';
 
+const MULTI_TURN: readonly string[] = [
+  formatReplayTranscript([
+    { kind: 'emit', block: 'text', text: 'First turn done.', itemId: 'm-1' },
+    { kind: 'emit', block: 'turn-end', outcome: 'completed' },
+  ]),
+  formatReplayTranscript([
+    { kind: 'emit', block: 'text', text: 'Second turn done.', itemId: 'm-2' },
+    { kind: 'emit', block: 'turn-end', outcome: 'completed' },
+  ]),
+];
+
 /** Built-in deterministic replay scenarios for local UI development and e2e tests. */
 export const REPLAY_SCENARIOS = {
   'text-stream': formatReplayTranscript([
@@ -94,16 +105,7 @@ export const REPLAY_SCENARIOS = {
     },
     { kind: 'emit', block: 'turn-end', outcome: 'failed' },
   ]),
-  'multi-turn': [
-    formatReplayTranscript([
-      { kind: 'emit', block: 'text', text: 'First turn done.', itemId: 'm-1' },
-      { kind: 'emit', block: 'turn-end', outcome: 'completed' },
-    ]),
-    formatReplayTranscript([
-      { kind: 'emit', block: 'text', text: 'Second turn done.', itemId: 'm-2' },
-      { kind: 'emit', block: 'turn-end', outcome: 'completed' },
-    ]),
-  ] as readonly string[],
+  'multi-turn': MULTI_TURN,
   'crash-mid-turn': formatReplayTranscript([
     { kind: 'emit', block: 'text', text: 'Partial output before crash', itemId: 'm-1' },
     { kind: 'crash', message: 'Simulated engine crash mid-turn' },

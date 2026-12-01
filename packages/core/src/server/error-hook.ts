@@ -14,8 +14,9 @@
  * core prescribes no domain shape (ADR 0002).
  *
  * The thrown value is classified through the framework's own `normalizeError`
- * first, so a `ZodError` (invalid input) is an honest `VALIDATION_ERROR` 400 —
- * not a 500 — exactly as the framework default would render it.
+ * first, so invalid contract input is an honest `VALIDATION_ERROR` 400 — not a
+ * 500 — exactly as the framework default would render it, and a `ZodError` from
+ * handler code is a generic 500.
  *
  * ```ts
  * const onError = createErrorHook({
@@ -48,7 +49,7 @@ export interface ResolvedError {
   code: string;
   /** HTTP status. */
   status: number;
-  /** Safe message — the `AppError` / `ZodError` summary, or a generic string for a raw throw. */
+  /** Safe message — the `AppError` message, or a generic string for any other throw. */
   message: string;
   /** Structured details, when the thrown `AppError` carried them. */
   details?: Record<string, unknown>;
@@ -124,10 +125,9 @@ export function createErrorHook<TWireCode extends string = string>(
   }
   return async (ctx, error, endpoint) => {
     // Normalise first — the same classification the framework default uses:
-    // a `ZodError` (bad input) becomes `VALIDATION_ERROR` 400, an `AppError`
-    // keeps its code / status / details, anything else becomes a generic 500
-    // with no message leak. Without this a client fault (invalid input) would
-    // reach `render` as a raw non-`AppError` and be dressed as a 500.
+    // an `AppError` (invalid contract input is one, `VALIDATION_ERROR` 400)
+    // keeps its code / status / details, anything else — a `ZodError` thrown
+    // by handler code included — becomes a generic 500 with no message leak.
     const appErr = normalizeError(error);
     // A map need not be exhaustive: the framework grows `StitchErrorCode` in
     // ordinary releases. The optional fallback handles only that narrowed

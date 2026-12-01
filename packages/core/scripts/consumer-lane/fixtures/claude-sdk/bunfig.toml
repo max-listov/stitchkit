@@ -1,0 +1,5 @@
+# The SDK's optional per-platform package is the Claude Code binary (hundreds of
+# megabytes). This fixture proves the SDK's types and module against the driver and
+# never spawns it, so optional dependencies are not installed.
+[install]
+optional = false

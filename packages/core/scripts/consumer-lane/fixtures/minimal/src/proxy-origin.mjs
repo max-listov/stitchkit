@@ -107,7 +107,7 @@ export async function verifyProxyOrigin() {
     const untrusted = createServer({
       hostname: '127.0.0.1',
       port: 0,
-      trustProxy: true,
+      trustProxy: { trustedPeer: () => true },
       proxyOrigin: policy,
       rawRoutes: [{ method: 'GET', path: '/', handler: (req) => Response.json(req.url) }],
     });

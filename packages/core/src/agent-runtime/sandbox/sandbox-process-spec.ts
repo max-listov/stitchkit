@@ -1,6 +1,8 @@
-import { realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { z } from 'zod';
+import { errnoOf } from '../../internal/errno';
+import { SandboxError } from './sandbox-contract';
 
 const AbsolutePathSchema = z
   .string()
@@ -48,9 +50,21 @@ export function normalizeAbsolute(path: string): string {
     : normalized;
 }
 
+function unresolvablePath(path: string, cursor: string, error: unknown): SandboxError {
+  const detail = error instanceof Error ? error.message : String(error);
+  return new SandboxError(
+    'SANDBOX_UNAVAILABLE',
+    `Failed to resolve sandbox path "${path}" at "${cursor}" (${errnoOf(error) ?? 'unknown'}): ${detail}`,
+    { cause: error },
+  );
+}
+
 /**
  * Resolve symlinks on `path`, or on its deepest existing ancestor when the leaf does not exist
- * on disk yet. Falls back to the normalized path when no ancestor can be resolved.
+ * on disk yet. Only a genuinely absent entry (`ENOENT` with nothing at that name) climbs to the
+ * parent; a dangling or looping symlink, a path through a regular file (`ENOTDIR`) or an
+ * unreadable directory (`EACCES`) fails closed with `SANDBOX_UNAVAILABLE`, because matching such a
+ * path by its spelling would let a symlink bypass a deny.
  */
 export function resolveRealOrAncestor(path: string): string {
   const normalized = normalizeAbsolute(path);
@@ -58,13 +72,22 @@ export function resolveRealOrAncestor(path: string): string {
   const tail: string[] = [];
   for (;;) {
     try {
-      const resolved = realpathSync(cursor);
+      const resolved = normalizeAbsolute(realpathSync(cursor));
       return tail.length === 0 ? resolved : posix.join(resolved, ...tail.reverse());
-    } catch {
-      const parent = posix.dirname(cursor);
-      if (parent === cursor) return normalized;
-      tail.push(posix.basename(cursor));
-      cursor = parent;
+    } catch (error) {
+      if (errnoOf(error) !== 'ENOENT') throw unresolvablePath(path, cursor, error);
+      try {
+        lstatSync(cursor);
+      } catch (lstatError) {
+        if (errnoOf(lstatError) !== 'ENOENT') throw unresolvablePath(path, cursor, lstatError);
+        const parent = posix.dirname(cursor);
+        if (parent === cursor) throw unresolvablePath(path, cursor, error);
+        tail.push(posix.basename(cursor));
+        cursor = parent;
+        continue;
+      }
+      // The entry exists but does not resolve: a dangling symlink.
+      throw unresolvablePath(path, cursor, error);
     }
   }
 }

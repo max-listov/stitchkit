@@ -1,5 +1,23 @@
 import type { SandboxCommand, SandboxNetworkPolicy } from './sandbox-contract';
 
+/**
+ * Namespace and privilege flags every Bubblewrap launch — and the availability probe — starts
+ * with. `--disable-userns` keeps the sandboxed process from creating a nested user namespace, in
+ * which it would hold every capability again and could remount its view of the filesystem. It
+ * requires `--unshare-user`, named explicitly because `--unshare-all` only tries it; a host
+ * where Bubblewrap cannot do both (no user namespaces, setuid `bwrap`) fails the probe and the
+ * launch instead of running a weaker sandbox.
+ */
+export const BUBBLEWRAP_ISOLATION_ARGS: readonly string[] = [
+  '--unshare-all',
+  '--unshare-user',
+  '--disable-userns',
+  '--die-with-parent',
+  '--new-session',
+  '--cap-drop',
+  'ALL',
+];
+
 /** Only immutable runtime directories are exposed; host homes, /run and /etc are absent. */
 export function bubblewrapArgs(input: {
   workspace: string;
@@ -8,11 +26,7 @@ export function bubblewrapArgs(input: {
   network: SandboxNetworkPolicy;
 }) {
   const args = [
-    '--unshare-all',
-    '--die-with-parent',
-    '--new-session',
-    '--cap-drop',
-    'ALL',
+    ...BUBBLEWRAP_ISOLATION_ARGS,
     '--ro-bind',
     '/usr',
     '/usr',

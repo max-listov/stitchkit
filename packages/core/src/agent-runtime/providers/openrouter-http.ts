@@ -1,16 +1,19 @@
 import type { z } from 'zod';
 import { abortError } from '../../internal/abort-error';
-import { abortReason, raceAbort } from '../../internal/abort-race';
 import { readBoundedText } from '../../internal/bounded-body';
 import { assertTimerMs, withSignalDeadline } from '../../internal/deadline';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import { isRecord } from '../../internal/typed';
 import { nonEmptyTrimmed } from './openrouter-models';
-import { normalizeOpenRouterUsageDetails, parseOpenRouterError } from './openrouter-response';
-import { type OpenRouterQueryParams, resolveOpenRouterUrl } from './openrouter-url';
+import { sendOpenRouterRequest } from './openrouter-request';
+import { normalizeOpenRouterUsageDetails } from './openrouter-response';
+import {
+  OPENROUTER_API_BASE_URL,
+  type OpenRouterQueryParams,
+  resolveOpenRouterUrl,
+} from './openrouter-url';
 import { AgentProviderError } from './provider-failure';
 import {
-  buildProviderHttpError,
   DEFAULT_MAX_ERROR_BODY_BYTES,
   DEFAULT_MAX_JSON_BODY_BYTES,
   extractProviderRequestId,
@@ -18,14 +21,16 @@ import {
   redactProviderFailureText,
 } from './provider-http';
 
-const DEFAULT_OPENROUTER_REQUEST_TIMEOUT_MS = 30_000;
-const JSON_CONTENT_TYPE = /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/iu;
+/** The `timeoutMs` of an OpenRouter request that states none. */
+export const DEFAULT_OPENROUTER_REQUEST_TIMEOUT_MS = 30_000;
+/** A JSON media type (`application/json`, `application/problem+json`, with or without parameters). */
+export const JSON_CONTENT_TYPE = /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/iu;
 
-/** Web Fetch-compatible transport accepted by OpenRouter providers and non-chat endpoint helpers. */
-export type OpenRouterFetch = (
-  input: string | URL | Request,
-  init?: RequestInit,
-) => Promise<Response>;
+/**
+ * Web Fetch-compatible transport every OpenRouter path accepts — chat, catalog, spend and non-chat
+ * endpoints. It receives the resolved request `URL`; global `fetch` and `gateway.fetchFor('openrouter')` fit.
+ */
+export type OpenRouterFetch = (input: URL, init?: RequestInit) => Promise<Response>;
 
 /** Supported HTTP methods for generic OpenRouter non-chat requests. */
 export type OpenRouterHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -151,16 +156,29 @@ function hasHeaderIgnoreCase(
   return Object.keys(headers).some((key) => key.toLowerCase() === targetLower);
 }
 
-/** Fail fast when a paid OpenRouter endpoint is called directly without any credentials or custom transport. */
+const OPENROUTER_API_HOST = new URL(OPENROUTER_API_BASE_URL).hostname;
+
+/** A `baseUrl` that names a host of its own (a gateway or proxy that may inject credentials), not OpenRouter's. */
+function isForeignBaseUrl(baseUrl: string | undefined): boolean {
+  if (baseUrl === undefined || !URL.canParse(baseUrl)) return baseUrl !== undefined;
+  // `openrouter.ai.` (the fully qualified name) is the same host as `openrouter.ai`.
+  return new URL(baseUrl).hostname.toLowerCase().replace(/\.$/u, '') !== OPENROUTER_API_HOST;
+}
+
+/**
+ * Fail fast, before any request, when a paid OpenRouter endpoint would be called without credentials:
+ * no `apiKey`, no `Authorization` header, no custom `fetch`, and a `baseUrl` that is OpenRouter's own
+ * host (omitted, or `OPENROUTER_API_BASE_URL`). A `baseUrl` on another host may inject credentials itself.
+ */
 export function assertOpenRouterDirectAuth(input: OpenRouterTransportOptions): void {
   if (
     input.apiKey === undefined &&
     input.fetch === undefined &&
-    input.baseUrl === undefined &&
+    !isForeignBaseUrl(input.baseUrl) &&
     !hasHeaderIgnoreCase(input.headers, 'authorization')
   ) {
     throw new TypeError(
-      'OpenRouter apiKey is required unless a custom fetch transport or baseUrl is provided',
+      `OpenRouter apiKey is required for ${OPENROUTER_API_HOST} unless an Authorization header, a custom fetch transport or a baseUrl on another host is provided`,
     );
   }
 }
@@ -185,13 +203,13 @@ export function buildOpenRouterBaseHeaders(
 }
 
 export interface PreparedOpenRouterRequest {
-  readonly url: string;
+  readonly url: URL;
   readonly method: OpenRouterHttpMethod;
   readonly isFormData: boolean;
   readonly serializedBody?: string | FormData;
   readonly timeoutMs: number;
   readonly maxErrorBytes: number;
-  readonly fetcher: OpenRouterFetch;
+  readonly fetch?: OpenRouterFetch;
 }
 
 export function prepareOpenRouterRequest(
@@ -202,7 +220,7 @@ export function prepareOpenRouterRequest(
     readonly body?: unknown;
   },
 ): PreparedOpenRouterRequest {
-  const url = resolveOpenRouterUrl(input.baseUrl, input.path, input.query).toString();
+  const url = resolveOpenRouterUrl(input.baseUrl, input.path, input.query);
   const method: OpenRouterHttpMethod =
     input.method ?? (input.body !== undefined ? 'POST' : 'GET');
   if (method === 'GET' && input.body !== undefined) {
@@ -243,7 +261,7 @@ export function prepareOpenRouterRequest(
     ...(serializedBody !== undefined && { serializedBody }),
     timeoutMs,
     maxErrorBytes,
-    fetcher: input.fetch ?? fetch,
+    ...(input.fetch !== undefined && { fetch: input.fetch }),
   };
 }
 
@@ -269,23 +287,21 @@ export function assembleOpenRouterRequestHeaders(
   return headers;
 }
 
-export async function assertNotRedirectedResponse(response: Response): Promise<void> {
-  if (
-    response.redirected ||
-    response.type === 'opaqueredirect' ||
-    (response.status >= 300 && response.status < 400)
-  ) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new AgentProviderError(
-      `OpenRouter redirected response refused (HTTP ${response.status})`,
-      {
-        provider: 'openrouter',
-        statusCode: response.status,
-        retryable: false,
-        responseHeaders: headersToRecord(response.headers),
-      },
-    );
-  }
+/** The wire exchange of a prepared request under the signal that bounds it. */
+export function openRouterExchange(
+  prepared: PreparedOpenRouterRequest,
+  headers: Headers,
+  signal: AbortSignal,
+) {
+  return {
+    url: prepared.url,
+    method: prepared.method,
+    headers,
+    ...(prepared.serializedBody !== undefined && { body: prepared.serializedBody }),
+    signal,
+    ...(prepared.fetch !== undefined && { fetch: prepared.fetch }),
+    maxErrorBytes: prepared.maxErrorBytes,
+  };
 }
 
 export function extractOpenRouterGenerationId(
@@ -345,33 +361,9 @@ export async function openRouterRequestJson(
         apiKey,
         'application/json',
       );
-      const response = await raceAbort(
-        prepared.fetcher(prepared.url, {
-          method: prepared.method,
-          headers,
-          ...(prepared.serializedBody !== undefined && { body: prepared.serializedBody }),
-          redirect: 'error',
-          signal,
-        }),
-        signal,
-        (late) => {
-          void late.body?.cancel(abortReason(signal)).catch(() => undefined);
-        },
+      const response = await sendOpenRouterRequest(
+        openRouterExchange(prepared, headers, signal),
       );
-      if (signal.aborted) {
-        await response.body?.cancel(abortReason(signal)).catch(() => undefined);
-        signal.throwIfAborted();
-      }
-      await assertNotRedirectedResponse(response);
-      if (!response.ok) {
-        throw await buildProviderHttpError({
-          provider: 'openrouter',
-          response,
-          signal,
-          parseError: parseOpenRouterError,
-          maxErrorBytes: prepared.maxErrorBytes,
-        });
-      }
 
       const requestId = extractProviderRequestId(response.headers);
       const responseHeaders = headersToRecord(response.headers);

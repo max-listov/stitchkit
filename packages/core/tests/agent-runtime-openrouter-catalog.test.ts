@@ -7,7 +7,7 @@ import {
   loadOpenRouterCatalogSnapshot,
 } from '../src/agent-runtime/providers/openrouter-catalog';
 import {
-  openRouterEndpointsUrl,
+  openRouterEndpointsPath,
   parseUnixSecondsIso,
   usd,
   usdPerMillion,
@@ -142,7 +142,7 @@ describe('OpenRouter agent model catalog', () => {
     };
     const catalog = await openRouterModelCatalog({
       apiKey: 'secret',
-      fetcher,
+      fetch: fetcher,
       now: () => new Date(observedAt),
     }).load();
 
@@ -196,7 +196,7 @@ describe('OpenRouter agent model catalog', () => {
         : response({ data: [] });
 
     const catalog = await openRouterModelCatalog({
-      fetcher,
+      fetch: fetcher,
       now: () => new Date(observedAt),
     }).load();
     expect(catalog.observedAt).toBe(observedAt);
@@ -209,7 +209,7 @@ describe('OpenRouter agent model catalog', () => {
       url.pathname.endsWith('/models') ? response(models()) : response({}, 503);
     const catalog = await openRouterModelCatalog({
       apiKey: 'secret',
-      fetcher,
+      fetch: fetcher,
       now: () => new Date(observedAt),
     }).load();
 
@@ -223,7 +223,7 @@ describe('OpenRouter agent model catalog', () => {
       url.pathname.endsWith('/models') ? response(models()) : response({ data: 'changed' });
     const catalog = await openRouterModelCatalog({
       apiKey: 'secret',
-      fetcher,
+      fetch: fetcher,
       now: () => new Date(observedAt),
     }).load();
 
@@ -237,8 +237,11 @@ describe('OpenRouter agent model catalog', () => {
 
   test('fails the catalog when the canonical models request fails', async () => {
     const fetcher = async (): Promise<Response> => response({}, 503);
-    await expect(openRouterModelCatalog({ apiKey: 'secret', fetcher }).load()).rejects.toThrow(
-      'OpenRouter request /api/v1/models failed with HTTP 503',
+    // The catalog reads through the one OpenRouter transport: its error class and status.
+    await expect(
+      openRouterModelCatalog({ apiKey: 'secret', fetch: fetcher }).load(),
+    ).rejects.toThrow(
+      expect.objectContaining({ name: 'AgentProviderError', statusCode: 503 }),
     );
   });
 
@@ -250,7 +253,7 @@ describe('OpenRouter agent model catalog', () => {
         });
       });
     await expect(
-      openRouterModelCatalog({ apiKey: 'secret', fetcher, timeoutMs: 1 }).load(),
+      openRouterModelCatalog({ apiKey: 'secret', fetch: fetcher, timeoutMs: 1 }).load(),
     ).rejects.toBeDefined();
   });
 
@@ -270,15 +273,19 @@ describe('OpenRouter agent model catalog', () => {
     ]) {
       // The catalog refuses when it is created, not on its first load.
       expect(() =>
-        openRouterModelCatalog({ apiKey: 'secret', fetcher, timeoutMs: invalid }),
+        openRouterModelCatalog({ apiKey: 'secret', fetch: fetcher, timeoutMs: invalid }),
       ).toThrow(RangeError);
       await expect(
-        loadOpenRouterCatalogSnapshot({ apiKey: 'secret', fetcher, timeoutMs: invalid }),
+        loadOpenRouterCatalogSnapshot({
+          apiKey: 'secret',
+          fetch: fetcher,
+          timeoutMs: invalid,
+        }),
       ).rejects.toThrow(RangeError);
       await expect(
         fetchOpenRouterModelEndpoints('vendor/model-a', {
           apiKey: 'secret',
-          fetcher,
+          fetch: fetcher,
           timeoutMs: invalid,
         }),
       ).rejects.toThrow(RangeError);
@@ -313,13 +320,13 @@ describe('OpenRouter agent model catalog', () => {
       calls += 1;
       return response({ data: { total_cost: 0.01 } });
     };
-    const timeoutSpy = spyOn(AbortSignal, 'timeout');
+    const timeoutSpy = spyOn(globalThis, 'setTimeout');
     try {
       for (const invalid of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
         expect(() =>
           openRouterEntrypoint.createOpenRouterSpendReconciler({
             apiKey: 'secret',
-            fetcher,
+            fetch: fetcher,
             timeoutMs: invalid,
           }),
         ).toThrow(RangeError);
@@ -327,14 +334,14 @@ describe('OpenRouter agent model catalog', () => {
       expect(() =>
         openRouterEntrypoint.createOpenRouterSpendReconciler({
           apiKey: 'secret',
-          fetcher,
+          fetch: fetcher,
           timeoutMs: JSON.parse('"100"'),
         }),
       ).toThrow(TypeError);
       expect(() =>
         openRouterEntrypoint.createOpenRouterSpendReconciler({
           apiKey: 'secret',
-          fetcher,
+          fetch: fetcher,
           timeoutMs: MAX_TIMER_MS + 1,
         }),
       ).toThrow(RangeError);
@@ -354,17 +361,17 @@ describe('OpenRouter agent model catalog', () => {
 
       openRouterEntrypoint.createOpenRouterSpendReconciler({
         apiKey: 'secret',
-        fetcher,
+        fetch: fetcher,
       });
       const reconcile = openRouterEntrypoint.createOpenRouterSpendReconciler({
         apiKey: 'secret',
-        fetcher,
+        fetch: fetcher,
         timeoutMs: 50,
       });
       expect(timeoutSpy).toHaveBeenCalledTimes(0);
       expect(calls).toBe(0);
 
-      // Positive control: reconciliation allocates a per-request timeout signal only when called.
+      // Positive control: reconciliation arms one per-request deadline, the transport's, only when called.
       const settled = await reconcile({
         attempt: {
           attemptId: 'attempt-1',
@@ -381,8 +388,7 @@ describe('OpenRouter agent model catalog', () => {
           facts: { costStatus: 'pending', providerRequestId: 'gen-1' },
         },
       });
-      expect(timeoutSpy).toHaveBeenCalledTimes(1);
-      expect(timeoutSpy).toHaveBeenCalledWith(50);
+      expect(timeoutSpy.mock.calls.filter(([, delay]) => delay === 50)).toHaveLength(1);
       expect(calls).toBe(1);
       expect(settled).toMatchObject({ costStatus: 'reported', costUsd: 0.01 });
     } finally {
@@ -522,7 +528,7 @@ describe('OpenRouter snapshot metadata, endpoints, completeness and authenticati
     };
 
     const snapshot = await loadOpenRouterCatalogSnapshot({
-      fetcher,
+      fetch: fetcher,
       endpointsFor: ['anthropic/claude-sonnet-4'],
       now: () => new Date(observedAt),
     });
@@ -644,7 +650,7 @@ describe('OpenRouter snapshot metadata, endpoints, completeness and authenticati
         ...models(),
         links: { next: 'https://openrouter.ai/api/v1/models?cursor=page-2' },
       });
-    await expect(loadOpenRouterCatalogSnapshot({ fetcher: truncatedFetcher })).rejects.toThrow(
+    await expect(loadOpenRouterCatalogSnapshot({ fetch: truncatedFetcher })).rejects.toThrow(
       'Incomplete OpenRouter catalog response (paginated next link present)',
     );
 
@@ -667,7 +673,7 @@ describe('OpenRouter snapshot metadata, endpoints, completeness and authenticati
           },
         ],
       });
-    await expect(loadOpenRouterCatalogSnapshot({ fetcher: duplicateFetcher })).rejects.toThrow(
+    await expect(loadOpenRouterCatalogSnapshot({ fetch: duplicateFetcher })).rejects.toThrow(
       'Duplicate OpenRouter model id: vendor/dup',
     );
   });
@@ -692,7 +698,7 @@ describe('OpenRouter snapshot metadata, endpoints, completeness and authenticati
 
     // Unauthenticated: Authorization header is completely absent.
     await loadOpenRouterCatalogSnapshot({
-      fetcher,
+      fetch: fetcher,
       endpointsFor: ['vendor/model-a'],
     });
     expect(seenHeaders).toEqual([
@@ -708,7 +714,7 @@ describe('OpenRouter snapshot metadata, endpoints, completeness and authenticati
         calls += 1;
         return `  rotated-key-${calls}  `;
       },
-      fetcher,
+      fetch: fetcher,
       endpointsFor: ['vendor/model-a'],
     });
     expect(seenHeaders).toEqual([
@@ -722,16 +728,16 @@ describe('OpenRouter snapshot metadata, endpoints, completeness and authenticati
 
     // Negative controls: explicit empty or whitespace-only apiKey is refused before any fetch.
     seenHeaders.length = 0;
-    await expect(loadOpenRouterCatalogSnapshot({ apiKey: '', fetcher })).rejects.toThrow(
-      TypeError,
-    );
-    await expect(loadOpenRouterCatalogSnapshot({ apiKey: '   ', fetcher })).rejects.toThrow(
-      TypeError,
-    );
+    await expect(
+      loadOpenRouterCatalogSnapshot({ apiKey: '', fetch: fetcher }),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      loadOpenRouterCatalogSnapshot({ apiKey: '   ', fetch: fetcher }),
+    ).rejects.toThrow(TypeError);
     await expect(
       fetchOpenRouterModelEndpoints('vendor/model-a', {
         apiKey: async () => '  ',
-        fetcher,
+        fetch: fetcher,
       }),
     ).rejects.toThrow(TypeError);
     expect(seenHeaders).toHaveLength(0);
@@ -1060,22 +1066,26 @@ describe('OpenRouter catalog cache', () => {
         MAX_TIMER_MS + 1,
       ]) {
         expect(() =>
-          createOpenRouterCatalogCache({ fetcher, store, [option]: invalid }),
+          createOpenRouterCatalogCache({ fetch: fetcher, store, [option]: invalid }),
         ).toThrow(RangeError);
       }
       expect(() =>
-        createOpenRouterCatalogCache({ fetcher, store, [option]: JSON.parse('"1000"') }),
+        createOpenRouterCatalogCache({
+          fetch: fetcher,
+          store,
+          [option]: JSON.parse('"1000"'),
+        }),
       ).toThrow(TypeError);
     }
 
     for (const badConcurrency of [0, -1, 1.5, 17]) {
       expect(() =>
-        createOpenRouterCatalogCache({ fetcher, store, concurrency: badConcurrency }),
+        createOpenRouterCatalogCache({ fetch: fetcher, store, concurrency: badConcurrency }),
       ).toThrow(RangeError);
     }
     for (const badBytes of [0, -10, 1.5, Number.NaN]) {
       expect(() =>
-        createOpenRouterCatalogCache({ fetcher, store, maxResponseBytes: badBytes }),
+        createOpenRouterCatalogCache({ fetch: fetcher, store, maxResponseBytes: badBytes }),
       ).toThrow(RangeError);
     }
     expect(fetches).toBe(0);
@@ -1115,7 +1125,7 @@ describe('OpenRouter catalog cache', () => {
     };
 
     const cache = createOpenRouterCatalogCache({
-      fetcher,
+      fetch: fetcher,
       freshMs: 60_000,
       retryBackoffMs: 10_000,
       now: () => new Date(nowMs),
@@ -1191,7 +1201,7 @@ describe('OpenRouter catalog cache', () => {
     };
 
     const cache = createOpenRouterCatalogCache({
-      fetcher,
+      fetch: fetcher,
       retryBackoffMs: 60_000,
       onError: (error) => errors.push(error),
     });
@@ -1223,7 +1233,7 @@ describe('OpenRouter catalog cache', () => {
     };
 
     const cache = createOpenRouterCatalogCache({
-      fetcher,
+      fetch: fetcher,
       freshMs: 10_000,
       retryBackoffMs: 30_000,
       onError: (error) => errors.push(error),
@@ -1296,7 +1306,7 @@ describe('OpenRouter catalog cache', () => {
     let storeReads = 0;
     let fetches = 0;
     const freshCache = createOpenRouterCatalogCache({
-      fetcher: async () => {
+      fetch: async () => {
         fetches += 1;
         return response(models());
       },
@@ -1319,7 +1329,7 @@ describe('OpenRouter catalog cache', () => {
     // 2. Stale store snapshot triggers refresh and falls back to stale on network outage.
     nowMs += 120_000;
     const staleHydrated = createOpenRouterCatalogCache({
-      fetcher: async () => response({}, 502),
+      fetch: async () => response({}, 502),
       freshMs: 60_000,
       now: () => new Date(nowMs),
       store: {
@@ -1335,7 +1345,7 @@ describe('OpenRouter catalog cache', () => {
     // 2b. Future-dated store snapshot is never trusted as fresh (triggers refresh).
     let futureFetches = 0;
     const futureStoreCache = createOpenRouterCatalogCache({
-      fetcher: async () => {
+      fetch: async () => {
         futureFetches += 1;
         return response(models());
       },
@@ -1360,7 +1370,7 @@ describe('OpenRouter catalog cache', () => {
       endpointsFor: ['vendor/model-a'],
       concurrency: 2,
       maxResponseBytes: 1_048_576,
-      fetcher: async (url, init) => {
+      fetch: async (url, init) => {
         seenUrls.push(url.pathname);
         seenAuth.push(new Headers(init?.headers).get('authorization'));
         if (url.pathname.endsWith('/endpoints')) {
@@ -1399,7 +1409,7 @@ describe('OpenRouter catalog cache', () => {
 
     // Omitted apiKey sends no Authorization header.
     const anon = await openRouterModelCatalog({
-      fetcher,
+      fetch: fetcher,
       now: () => new Date(observedAt),
     }).load();
     expect(anon.models).toHaveLength(2);
@@ -1409,7 +1419,7 @@ describe('OpenRouter catalog cache', () => {
     authHeaders.length = 0;
     const dynamic = await openRouterModelCatalog({
       apiKey: async () => 'dynamic-catalog-token',
-      fetcher,
+      fetch: fetcher,
       now: () => new Date(observedAt),
     }).load();
     expect(dynamic.models).toHaveLength(2);
@@ -1424,7 +1434,7 @@ describe('OpenRouter catalog cache', () => {
     await expect(
       openRouterModelCatalog({
         apiKey: () => '   ',
-        fetcher: async () => {
+        fetch: async () => {
           called = true;
           return response(models());
         },
@@ -1565,7 +1575,7 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     };
 
     const snapshot = await loadOpenRouterCatalogSnapshot({
-      fetcher,
+      fetch: fetcher,
       endpointsFor: ['anthropic/claude-1h'],
       now: () => new Date(observedAt),
     });
@@ -1778,7 +1788,7 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       });
 
     const snapshot = await loadOpenRouterCatalogSnapshot({
-      fetcher,
+      fetch: fetcher,
       now: () => new Date(observedAt),
     });
 
@@ -1937,7 +1947,7 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     };
 
     const snapshot = await loadOpenRouterCatalogSnapshot({
-      fetcher,
+      fetch: fetcher,
       endpointsFor: ['~anthropic/claude-sonnet-latest'],
       now: () => new Date(observedAt),
     });
@@ -1963,7 +1973,7 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
 
     // openRouterModelCatalog also tolerates nullish rows cleanly.
     const modelCatalog = await openRouterModelCatalog({
-      fetcher,
+      fetch: fetcher,
       now: () => new Date(observedAt),
     }).load();
     expect(modelCatalog.models.map((m) => m.id)).toEqual(['~anthropic/claude-sonnet-latest']);
@@ -1985,12 +1995,12 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       '~anthropic/claude-sonnet-latest',
     ]);
 
-    // openRouterEndpointsUrl accepts ~author/slug and refuses malformed/traversal variants.
-    expect(openRouterEndpointsUrl('~anthropic/claude-sonnet-latest').pathname).toBe(
-      '/api/v1/models/~anthropic/claude-sonnet-latest/endpoints',
+    // openRouterEndpointsPath accepts ~author/slug and refuses malformed/traversal variants.
+    expect(openRouterEndpointsPath('~anthropic/claude-sonnet-latest')).toBe(
+      '/models/~anthropic/claude-sonnet-latest/endpoints',
     );
     for (const badId of ['~~a/b', '~/b', '~../b', '~a/../b', '~a/b?x=1', 'a/~b']) {
-      expect(() => openRouterEndpointsUrl(badId)).toThrow(TypeError);
+      expect(() => openRouterEndpointsPath(badId)).toThrow(TypeError);
     }
 
     // parseUnixSecondsIso rejects <= 0 and accepts positive timestamps.
@@ -2443,7 +2453,7 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     };
 
     const catalog = await openRouterModelCatalog({
-      fetcher,
+      fetch: fetcher,
       now: () => new Date(observedAt),
     }).load();
 
@@ -2479,11 +2489,11 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       expect(() =>
         createOpenRouterCatalogCache({
           apiKey: badKey,
-          fetcher: noopFetcher,
+          fetch: noopFetcher,
           store: spyStore,
         }),
       ).toThrow(TypeError);
-      expect(() => openRouterModelCatalog({ apiKey: badKey, fetcher: noopFetcher })).toThrow(
+      expect(() => openRouterModelCatalog({ apiKey: badKey, fetch: noopFetcher })).toThrow(
         TypeError,
       );
     }
@@ -2491,16 +2501,16 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       expect(() =>
         createOpenRouterCatalogCache({
           endpointsFor: badEndpoints,
-          fetcher: noopFetcher,
+          fetch: noopFetcher,
           store: spyStore,
         }),
       ).toThrow(TypeError);
       await expect(
-        loadOpenRouterCatalogSnapshot({ endpointsFor: badEndpoints, fetcher: noopFetcher }),
+        loadOpenRouterCatalogSnapshot({ endpointsFor: badEndpoints, fetch: noopFetcher }),
       ).rejects.toThrow(TypeError);
     }
     const filterCache = createOpenRouterCatalogCache({
-      fetcher: noopFetcher,
+      fetch: noopFetcher,
       store: spyStore,
     });
     await expect(filterCache.listModels({ minContextLength: -1 })).rejects.toThrow(RangeError);
@@ -2529,7 +2539,7 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     };
 
     const failCache = createOpenRouterCatalogCache({
-      fetcher: async () => response({}, 503),
+      fetch: async () => response({}, 503),
     });
     expect(checkNarrowing(await failCache.read())).toBeNull();
 
@@ -2578,7 +2588,7 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     };
 
     const raceCache1 = createOpenRouterCatalogCache({
-      fetcher: raceFetcher,
+      fetch: raceFetcher,
       store: {
         read: () => null,
         write: (snap) => {
@@ -2613,7 +2623,7 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     const writeLog: string[] = [];
     const persistedSnapshots: OpenRouterCatalogSnapshot[] = [];
     const raceCache2 = createOpenRouterCatalogCache({
-      fetcher: async () => {
+      fetch: async () => {
         seq += 1;
         const label = `vendor/gen-${seq}`;
         return response({

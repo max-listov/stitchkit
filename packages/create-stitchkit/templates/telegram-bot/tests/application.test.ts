@@ -3,9 +3,10 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Bot } from 'grammy';
+import { createJsonLogger } from 'stitchkit/observability';
 import { createTelegramLocalFiles, createTelegramOperatorChannel } from 'stitchkit/telegram';
 import { z } from 'zod';
-import { createBotApplication } from '../src/application';
+import { createBotApplication, isRejectedBotToken } from '../src/application';
 import { createLog } from '../src/log';
 
 /*
@@ -124,6 +125,36 @@ describe('the bot application', () => {
     expect(result.outcome).toBe('clean');
     expect(Math.max(...telegram.offsets)).toBe(6);
     expect(ended).toEqual([]);
+  });
+
+  test('a token Telegram refuses fails the start once, with no resource trace', async () => {
+    const telegram = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: () =>
+        Response.json(
+          { ok: false, error_code: 401, description: 'Unauthorized' },
+          { status: 401 },
+        ),
+    });
+    servers.push(telegram);
+    const lines: string[] = [];
+    const app = createBotApplication({
+      bot: new Bot('1:revoked', { client: { apiRoot: telegram.url.origin } }),
+      databasePath: ':memory:',
+      log: createJsonLogger({ level: 'info', write: (line) => void lines.push(line) }),
+      onPollingEnded: () => undefined,
+      shutdown: { gracePeriodMs: 2_000, forceTimeoutMs: 200 },
+    });
+
+    const failure = await app.start().then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(isRejectedBotToken(failure)).toBe(true);
+    expect(isRejectedBotToken(new Error('401'))).toBe(false);
+    expect(lines.filter((line) => line.includes('Resource failed'))).toEqual([]);
+    await app.shutdown();
   });
 
   test('starts with an operators chat and local Bot API files, and the channel drains on the way down', async () => {

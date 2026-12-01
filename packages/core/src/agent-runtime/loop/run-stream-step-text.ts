@@ -272,6 +272,7 @@ export async function flushHeldStepTextWithOutcome<CONTEXT, TOOLS extends AgentT
   await execution.operationLifecycle.firstOutput();
   const { publish, now, runtimeEpoch } = execution.dependencies;
   for (const seg of surviving) {
+    state.transientChars.text += seg.text.length;
     await publish({
       type: 'assistant-delta',
       conversationId: state.run.conversationId,

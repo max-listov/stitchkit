@@ -1,14 +1,12 @@
 import { writeFileSync } from 'node:fs';
 import { createAgentCodingTools } from '../../src/entrypoints/agent-runtime/coding-tools';
 import { mountAgent } from '../../src/entrypoints/tools/agent';
+import { dropToUnprivileged } from '../support/unprivileged';
 
 const [, , root, pidFile] = process.argv;
 if (!root || !pidFile) throw new Error('Missing probe arguments');
 writeFileSync(pidFile, String(process.pid));
-if (process.getuid?.() === 0) {
-  process.setgid?.(65534);
-  process.setuid?.(65534);
-}
+dropToUnprivileged();
 const tools = mountAgent([], {
   access: { open: 'local-operator' },
   runtimeTools: createAgentCodingTools({ root, authorize: () => true }),

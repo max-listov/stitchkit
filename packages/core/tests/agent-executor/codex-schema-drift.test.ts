@@ -22,7 +22,7 @@ import {
   CODEX_ELICITATION_REQUEST,
   CODEX_INPUT_REQUEST,
   CODEX_PERMISSIONS_APPROVAL_REQUEST,
-} from '../../src/agent-executor/codex/protocol';
+} from '../../src/agent-executor/codex/server-requests';
 
 const Definition = z.looseObject({
   properties: z.record(z.string(), z.unknown()).optional(),

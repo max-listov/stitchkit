@@ -9,11 +9,7 @@ import {
 } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { McpRoundOutcome } from '../../contract/runtime-context';
-import type {
-  EndpointMcpInputRequired,
-  EndpointMcpPolicy,
-  McpInputRequiredResolver,
-} from '../../contract/tool-options';
+import type { EndpointMcpInputRequired, EndpointMcpPolicy } from '../../contract/tool-options';
 import { argumentsDigest } from '../../internal/stable-digest';
 import { isRecord } from '../../internal/typed';
 import { parseToolCallArguments } from '../execute-args';
@@ -115,8 +111,9 @@ async function resolveRequests(
   | { requests: readonly EndpointMcpInputRequired[]; guarded: boolean }
   | { failure: McpRoundResolution }
 > {
-  const declared = staticInputRounds(policy);
-  if (declared) return { requests: declared, guarded: false };
+  const resolver = policy.inputRequired;
+  // A fixed list is the declaration itself; only a resolver is asked per call.
+  if (typeof resolver !== 'function') return { requests: resolver, guarded: false };
 
   // The parsed value, without running the call again. Parsing is pure and is
   // the same function the call parses with, so the resolver cannot see a
@@ -135,7 +132,6 @@ async function resolveRequests(
     // ordinary pipeline below reports the failure in its own words.
     return { requests: [], guarded: false };
   }
-  const resolver = policy.inputRequired as McpInputRequiredResolver;
   const resolved = await resolver({ params: parsed.params, input: parsed.input });
   validateResolvedInputRounds(options.tool, resolved, options.runtime?.maxRounds ?? 1);
   return { requests: resolved, guarded: false };

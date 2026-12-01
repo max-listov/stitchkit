@@ -24,12 +24,12 @@ import type {
 
 const trustProxyHandlers = new WeakSet<object>();
 
-/** Remember handlers configured with `trustProxy: true` so non-proxy transports can refuse them. */
+/** Remember handlers configured with `trustProxy` so non-proxy transports can refuse them. */
 export function markTrustProxyHandler(handler: object): void {
   trustProxyHandlers.add(handler);
 }
 
-/** Whether `handler` was constructed with `trustProxy: true`. */
+/** Whether `handler` was constructed with `trustProxy`. */
 export function isTrustProxyHandler(handler: object): boolean {
   return trustProxyHandlers.has(handler);
 }

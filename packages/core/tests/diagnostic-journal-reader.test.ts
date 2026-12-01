@@ -1,5 +1,4 @@
 import { expect, spyOn, test } from 'bun:test';
-import { spawnSync } from 'node:child_process';
 import {
   chmod,
   mkdir,
@@ -19,6 +18,7 @@ import {
   DiagnosticJournalAnomalySchema,
 } from '../src/entrypoints/application';
 import { readDiagnosticJournal } from '../src/entrypoints/application/diagnostic-journal';
+import { runUnprivilegedNodeBundle } from './support/unprivileged';
 
 const eventSchema = z.object({ message: z.string() }).strict();
 const epoch = '00000000-0000-4000-8000-000000000001';
@@ -273,7 +273,9 @@ test('actual permission denial remains EACCES, with a readable positive control 
   await fixture(async (root) => {
     await chmod(root, 0o755);
     const path = join(root, 'private');
-    await writeFile(path, frame('readable'), { mode: 0o644 });
+    await writeFile(path, frame('readable'));
+    // Explicit: a root umask of 077 would leave the positive control unreadable to the probe.
+    await chmod(path, 0o644);
     const source = join(root, 'probe.ts');
     await writeFile(
       source,
@@ -302,11 +304,7 @@ test('actual permission denial remains EACCES, with a readable positive control 
     expect(built.success).toBe(true);
     const probe = built.outputs[0];
     if (!probe) throw new Error('expected the Node probe');
-    const node = Bun.which('node');
-    if (!node) throw new Error('Node is required to verify journal permission handling');
-    const privilege = process.getuid?.() === 0 ? { uid: 65534, gid: 65534 } : {};
-    const run = () =>
-      spawnSync(node, [probe.path, path], { encoding: 'utf8', timeout: 10000, ...privilege });
+    const run = () => runUnprivilegedNodeBundle(probe.path, [path]);
     const allowed = run();
     expect({ code: allowed.status, out: allowed.stdout.trim(), err: allowed.stderr }).toEqual({
       code: 0,

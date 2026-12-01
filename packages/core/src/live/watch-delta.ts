@@ -39,8 +39,10 @@
  * → the hub applies this per subscriber (`application/watch-hub`), the client
  * reassembles (`live/watch-client`).
  */
+
 import { z } from 'zod';
 import { serializeCanonicalJson } from '../internal/canonical-json';
+import { setOwnMember } from '../internal/own-member';
 import { isRecord } from '../internal/typed';
 
 /** One step of rebuilding an array from the previous one. */
@@ -75,7 +77,7 @@ export const WatchDeltaSchema: z.ZodType<WatchDelta> = z.lazy(() =>
     }),
     z.object({ t: z.literal('arr'), ops: z.array(WatchArrayOpSchema) }),
   ]),
-) as z.ZodType<WatchDelta>;
+);
 
 export const WatchArrayOpSchema: z.ZodType<WatchArrayOp> = z.lazy(() =>
   z.union([
@@ -91,7 +93,7 @@ export const WatchArrayOpSchema: z.ZodType<WatchArrayOp> = z.lazy(() =>
     }),
     z.object({ o: z.literal('put'), v: z.unknown() }),
   ]),
-) as z.ZodType<WatchArrayOp>;
+);
 
 /**
  * The identity of a value as one string — key order normalised.
@@ -128,11 +130,11 @@ function objectDiff(
   const drop: string[] = [];
   for (const key of Object.keys(next)) {
     if (!Object.hasOwn(previous, key)) {
-      set[key] = { t: 'set', v: next[key] };
+      setOwnMember(set, key, { t: 'set', v: next[key] });
       continue;
     }
     const nested = diff(previous[key], next[key]);
-    if (nested !== undefined) set[key] = nested;
+    if (nested !== undefined) setOwnMember(set, key, nested);
   }
   for (const key of Object.keys(previous)) {
     if (!Object.hasOwn(next, key)) drop.push(key);
@@ -259,7 +261,11 @@ export function apply(previous: unknown, delta: WatchDelta): unknown {
     const result: Record<string, unknown> = { ...previous };
     for (const key of delta.drop ?? []) delete result[key];
     for (const [key, nested] of Object.entries(delta.set ?? {})) {
-      result[key] = apply(Object.hasOwn(result, key) ? result[key] : undefined, nested);
+      setOwnMember(
+        result,
+        key,
+        apply(Object.hasOwn(result, key) ? result[key] : undefined, nested),
+      );
     }
     return result;
   }

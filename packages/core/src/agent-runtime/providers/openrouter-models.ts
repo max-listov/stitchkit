@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import { withLinkedAbortSignals } from '../../internal/abort-race';
-import { readBoundedBody } from '../../internal/bounded-body';
 import { assertTimerMs } from '../../internal/deadline';
 import { isPositiveSafeInteger } from '../../internal/positive-integer';
 import { isRecord } from '../../internal/typed';
-import { resolveOpenRouterUrl } from './openrouter-url';
+import { NonNegativeInt } from './provider-usage';
 
 /** OpenRouter's `/models` row: the one parser the catalog and the snapshot share. */
 export const OpenRouterModelSchema = z
@@ -21,7 +20,7 @@ export const OpenRouterModelSchema = z
       })
       .loose()
       .nullish(),
-    context_length: z.int().nonnegative().nullish(),
+    context_length: NonNegativeInt.nullish(),
     architecture: z
       .object({
         input_modalities: z
@@ -36,8 +35,8 @@ export const OpenRouterModelSchema = z
       .transform((value) => value ?? { input_modalities: [] }),
     top_provider: z
       .object({
-        context_length: z.int().nonnegative().nullish(),
-        max_completion_tokens: z.int().nonnegative().nullish(),
+        context_length: NonNegativeInt.nullish(),
+        max_completion_tokens: NonNegativeInt.nullish(),
       })
       .loose()
       .nullish(),
@@ -103,9 +102,6 @@ export const OpenRouterModelsResponseSchema = z
     }
   });
 
-/** How the leaf reaches OpenRouter; `fetch` by default. */
-export type OpenRouterCatalogFetch = (input: URL, init?: RequestInit) => Promise<Response>;
-
 /**
  * Run OpenRouter requests under a timeout shared by catalog and endpoint reads, linked to a
  * caller signal only while they run. `timeoutMs` is refused before any timer exists.
@@ -117,78 +113,6 @@ export function withOpenRouterTimeout<T>(
 ): Promise<T> {
   assertTimerMs('timeoutMs', timeoutMs, { absent: 'refused' });
   return withLinkedAbortSignals(signal, AbortSignal.timeout(timeoutMs), requests);
-}
-
-/** Validate a static `apiKey` eagerly before any network call; functions are validated when resolved. */
-export function assertValidStaticOpenRouterApiKey(
-  apiKey: string | (() => string | Promise<string>) | undefined,
-): void {
-  if (apiKey === undefined || typeof apiKey === 'function') return;
-  if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
-    throw new TypeError('OpenRouter apiKey must be a non-empty string when provided');
-  }
-}
-
-async function resolveOptionalOpenRouterApiKey(
-  apiKey: string | (() => string | Promise<string>) | undefined,
-): Promise<string | undefined> {
-  if (apiKey === undefined) return undefined;
-  const resolved = typeof apiKey === 'function' ? await apiKey() : apiKey;
-  if (typeof resolved !== 'string') {
-    throw new TypeError('OpenRouter apiKey must resolve to a non-empty string');
-  }
-  const trimmed = resolved.trim();
-  if (trimmed.length === 0) {
-    throw new TypeError('OpenRouter apiKey must be a non-empty string when provided');
-  }
-  return trimmed;
-}
-
-/**
- * One JSON read from OpenRouter: redirects refused (an API key goes to openrouter.ai and
- * nowhere else), the body bounded, a non-2xx status thrown, and `Authorization` omitted when
- * no key is provided.
- */
-export async function openRouterJson(input: {
-  fetcher: OpenRouterCatalogFetch;
-  url: URL;
-  apiKey?: string | (() => string | Promise<string>);
-  signal: AbortSignal;
-  maxBytes?: number;
-}): Promise<unknown> {
-  input.signal.throwIfAborted();
-  const apiKey =
-    input.apiKey !== undefined
-      ? await resolveOptionalOpenRouterApiKey(input.apiKey)
-      : undefined;
-  input.signal.throwIfAborted();
-  const response = await input.fetcher(input.url, {
-    ...(apiKey !== undefined && { headers: { Authorization: `Bearer ${apiKey}` } }),
-    redirect: 'error',
-    signal: input.signal,
-  });
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new OpenRouterHttpError(response.status, input.url.pathname);
-  }
-  const maxBytes = input.maxBytes ?? 16 * 1024 * 1024;
-  const bytes = await readBoundedBody(response.body, {
-    maxBytes,
-    signal: input.signal,
-    limitError: () => new RangeError(`OpenRouter response exceeds ${maxBytes} bytes`),
-  });
-  return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-/** A non-2xx answer from OpenRouter; `status` lets a caller tell "not yet" (404) from a failure. */
-export class OpenRouterHttpError extends Error {
-  constructor(
-    readonly status: number,
-    path: string,
-  ) {
-    super(`OpenRouter request ${path} failed with HTTP ${status}`);
-    this.name = 'OpenRouterHttpError';
-  }
 }
 
 /** A plain non-negative decimal (`0.000002`, `2e-6`, `1e+2`); `""`, `-1`, `0x10` and words are not prices. */
@@ -219,16 +143,13 @@ export function usd(value: string | null | undefined): number | undefined {
 /** `author/slug` (or `~author/slug` router id) and nothing that could leave its path segment. */
 const MODEL_ID = /^~?[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/i;
 
-/** Build the validated OpenRouter `/models/{author}/{slug}/endpoints` URL. */
-export function openRouterEndpointsUrl(modelId: string, baseUrl?: string): URL {
+/** The validated OpenRouter `/models/{author}/{slug}/endpoints` path of one model id. */
+export function openRouterEndpointsPath(modelId: string): string {
   if (!MODEL_ID.test(modelId) || modelId.includes('..')) {
     throw new TypeError(`Not an OpenRouter model id: ${modelId}`);
   }
   const [author = '', slug = ''] = modelId.split('/');
-  return resolveOpenRouterUrl(
-    baseUrl,
-    `/models/${encodeURIComponent(author)}/${encodeURIComponent(slug)}/endpoints`,
-  );
+  return `/models/${encodeURIComponent(author)}/${encodeURIComponent(slug)}/endpoints`;
 }
 
 /** Validate every model id in `endpointsFor` eagerly before any network request. */
@@ -237,7 +158,7 @@ export function assertValidOpenRouterEndpointsFor(
 ): void {
   if (endpointsFor === undefined) return;
   for (const modelId of endpointsFor) {
-    openRouterEndpointsUrl(modelId);
+    openRouterEndpointsPath(modelId);
   }
 }
 
@@ -251,8 +172,8 @@ export const OpenRouterEndpointsResponseSchema = z.object({
         z
           .object({
             provider_name: z.string().min(1),
-            context_length: z.int().nonnegative().nullish(),
-            max_completion_tokens: z.int().nonnegative().nullish(),
+            context_length: NonNegativeInt.nullish(),
+            max_completion_tokens: NonNegativeInt.nullish(),
             pricing: z
               .object({
                 prompt: z.string().nullish(),

@@ -2,7 +2,7 @@ import { appIdentity } from '@app/config/app-identity';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { catalogueIsOpen, env } from '@/env';
-import { LocaleSchema } from '@/i18n/locales';
+import { localeParam } from '@/i18n/locale-param';
 import { createPageMetadata } from '@/lib/seo/metadata';
 import { StarterPage } from './starter-page';
 
@@ -14,12 +14,12 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  return await createPageMetadata('home', LocaleSchema.parse(locale));
+  return await createPageMetadata('home', localeParam(locale));
 }
 
 export default async function Page({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
-  const appLocale = LocaleSchema.parse(locale);
+  const appLocale = localeParam(locale);
   const t = await getTranslations('App');
 
   return (

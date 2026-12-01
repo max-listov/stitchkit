@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { AgentMessagePart } from '../agent-parts/parts';
 import { raceAbort } from '../internal/abort-race';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
@@ -12,24 +13,19 @@ export const DEFAULT_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const CLAUDE_CLI_MAX_LINE_BYTES = 16 * 1024 * 1024;
 
 /** Image MIME types accepted by Claude and Codex turn inputs. */
-export type SupportedImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
-
-/** Image MIME types accepted by Claude and Codex turn inputs. */
-export const SUPPORTED_IMAGE_MEDIA_TYPES: ReadonlySet<SupportedImageMediaType> = new Set([
+const SupportedImageMediaTypeSchema = z.enum([
   'image/png',
   'image/jpeg',
   'image/gif',
   'image/webp',
 ]);
 
+/** One of the image MIME types Claude and Codex accept. */
+export type SupportedImageMediaType = z.infer<typeof SupportedImageMediaTypeSchema>;
+
 /** Narrow a MIME type string to the image types supported by Claude and Codex. */
 export function isSupportedImageMediaType(value: string): value is SupportedImageMediaType {
-  return (
-    value === 'image/png' ||
-    value === 'image/jpeg' ||
-    value === 'image/gif' ||
-    value === 'image/webp'
-  );
+  return SupportedImageMediaTypeSchema.safeParse(value).success;
 }
 
 /** Common image-attachment options shared across agent-executor drivers. */

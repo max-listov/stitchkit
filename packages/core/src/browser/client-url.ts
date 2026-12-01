@@ -75,6 +75,7 @@ function resolvePathPrefix<K extends string>(
     const missing = keys.find((key) => typeof args[key] !== 'string');
     throw refuseLocally(String(missing), `Missing path prefix key: ${missing}`);
   }
+  for (const key of keys) refuseRawPrefixValue(key, args[key]);
   return config.pathPrefix(args);
 }
 
@@ -168,14 +169,52 @@ export function routeParamNames(path: string): string[] {
   return names;
 }
 
+/**
+ * Refuse a path segment taken from an argument when it is `.` or `..`.
+ * `encodeURIComponent` leaves both as they are, and every URL parser resolves
+ * them as dot segments: `/tenants/acme/docs/..` is sent as `/tenants/acme/`, a
+ * different route called with this client's credentials.
+ */
+function refuseDotSegment(name: string, segment: string): void {
+  if (segment !== '.' && segment !== '..') return;
+  throw refuseLocally(
+    name,
+    `Path param "${name}" has a "${segment}" segment — it would move the request to ` +
+      'another path, so it is refused before sending.',
+  );
+}
+
+/**
+ * A prefix key reaches the URL as the prefix function writes it, unencoded, so
+ * the URL parser reads it as path: a backslash separates segments like `/`, `%2e`
+ * is a dot inside a dot segment, and `?` / `#` end the path. Any of them would
+ * move the request off the scoped prefix, so the value is refused instead.
+ */
+function refuseRawPrefixValue(name: string, value: string): void {
+  if (/[?#]/.test(value)) {
+    throw refuseLocally(
+      name,
+      `Path prefix key "${name}" contains "?" or "#" — it would end the path, so it is refused before sending.`,
+    );
+  }
+  for (const segment of value.split(/[/\\]/)) {
+    refuseDotSegment(name, segment.replace(/%2e/gi, '.'));
+  }
+}
+
+function encodePathSegment(name: string, segment: string): string {
+  refuseDotSegment(name, segment);
+  return encodeURIComponent(segment);
+}
+
 function fillPathParams(path: string, args: Record<string, unknown>): string {
   const wildcard = parseTrailingWildcard(path);
-  let filled = path.replace(/:(\w+)/g, (_, key) => {
+  let filled = path.replace(/:(\w+)/g, (_, key: string) => {
     const value = args[key];
     if (value === undefined || value === null) {
-      throw refuseLocally(String(key), `Missing path param: ${key}`);
+      throw refuseLocally(key, `Missing path param: ${key}`);
     }
-    return encodeURIComponent(String(value));
+    return encodePathSegment(key, String(value));
   });
   if (!wildcard) return filled;
 
@@ -185,7 +224,7 @@ function fillPathParams(path: string, args: Record<string, unknown>): string {
   }
   const remainder = String(wildcardValue)
     .split('/')
-    .map((segment) => encodeURIComponent(segment))
+    .map((segment) => encodePathSegment(wildcard.name, segment))
     .join('/');
   filled = `${filled.slice(0, -(wildcard.name.length + 1))}${remainder}`;
   return filled;

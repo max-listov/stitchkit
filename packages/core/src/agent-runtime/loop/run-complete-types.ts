@@ -181,7 +181,11 @@ export interface CompleteTextOptions<TOOLS extends AgentToolSet = AgentToolSet> 
   readonly tools?: TOOLS;
   readonly toolChoice?: AgentModelToolChoice;
   readonly maxSteps?: number;
-  readonly idleTimeoutMs?: number;
+  /**
+   * How long the provider stream may produce nothing before the call ends as `timeout`.
+   * Default 60 000, as in `createAgentRuntime`; `null` disables it.
+   */
+  readonly idleTimeoutMs?: number | null;
   readonly retry?: AgentRetryPolicy;
   readonly stopPolicies?: readonly AgentCompleteStopPolicy[];
   readonly prepareStep?: CompletePrepareStep<TOOLS>;
@@ -210,6 +214,15 @@ export interface CompleteTextOptions<TOOLS extends AgentToolSet = AgentToolSet> 
 /** Input to `completeText` and `streamComplete`, enforcing compile-time XOR on `prompt` vs `messages`. */
 export type CompleteTextInput<TOOLS extends AgentToolSet = AgentToolSet> =
   CompleteTextOptions<TOOLS> & CompletePromptInput;
+
+/**
+ * Input to `streamComplete`: what `completeText` takes, plus how the caller reads the run.
+ * `parts: 'iterate'` (default) — `parts` buffers up to 64 parts and then pauses the run until
+ * they are read, whenever iteration starts; awaiting `result` alone waits while the buffer is
+ * full. `parts: 'ignore'` — no buffer at all: `result` (and `onPart`) alone, `parts` refuses.
+ */
+export type StreamCompleteInput<TOOLS extends AgentToolSet = AgentToolSet> =
+  CompleteTextInput<TOOLS> & { readonly parts?: 'iterate' | 'ignore' };
 
 /** Final result returned by `completeText` and `streamComplete.result`. */
 export interface CompleteTextResult {

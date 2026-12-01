@@ -7,6 +7,7 @@ import {
 } from 'node:crypto';
 import { z } from 'zod';
 import { serializeCanonicalJson } from '../../internal/canonical-json';
+import { setOwnMember } from '../../internal/own-member';
 import { InvocationPayloadSchema } from '../schemas-invocation-payload';
 import type { AgentRuntimeStore } from '../stores/store';
 
@@ -65,7 +66,8 @@ function walkInvocationJson(
       if (entry === undefined || typeof entry === 'function' || typeof entry === 'symbol') {
         continue;
       }
-      out[key] = walkInvocationJson(entry, ancestors, errors);
+      // A payload key is the SDK's data: `__proto__` is a field, not the prototype.
+      setOwnMember(out, key, walkInvocationJson(entry, ancestors, errors));
     }
     return out;
   } finally {

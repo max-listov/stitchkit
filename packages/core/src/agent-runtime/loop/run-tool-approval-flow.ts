@@ -21,10 +21,10 @@ import {
 } from './run-tool-approval-records';
 import {
   type CallSlotResult,
-  type RawProviderToolCall,
   runSingleToolExecution,
   type StepExecutionCollector,
 } from './run-tool-call';
+import type { RawProviderToolCall } from './run-tool-call-input';
 import { recordToolExecutionOutcome } from './run-tool-slots';
 
 function dependencyEntities<CONTEXT, TOOLS extends AgentToolSet>(

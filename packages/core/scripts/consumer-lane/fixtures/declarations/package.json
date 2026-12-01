@@ -2,7 +2,7 @@
   "name": "stitchkit-consumer-declarations",
   "private": true,
   "type": "module",
-  "comment": "Strict packed root/server/contract/application declarations with Bun types, with and without DOM. Socket peers are installed so this fixture isolates the Fetch declaration boundary.",
+  "comment": "Strict packed root/server/contract/application/node declarations with Bun types, with and without DOM. Socket peers and srvx are installed so this fixture isolates the Fetch declaration boundary; its floor variant compiles them at their declared floors.",
   "dependencies": {
     "stitchkit": "TARBALL",
     "zod": "^4.6.5",

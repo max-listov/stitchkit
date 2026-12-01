@@ -71,6 +71,11 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: 'constant cleanup budget',
   },
+  'agent-runtime/loop/run-step-loop.ts': {
+    calls: 1,
+    delays:
+      'the pause before a repeated call: the retry policy delayMs, refused by assertTimerMs in resolveAgentRetryDecision for every decision',
+  },
   'agent-runtime/loop/run-step-spend.ts': { calls: 1, delays: `stepSpendTimeoutMs: ${RULE}` },
   'agent-runtime/loop/runtime-admission-gate.ts': {
     calls: 1,

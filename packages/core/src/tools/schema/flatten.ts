@@ -1,63 +1,18 @@
+import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
-import {
-  SCHEMA_KEYWORDS,
-  SCHEMA_LIST_KEYWORDS,
-  SCHEMA_MAP_KEYWORDS,
-} from '../../json-schema/keywords';
+import { mapSubschemas } from '../../json-schema/keywords';
 import { mergePropertySchemas, stringValues, type VariantProperty } from './flatten-join';
 
 export type ToolPresentationSchema = Record<string, unknown>;
-
-const SINGLE_SUBSCHEMA_KEYWORDS: ReadonlySet<string> = new Set(SCHEMA_KEYWORDS);
-const LIST_SUBSCHEMA_KEYWORDS: ReadonlySet<string> = new Set(SCHEMA_LIST_KEYWORDS);
-const MAP_SUBSCHEMA_KEYWORDS: ReadonlySet<string> = new Set(SCHEMA_MAP_KEYWORDS);
 
 interface Discriminator {
   key: string;
   values: string[][];
 }
 
-function cloneJsonValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(cloneJsonValue);
-  if (!isRecord(value)) return value;
-  const copy: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(value)) copy[key] = cloneJsonValue(entry);
-  return copy;
-}
-
 /** Return a recursively rebuilt schema node, never sharing mutable nodes with the source. */
-function rebuild(value: unknown): unknown {
-  if (!isRecord(value)) return cloneJsonValue(value);
-
-  const node: ToolPresentationSchema = {};
-  for (const [key, child] of Object.entries(value)) {
-    if (SINGLE_SUBSCHEMA_KEYWORDS.has(key)) {
-      node[key] = Array.isArray(child)
-        ? child.map(rebuild)
-        : isRecord(child)
-          ? rebuild(child)
-          : cloneJsonValue(child);
-    } else if (LIST_SUBSCHEMA_KEYWORDS.has(key) && Array.isArray(child)) {
-      node[key] = child.map(rebuild);
-    } else if (MAP_SUBSCHEMA_KEYWORDS.has(key) && isRecord(child)) {
-      const map: ToolPresentationSchema = {};
-      for (const [entryKey, entryValue] of Object.entries(child)) {
-        map[entryKey] = isRecord(entryValue)
-          ? rebuild(entryValue)
-          : cloneJsonValue(entryValue);
-      }
-      node[key] = map;
-    } else if (key === 'dependencies' && isRecord(child)) {
-      const map: ToolPresentationSchema = {};
-      for (const [depKey, depValue] of Object.entries(child)) {
-        map[depKey] = isRecord(depValue) ? rebuild(depValue) : cloneJsonValue(depValue);
-      }
-      node[key] = map;
-    } else {
-      node[key] = cloneJsonValue(child);
-    }
-  }
-  return flattenNode(node);
+function rebuild(value: Record<string, unknown>): ToolPresentationSchema {
+  return flattenNode(mapSubschemas(value, { schema: rebuild, literal: structuredClone }));
 }
 
 function objectVariants(node: ToolPresentationSchema): ToolPresentationSchema[] | null {
@@ -179,13 +134,13 @@ function flattenNode(node: ToolPresentationSchema): ToolPresentationSchema {
         );
       }
     }
-    properties[key] = merged;
+    setOwnMember(properties, key, merged);
   }
 
   const result: ToolPresentationSchema = {};
   for (const [key, value] of Object.entries(node)) {
     if (key !== 'oneOf' && key !== 'anyOf' && key !== 'properties' && key !== 'required') {
-      result[key] = value;
+      setOwnMember(result, key, value);
     }
   }
   result.type = 'object';
@@ -205,8 +160,7 @@ function flattenNode(node: ToolPresentationSchema): ToolPresentationSchema {
  * Plain unions remain unions. The source document is never mutated.
  */
 export function flattenToolJsonSchema(schema: ToolPresentationSchema): ToolPresentationSchema {
-  const result = rebuild(schema);
-  return isRecord(result) ? result : {};
+  return rebuild(schema);
 }
 
 /** Freeze every JSON object/array in a prepared presentation document. */

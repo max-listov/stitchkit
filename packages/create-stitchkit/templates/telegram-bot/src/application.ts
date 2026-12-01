@@ -1,4 +1,4 @@
-import type { Bot } from 'grammy';
+import { type Bot, GrammyError } from 'grammy';
 import {
   type ApplicationHandle,
   createApplication,
@@ -22,6 +22,15 @@ export interface BotApplicationConfig {
   readonly onPollingEnded: (end: GrammyPollingEnd) => void;
   /** How long stopping may take. */
   readonly shutdown?: { readonly gracePeriodMs: number; readonly forceTimeoutMs: number };
+}
+
+/** What the entry point says, in one line, when Telegram refuses the token. */
+export const REJECTED_BOT_TOKEN =
+  'Telegram rejected BOT_TOKEN (401 Unauthorized) — copy the token @BotFather gave the bot into .env';
+
+/** Telegram answers 401 to every call made with a token it does not know. */
+export function isRejectedBotToken(error: unknown): boolean {
+  return error instanceof GrammyError && error.error_code === 401;
 }
 
 /**
@@ -89,7 +98,11 @@ export function createBotApplication(config: BotApplicationConfig): ApplicationH
     id: 'telegram-bot',
     resources: [...botDependencies, ...beside, ...telegram.resources],
     shutdown: config.shutdown ?? { gracePeriodMs: 30_000, forceTimeoutMs: 5_000 },
-    onResourceFailure: ({ resourceId, phase, error }) =>
-      config.log.error('Resource failed', { resourceId, phase, error }),
+    onResourceFailure: ({ resourceId, phase, error }) => {
+      // A refused token is the whole story: `start()` rejects with it, and the
+      // entry point reports it as `REJECTED_BOT_TOKEN` — once, without a trace.
+      if (phase === 'start' && isRejectedBotToken(error)) return;
+      config.log.error('Resource failed', { resourceId, phase, error });
+    },
   });
 }

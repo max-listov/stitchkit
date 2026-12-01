@@ -1,11 +1,10 @@
 import { ThemeProvider } from '@wrksz/themes/next';
 import type { Metadata } from 'next';
 import { Montserrat } from 'next/font/google';
-import { notFound } from 'next/navigation';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
 import type { ReactNode } from 'react';
-import { LocaleSchema } from '@/i18n/locales';
+import { localeParam } from '@/i18n/locale-param';
 import { routing } from '@/i18n/routing';
 import { createPageMetadata, siteMetadataBase } from '@/lib/seo/metadata';
 import { SITE_NAME } from '@/lib/seo/pages';
@@ -40,8 +39,7 @@ export default async function LocaleLayout({
   children: ReactNode;
   params: Promise<{ locale: string }>;
 }) {
-  const { locale } = await params;
-  if (!LocaleSchema.safeParse(locale).success) notFound();
+  const locale = localeParam((await params).locale);
   const messages = await getMessages();
 
   return (

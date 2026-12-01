@@ -66,32 +66,77 @@ bun add ai@^7
 
 ## Minimal composition
 
+The whole loop in one file: a protocol, a model, a prompt, contract tools and one turn. It runs
+as written — `createScriptedModelDriver` from `stitchkit/agent-runtime/testing` stands in for
+the provider, so `bun run agent.ts` needs no key and no network:
+
 ```ts
+// agent.ts
 import { z } from 'zod'
+import { defineContract } from 'stitchkit'
+import { AppError, implement } from 'stitchkit/server'
 import {
-  AgentContextOverflowError,
   composeAgentPrompt,
   createAgentRuntime,
   createMemoryAgentRuntimeStore,
   defineAgentProtocol,
   defineModelRegistry,
 } from 'stitchkit/agent-runtime'
-import { openRouterProvider } from 'stitchkit/agent-runtime/openrouter'
-import { composeToolLifecycle, mountAgentTools } from 'stitchkit/tools'
+import { createScriptedModelDriver } from 'stitchkit/agent-runtime/testing'
+import { composeToolLifecycle, mountAgentTools, type ToolGate } from 'stitchkit/tools'
+
+// The agent's tools are an ordinary contract; the endpoint `lookup` of `orders` is the tool `lookup_order`.
+const orders = defineContract({ prefix: 'orders' }, {
+  lookup: {
+    method: 'GET',
+    path: '/:id',
+    desc: 'Look up an order by id',
+    params: z.object({ id: z.string() }),
+    output: z.object({ id: z.string(), status: z.string() }),
+  },
+})
+const service = implement(orders, {
+  lookup: (ctx) => ({ id: ctx.params.id, status: 'shipped' }),
+})
+
+// Who may call them: your auth rule as a tool gate (`createAuthHook` builds one too).
+const authLifecycle: ToolGate = {
+  beforeHandle: (ctx) => {
+    if (typeof ctx.userId !== 'string') throw new AppError('UNAUTHORIZED')
+  },
+}
 
 const protocol = defineAgentProtocol({
   context: z.object({ userId: z.string() }),
   inputMetadata: z.object({}),
 })
 
+// Two scripted model steps: call the tool, then answer.
+const usage = (input: number, output: number) => ({
+  inputTokens: { value: input, provenance: 'provider-reported' as const },
+  outputTokens: { value: output, provenance: 'provider-reported' as const },
+})
+const scripted = createScriptedModelDriver({
+  steps: [
+    [
+      { type: 'tool-call', toolCallId: 'call-1', toolName: 'lookup_order', input: '{"id":"42"}' },
+      { type: 'finish', finishReason: 'tool-calls', usage: usage(20, 5) },
+    ],
+    [
+      { type: 'text-delta', id: 'text-1', delta: 'Order 42 has shipped.' },
+      { type: 'finish', finishReason: 'stop', usage: usage(40, 6) },
+    ],
+  ],
+})
+
 const models = defineModelRegistry({
   providers: {
-    openrouter: openRouterProvider({ apiKey: env.OPENROUTER_API_KEY }),
+    scripted: { create: () => scripted },
   },
   models: {
     fast: {
-      provider: 'openrouter',
-      modelId: 'provider/model',
+      provider: 'scripted',
+      modelId: 'scripted-model',
       contextWindow: 128_000,
       capabilities: ['tools'],
     },
@@ -110,7 +155,9 @@ const runtime = createAgentRuntime({
   protocol,
   store: createMemoryAgentRuntimeStore(),
   models: {
-    preflight: () => models.preflight('fast', ['tools']),
+    preflight: () => {
+      models.preflight('fast', ['tools'])   // throws when the model cannot serve the turn
+    },
     resolve: () => models.resolve('fast', ['tools']),
   },
   prompt: ({ context, signal, model }) =>
@@ -133,16 +180,14 @@ const runtime = createAgentRuntime({
   runs: { inputPolicy: 'interrupt', coalescePending: true },
   loop: {
     idleTimeoutMs: 60_000,
-    prepareStep: ({ context, steps }) => ({
-      activeTools: steps.some((step) => step.toolCalls.length > 0)
-        ? ['lookup']
-        : ['lookup', 'discover'],
+    prepareStep: ({ context }) => ({
+      activeTools: ['lookup_order'],
       instructions: `Current account: ${context.userId}`,
     }),
     stopPolicies: [
       {
-        name: 'repeated-tool-error',
-        when: ({ steps }) => hasRepeatedToolError(steps),
+        name: 'too-many-tool-steps',
+        when: ({ steps }) => steps.filter((step) => step.toolCalls.length > 0).length >= 5,
       },
     ],
   },
@@ -152,7 +197,7 @@ const ticket = runtime.submit({
   conversationId: 'conversation-id',
   idempotencyKey: 'request-id',
   context: { userId: 'user-id' },
-  parts: [{ type: 'text', text: 'Hello' }],
+  parts: [{ type: 'text', text: 'Where is order 42?' }],
   recordIds: {
     inputMessageId: 'user-message-id',
     runId: 'run-id',
@@ -160,10 +205,35 @@ const ticket = runtime.submit({
   },
 })
 
-const admission = await ticket.admission
 await ticket.accepted
 const terminal = await ticket.result
+console.log(terminal.reason, terminal.message.parts)   // 'success', the tool call, its result, the answer
+await runtime.close()
 ```
+
+For a real model, register its provider under the same key and keep everything else:
+
+```ts
+import { defineModelRegistry } from 'stitchkit/agent-runtime'
+import { openRouterProvider } from 'stitchkit/agent-runtime/openrouter'
+
+const models = defineModelRegistry({
+  providers: {
+    openrouter: openRouterProvider({ apiKey: () => process.env.OPENROUTER_API_KEY ?? '' }),
+  },
+  models: {
+    fast: {
+      provider: 'openrouter',
+      modelId: 'provider/model',   // a live tool-capable model id from the OpenRouter catalog
+      contextWindow: 128_000,
+      capabilities: ['tools'],
+    },
+  },
+})
+```
+
+Both blocks are type-checked, and the first one run, by
+`packages/core/tests/guide-first-path-snippets.test.ts`.
 
 A stop policy's `when` receives the completed `AgentStepResult[]` steps so far together with the
 same run context `prepareStep` gets — `context`, `run`, `signal`, `toolFenceLifecycle` and
@@ -171,6 +241,40 @@ same run context `prepareStep` gets — `context`, `run`, `signal`, `toolFenceLi
 bound to the run's request, a per-tenant limit) reads it there; it needs no map of its own keyed
 by `runId`. The first policy to return `true` ends the run as `policy_stop` with its `name` as
 `policyName`.
+
+### When a run ends `runtime_failure`
+
+A run ends `runtime_failure` when the composition fails it — `tools`, `prompt` or a hook throws, a
+checkpoint cannot be written — and `provider_failure` when the model call does. The result a
+caller awaits says which, never why: `terminal.reason` and the failed message travel to clients,
+and a raw cause can carry a provider's response body, a path or another user's data. The cause goes
+to the operator channel, `observe`, and only to a sink that asks for it with `includeInternalCause`:
+
+```ts
+import { createAgentObservability, createAgentRuntime } from 'stitchkit/agent-runtime'
+
+const observe = createAgentObservability({
+  includeInternalCause: true,   // operator-only: keep this sink's output away from clients
+  write: (event) => {
+    if (event.type === 'run-terminal' && event.internalCause !== undefined) {
+      console.error(`run ${event.runId} ended ${event.terminalReason}:`, event.internalCause)
+    }
+  },
+})
+
+const runtime = createAgentRuntime({
+  ...composition,   // protocol, store, models, prompt and tools, as in the minimal composition
+  observe,
+})
+
+const ticket = runtime.submit(input)
+const terminal = await ticket.result
+await observe.flush()   // the sink is bounded and asynchronous; flush before reading it or exiting
+```
+
+Without `observe`, nothing reports the cause. A composition missing `protocol`, `store`,
+`models.resolve`, `prompt` or `tools` does not get that far: `createAgentRuntime` throws a
+`TypeError` naming them. `packages/core/tests/agent-runtime-failure-cause.test.ts` holds both.
 
 ## Native model port, providers and driver composition
 
@@ -207,6 +311,14 @@ freshly per stream call and reporting server `response.timestamp` alongside `mod
   ≤ 4 cache breakpoints with TTL-order checks, `output_config.format` JSON Schema (refusing
   schemaless `json-object`), and retryable `529 overloaded_error` classification.
 
+A Chat Completions stream is complete only when it says so: `data: [DONE]`, or a usage chunk
+after `finish_reason` — the ending [OpenRouter's streaming reference](https://openrouter.ai/docs/api_reference/streaming)
+describes. An OpenAI-compatible server behind `openRouterProvider({ baseUrl })` that closes the
+connection after `finish_reason` with neither cannot be told apart from a cut that lost the usage
+chunk, so the step fails with a retryable `AgentProviderStreamCutError` instead of finishing with
+unreported usage. Such a server has to send `data: [DONE]` (or usage, e.g. on
+`stream_options.include_usage`); there is no option to accept the bare close.
+
 For an existing AI SDK (`LanguageModelV4` from `ai@7`) model or `ToolSet`, import `fromAiSdkModel` and `fromAiSdkTools` from
 `stitchkit/agent-runtime/ai-sdk`. Both adapt directly onto `AgentModelDriver` and `AgentToolSet`
 (driving `model.doStream()` without importing `streamText` or `generateText`) and normalize legacy
@@ -231,15 +343,20 @@ const guarded = composeModelDrivers(base, [admissionDecorator, telemetryDecorato
 (`https://openrouter.ai/api/v1`), `OpenRouterFetch`, generic non-chat transport helpers
 (`openRouterRequestJson` and `openRouterRequestStream`), and typed modality clients — all
 peer-free, Web Fetch-clean, redirect-safe (`redirect: 'error'` plus response-level refusal), and
-compatible with `gateway.fetchFor('openrouter')` and custom `baseUrl` overrides:
+compatible with `gateway.fetchFor('openrouter')` and custom `baseUrl` overrides. Chat, catalog,
+spend and every non-chat client share one transport: one `baseUrl` rule (`https:`, or `http:` to a
+loopback host only; no credentials, query or fragment; the API root, not an endpoint URL), one injected `fetch` option, and one error class,
+`AgentProviderError` with `statusCode`, for every non-2xx answer:
 
-- **Decision models (`POST /systemone`):** `openRouterSystemOne` sends `noul`, `choice`, and
-  `score` questions over text or structured `state` and returns calibrated probability answers plus
-  `generationId` and `costUsd`.
+- **Decision models (`POST /systemone`):** `openRouterSystemOne` sends `noul`, `choice`,
+  `score` and image `box` questions over text or structured `state` (with image `assets`,
+  `sessionId` and `user`) and returns calibrated probability answers, bounding boxes and
+  per-question refusals plus `generationId` and `costUsd`.
 - **Audio (`POST /audio/transcriptions` and `POST /audio/speech`):** `openRouterAudioTranscription`
   accepts `audio: { kind: 'base64' | 'url' | 'file' }` (JSON or automatic `FormData` multipart
   without manual `Content-Type`), `verbose_json`, `timestampGranularities`, and `diarize`;
-  `openRouterAudioSpeech` streams synthesized audio bytes (`ReadableStream<Uint8Array>`).
+  `openRouterAudioSpeech` streams synthesized audio bytes (`ReadableStream<Uint8Array>`), takes
+  text or multi-speaker turns, and with `outputDelivery: 'url'` returns a signed download URL instead.
 - **Images & Video (`POST /images` and `/videos`):** `openRouterGenerateImages` targets OpenRouter's
   Unified Image API (`b64_json` or signed `url`), while `openRouterSubmitVideo`,
   `openRouterGetVideo`, and `openRouterDownloadVideo` cover the async submit → poll → stream
@@ -250,6 +367,120 @@ compatible with `gateway.fetchFor('openrouter')` and custom `baseUrl` overrides:
   `openRouterRequestStream` (with open-phase `timeoutMs` disarmed once 2xx headers arrive) handle
   management or future endpoints (`/credits`, `/key`, `/responses`, `/images/models`, `/videos/models`)
   without custom wrappers.
+
+`createOpenRouterClient` states the key, `baseUrl`, `fetch`, headers and attribution once and returns
+every function above as a method of the same name (`audioTranscription`, `audioSpeech`, `systemOne`,
+`generateImages`, `submitVideo`, `getVideo`, `downloadVideo`, `embeddings`, `rerank`, `requestJson`,
+`requestStream`); a value passed to one call overrides the client's, except `headers` and
+`providerApiKeys`, which merge key by key with the call's entries winning. An invalid `baseUrl` or
+static `apiKey` is refused when the client is created. Every example below is
+type-checked against the current exports by `packages/core/tests/openrouter-guide-snippets.test.ts`.
+
+Speech to text — inline audio, or a URL the provider downloads:
+
+```ts
+import { createOpenRouterClient } from 'stitchkit/agent-runtime/openrouter';
+
+const openRouter = createOpenRouterClient({
+  apiKey: () => process.env.OPENROUTER_API_KEY ?? '',
+  appName: 'Minutes',
+});
+
+const fromBytes = await openRouter.audioTranscription({
+  model: 'openai/whisper-large-v3',
+  audio: { kind: 'base64', data: 'UklGRiQA...', format: 'wav' },
+  responseFormat: 'verbose_json',
+  diarize: true,
+});
+for (const word of fromBytes.words ?? []) console.log(word.speaker, word.speakerLabel, word.word);
+
+const fromUrl = await openRouter.audioTranscription({
+  model: 'elevenlabs/scribe-v2',
+  audio: { kind: 'url', url: 'https://example.com/meeting.mp3' },
+});
+console.log(fromUrl.text, fromUrl.costUsd);
+```
+
+Audio by URL depends on the model, and OpenRouter publishes which models accept it neither in the
+endpoints API nor in its documentation. A model that cannot fetch a URL answers HTTP 400 "The
+selected model does not support audio from a URL. Send the audio inline instead." before any charge;
+the call rejects with `AgentProviderError` (`statusCode: 400`) carrying that message. Checked on
+2026-11-30: `elevenlabs/scribe-v2` transcribed a URL, while `openai/whisper-large-v3-turbo`,
+`deepgram/nova-3`, `mistralai/voxtral-mini-3b-2507` and `assemblyai/universal-3-5-pro` refused it —
+send their audio as `base64` or `file`.
+
+Text to speech — streamed bytes, or a signed URL OpenRouter keeps for 24 hours:
+
+```ts
+import { createOpenRouterClient } from 'stitchkit/agent-runtime/openrouter';
+
+const openRouter = createOpenRouterClient({ apiKey: () => process.env.OPENROUTER_API_KEY ?? '' });
+
+const streamed = await openRouter.audioSpeech({
+  model: 'mistralai/voxtral-mini-tts-2603',
+  input: 'Hello world',
+  voice: 'en_paul_neutral',
+  responseFormat: 'mp3',
+});
+const mp3 = new Uint8Array(await new Response(streamed.audio).arrayBuffer());
+
+const stored = await openRouter.audioSpeech({
+  model: 'google/gemini-3.8-flash-lite-tts',
+  input: [
+    { text: "How's it going today, Jane?", voice: 'Kore' },
+    { text: 'Not too bad, how about you?', voice: 'Puck', instructions: 'tired, yawning' },
+  ],
+  responseFormat: 'wav',
+  outputDelivery: 'url',
+});
+console.log(mp3.byteLength);
+// Zero-data-retention makes OpenRouter stream even when a URL was asked for: read those bytes too.
+if (stored.delivery === 'url') console.log(stored.url, new Date(stored.expiresAt * 1000));
+else {
+  const wav = new Uint8Array(await new Response(stored.audio).arrayBuffer());
+  console.log(wav.byteLength, stored.contentType);
+}
+```
+
+Video — submit, poll, download:
+
+```ts
+import { createOpenRouterClient } from 'stitchkit/agent-runtime/openrouter';
+
+const openRouter = createOpenRouterClient({ apiKey: () => process.env.OPENROUTER_API_KEY ?? '' });
+
+const job = await openRouter.submitVideo({
+  model: 'google/veo-3.1',
+  prompt: 'A paper boat drifting down a rain gutter',
+  duration: 4,
+});
+let state = await openRouter.getVideo({ jobId: job.id });
+while (state.jobStatus !== 'completed' && state.jobStatus !== 'failed') {
+  await new Promise((resolve) => setTimeout(resolve, 5_000));
+  state = await openRouter.getVideo({ jobId: job.id });
+}
+if (state.jobStatus === 'completed') {
+  const video = await openRouter.downloadVideo({ jobId: job.id });
+  console.log(video.contentType, state.costUsd);
+}
+```
+
+Any other endpoint — `requestJson` with a Zod `schema` types and validates the answer:
+
+```ts
+import { createOpenRouterClient } from 'stitchkit/agent-runtime/openrouter';
+import { z } from 'zod';
+
+const openRouter = createOpenRouterClient({ apiKey: () => process.env.OPENROUTER_API_KEY ?? '' });
+
+const credits = await openRouter.requestJson({
+  path: '/credits',
+  schema: z.object({
+    data: z.object({ total_credits: z.number(), total_usage: z.number() }),
+  }),
+});
+console.log(credits.data.data.total_credits - credits.data.data.total_usage);
+```
 
 ### OpenRouter catalog snapshots, pricing ceilings, and cache
 
@@ -323,13 +554,13 @@ extraction, classification, a bounded tool loop, or standalone streaming — cal
 - Pass `onPart` on `completeText` / `completeObject` or use `streamComplete` to consume
   `text-delta`, `reasoning-delta`, `tool-input-start`, `tool-call`, `tool-result` (preliminary and
   final), `tool-error`, `attempt-reset`, `finish-step`, and `finish` events over a bounded async
-  iterable without a store. `streamComplete().parts` is single-use with a 64-part buffer: once
-  iterated (`for await` or `parts[Symbol.asyncIterator]()`), backpressure pauses the producer when
-  the buffer is full. If `parts` is never iterated, up to 64 parts buffer for late attachment and
-  any overflow clears the queue without blocking so awaiting `result` alone (with or without
-  `onPart`) completes in bounded memory; attempting to iterate `parts` after an unsubscribed
-  overflow waits for completion and then propagates the run failure or throws an overflow `Error`
-  instead of silently returning truncated parts.
+  iterable without a store. How `streamComplete` is read is stated, never guessed from when
+  `parts` is first touched. By default (`parts: 'iterate'`) `parts` is single-use with a 64-part
+  buffer that backpressures from the first part: iteration may start late — after other awaits —
+  and the run pauses at the full buffer until it does, losing nothing. Awaiting `result` alone in
+  this mode waits while the buffer is full, so a caller that wants only the result says so with
+  `parts: 'ignore'`: no buffer is kept, `result` (and `onPart`) carry the run, and iterating
+  `parts` throws a `TypeError`. `completeText` with `onPart` is the same result-only path.
 - Standalone completions have no durable approval loop, so any tool with `needsApproval: true` (or
   a `needsApproval` predicate returning `true`) is preflighted across every validated call in the
   step and fails closed with `AgentToolApprovalError` (`reason: 'approval-unsupported'`) before any
@@ -338,11 +569,22 @@ extraction, classification, a bounded tool loop, or standalone streaming — cal
   `toolDependencies`, `onPredecessorFailure`) on `completeText` / `streamComplete` /
   `completeObject` to enforce the same batch-refusal, cap, and dependency-ordering policies as
   `createAgentRuntime` (durable stream-only `stepBarriers` keys fail fast with a `TypeError`).
-- Pass `retry` (`AgentRetryPolicy`) and optional `onAttemptDiscarded` for stateless retry with
-  `Retry-After` handling; exhausting retries throws `AgentRetryExhaustedError` carrying every failed
-  attempt, `lastError`, and accumulated billable `usage`.
+- Pass `retry` (`AgentRetryPolicy`) and optional `onAttemptDiscarded` for stateless retry. As in
+  `createAgentRuntime`, the unit of a retry is the model call of one step: earlier steps and the
+  tools they ran stand, and a call whose stream already carried a provider-executed tool call or
+  a tool result is not repeated. Exhausting retries throws `AgentRetryExhaustedError` carrying every failed attempt, `lastError`,
+  and accumulated billable `usage`. The wait before each retry is exactly what `delayMs` returns:
+  the runtime reads no `Retry-After` itself, so a policy that should honour one returns
+  `failure.retryAfterMs` (the provider's `Retry-After` or `retry-after-ms`, in milliseconds) and
+  bounds the total with `maxRetryDurationMs` — a retry whose wait would cross it is not scheduled.
+  The same policy serves `loop.retry`. Example:
+  [`packages/core/examples/agent-runtime/retry-after-policy.ts`](../../packages/core/examples/agent-runtime/retry-after-policy.ts).
 - Pass `stopPolicies` (`AgentCompleteStopPolicy[]`) and `idleTimeoutMs` to bound multi-step loops
-  and stalled streams (suspending the idle timer during local tool execution).
+  and stalled streams (suspending the idle timer during local tool execution). A deadline that
+  fires while your consumer holds a part — a full `streamComplete().parts` buffer nobody reads, a
+  slow `onPart` — still ends the call with a `timeout` `AgentProviderError`, but one without
+  provider origin: `retry` never calls the provider again for it. `idleTimeoutMs`
+  defaults to 60 000, the runtime's default; `null` disables it.
 
 ```ts
 import { z } from 'zod'
@@ -440,7 +682,10 @@ const runtime = createAgentRuntime({
     context: runContext.context,
     access: { gate: composeToolLifecycle(authLifecycle, runContext.toolFenceLifecycle) },
   }),
-  loop: { prepareStep: deferred.prepareStep(applicationPrepareStep) },
+  loop: {
+    prepareStep: deferred.prepareStep(applicationPrepareStep),
+    repairToolCall: deferred.repairToolCall(applicationRepairToolCall),
+  },
 })
 ```
 
@@ -459,9 +704,11 @@ The latest valid same-run search replaces the earlier selection; parallel
 searches in one step merge in call order. Recovery reconstructs it, while a
 different run or finite surface cannot inherit it. Known inactive calls take a
 recoverable `SEARCH_REQUIRED` search round; unknown names still fail. Inactive-call
-repair travels with the tool set returned by `deferred.mount()` — so wrapping
-`deferred.prepareStep()` or calling `completeText` preserves it automatically — and can
-also be composed explicitly with `deferred.repairToolCall(applicationRepairToolCall)`. The
+repair is the hook `deferred.repairToolCall(applicationRepairToolCall?)` returns, passed as
+`loop.repairToolCall` (runtime) or `repairToolCall` (`completeText` / `streamComplete`); the
+application's hook runs first. Nothing is attached to the mounted tools, so spreading them or a
+tool, or merging two surfaces' mounts, keeps repair exact: two surfaces compose as
+`first.repairToolCall(second.repairToolCall())`, each repairing only its own catalog. The
 runtime marks that round with `reason: 'inactive_call'` beside the exact tool
 name. The field is the runtime's to write; a model that sets it anyway gets
 the same `SEARCH_REQUIRED` answer with an exact name, and with a query in words
@@ -945,12 +1192,15 @@ event cannot be rewritten after the fact.
 
 ### Retried provider streams
 
-With `loop.retry` set, a provider stream that fails before any tool call in the
-attempt is retried at the step boundary. Subscribers see `attempt-reset` for the
-run before the next attempt's first delta and drop what the failed attempt
-streamed; the durable draft is checkpointed after that output is discarded; an
-input injected into the failed attempt is taken again by the retry; and the
-failed attempt's reported usage stays in the run's spend. Transient events —
+With `loop.retry` set, a provider call that fails is repeated — the call of that
+step, with the request it was prepared with; earlier steps and the tools they ran
+stand, and `prepareStep` is not run again. A call whose stream already carried a
+provider-executed tool call or a tool result is not repeated. Subscribers see
+`attempt-reset` before the repeated call's first delta and drop what the failed
+call streamed; the durable draft is checkpointed after that output is cut; an
+input injected into the step stays in the repeated request; and the failed call's
+reported usage stays in the run's spend. `completeText` / `streamComplete` /
+`completeObject` repeat the same unit: both entries run one loop of model steps. Transient events —
 deltas, reasoning, `attempt-reset` — are numbered from 1 per run, counting only
 what was published, so a cursor sees no gap on an ordinary stream.
 
@@ -1227,8 +1477,8 @@ conversation of the run it is given.
 For credential-free failure tests, import `createFaultProviderServer` and
 `createReplayAgentProvider` from `stitchkit/agent-runtime/testing`. Runtime
 `loop.retry` applies an explicit `AgentRetryPolicy`: each decision is recorded
-as `retry/scheduled`, each new attempt as `retry/started`, and an attempt that
-has invoked a tool is never automatically replayed. Its `maxAttempts` is a
+as `retry/scheduled`, each repeated call as `retry/started`, and a tool that has
+run is never automatically replayed. Its `maxAttempts` is a
 positive safe integer, refused otherwise when the runtime is created and when
 `recordAgentRetryDecision` is given the policy (`TypeError`): `Infinity` would
 retry a paid failure without end, `NaN` or `0` would silently mean never. The
@@ -1767,8 +2017,15 @@ transaction. Drivers without this guarantee must leave the capability absent. Se
 
 A subscriber that switches over `event.type` handles one transient event
 beyond deltas and reasoning: `attempt-reset`, published when `loop.retry`
-starts a new attempt, meaning everything this run streamed before it is
-withdrawn. `reduceAgentControlEvent` does that; a hand-written reducer must,
+repeats a failed call, meaning what that call streamed is withdrawn. Its
+`withdrawn: { text, reasoning }` counts the characters of transient text and
+reasoning the cut call published — the tail of what the run streamed — so a
+subscriber drops that many from the end and keeps the rest (earlier steps, which
+stand). Counting from the end also holds for a subscriber that joined mid-run
+and holds only part of the run's deltas; an event without `withdrawn`
+withdraws everything the run streamed. It is published after the retry's
+backoff, together with the durable `retry/started`, so a run stopped during the
+pause records neither. `reduceAgentControlEvent` does that; a hand-written reducer must,
 or it keeps the failed attempt's partial text on screen.
 
 `publish` receives event classes with different guarantees:
@@ -1893,9 +2150,8 @@ replace the managed tool set or bypass its lifecycle fence.
 
 Override lifetimes in `prepareStep` follow two explicit rules:
 
-- **`instructions` is sticky across the remaining steps of the current attempt**
-  (and resets to `initialInstructions` if a provider retry starts a fresh
-  attempt). Later steps receive the carried value in `instructions` alongside
+- **`instructions` is sticky across the remaining steps of the run** (a provider
+  retry repeats the failed call with the instructions it was prepared with). Later steps receive the carried value in `instructions` alongside
   the unchanged `initialInstructions`, so a step can explicitly revert with
   `{ instructions: initialInstructions }`. One-shot `protocol.acceptTerminal`
   continuation instructions apply only to that continuation step and do not

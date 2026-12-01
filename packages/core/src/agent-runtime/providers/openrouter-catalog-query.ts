@@ -4,17 +4,14 @@ import type {
   OpenRouterEndpoint,
   OpenRouterSnapshotModel,
 } from './openrouter-catalog';
-
-const Price = z.number().nonnegative();
-const NonNegativeMetric = z.number().nonnegative();
-const Percentage = z.number().min(0).max(100);
+import { NonNegativeInt, NonNegativeNum, Percentage } from './provider-usage';
 
 /** Worst-case per-unit pricing ceiling across base pricing and any conditional pricing tiers. */
 export const OpenRouterModelPricingCeilingSchema = z.strictObject({
-  promptUsdPerMillion: Price.optional(),
-  completionUsdPerMillion: Price.optional(),
-  cacheWriteUsdPerMillion: Price.optional(),
-  requestUsd: Price.optional(),
+  promptUsdPerMillion: NonNegativeNum.optional(),
+  completionUsdPerMillion: NonNegativeNum.optional(),
+  cacheWriteUsdPerMillion: NonNegativeNum.optional(),
+  requestUsd: NonNegativeNum.optional(),
 });
 /** Worst-case pricing ceiling inferred from `OpenRouterModelPricingCeilingSchema`. */
 export type OpenRouterModelPricingCeiling = z.infer<
@@ -23,9 +20,9 @@ export type OpenRouterModelPricingCeiling = z.infer<
 
 /** Aggregated telemetry summary across a model's upstream endpoints. */
 export const OpenRouterEndpointSummarySchema = z.strictObject({
-  providers: z.int().nonnegative(),
-  latencyP50Ms: NonNegativeMetric.optional(),
-  throughputP50: NonNegativeMetric.optional(),
+  providers: NonNegativeInt,
+  latencyP50Ms: NonNegativeNum.optional(),
+  throughputP50: NonNegativeNum.optional(),
   uptime1d: Percentage.optional(),
 });
 /** Aggregated endpoint telemetry summary inferred from `OpenRouterEndpointSummarySchema`. */

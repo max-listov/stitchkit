@@ -16,6 +16,25 @@ import { spawnSandboxProcess } from './sandbox-process';
 import { sandboxProcessOwner } from './sandbox-process-owner';
 import { createSandboxSession } from './sandbox-session';
 
+/**
+ * Run every shutdown step in order even when an earlier one fails, then reject with the first
+ * failure. A process group whose death could not be proven (`COMMAND_CLEANUP`) must not leave the
+ * network broker listening, the broker socket directory on disk or the state lease held.
+ */
+export async function runShutdownSteps(
+  steps: ReadonlyArray<() => Promise<unknown>>,
+): Promise<void> {
+  const failures: unknown[] = [];
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+}
+
 export interface BubblewrapSandboxConfig {
   /** Private, application-owned directory, never mounted into the guest. */
   stateDirectory: string;
@@ -139,29 +158,37 @@ export async function createBubblewrapSandboxBackend(
       function stop() {
         if (stopPending) return stopPending;
         active = false;
-        stopPending = (async () => {
-          await processes.stop();
-          try {
-            await broker.close();
-          } finally {
-            try {
-              await rm(temporary, { recursive: true, force: true });
-            } finally {
-              await stored.release();
-            }
-          }
-        })();
+        stopPending = runShutdownSteps([
+          () => processes.stop(),
+          () => broker.close(),
+          () => rm(temporary, { recursive: true, force: true }),
+          () => stored.release(),
+        ]);
         return stopPending;
       }
       try {
         await execute('/usr/bin/true', []);
       } catch (error) {
-        await stop();
-        if (!input.state) await rm(stored.directory, { recursive: true, force: true });
+        // A failed stop (for example an unproven process-group death) must neither keep an
+        // ephemeral session directory on disk nor replace the probe failure the caller acts on.
+        let cause: unknown = error;
+        try {
+          await runShutdownSteps([
+            stop,
+            async () => {
+              if (!input.state) await rm(stored.directory, { recursive: true, force: true });
+            },
+          ]);
+        } catch (cleanupFailure) {
+          cause = new AggregateError(
+            [error, cleanupFailure],
+            'Bubblewrap probe failed and its cleanup failed',
+          );
+        }
         throw new SandboxError(
           'SANDBOX_UNAVAILABLE',
           'Bubblewrap could not establish isolation',
-          { cause: error },
+          { cause },
         );
       }
       return {

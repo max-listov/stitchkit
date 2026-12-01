@@ -4,9 +4,24 @@
  * the parameter is still visible; a path, `utm_*`, `ref` and every other
  * navigation or campaign parameter stay byte for byte.
  *
+ * Which names and shapes are secrets is the one rule in `internal/secret-shapes`
+ * the journal and provider errors use. What is tracking's own lives here: the
+ * parameters that are secrets only in context (an OAuth `code` beside `state`,
+ * a Telegram login `hash` beside `auth_date`, the Mini App's `tgWebAppData`),
+ * a field path such as `token[0]` read by its last name, campaign values
+ * decoded and searched again, and assignments that never start inside a path
+ * (`/docs/token:abc` stays).
+ *
  * The browser applies this before sending, and an application's ingest applies
  * it again on receipt: a direct caller cannot be trusted to have run the client.
  */
+import {
+  isSecretQueryName,
+  maskAuthorizationValues,
+  maskKeyShapes,
+  maskUrlPasswords,
+} from '../internal/secret-shapes';
+
 const MASK = '[masked]';
 
 /** Text past this is cut first: a URL is shorter, and these patterns are not linear. */
@@ -14,34 +29,12 @@ const MAX_REDACTED_CHARS = 16_384;
 
 /** The signed launch data; the other Mini App parameters are navigation. */
 const TELEGRAM_SIGNED_FIELD = 'tgwebappdata';
-const PASSWORD_FIELD =
-  /^(?:current|new|old|confirm|repeat|repeated)?(?:password|passwd|pwd)(?:confirmation)?$/;
-const CREDENTIAL_FIELDS = new Set([
-  'token',
-  'accesstoken',
-  'idtoken',
-  'refreshtoken',
-  'authtoken',
-  'sessiontoken',
-  'csrftoken',
-  'resettoken',
-  'magictoken',
-  'secret',
-  'clientsecret',
-  'apikey',
-  'privatekey',
-  'authorization',
-  'signature',
-  'xamzsignature',
-]);
 /** `code` is a credential beside `state`, and an ordinary promo code alone. */
 const OAUTH_FIELDS = new Set(['code', 'state', 'sessionstate']);
 /** `hash` signs a Telegram login beside `auth_date`, and is an anchor alone. */
 const SIGNED_LOGIN_FIELDS = new Set(['hash']);
 
 const PARAMETER = /([?&#])([^=&#?\s]+)=([^&#\s]*)/g;
-const URL_PASSWORD = /(https?:\/\/[^\s/:@]+:)[^\s/@]+(@)/gi;
-const BEARER = /\b(bearer\s+)[^\s,;]+/gi;
 const ASSIGNMENT =
   /(^|[^\w?&#/-])("[^"\n]+"|'[^'\n]+'|[\w.$[\]-]+)(\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}]+)/g;
 
@@ -50,20 +43,26 @@ interface SecretContext {
   signedLogin: boolean;
 }
 
-function fieldName(key: string): string {
-  // `&amp;` is how a URL looks after passing through HTML; `token[0]` names `token`.
-  const field =
+/** The last name of a field path: `&amp;` is how a URL looks after HTML; `token[0]` names `token`. */
+function lastFieldName(key: string): string {
+  return (
     key
       .replace(/^amp;/, '')
       .split(/[.[\]]/)
       .filter((part) => part !== '' && !/^\d+$/.test(part))
-      .at(-1) ?? '';
-  return field.replace(/[-_\s]/g, '').toLowerCase();
+      .at(-1) ?? ''
+  );
+}
+
+function fieldName(key: string): string {
+  return lastFieldName(key)
+    .replace(/[-_\s]/g, '')
+    .toLowerCase();
 }
 
 function isSecretField(key: string, context?: SecretContext): boolean {
+  if (isSecretQueryName(lastFieldName(key))) return true;
   const field = fieldName(key);
-  if (PASSWORD_FIELD.test(field) || CREDENTIAL_FIELDS.has(field)) return true;
   if (field === TELEGRAM_SIGNED_FIELD) return true;
   if (context?.oauth && OAUTH_FIELDS.has(field)) return true;
   return Boolean(context?.signedLogin && SIGNED_LOGIN_FIELDS.has(field));
@@ -92,9 +91,7 @@ function secretContextOf(input: string): SecretContext {
 export function redactTrackingText(input: string): string {
   const text = input.slice(0, MAX_REDACTED_CHARS);
   const context = secretContextOf(text);
-  return text
-    .replace(URL_PASSWORD, `$1${MASK}$2`)
-    .replace(BEARER, `$1${MASK}`)
+  return maskAuthorizationValues(maskUrlPasswords(maskKeyShapes(text, MASK), MASK), MASK)
     .replace(PARAMETER, (whole, separator: string, key: string, value: string) => {
       try {
         if (isSecretField(decodeKey(key), context)) return `${separator}${key}=${MASK}`;

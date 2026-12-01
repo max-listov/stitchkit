@@ -22,22 +22,23 @@
  * Usage: `bun scripts/consumer-lane/run.mjs [--contained-files-only]` from
  * `packages/core`, after a build. The narrow mode is the real-macOS qualifier:
  * it still packs and installs the public package, but executes only the surface
- * whose platform implementation differs.
+ * whose platform implementation differs. `--peer-floor-only` runs just `peer-floor.mjs`.
  */
 import { execFile, execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { placeFixtureSupport } from './fixture-support/place.mjs';
 import { runBunInstall } from './install.mjs';
 import {
-  declarationProofArguments,
-  declarationProofVariants,
-} from './installed-proof-contract.ts';
-import { runInstalledConsumerProofs } from './installed-proof-runner.ts';
+  laneProofFixtures,
+  runLaneInstalledProofs,
+  runsAnyInstalledProof,
+} from './lane-installed-proofs.mjs';
 import { qualifyNeutralLibrary } from './neutral-library.mjs';
 import { runOptionalPeerMatrix } from './optional-peer-matrix.mjs';
+import * as peerFloor from './peer-floor.mjs';
 import { runSelfContainedSocketProof } from './self-contained-socket.mjs';
 import { runSelfContainedSocketClientProof } from './self-contained-socket-client.mjs';
 
@@ -96,23 +97,20 @@ const isMain =
 
 if (isMain) {
   const arguments_ = process.argv.slice(2);
-  const unknownArguments = arguments_.filter(
-    (argument) =>
-      !['--contained-files-only', '--native-uid-only', '--native-owners-only'].includes(
-        argument,
-      ),
-  );
+  const MODE = /^--(?:contained-files|native-uid|native-owners|peer-floor)-only$/;
+  const unknownArguments = arguments_.filter((argument) => !MODE.test(argument));
   if (unknownArguments.length > 0) {
     throw new Error(`Unknown consumer-lane option: ${unknownArguments.join(', ')}`);
   }
   const containedFilesOnly = arguments_.includes('--contained-files-only');
   const nativeUIDOnly = arguments_.includes('--native-uid-only');
   const nativeOwnersOnly = arguments_.includes('--native-owners-only');
+  const peerFloorOnly = arguments_.includes('--peer-floor-only');
   if (arguments_.length > 1) throw new Error('Select one consumer-lane mode');
   if (nativeUIDOnly && (process.platform !== 'linux' || process.getuid?.() !== 0))
     throw new Error('Mandatory mixed-UID qualification requires Linux UID0');
   const narrowNative = nativeUIDOnly || nativeOwnersOnly;
-  const FIXTURES = containedFilesOnly
+  const LANE_FIXTURES = containedFilesOnly
     ? ['minimal', 'node']
     : narrowNative
       ? nativeOwnersOnly
@@ -130,7 +128,10 @@ if (isMain) {
           'geo',
           'vitals',
           'google',
+          ...peerFloor.VARIANTS,
         ];
+  const FIXTURES = peerFloorOnly ? peerFloor.VARIANTS : LANE_FIXTURES;
+  const subset = containedFilesOnly || narrowNative || peerFloorOnly;
   const PEER_FREE_FIXTURES = ['minimal', 'nodenext'];
   const NODE_FORBIDDEN_UNRESOLVED = ['Bun', 'bun', '@socket.io/bun-engine'];
 
@@ -216,11 +217,12 @@ if (isMain) {
     for (const name of FIXTURES) {
       const dir = join(workdir, name);
       fixtureDirectories[name] = dir;
-      cpSync(join(here, 'fixtures', name), dir, { recursive: true });
+      cpSync(join(here, 'fixtures', peerFloor.fixtureSource(name)), dir, { recursive: true });
       if (existsSync(join(dir, 'src'))) placeFixtureSupport(join(dir, 'src'));
 
       const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
       manifest.dependencies.stitchkit = `file:${tarball}`;
+      const pinned = peerFloor.pinFixtureFloors(name, manifest, pkgRoot);
       writeFileSync(join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
       // Templates map local source for editor typing; remove `paths` so the lane checks the tarball.
@@ -230,51 +232,20 @@ if (isMain) {
       writeFileSync(tsconfigPath, `${JSON.stringify(tsconfig, null, 2)}\n`);
 
       step(`${name}: install`, () => runBunInstall(dir, ['install', '--no-save']));
+      if (pinned) peerFloor.assertInstalled(name, dir, pinned);
     }
 
-    // Every fixture's installed proofs share one pool, so the slowest proof of one fixture overlaps
-    // the proofs of the others instead of holding them back.
-    await runInstalledConsumerProofs({
+    // A floor variant runs the installed proofs that load a peer it pins (`lane-installed-proofs.mjs`).
+    const proofFixtures = laneProofFixtures(FIXTURES, pkgRoot);
+    await runLaneInstalledProofs({
       fixtures: FIXTURES,
-      platform: process.platform,
-      uid: process.getuid?.(),
-      ids: nativeUIDOnly
-        ? ['native-owner-uid']
-        : nativeOwnersOnly
-          ? [
-              'native-primitives',
-              'native-owners',
-              'native-cross-entry-owner',
-              'native-command-reasons',
-              'native-owner-loss',
-              'native-owner-loss-lazy-bundle',
-            ]
-          : undefined,
-      requireCapabilities: nativeUIDOnly,
-      concurrency: availableParallelism(),
-      run: async (proof, runtime) => {
-        const name = proof.fixture;
-        const dir = fixtureDirectories[name];
-        if (runtime !== 'types')
-          return asyncStep(`${name}: ${proof.id} (${runtime})`, () =>
-            runAsync(runtime, [`src/${proof.entry}`], dir),
-          );
-        let output = '';
-        for (const variant of declarationProofVariants(proof))
-          output += await asyncStep(`${name}: ${proof.id} (${variant.id})`, () =>
-            runAsync(
-              'bun',
-              [
-                join(pkgRoot, '..', '..', 'node_modules', 'typescript', 'bin', 'tsc'),
-                ...declarationProofArguments(`src/${proof.entry}`, variant),
-              ],
-              dir,
-            ),
-          );
-        return output;
-      },
-      verdict: (proof, runtime, state) =>
-        console.log(`[consumer-lane] ${proof.id}/${runtime}: ${state}`),
+      fixtureDirectories,
+      pkgRoot,
+      proofFixtures,
+      nativeUIDOnly,
+      nativeOwnersOnly,
+      asyncStep,
+      runAsync,
     });
 
     for (const name of FIXTURES) {
@@ -282,7 +253,14 @@ if (isMain) {
       if (name === 'node' && !narrowNative)
         step('neutral library install and types', () => qualifyNeutralLibrary(dir));
 
-      if (name === 'declarations') continue;
+      // Its checks are installed proofs; a variant that ran none would pass having checked nothing.
+      if (peerFloor.fixtureSource(name) === 'declarations') {
+        if (!runsAnyInstalledProof(name, proofFixtures)) {
+          failed = true;
+          console.error(`[consumer-lane] ${name}: runs no installed proof`);
+        }
+        continue;
+      }
 
       if (narrowNative) continue;
 
@@ -432,7 +410,7 @@ if (isMain) {
 
       const output = step(`${name}: run`, () => {
         try {
-          return name === 'node' || name === 'nodenext'
+          return ['node', 'nodenext'].includes(peerFloor.fixtureSource(name))
             ? run('node', ['src/runtime.mjs'], dir)
             : run('bun', ['src/app.ts'], dir);
         } catch (err) {
@@ -724,7 +702,7 @@ if (isMain) {
       }
     }
 
-    if (!containedFilesOnly && !narrowNative)
+    if (!subset)
       try {
         step('optional-peer matrix', () => runOptionalPeerMatrix({ fixtureDirectories }));
       } catch (error) {
@@ -732,7 +710,7 @@ if (isMain) {
         console.error(error instanceof Error ? error.message : error);
       }
 
-    if (!containedFilesOnly && !narrowNative)
+    if (!subset)
       try {
         step('self-contained socket artifact', () =>
           runSelfContainedSocketProof({ workdir, tarball, pkgRoot }),
@@ -742,7 +720,7 @@ if (isMain) {
         console.error(error instanceof Error ? error.message : error);
       }
 
-    if (!containedFilesOnly && !narrowNative)
+    if (!subset)
       try {
         await asyncStep('self-contained socket client artifact', () =>
           runSelfContainedSocketClientProof({ workdir, tarball, pkgRoot }),
@@ -756,10 +734,7 @@ if (isMain) {
       containedFilesOnly || narrowNative
         ? []
         : [...unresolved].filter((n) => !ACCEPTED_UNRESOLVED.includes(n));
-    const gone =
-      containedFilesOnly || narrowNative
-        ? []
-        : ACCEPTED_UNRESOLVED.filter((n) => !unresolved.has(n));
+    const gone = subset ? [] : ACCEPTED_UNRESOLVED.filter((n) => !unresolved.has(n));
     if (unexpected.length > 0) {
       failed = true;
       console.error(

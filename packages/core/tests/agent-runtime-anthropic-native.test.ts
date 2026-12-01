@@ -1367,7 +1367,7 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
       ],
     });
     try {
-      const baseUrl = new URL('/v1', server.url).toString();
+      const baseUrl = server.url;
       const driver = anthropicProvider({ apiKey: 'test-key', baseUrl }).create(
         'claude-sonnet-4-5',
       );

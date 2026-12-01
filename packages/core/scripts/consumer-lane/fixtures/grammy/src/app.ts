@@ -15,7 +15,10 @@ import {
   telegramScreens,
 } from 'stitchkit/telegram/screens';
 
-const botInfo: NonNullable<BotConfig<Context>['botInfo']> = {
+// Built apart from its typed binding: the same sources run against the peer floor
+// (`peer-floor.mjs`), whose `getMe` type predates the newest fields — a literal would be
+// refused there for its extra properties, and here for missing ones without them.
+const getMe = {
   id: 1,
   is_bot: true,
   first_name: 'Packed bot',
@@ -32,7 +35,8 @@ const botInfo: NonNullable<BotConfig<Context>['botInfo']> = {
   supports_guest_queries: false,
   needs_inline_query_location: false,
   has_topic_sidebar: false,
-};
+} as const;
+const botInfo: NonNullable<BotConfig<Context>['botInfo']> = getMe;
 const pollingBot = new Bot<Context>('packed-token', { botInfo });
 const webhookBot = new Bot<Context>('packed-token', { botInfo });
 const polling = grammyPollingResource({ id: 'polling', bot: pollingBot, required: false });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { setOwnMember } from '../../internal/own-member';
 import type { AgentMessage, AgentMessagePart, AgentRun } from '../schemas';
 import { BRANCH_RUNTIME_REFERENCE_KEYS } from './branch-contract';
 import type { BranchIdentities } from './branch-identities';
@@ -40,11 +41,12 @@ function branchOpaqueRecord(
   value: Record<string, JsonValue>,
   path = '',
 ): Record<string, JsonValue> {
+  // Application keys are data: `__proto__` is a field, not the prototype.
   const out: Record<string, JsonValue> = {};
   for (const [key, entry] of Object.entries(value)) {
     const at = path ? `${path}.${key}` : key;
     if (!RUNTIME_REFERENCE_KEYS.has(key)) {
-      out[key] = branchOpaqueJson(ids, entry, at);
+      setOwnMember(out, key, branchOpaqueJson(ids, entry, at));
       continue;
     }
     const mode = ids.applicationKey(key);
@@ -55,14 +57,14 @@ function branchOpaqueRecord(
         key,
         path: at,
       });
-      out[key] = branchOpaqueJson(ids, entry, at);
+      setOwnMember(out, key, branchOpaqueJson(ids, entry, at));
       continue;
     }
     if (mode === 'rekey-spill') {
       if (typeof entry === 'string') {
         const kinds = ids.sourceIdentitiesOf(entry);
         if (kinds.size === 1 && kinds.has('spill')) {
-          out[key] = ids.reference('spill', entry);
+          setOwnMember(out, key, ids.reference('spill', entry));
         } else {
           ids.refuse({
             code: 'application-key-source-identity',
@@ -70,10 +72,10 @@ function branchOpaqueRecord(
             key,
             path: at,
           });
-          out[key] = entry;
+          setOwnMember(out, key, entry);
         }
       } else {
-        out[key] = branchOpaqueJson(ids, entry, at);
+        setOwnMember(out, key, branchOpaqueJson(ids, entry, at));
       }
       continue;
     }
@@ -92,7 +94,7 @@ function branchOpaqueRecord(
         break;
       }
     }
-    out[key] = branchOpaqueJson(ids, entry, at);
+    setOwnMember(out, key, branchOpaqueJson(ids, entry, at));
   }
   return out;
 }

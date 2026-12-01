@@ -28,6 +28,19 @@ export interface CliStreamAnswer extends CliInvocationResult {
   replayed?: true;
 }
 
+/**
+ * A success as the batch records it. Only successes are written, so a recorded
+ * entry that is not one was damaged after it was written.
+ */
+const RecordedAnswerSchema = z.object({
+  ok: z.literal(true),
+  exitCode: z.number(),
+  data: z.unknown().optional(),
+  written: z
+    .object({ stdout: z.string().optional(), stderr: z.string().optional() })
+    .optional(),
+});
+
 /** One parsed line of the stream. */
 const LineSchema = z.object({
   id: z.string().min(1),
@@ -224,6 +237,7 @@ export function defineCliBatchCommand(config: CliBatchCommandConfig) {
           // repeating the loop that reads, parses and answers.
           before: (id, line) => {
             const digest = checkpoint.digestOf(line);
+            if (!Object.hasOwn(checkpoint.entries, id)) return undefined;
             const recorded = checkpoint.entries[id];
             if (!recorded) return undefined;
             if (recorded.digest !== digest) {
@@ -238,8 +252,23 @@ export function defineCliBatchCommand(config: CliBatchCommandConfig) {
                 },
               };
             }
-            const replay = isRecord(recorded.answer) ? recorded.answer : {};
-            return { ...replay, id, replayed: true } as CliStreamAnswer;
+            const replay = RecordedAnswerSchema.safeParse(recorded.answer);
+            if (!replay.success) {
+              // The digest matches, so the operation ran: running it again
+              // repeats its effect, and replaying the damaged record answers
+              // with neither `ok` nor `exitCode`.
+              return {
+                id,
+                ok: false,
+                exitCode: 2,
+                error: {
+                  code: 'CONFLICT',
+                  message:
+                    'this id is recorded as done but its recorded answer is unreadable — change the id or start a new checkpoint',
+                },
+              };
+            }
+            return { ...replay.data, id, replayed: true };
           },
           after: (id, line, outcome) => {
             // Only a SUCCESS is recorded. The reason to record at all is that

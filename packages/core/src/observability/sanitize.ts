@@ -3,7 +3,7 @@
  * cap size. An audit row must be safe to store and bounded in size.
  */
 import { isUnsafeKey } from '../internal/safe-json';
-import { maskSecretShapes } from '../internal/secret-shapes';
+import { isSecretKeyName, maskSecretShapes } from '../internal/secret-shapes';
 import { isRecord } from '../internal/typed';
 
 /** A JSON-serialisable value — what a sanitised payload always reduces to. */
@@ -78,72 +78,6 @@ export interface SizeMeasure {
   unserializable?: true;
 }
 
-// Any of these appearing as a WHOLE WORD of the key name marks it sensitive.
-const SENSITIVE_WORDS = new Set([
-  'password',
-  'passwords',
-  'passwd',
-  'pwd',
-  'secret',
-  'secrets',
-  'token',
-  'tokens',
-  'apikey',
-  'auth',
-  'authorization',
-  'bearer',
-  'cookie',
-  'cookies',
-  'credential',
-  'credentials',
-]);
-
-// Word PAIRS that only read as a secret together — `api` and `key` are harmless
-// alone, `apiKey` / `X-Api-Key` are not. `session` alone stays benign so
-// `sessionCount` survives, but a session identifier is a bearer secret.
-const SENSITIVE_WORD_PAIRS = new Set([
-  'apikey',
-  'privatekey',
-  'initdata',
-  'sessionid',
-  'sessionkey',
-]);
-
-// The bare key on its own — too ambiguous as a word inside a compound
-// (`sessionCount` is a number), unambiguous as the whole name.
-const SENSITIVE_EXACT = new Set(['session']);
-
-/**
- * Split a key into lowercase words at camelCase transitions (including
- * acronym runs — `APIKey` → `api`, `key`) and non-alphanumeric separators.
- */
-function splitKeyWords(key: string): string[] {
-  return key
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((word) => word.length > 0);
-}
-
-/**
- * The default sensitivity test: word-boundary matching, so a key is masked
- * when a secret term is one of its words — never because a benign word merely
- * CONTAINS one (`tokenizer`, `authorized`) and never only on an exact match
- * (`sessionToken`, `dbPassword` must not leak).
- */
-function isSensitiveKeyDefault(key: string): boolean {
-  const words = splitKeyWords(key);
-  if (words.length === 1 && SENSITIVE_EXACT.has(words[0] ?? '')) return true;
-  for (let index = 0; index < words.length; index += 1) {
-    const word = words[index] ?? '';
-    if (SENSITIVE_WORDS.has(word)) return true;
-    const next = words[index + 1];
-    if (next !== undefined && SENSITIVE_WORD_PAIRS.has(word + next)) return true;
-  }
-  return false;
-}
-
 const DEFAULT_MAX_BYTES = 16_000;
 const DEFAULT_MAX_DEPTH = 20;
 const DEFAULT_MAX_NODES = 20_000;
@@ -176,7 +110,7 @@ function secretMasker(
         // A consumer regexp must not turn diagnostics into application failure.
       }
     }
-    return maskSecretShapes(output, MASK, isSecretName);
+    return maskSecretShapes(output, { mask: MASK, isSecretName });
   };
 }
 
@@ -239,12 +173,12 @@ export function redact(value: unknown, options: SanitizeOptions = {}): JsonValue
   const custom = options.sensitiveKeys;
   const isSensitive =
     custom === undefined
-      ? isSensitiveKeyDefault
+      ? isSecretKeyName
       : (key: string) => {
           custom.lastIndex = 0;
           return (
             custom.test(key) ||
-            (options.includeDefaultSensitiveKeys === true && isSensitiveKeyDefault(key))
+            (options.includeDefaultSensitiveKeys === true && isSecretKeyName(key))
           );
         };
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;

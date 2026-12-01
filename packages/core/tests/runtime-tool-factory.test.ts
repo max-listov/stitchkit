@@ -144,11 +144,13 @@ describe('createRuntimeToolFactory', () => {
       { toolCallId: 'guard', messages: [], context: undefined },
     );
 
+    // The context is the application's own value, not the caller's input: a
+    // schema refusing it is a server fault, never a VALIDATION_ERROR.
     await expect(result).rejects.toMatchObject({
-      output: { error: 'VALIDATION_ERROR' },
+      output: { error: 'INTERNAL_SERVER_ERROR' },
     });
     expect(handlerCalls).toBe(0);
-    expect(terminal).toEqual(['error', 'VALIDATION_ERROR']);
+    expect(terminal).toEqual(['error', 'INTERNAL_SERVER_ERROR']);
   });
 
   test('validates context once for each isolated parallel invocation', async () => {

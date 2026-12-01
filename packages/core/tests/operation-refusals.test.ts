@@ -239,7 +239,6 @@ describe('the declaration', () => {
     });
     const typed = () =>
       defineContract(
-        // @ts-expect-error — a bare code is no declaration: list the factory from defineErrors.
         { prefix: 'bad' },
         {
           x: {
@@ -247,6 +246,7 @@ describe('the declaration', () => {
             path: '/x',
             desc: 'x',
             output: z.object({ ok: z.boolean() }),
+            // @ts-expect-error — a bare code is no declaration: list the factory from defineErrors.
             refuses: ['NOT_IDLE'],
           },
         },

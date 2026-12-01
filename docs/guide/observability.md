@@ -584,18 +584,25 @@ each request.
 A payload goes into an audit row only after `sanitizePayload`:
 
 - **secret-named keys are masked** — a key whose words include a secret term is
-  redacted (`password`, `sessionToken`, `X-Api-Key`, `authorization`, `cookie`,
-  …), while identifiers that merely contain one (`authorId`, `sessionCount`,
-  `tokenizer`) survive. This applies wherever a key exists — an object field and
+  redacted (`password`, `passphrase`, `sessionToken`, `X-Api-Key`, `accessKey`,
+  `authorization`, `cookie`, …), a key written as one lowercase run that ends in
+  one (`newpassword`, `accesstoken`), and a key that ENDS in `auth`, `signature`,
+  `jwt`, `otp`, `pin` or `dsn` (`basicAuth`, `webhookSignature`, `SENTRY_DSN`),
+  while identifiers that merely contain one (`authorId`, `sessionCount`,
+  `tokenizer`, `pinned`) or only describe it (`signatureVersion`, `auth_date`,
+  a model token count such as `maxTokens` or `usage.total_tokens`)
+  survive. This applies wherever a key exists — an object field and
   a `Map` entry alike, at any depth. A `Set` member has no key, so nothing there
   is masked by name;
 - **secrets are masked by their shape** in every string, whatever key holds
   it — the secret half of a Telegram bot token (`123456:[redacted]`: the bot's
   id stays, it tells two bots apart), the password in
-  `postgresql://user:password@host` (user, host and path stay), and the value
-  of a query parameter named as a secret (`?access_token=`, `?api-key=`,
-  `?key=`, `?sig=`). A URL in an error message or a request log line is the
-  usual way a token reaches a journal;
+  `postgresql://user:password@host` (user, host and path stay), the user of an
+  `http(s)` / `ws(s)` address with no password (a Sentry DSN's key — a database
+  or SSH user stays), the credential after `Bearer`, a provider key (`sk-…`, `or-v1-…`, `AIza…`), a
+  JSON Web Token (`eyJ….eyJ….…`), and the value of a query parameter named as a
+  secret (`?access_token=`, `?api-key=`, `?key=`, `?sig=`). A URL in an error
+  message or a request log line is the usual way a token reaches a journal;
 - **an error keeps what it says about itself** — its own fields (`error_code`,
   `parameters`, a provider's `status`) are written beside `name`, `message`,
   `stack` and `cause`, masked by the same rules; a field holding a class
@@ -774,8 +781,8 @@ use; future optional fields do not change callback arity.
 
 `createObservability({ tools })` uses it already. Where the envelope was scrubbed to
 `INTERNAL_SERVER_ERROR`, the row's `errorMessage` becomes the real message
-instead of the placeholder; a truthful envelope (a thrown `AppError`, a
-`ZodError`) is left alone, `errorCode` and `errorDetail` are untouched, and the
+instead of the placeholder (a `ZodError` from handler code is one of these); a
+truthful envelope (a thrown `AppError`, invalid input) is left alone, `errorCode` and `errorDetail` are untouched, and the
 stack is not written — that is `onToolError`'s job, for a tracker that wants it.
 The caller still receives the scrubbed envelope in every case: the raw text
 reaches your server-side record, never the response. → ADR 0042

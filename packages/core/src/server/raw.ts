@@ -12,6 +12,7 @@ import { readBoundedText } from '../internal/bounded-body';
 import { jsonResponse } from '../internal/json-response';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { getTraceId } from '../observability/context';
+import { DEFAULT_REQUEST_BODY_BYTES } from './request-body';
 
 /** A JSON response for `data`; `204 No Content` when `data` is null/undefined. */
 export function respondJson(data: unknown): Response {
@@ -56,13 +57,11 @@ export async function parseBody<T>(
   options: { maxBytes?: number } = {},
 ): Promise<T | null> {
   assertPositiveSafeInteger('maxBytes', options.maxBytes);
-  const raw = await readJson(req, options.maxBytes ?? DEFAULT_PARSE_BODY_BYTES);
+  const raw = await readJson(req, options.maxBytes ?? DEFAULT_REQUEST_BODY_BYTES);
   if (raw === null) return null;
   const parsed = schema.safeParse(raw);
   return parsed.success ? parsed.data : null;
 }
-
-const DEFAULT_PARSE_BODY_BYTES = 1024 * 1024;
 
 /** The JSON of a request up to `maxBytes`; `null` for anything else, an abort included. */
 async function readJson(req: Request, maxBytes: number): Promise<unknown> {

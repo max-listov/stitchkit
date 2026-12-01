@@ -4,8 +4,8 @@ import {
   AgentInvalidToolApprovalSignatureError,
   AgentToolCallNotFoundForApprovalError,
   collectApprovalContinuations,
-  signToolApproval,
 } from '../src/agent-runtime/loop/run-approval';
+import { signToolApproval } from '../src/agent-runtime/loop/run-approval-signature';
 import {
   type AgentModelDriver,
   type AgentModelMessage,

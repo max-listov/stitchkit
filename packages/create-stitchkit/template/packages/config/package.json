@@ -10,8 +10,7 @@
     "./app-identity": "./src/app-identity.generated.ts"
   },
   "scripts": {
-    "check": "bun x tsc --noEmit",
-    "test": "bun test --pass-with-no-tests"
+    "check": "bun x tsc --noEmit"
   },
   "dependencies": {
     "@t3-oss/env-core": "^0.13.11",

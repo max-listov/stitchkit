@@ -1,6 +1,7 @@
-import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readlinkSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
 import { errnoOf } from '../../internal/errno';
+import { BUBBLEWRAP_ISOLATION_ARGS } from './sandbox-bubblewrap-args';
 import { SandboxError } from './sandbox-contract';
 import {
   normalizeAbsolute,
@@ -8,6 +9,7 @@ import {
   type ProcessSandboxSpec,
   ProcessSandboxSpecSchema,
   resolveProcessSandboxEnv,
+  resolveRealOrAncestor,
 } from './sandbox-process-spec';
 
 /** Default path to Bubblewrap on Linux. */
@@ -45,11 +47,6 @@ interface HostMount {
   readonly isDirectory: boolean;
 }
 
-function isAbsentErrno(error: unknown): boolean {
-  const code = errnoOf(error);
-  return code === 'ENOENT' || code === 'ENOTDIR';
-}
-
 function sandboxUnavailable(context: string, error: unknown): SandboxError {
   const detail = error instanceof Error ? error.message : String(error);
   return new SandboxError('SANDBOX_UNAVAILABLE', `${context}: ${detail}`, { cause: error });
@@ -78,37 +75,64 @@ function collectMountedRoots(spec: ProcessSandboxSpec): string[] {
   ];
 }
 
-function tryResolveMountRoot(
-  rawPath: string,
-  defaultIsDirectory: boolean,
-  optional: boolean,
-): { readonly realRoot: string; readonly isDirectory: boolean } | undefined {
+/**
+ * The host path a mount source binds when Bubblewrap starts. An `optional` system mount
+ * (`--ro-bind-try`) whose leaf is a dangling symlink — an `/etc/resolv.conf` pointing at a stopped
+ * resolver — binds the symlink's target if it appears before start, so it resolves to where that
+ * target would be. Every other path resolves like a denyPath (`resolveRealOrAncestor`): a
+ * genuinely absent entry through its deepest existing ancestor, and an entry that exists but cannot
+ * be resolved fails closed.
+ */
+function resolveMountSource(rawPath: string, optional: boolean): string {
   const normalized = normalizeAbsolute(rawPath);
-  let cursor = normalized;
-  const tail: string[] = [];
-  for (;;) {
+  if (optional) {
+    let leaf: ReturnType<typeof lstatSync> | undefined;
     try {
-      const resolved = normalizeAbsolute(realpathSync(cursor));
-      if (tail.length === 0) {
-        return { realRoot: resolved, isDirectory: statSync(resolved).isDirectory() };
-      }
-      return {
-        realRoot: normalizeAbsolute(posix.join(resolved, ...tail.reverse())),
-        isDirectory: defaultIsDirectory,
-      };
+      leaf = lstatSync(normalized);
     } catch (error) {
-      if (!isAbsentErrno(error)) {
+      if (errnoOf(error) !== 'ENOENT') {
         throw sandboxUnavailable(
           `Failed to resolve Linux sandbox mount path "${rawPath}"`,
           error,
         );
       }
-      if (optional && tail.length === 0) return undefined;
-      const parent = posix.dirname(cursor);
-      if (parent === cursor) return { realRoot: normalized, isDirectory: defaultIsDirectory };
-      tail.push(posix.basename(cursor));
-      cursor = parent;
     }
+    if (leaf?.isSymbolicLink() === true && !existsSync(normalized)) {
+      let target: string;
+      try {
+        target = readlinkSync(normalized);
+      } catch (error) {
+        throw sandboxUnavailable(
+          `Failed to resolve Linux sandbox mount path "${rawPath}"`,
+          error,
+        );
+      }
+      // `..` in a relative target collapses lexically only against a real (symlink-free) parent.
+      const realParent = resolveRealOrAncestor(posix.dirname(normalized));
+      return resolveRealOrAncestor(posix.resolve(realParent, target));
+    }
+  }
+  return resolveRealOrAncestor(normalized);
+}
+
+function resolveMountRoot(
+  rawPath: string,
+  defaultIsDirectory: boolean,
+  optional: boolean,
+): { readonly realRoot: string; readonly isDirectory: boolean } {
+  const realRoot = resolveMountSource(rawPath, optional);
+  try {
+    return { realRoot, isDirectory: statSync(realRoot).isDirectory() };
+  } catch (error) {
+    if (errnoOf(error) !== 'ENOENT') {
+      throw sandboxUnavailable(
+        `Failed to resolve Linux sandbox mount path "${rawPath}"`,
+        error,
+      );
+    }
+    // Absent at plan time: an optional mount may still appear before Bubblewrap starts, so it
+    // stays in the plan and a covering denyPath masks it.
+    return { realRoot, isDirectory: defaultIsDirectory };
   }
 }
 
@@ -120,14 +144,12 @@ function collectHostMounts(spec: ProcessSandboxSpec, network: 'allow' | 'deny'):
     defaultIsDirectory: boolean,
     optional: boolean,
   ): void => {
-    const resolved = tryResolveMountRoot(hostPath, defaultIsDirectory, optional);
-    if (resolved !== undefined) {
-      mounts.push({
-        mountPath: normalizeAbsolute(mountPath),
-        realRoot: resolved.realRoot,
-        isDirectory: resolved.isDirectory,
-      });
-    }
+    const resolved = resolveMountRoot(hostPath, defaultIsDirectory, optional);
+    mounts.push({
+      mountPath: normalizeAbsolute(mountPath),
+      realRoot: resolved.realRoot,
+      isDirectory: resolved.isDirectory,
+    });
   };
 
   if (spec.systemReadOnlyPaths !== undefined) {
@@ -154,102 +176,95 @@ function collectHostMounts(spec: ProcessSandboxSpec, network: 'allow' | 'deny'):
   return mounts;
 }
 
-function resolveDenyPathTarget(
-  denied: string,
-): { readonly realDenied: string; readonly isDir: boolean } | undefined {
-  const normalizedDenied = normalizeAbsolute(denied);
-  try {
-    lstatSync(normalizedDenied);
-  } catch (error) {
-    if (isAbsentErrno(error)) return undefined;
-    throw sandboxUnavailable(`Failed to inspect Linux sandbox denyPath "${denied}"`, error);
-  }
-
-  let realDenied: string;
-  try {
-    realDenied = normalizeAbsolute(realpathSync(normalizedDenied));
-  } catch (error) {
-    throw sandboxUnavailable(`Failed to resolve Linux sandbox denyPath "${denied}"`, error);
-  }
-
-  try {
-    return { realDenied, isDir: statSync(realDenied).isDirectory() };
-  } catch (error) {
-    throw sandboxUnavailable(
-      `Failed to stat resolved Linux sandbox denyPath "${denied}" -> "${realDenied}"`,
-      error,
-    );
-  }
+function mountCoveredByDeny(mount: HostMount, realDenied: string): boolean {
+  return (
+    relativeIfUnder(mount.realRoot, realDenied) !== undefined ||
+    relativeIfUnder(mount.mountPath, realDenied) !== undefined
+  );
 }
 
-function appendDenyMasks(
-  args: string[],
+/**
+ * Decide which host-backed mounts `denyPaths` replace with a mask. A mask is mounted only where
+ * a whole host mount would have been, so its mount point is a directory entry the sandbox owns:
+ * renaming or creating files on the host cannot detach it. A denyPath strictly inside a mounted
+ * host directory has no such mount point — a Bubblewrap mask there binds to the host directory
+ * entry present at start, which a host rename over it or a later create would bypass — so it is
+ * refused instead of being masked best-effort.
+ */
+function planDenyMasks(
   denyPaths: readonly string[],
   hostMounts: readonly HostMount[],
-): void {
+): ReadonlyMap<string, boolean> {
+  // A path that does not exist yet resolves through its deepest existing ancestor, because a file
+  // created there after start must stay denied too; an unresolvable entry fails closed.
+  const resolvedDenies = denyPaths.map((denied) => ({
+    denied,
+    realDenied: resolveRealOrAncestor(denied),
+  }));
   const masks = new Map<string, boolean>();
-  const recordMask = (maskPath: string, isDir: boolean): void => {
-    const normalized = normalizeAbsolute(maskPath);
-    masks.set(normalized, (masks.get(normalized) ?? false) || isDir);
-  };
-
-  for (const denied of denyPaths) {
-    const target = resolveDenyPathTarget(denied);
-    if (target === undefined) continue;
-    const { realDenied, isDir } = target;
+  for (const { realDenied } of resolvedDenies) {
     for (const mount of hostMounts) {
+      if (mountCoveredByDeny(mount, realDenied)) {
+        masks.set(mount.mountPath, mount.isDirectory);
+      }
+    }
+  }
+  const maskedDirs = [...masks.entries()].filter(([, isDir]) => isDir).map(([path]) => path);
+  for (const mount of hostMounts) {
+    if (maskedDirs.some((dir) => relativeIfUnder(mount.mountPath, dir) !== undefined)) {
+      masks.set(mount.mountPath, mount.isDirectory);
+    }
+  }
+  for (const { denied, realDenied } of resolvedDenies) {
+    for (const mount of hostMounts) {
+      if (!mount.isDirectory || masks.has(mount.mountPath)) continue;
       const relInsideMount = relativeIfUnder(realDenied, mount.realRoot);
-      if (relInsideMount !== undefined) {
-        recordMask(
-          relInsideMount.length === 0
-            ? mount.mountPath
-            : posix.join(mount.mountPath, relInsideMount),
-          isDir,
-        );
-        continue;
-      }
-      if (!isDir) continue;
-      const mountUnderDenied = relativeIfUnder(mount.realRoot, realDenied);
-      const mountPathUnderDenied = relativeIfUnder(mount.mountPath, realDenied);
-      if (
-        (mountUnderDenied !== undefined && mountUnderDenied.length > 0) ||
-        (mountPathUnderDenied !== undefined && mountPathUnderDenied.length > 0)
-      ) {
-        recordMask(mount.mountPath, mount.isDirectory);
-      }
+      if (relInsideMount === undefined || relInsideMount.length === 0) continue;
+      throw new SandboxError(
+        'SANDBOX_UNAVAILABLE',
+        `Linux sandbox cannot keep denyPath "${denied}" hidden: it resolves to "${realDenied}" ` +
+          `inside the mounted host directory "${mount.mountPath}". A Bubblewrap mask there covers ` +
+          'only the directory entry present at start, so a host rename over it or a file created ' +
+          'there later would be readable. Move the path out of every mounted tree (workspace, ' +
+          'readOnlyPaths, writableDirs, privateTmpDir, unixSockets, system roots) or deny the ' +
+          'whole mounted path.',
+      );
     }
   }
+  return masks;
+}
 
-  const sortedMasks = [...masks.entries()].sort(([a], [b]) =>
-    a.length !== b.length ? a.length - b.length : a.localeCompare(b),
-  );
-  const emittedTmpfsDirs: string[] = [];
-  for (const [maskPath, isDir] of sortedMasks) {
-    if (emittedTmpfsDirs.some((dir) => relativeIfUnder(maskPath, dir) !== undefined)) continue;
-    if (isDir) {
-      args.push('--tmpfs', maskPath);
-      emittedTmpfsDirs.push(maskPath);
-    } else {
-      args.push('--ro-bind', '/dev/null', maskPath);
-    }
-  }
+function pushBindOrMask(
+  args: string[],
+  masks: ReadonlyMap<string, boolean>,
+  flag: string,
+  source: string,
+  dest: string,
+): void {
+  const isDirMask = masks.get(normalizeAbsolute(dest));
+  if (isDirMask === undefined) args.push(flag, source, dest);
+  else if (isDirMask) args.push('--tmpfs', dest);
+  else args.push('--ro-bind', '/dev/null', dest);
 }
 
 function appendSystemMounts(
   args: string[],
   spec: ProcessSandboxSpec,
   network: 'allow' | 'deny',
+  masks: ReadonlyMap<string, boolean>,
 ): void {
   if (spec.systemReadOnlyPaths !== undefined) {
     for (const systemPath of spec.systemReadOnlyPaths)
-      args.push('--ro-bind', systemPath, systemPath);
+      pushBindOrMask(args, masks, '--ro-bind', systemPath, systemPath);
     return;
   }
-  for (const [flag, path] of DEFAULT_SYSTEM_BIND_MOUNTS) args.push(flag, path, path);
+  for (const [flag, path] of DEFAULT_SYSTEM_BIND_MOUNTS)
+    pushBindOrMask(args, masks, flag, path, path);
   for (const [target, linkPath] of DEFAULT_SYSTEM_SYMLINKS)
     args.push('--symlink', target, linkPath);
   if (network === 'allow') {
-    for (const path of DEFAULT_NETWORK_ETC_MOUNTS) args.push('--ro-bind-try', path, path);
+    for (const path of DEFAULT_NETWORK_ETC_MOUNTS)
+      pushBindOrMask(args, masks, '--ro-bind-try', path, path);
   }
 }
 
@@ -260,16 +275,16 @@ export function buildLinuxBubblewrapArgs(
 ): string[] {
   const spec = ProcessSandboxSpecSchema.parse(rawSpec);
   const network = spec.network ?? 'deny';
-  const args: string[] = [
-    '--unshare-all',
-    '--die-with-parent',
-    '--new-session',
-    '--cap-drop',
-    'ALL',
-  ];
+  const args: string[] = [...BUBBLEWRAP_ISOLATION_ARGS];
   if (network === 'allow') args.push('--share-net');
 
-  appendSystemMounts(args, spec, network);
+  // denyPaths replace whole host mounts with masks (see planDenyMasks) and refuse paths that
+  // only a mask on a host directory entry could cover, before any argument is emitted.
+  const masks =
+    spec.denyPaths !== undefined && spec.denyPaths.length > 0
+      ? planDenyMasks(spec.denyPaths, collectHostMounts(spec, network))
+      : new Map<string, boolean>();
+  appendSystemMounts(args, spec, network, masks);
 
   // Mount virtual filesystems and a private /tmp BEFORE real-path workspace/allowlist mounts
   // so workspaces under /tmp remain accessible while sibling directories under /tmp stay hidden.
@@ -290,23 +305,21 @@ export function buildLinuxBubblewrapArgs(
     args.push('--tmpfs', homeDir);
   }
 
-  args.push(
+  pushBindOrMask(
+    args,
+    masks,
     spec.profile === 'workspace-strict' ? '--bind' : '--ro-bind',
     spec.workspace,
     spec.workspace,
   );
-  for (const roPath of spec.readOnlyPaths ?? []) args.push('--ro-bind', roPath, roPath);
-  for (const rwDir of spec.writableDirs ?? []) args.push('--bind', rwDir, rwDir);
+  for (const roPath of spec.readOnlyPaths ?? [])
+    pushBindOrMask(args, masks, '--ro-bind', roPath, roPath);
+  for (const rwDir of spec.writableDirs ?? [])
+    pushBindOrMask(args, masks, '--bind', rwDir, rwDir);
   if (spec.privateTmpDir !== undefined)
-    args.push('--bind', spec.privateTmpDir, spec.privateTmpDir);
+    pushBindOrMask(args, masks, '--bind', spec.privateTmpDir, spec.privateTmpDir);
   for (const sock of spec.unixSockets ?? []) {
-    args.push('--bind', sock.hostPath, sock.mountPath ?? sock.hostPath);
-  }
-
-  // Apply explicit denyPaths last so files/sockets/directories inside mounted trees are masked
-  // across symlinked mounts, symlinked deny paths, and ancestor directories.
-  if (spec.denyPaths !== undefined && spec.denyPaths.length > 0) {
-    appendDenyMasks(args, spec.denyPaths, collectHostMounts(spec, network));
+    pushBindOrMask(args, masks, '--bind', sock.hostPath, sock.mountPath ?? sock.hostPath);
   }
 
   const allMountedRoots = homeDir !== undefined ? [...mountedRoots, homeDir] : mountedRoots;

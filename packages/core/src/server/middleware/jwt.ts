@@ -15,6 +15,14 @@ export interface VerifyJwtOptions {
   issuer?: string;
   /** Required `aud` claim — the token is rejected if it does not carry it. */
   audience?: string;
+  /**
+   * Whether a token must carry `exp`. Default `'required'`: a token without one
+   * is refused, because a token that never expires is a credential that stays
+   * valid for as long as the secret does. `'optional'` accepts it — for tokens
+   * whose lifetime the application bounds by other means (a session row, a
+   * revocation list); a present `exp` is enforced either way.
+   */
+  expiration?: 'required' | 'optional';
 }
 
 /** A JWT longer than this is rejected before any decoding work. */
@@ -73,6 +81,8 @@ export async function verifyJwt(
   if ('exp' in payload) {
     if (typeof payload.exp !== 'number') throw unauthorized('Malformed token');
     if (payload.exp < now - leeway) throw unauthorized('Token expired');
+  } else if ((options.expiration ?? 'required') === 'required') {
+    throw unauthorized('Token has no expiry');
   }
   if ('nbf' in payload) {
     if (typeof payload.nbf !== 'number') throw unauthorized('Malformed token');
@@ -92,7 +102,10 @@ export async function verifyJwt(
 
 /** Tuning for `signJwt`. */
 export interface SignJwtOptions {
-  /** Lifetime in seconds — sets `exp` to now + this. Omit for no expiry. */
+  /**
+   * Lifetime in seconds — sets `exp` to now + this. Omit for no expiry, which
+   * `verifyJwt` then refuses unless it is given `expiration: 'optional'`.
+   */
   expiresInSec?: number;
   /** `iss` claim. */
   issuer?: string;

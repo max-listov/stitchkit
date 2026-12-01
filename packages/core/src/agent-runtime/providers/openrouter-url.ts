@@ -1,8 +1,12 @@
+import { isLoopbackHostname } from '../../internal/loopback-host';
+
 /** Canonical default OpenRouter API v1 base URL. */
 export const OPENROUTER_API_BASE_URL = 'https://openrouter.ai/api/v1' as const;
 
 const SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:/iu;
 const ENCODED_TRAVERSAL = /%(?:2e|2f|5c)/iu;
+/** A `baseUrl` naming the chat endpoint rather than the API root every path appends its endpoint to. */
+const CHAT_ENDPOINT_SUFFIX = /\/chat\/completions\/*$/iu;
 
 function hasControlOrWhitespace(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
@@ -17,7 +21,13 @@ export type OpenRouterQueryParams =
   | Readonly<Record<string, string | number | boolean | undefined>>
   | URLSearchParams;
 
-/** Validate an OpenRouter API root URL (`http:`/`https:`, no embedded credentials or fragment). */
+/**
+ * Validate an OpenRouter API root URL — the one rule every OpenRouter path (chat, catalog,
+ * non-chat) applies: `https:`, or `http:` to a loopback host only (the key would otherwise
+ * travel in clear text); no embedded credentials, query string or fragment, which would
+ * otherwise ride along on every request. It is the API root: every path, chat included, appends
+ * its own endpoint to it, so a `baseUrl` ending in `/chat/completions` is refused.
+ */
 export function validateOpenRouterBaseUrl(raw?: string): URL {
   const candidate = raw ?? OPENROUTER_API_BASE_URL;
   if (
@@ -28,16 +38,30 @@ export function validateOpenRouterBaseUrl(raw?: string): URL {
     throw new TypeError('Invalid OpenRouter baseUrl');
   }
   const url = new URL(candidate);
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     throw new TypeError(
-      `OpenRouter baseUrl must use http: or https: protocol (received "${url.protocol}")`,
+      `OpenRouter baseUrl must use https: (or http: to a loopback host), received "${url.protocol}"`,
+    );
+  }
+  if (url.protocol === 'http:' && !isLoopbackHostname(url.hostname)) {
+    throw new TypeError(
+      'OpenRouter baseUrl must use https: unless it names a loopback host (localhost, 127.0.0.0/8, [::1])',
     );
   }
   if (url.username.length > 0 || url.password.length > 0) {
     throw new TypeError('OpenRouter baseUrl must not contain embedded credentials');
   }
-  if (url.hash.length > 0) {
+  // `href` keeps an empty `?`/`#` that `search`/`hash` report as ''.
+  if (url.href.includes('?')) {
+    throw new TypeError('OpenRouter baseUrl must not contain a query string');
+  }
+  if (url.href.includes('#')) {
     throw new TypeError('OpenRouter baseUrl must not contain a URL fragment');
+  }
+  if (CHAT_ENDPOINT_SUFFIX.test(url.pathname)) {
+    throw new TypeError(
+      `OpenRouter baseUrl must be the API root (such as ${OPENROUTER_API_BASE_URL}), not the /chat/completions endpoint: every path appends its own endpoint`,
+    );
   }
   return url;
 }

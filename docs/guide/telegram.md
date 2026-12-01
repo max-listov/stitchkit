@@ -386,10 +386,10 @@ local Bot API server, and it uses no proxy: where the network needs one, keep `f
 ## Widgets
 
 A widget (Bot API 10.4) is HTML that the Telegram app runs and draws inside a message, with data
-of its own the bot changes and queries it sends to the bot. grammY 1.46 does not type the three
-methods, and a bot that reaches for them tends to build a second client and with it a second
-limiter. `telegramWidgetApi` takes the client the bot already has and calls the methods through
-its `api.raw`, so the client's transformers — the outbound budget among them — run every call:
+of its own the bot changes and queries it sends to the bot. `telegramWidgetApi` takes the client
+the bot already has and calls the five widget methods through its `api.raw`, so the client's
+transformers — the outbound budget among them — run every call and no second client, with a
+second limiter, is built for them:
 
 ```ts
 import { telegramOutboundBudget } from 'stitchkit/telegram'
@@ -409,8 +409,10 @@ await widgets.editMessageWidgetData(
 await widgets.answerWidgetQuery({ widget_query_id: query.id, data: answer }, { signal })
 ```
 
-The parameters are the Bot API's, by their Bot API names, so the call reads as the grammY call it
-becomes once grammY types the method. A field is sent when it is not `undefined`: `chat_data: ''`
+The parameters are the Bot API's, by their Bot API names, so the call reads as the grammY call.
+Their types are written in this package rather than taken from grammY: the supported range starts at
+grammY 1.46, which types no widget method (1.48 types them all), and a type test holds each
+parameter type to the installed grammY's own field for field. A field is sent when it is not `undefined`: `chat_data: ''`
 reaches Telegram and removes the data, an omitted field keeps it. An edit names `chat_id` with
 `message_id`, or `inline_message_id`, and changes `chat_data`, `public_data` or both.
 
@@ -437,15 +439,38 @@ reaches Telegram and removes the data, an omitted field keeps it. An edit names 
   returns — `true` where a message was due, as a grammY webhook reply gives — is an error with the
   parse failure as its `cause`: the request was sent and its outcome is unknown.
 - **Queries are answered at intake.** `widget_query` must be in the webhook's or polling's
-  `allowed_updates`; grammY's `Update` type does not name it yet, so read
+  `allowed_updates`; grammY 1.46's `Update` type does not name it, so read
   `update.widget_query` with `parseTelegramWidgetQuery`. It returns `{ query }`, or `{ id, error }`
   for a query that does not parse — an unknown `type` or data outside 1–64 bytes — whose id is
   enough to answer it with a refusal rather than leave the widget waiting, or `undefined` without
   an id. Telegram's message, chat and query objects are parsed loosely: fields it adds later pass
   through.
-- **Shared widgets are not here.** `is_shared`, `sendSharedWidget`, `editSharedWidgetData` and
-  `shared_widget_query` are outside this API; in production Telegram sends widgets to private
-  chats only.
+
+### Shared widgets
+
+A shared widget is one widget shown by many messages with one `public_data`. `sendWidget` with
+`is_shared: true` creates it, and the message it returns carries its id in `widget.id`, typed as a
+`string` — an answer without one is an error whose outcome is unknown. `sendSharedWidget` sends the same widget to
+another chat; `editSharedWidgetData` changes the public data of every message with it at once:
+
+```ts
+const first = await widgets.sendWidget({ chat_id, html, public_data: board, is_shared: true })
+const widget_id = first.widget.id
+await widgets.sendSharedWidget({ chat_id: other, widget_id, chat_data: seat })
+await widgets.editSharedWidgetData({ widget_id, public_data: next, cache_time: 10 })
+```
+
+- **A shared send costs one message; a shared data edit costs none.** `sendSharedWidget` waits for
+  the token's schedule like any send. `editSharedWidgetData` changes no message, so it waits for no
+  slot; Telegram limits it to one edit per second per widget, which is the caller's to keep.
+  `public_data: ''` removes the data; `cache_time` (5–3600 s, 30 by default) is how long an app may
+  keep the old data.
+- **A forwarded shared widget asks through `shared_widget_query`.** Add it to `allowed_updates` and
+  read it with `parseTelegramSharedWidgetQuery`: `{ query }` with the `widget_id`, no chat and no
+  message, `{ id, error }` for one that does not parse, or `undefined` without an id. Answer it with
+  `answerWidgetQuery` like any other query. A query from a shared widget in a message the bot sent
+  arrives as an ordinary `widget_query` with `widget_id` set.
+- In production Telegram sends widgets to private chats only, and their content is protected.
 
 The installed
 [`telegram-widget-api.mjs`](../../packages/core/scripts/consumer-lane/fixtures/minimal/src/telegram-widget-api.mjs)

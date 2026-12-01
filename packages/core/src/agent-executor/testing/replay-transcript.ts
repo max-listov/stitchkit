@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { setOwnMember } from '../../internal/own-member';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import { PlanWindowSchema } from '../hello';
 import {
@@ -196,7 +197,8 @@ function substituteWorkspace(value: unknown, workspace: string): unknown {
   if (typeof value === 'object' && value !== null) {
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) {
-      out[key] = substituteWorkspace(entry, workspace);
+      // A transcript key is data: `__proto__` stays a field, as it is without a workspace.
+      setOwnMember(out, key, substituteWorkspace(entry, workspace));
     }
     return out;
   }

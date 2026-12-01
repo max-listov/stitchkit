@@ -23,6 +23,10 @@ import { createScriptedModelDriver } from '../src/entrypoints/agent-runtime/test
 import { AgentToolError, type AgentToolSet, defineAgentTool } from '../src/entrypoints/tools';
 
 const AGENT_RUNTIME_SRC = resolve(import.meta.dir, '../src/agent-runtime');
+/** The step sequence written out: a step loop, or a call that runs or assembles one step. */
+const STEP_SEQUENCE_PATTERN =
+  /for \(let stepNumber\b|(?<!function )\b(?:executeStepToolCalls|assembleStepResult|buildActiveToolSpecs|isStepUnsafeForClientTools)\(/;
+
 const TOOL_EXECUTE_CALL_PATTERN = /\b(?:tool\.execute\s*\(|execute\.(?:call|apply)\s*\()/;
 
 function* walkTypeScriptFiles(dir: string): Generator<string> {
@@ -113,8 +117,8 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
         rel: relative(AGENT_RUNTIME_SRC, file).replaceAll('\\', '/'),
         text: readFileSync(file, 'utf8'),
       }))
-      // Exclude ai-sdk.ts which wraps AI SDK's foreign sdkTool.execute inside fromAiSdkTools.
-      .filter(({ rel }) => !/(?:^|\/)ai-sdk\.ts$/.test(rel))
+      // Exclude ai-sdk-tools.ts which wraps AI SDK's foreign sdkTool.execute inside fromAiSdkTools.
+      .filter(({ rel }) => !/(?:^|\/)ai-sdk-tools\.ts$/.test(rel))
       .filter(({ text }) => TOOL_EXECUTE_CALL_PATTERN.test(text))
       .map(({ rel }) => rel)
       .sort();
@@ -131,6 +135,33 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
     ).toBe(true);
     expect(TOOL_EXECUTE_CALL_PATTERN.test('await tool.execute(parsedInput, call)')).toBe(true);
     expect(TOOL_EXECUTE_CALL_PATTERN.test('await coordinated.execute()')).toBe(false);
+  });
+
+  test('strictly one agent-runtime source file runs the sequence of model steps (recursive ratchet)', () => {
+    const sources = [...walkTypeScriptFiles(AGENT_RUNTIME_SRC)].map((file) => ({
+      rel: relative(AGENT_RUNTIME_SRC, file).replaceAll('\\', '/'),
+      text: readFileSync(file, 'utf8'),
+    }));
+    expect(sources.length).toBeGreaterThan(0);
+    const owners = sources
+      .filter(({ text }) => STEP_SEQUENCE_PATTERN.test(text))
+      .map(({ rel }) => rel)
+      .sort();
+    expect(owners).toEqual(['loop/run-step-loop.ts']);
+    for (const removed of ['loop/run-model-attempts.ts', 'loop/run-complete-retry.ts']) {
+      expect(existsSync(join(AGENT_RUNTIME_SRC, removed))).toBe(false);
+    }
+    // Negative controls: a step loop, a step's tool execution or assembly is a copy; a definition is not.
+    expect(STEP_SEQUENCE_PATTERN.test('for (let stepNumber = 0; ; stepNumber += 1) {')).toBe(
+      true,
+    );
+    expect(
+      STEP_SEQUENCE_PATTERN.test('const toolExecution = await executeStepToolCalls({'),
+    ).toBe(true);
+    expect(STEP_SEQUENCE_PATTERN.test('const built = assembleStepResult({')).toBe(true);
+    expect(STEP_SEQUENCE_PATTERN.test('export function assembleStepResult(input: {')).toBe(
+      false,
+    );
   });
 
   test('standalone approval preflight rejects before any earlier safe tool executes across completeText, streamComplete, and completeObject', async () => {

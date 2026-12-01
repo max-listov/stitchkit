@@ -41,6 +41,58 @@ describe('secrets recognised by their shape', () => {
       'https://x.test/?author=1&tokenizer=bpe',
     );
   });
+
+  test('a Bearer credential is masked and the scheme word stays', () => {
+    expect(redact('Authorization: Bearer ghp_16C7e42F292c6912E7710c838347Ae178B4a')).toBe(
+      'Authorization: Bearer [redacted]',
+    );
+    expect(redact('authorization: bearer abc123def')).toBe('authorization: bearer [redacted]');
+    expect(redact('Bearer aGVsbG8vd29ybGQ+Zm9v==')).toBe('Bearer [redacted]');
+    expect(redact('Bearer sk-live-abc')).toBe('Bearer [redacted]');
+    // Prose: no digit, inner capital or token punctuation, under 20 characters.
+    expect(
+      redact('the bearer of bad news; Bearer authentication failed: missing Bearer token'),
+    ).toBe('the bearer of bad news; Bearer authentication failed: missing Bearer token');
+  });
+
+  test('an sk- provider key is masked whole, in free text and behind Bearer', () => {
+    const anthropic = `sk-ant-api03-${'A'.repeat(42)}`;
+    const openai = `sk-proj-${'A'.repeat(28)}`;
+    expect(redact(`Bearer ${anthropic}`)).toBe('Bearer [redacted]');
+    expect(redact(`key=${openai}, next`)).toBe('key=[redacted], next');
+    expect(redact('using sk-or-v1-0123456789abcdef0123 now')).toBe('using [redacted] now');
+    expect(
+      redact(
+        'provided: sk-proj-abcdEFGH1234****5678 or-v1-abcd1234 AIzaSyD-XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+      ),
+    ).toBe('provided: [redacted] [redacted] [redacted]');
+    // Not a key: a locale, a short label, a word that only contains `sk-`.
+    expect(redact('sk-SK sk-1 task-0123456789abcdefghijklmn')).toBe(
+      'sk-SK sk-1 task-0123456789abcdefghijklmn',
+    );
+  });
+
+  test('a JSON Web Token is masked whole; a dotted word is not one', () => {
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.dGhpcy1pcy1hLXNpZ25hdHVyZQ';
+    expect(redact(`cookie id=${jwt}; Path=/`)).toBe('cookie id=[redacted]; Path=/');
+    expect(redact('unsigned eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0. end')).toBe(
+      'unsigned [redacted] end',
+    );
+    expect(redact('version eyJ.notjson.x and a.b.c')).toBe('version eyJ.notjson.x and a.b.c');
+  });
+
+  test('a user with no password in an HTTP address is a credential; other schemes keep it', () => {
+    expect(redact('SENTRY_DSN=https://abc123def@o1.ingest.sentry.io/42')).toBe(
+      'SENTRY_DSN=https://[redacted]@o1.ingest.sentry.io/42',
+    );
+    expect(redact('wss://k3y@socket.test/ws')).toBe('wss://[redacted]@socket.test/ws');
+    expect(redact('git clone ssh://git@github.com/o/r and postgres://app@db/app')).toBe(
+      'git clone ssh://git@github.com/o/r and postgres://app@db/app',
+    );
+    expect(redact('https://x.test/users?email=a@b.test')).toBe(
+      'https://x.test/users?email=a@b.test',
+    );
+  });
 });
 
 describe('an error in a journal line', () => {

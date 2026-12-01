@@ -37,6 +37,7 @@ export {
   type ScopedUrlBuilderRegistry,
   type UrlBuilderConfig,
 } from '../browser/client';
+export { type ContractIdentity, readContractIdentity } from '../browser/contract-identity';
 export {
   type ApiEvent,
   type ApiEventListener,
@@ -69,4 +70,5 @@ export {
   DEFAULT_BRIDGE_MAX_FRAME_BYTES,
 } from '../contract/bridge-envelope';
 export { type BoundedBodyOptions, readBoundedBody } from '../internal/bounded-body';
+export { StreamLineLimitError, StreamTruncatedLineError } from '../internal/bounded-lines';
 export type { StreamByteSource } from '../internal/stream-chunks';

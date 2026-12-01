@@ -15,7 +15,7 @@ import {
   type SurfaceManifest,
   SurfaceManifestSchema,
 } from 'stitchkit/testing';
-import { mountAgent } from 'stitchkit/tools/agent';
+import { mountAgentTools } from 'stitchkit/tools';
 import { z } from 'zod';
 import { createSurface } from '../packages/backend/src/surface';
 
@@ -121,7 +121,7 @@ export async function assertLiveSurface(
     assertSurfaceDiscovery(manifest, {
       openApi,
       MCP: await discoverMcpTools(apiOrigin),
-      AGENT: Object.keys(mountAgent(services, { access: { open: 'local-operator' } })),
+      AGENT: Object.keys(mountAgentTools(services, { access: { open: 'local-operator' } })),
       CLI: await discoverCliCommands(root),
     });
   } finally {

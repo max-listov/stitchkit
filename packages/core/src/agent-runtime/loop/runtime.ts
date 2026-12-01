@@ -402,9 +402,32 @@ export interface AgentRuntime<CONTEXT = unknown> {
  * phase in its own module taking that state — submission (`runtime-submit`),
  * recovery (`runtime-recovery`), and run control and close (`runtime-control`).
  */
+/**
+ * Refuse a composition that cannot run a single turn, when it is made.
+ *
+ * The types require these members, but a runtime composed in JavaScript, or one whose types were
+ * never checked before `bun run`, reaches the first run without them — and the run ended
+ * `runtime_failure` with nothing on the caller's side to say which member was missing.
+ */
+function assertRuntimeComposition<CONTEXT, TOOLS extends AgentToolSet>(
+  config: AgentRuntimeConfig<CONTEXT, TOOLS>,
+): void {
+  const missing = [
+    typeof config.protocol === 'object' && config.protocol !== null ? undefined : 'protocol',
+    typeof config.store === 'object' && config.store !== null ? undefined : 'store',
+    typeof config.models?.resolve === 'function' ? undefined : 'models.resolve',
+    typeof config.prompt === 'function' ? undefined : 'prompt',
+    typeof config.tools === 'function' ? undefined : 'tools',
+  ].filter((name) => name !== undefined);
+  if (missing.length > 0) {
+    throw new TypeError(`createAgentRuntime: missing ${missing.join(', ')}`);
+  }
+}
+
 export function createAgentRuntime<CONTEXT, TOOLS extends AgentToolSet>(
   config: AgentRuntimeConfig<CONTEXT, TOOLS>,
 ): AgentRuntime<CONTEXT> {
+  assertRuntimeComposition(config);
   assertNonNegativeSafeInteger(
     'loop.maxContinuations',
     config.loop?.maxContinuations,

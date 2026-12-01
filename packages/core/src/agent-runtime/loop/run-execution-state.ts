@@ -95,6 +95,11 @@ export interface RunExecutionState {
   eventsSinceCheckpoint: number;
   sequence: number;
   /**
+   * Characters of transient text and reasoning published for this run so far. A repeated call
+   * withdraws what it streamed by telling subscribers how much of each to keep.
+   */
+  transientChars: { text: number; reasoning: number };
+  /**
    * Tool calls whose terminal `tool-status` is out. A progress report from one
    * of them is late — a promise the handler left running — and is dropped, so
    * it cannot reappear on a screen that already shows the call settled.

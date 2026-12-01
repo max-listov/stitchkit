@@ -489,7 +489,7 @@ test('a timer field of a schema states the timer ceiling', () => {
     'agent-executor/claude/events.ts: waitedMs',
     'agent-executor/claude/events.ts: retryWaitMs',
     'agent-executor/claude/events.ts: retryDelayMs',
-    'agent-executor/codex/protocol.ts: startedAtMs',
+    'agent-executor/codex/server-requests.ts: startedAtMs',
     'agent-executor/codex/responses.ts: startedAtMs',
     'agent-executor/codex/responses.ts: completedAtMs',
     'device-relay/contract.ts: leaseExpiresAtMs',

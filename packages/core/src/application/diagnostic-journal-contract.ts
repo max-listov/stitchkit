@@ -265,6 +265,8 @@ export function readDiagnosticJournalLockDiagnosis(
 ): DiagnosticJournalLockDiagnosis | undefined {
   if (!isRecord(error)) return undefined;
   const diagnosis = error.journalLock;
+  // Boundary: the property crosses a thrown `unknown`; its one writer,
+  // `acquireDiagnosticJournalLock`, attaches the lock's own `DiagnosticJournalLockDiagnosis`.
   return isRecord(diagnosis)
     ? (diagnosis as unknown as DiagnosticJournalLockDiagnosis)
     : undefined;

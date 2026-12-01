@@ -4,6 +4,7 @@
  */
 
 import { badRequest, forbidden } from '../contract/errors';
+import { parseContractInput } from '../contract/normalize';
 import type { RuntimeContext } from '../contract/runtime-context';
 import { mediaTypeEssence } from '../internal/media-type';
 import { type ClientIpOptions, getClientInfo, parseQueryParams } from '../internal/request';
@@ -96,12 +97,13 @@ export function buildBaseContext(
 
 /**
  * Parse `params` / `input` against the endpoint schemas and write them onto an
- * already-assembled base context. A validation failure throws a `ZodError`
- * here — the base context (path params, request) is preserved for `onError`.
+ * already-assembled base context. A validation failure throws `VALIDATION_ERROR`
+ * (`invalidInput`) here — the base context (path params, request) is preserved
+ * for `onError`.
  */
 export function parsePathParamsInto(ctx: RuntimeContext, method: MethodDef): void {
   if (method.paramsSchema) {
-    ctx.params = method.paramsSchema.parse(ctx.params);
+    ctx.params = parseContractInput(method.paramsSchema, ctx.params);
   }
 }
 
@@ -127,19 +129,25 @@ export async function parseRequestPayloadInto(
   }
   if (method.inputSchema) {
     if (req.method === 'GET') {
-      ctx.input = method.inputSchema.parse(parseQueryParams(url));
+      ctx.input = parseContractInput(method.inputSchema, parseQueryParams(url));
     } else if (req.method === 'DELETE') {
       if (mediaTypeEssence(req.headers.get('content-type')) === 'application/json') {
         const text = await readRequestText(req, method.maxJsonBodyBytes ?? maxJsonBodyBytes);
         if (method.rawBody) ctx.rawBody = text;
-        ctx.input = method.inputSchema.parse(parseJsonBody(req, text, method, cors));
+        ctx.input = parseContractInput(
+          method.inputSchema,
+          parseJsonBody(req, text, method, cors),
+        );
       } else {
-        ctx.input = method.inputSchema.parse(parseQueryParams(url));
+        ctx.input = parseContractInput(method.inputSchema, parseQueryParams(url));
       }
     } else {
       const text = await readRequestText(req, method.maxJsonBodyBytes ?? maxJsonBodyBytes);
       if (method.rawBody) ctx.rawBody = text;
-      ctx.input = method.inputSchema.parse(parseJsonBody(req, text, method, cors));
+      ctx.input = parseContractInput(
+        method.inputSchema,
+        parseJsonBody(req, text, method, cors),
+      );
     }
   }
   return undefined;

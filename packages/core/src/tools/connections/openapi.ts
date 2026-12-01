@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { HttpMethod } from '../../contract/define';
+import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 import { assertNoLegacyTransports } from '../internal/expose';
 import { defineRuntimeTool, type RuntimeToolDefinition } from '../runtime-tool';
@@ -76,7 +77,7 @@ export async function mountOpenApiConnection(
         typeof entry.operation.description === 'string'
           ? entry.operation.description
           : `${entry.method} ${entry.path}`;
-      const schema = operationInputSchema(document, entry);
+      const schema = operationInputSchema(entry);
       const dialect =
         typeof document.openapi === 'string' && document.openapi.startsWith('3.0.')
           ? 'openapi-3.0'
@@ -102,8 +103,10 @@ export async function mountOpenApiConnection(
               const url = buildOperationUrl(baseUrl, entry, args);
               assertAllowedHost(url, allowedHosts, connection.name);
               const headers: Record<string, string> = { accept: 'application/json' };
-              for (const parameter of operationParameters(document, entry)) {
-                const value = args[parameter.name];
+              for (const parameter of operationParameters(entry)) {
+                const value = Object.hasOwn(args, parameter.name)
+                  ? args[parameter.name]
+                  : undefined;
                 if (value === undefined) continue;
                 if (parameter.in === 'query')
                   url.searchParams.set(parameter.name, String(value));
@@ -286,10 +289,8 @@ interface OperationParameter {
   schema?: Record<string, unknown>;
 }
 
-function operationParameters(
-  document: Record<string, unknown>,
-  entry: OpenApiOperation,
-): OperationParameter[] {
+/** The operation's parameters; the document was resolved first, so no `$ref` is left in them. */
+function operationParameters(entry: OpenApiOperation): OperationParameter[] {
   const merged = new Map<string, OperationParameter>();
   for (const source of [entry.pathItem.parameters, entry.operation.parameters]) {
     if (!Array.isArray(source)) continue;
@@ -305,7 +306,7 @@ function operationParameters(
       ) {
         continue;
       }
-      const resolved = resolveRef(document, asRecord(parameter.schema));
+      const resolved = asRecord(parameter.schema);
       merged.set(`${location}:${parameter.name}`, {
         name: parameter.name,
         in: location,
@@ -324,21 +325,19 @@ function requestBody(operation: Record<string, unknown>): boolean {
   return Boolean(content && isRecord(content['application/json']));
 }
 
-function operationInputSchema(
-  document: Record<string, unknown>,
-  entry: OpenApiOperation,
-): Record<string, unknown> {
+function operationInputSchema(entry: OpenApiOperation): Record<string, unknown> {
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
-  for (const parameter of operationParameters(document, entry)) {
-    properties[parameter.name] = parameter.schema ?? { type: 'string' };
+  for (const parameter of operationParameters(entry)) {
+    // A parameter name is the document's: `__proto__` is a property, not the prototype.
+    setOwnMember(properties, parameter.name, parameter.schema ?? { type: 'string' });
     if (parameter.required) required.push(parameter.name);
   }
   const body = asRecord(entry.operation.requestBody);
   const content = body ? asRecord(body.content) : undefined;
   const json = content ? asRecord(content['application/json']) : undefined;
   if (body && json) {
-    properties.body = resolveRef(document, asRecord(json.schema)) ?? {};
+    properties.body = asRecord(json.schema) ?? {};
     if (body.required === true) required.push('body');
   }
   return {
@@ -346,25 +345,6 @@ function operationInputSchema(
     properties,
     ...(required.length > 0 && { required }),
   };
-}
-
-function resolveRef(
-  document: Record<string, unknown>,
-  node: Record<string, unknown> | undefined,
-): Record<string, unknown> | undefined {
-  if (!node) return undefined;
-  const ref = node.$ref;
-  if (typeof ref !== 'string' || !ref.startsWith('#/')) return node;
-  const segments = ref
-    .slice(2)
-    .split('/')
-    .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
-  let current: unknown = document;
-  for (const segment of segments) {
-    if (!isRecord(current)) return undefined;
-    current = current[segment];
-  }
-  return asRecord(current);
 }
 
 function resolveAuth(
@@ -448,9 +428,9 @@ function buildOperationUrl(
   args: Record<string, unknown>,
 ): URL {
   let path = entry.path;
-  for (const parameter of operationParameters({}, entry)) {
+  for (const parameter of operationParameters(entry)) {
     if (parameter.in !== 'path') continue;
-    const value = args[parameter.name];
+    const value = Object.hasOwn(args, parameter.name) ? args[parameter.name] : undefined;
     if (value === undefined) continue;
     path = path.replace(`{${parameter.name}}`, encodeURIComponent(String(value)));
   }

@@ -3,6 +3,7 @@ import {
   assertInputNestingDepth,
   assertInputRecursionDepth,
 } from '../../contract/define-validation';
+import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 import { withDraft2020Keywords } from '../../json-schema/dialect';
 import { toJsonSchema } from '../../json-schema/json-schema';
@@ -98,10 +99,13 @@ function rewriteLocalReferences(
   if (!isRecord(value)) return value;
   const rewritten: ToolPresentationSchema = {};
   for (const [key, child] of Object.entries(value)) {
-    rewritten[key] =
+    setOwnMember(
+      rewritten,
+      key,
       key === '$ref' && typeof child === 'string' && child.startsWith('#')
         ? rewriteReference(child, namespace, targets)
-        : rewriteLocalReferences(child, namespace, targets);
+        : rewriteLocalReferences(child, namespace, targets),
+    );
   }
   return rewritten;
 }

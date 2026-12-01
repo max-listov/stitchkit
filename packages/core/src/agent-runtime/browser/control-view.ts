@@ -158,7 +158,21 @@ function nextRunTransient(
     case 'reasoning-delta':
       return { ...transient, reasoning: transient.reasoning + event.textDelta };
     case 'attempt-reset':
-      return EMPTY_TRANSIENT;
+      // Earlier steps stand: drop only the cut call's tail, keep calls still running. Counted
+      // from the end, so a view that joined mid-run (and holds less) never keeps the cut text.
+      return event.withdrawn === undefined
+        ? EMPTY_TRANSIENT
+        : {
+            text: transient.text.slice(
+              0,
+              Math.max(0, transient.text.length - event.withdrawn.text),
+            ),
+            reasoning: transient.reasoning.slice(
+              0,
+              Math.max(0, transient.reasoning.length - event.withdrawn.reasoning),
+            ),
+            tools: transient.tools,
+          };
     case 'tool-progress': {
       const { toolName, message, progress, total } = event;
       return {

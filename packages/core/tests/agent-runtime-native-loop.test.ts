@@ -5,12 +5,14 @@ import {
   AgentInvalidToolApprovalSignatureError,
   AgentToolApprovalError,
   AgentToolCallNotFoundForApprovalError,
-  canonicalApprovalJson,
   collectApprovalContinuations,
   evaluateToolApprovalPolicy,
+} from '../src/agent-runtime/loop/run-approval';
+import {
+  canonicalApprovalJson,
   signToolApproval,
   verifyToolApprovalSignature,
-} from '../src/agent-runtime/loop/run-approval';
+} from '../src/agent-runtime/loop/run-approval-signature';
 import { createRunHistoryProjection } from '../src/agent-runtime/loop/run-prompt-history';
 import {
   AgentInvalidToolInputError,
@@ -1622,7 +1624,7 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     expect(AgentToolApprovalError).toBeDefined();
   });
 
-  test('acceptTerminal continue -> retryable 503 preserves all step usage/cost without double counting and keeps step text blocks separate', async () => {
+  test('acceptTerminal continue -> retryable 503 repeats only the failed call, keeps the step before it, and counts usage once', async () => {
     const pricedUsage = (input: number, output: number, usd: number): AgentUsage => ({
       inputTokens: { value: input, provenance: 'provider-reported' },
       outputTokens: { value: output, provenance: 'provider-reported' },
@@ -1631,28 +1633,21 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
 
     const driver = createScriptedModelDriver({
       steps: [
-        // Attempt 1, Step 0: returns "Draft" ($0.01, 100in/50out).
+        // Step 0: returns "Draft" ($0.01, 100in/50out).
         [
           { type: 'text-start', id: 't1' },
           { type: 'text-delta', id: 't1', delta: 'Draft' },
           { type: 'text-end', id: 't1' },
           { type: 'finish', finishReason: 'stop', usage: pricedUsage(100, 50, 0.01) },
         ],
-        // Attempt 1, Step 1 (after acceptTerminal continue): fails with retryable 503.
+        // Step 1 (after acceptTerminal continue), call 1: fails with retryable 503.
         {
           throw: new AgentProviderError('Temporary 503', {
             provider: 'scripted',
             statusCode: 503,
           }),
         },
-        // Attempt 2, Step 0: returns "Draft 2" ($0.02, 120in/60out).
-        [
-          { type: 'text-start', id: 't1' },
-          { type: 'text-delta', id: 't1', delta: 'Draft 2' },
-          { type: 'text-end', id: 't1' },
-          { type: 'finish', finishReason: 'stop', usage: pricedUsage(120, 60, 0.02) },
-        ],
-        // Attempt 2, Step 1 (after acceptTerminal continue): returns "Final" ($0.03, 200in/80out).
+        // Step 1, call 2: returns "Final" ($0.03, 200in/80out); step 0 is not repeated.
         [
           { type: 'text-start', id: 't2' },
           { type: 'text-delta', id: 't2', delta: 'Final' },
@@ -1689,19 +1684,18 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
 
     const outcome = await runtime.submit(userInput('conv-cont-retry', 'write')).result;
     expect(outcome.reason).toBe('success');
-    // Text from Step 0 and Step 1 must NOT be glued into "Draft 2Final".
+    // Text from Step 0 and Step 1 stays two blocks, and step 0 is not replayed.
     const textParts = outcome.message.parts
       .filter((p) => p.type === 'text')
       .map((p) => p.text);
-    expect(textParts).toEqual(['Draft 2', 'Final']);
-    // Total usage equals exact sum of Attempt 1 Step 0 + Attempt 2 Step 0 + Attempt 2 Step 1.
-    expect(outcome.metrics?.usage.inputTokens.value).toBe(420);
-    expect(outcome.metrics?.usage.outputTokens.value).toBe(190);
-    expect(outcome.metrics?.usage.cost?.value).toBeCloseTo(0.06, 6);
-    expect(spends).toHaveLength(3);
+    expect(textParts).toEqual(['Draft', 'Final']);
+    // Total usage is exactly step 0 + the successful call of step 1.
+    expect(outcome.metrics?.usage.inputTokens.value).toBe(300);
+    expect(outcome.metrics?.usage.outputTokens.value).toBe(130);
+    expect(outcome.metrics?.usage.cost?.value).toBeCloseTo(0.04, 6);
+    expect(spends).toHaveLength(2);
     expect(spends.map((s) => ({ step: s.step, attempt: s.attempt }))).toEqual([
       { step: 0, attempt: 1 },
-      { step: 0, attempt: 2 },
       { step: 1, attempt: 2 },
     ]);
   });
@@ -3059,7 +3053,7 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     }
   });
 
-  test('prepareStep sticky instructions preserve one-shot continuationInstructions, allow explicit reset, and reset cleanly across retries', async () => {
+  test('prepareStep sticky instructions preserve one-shot continuationInstructions, allow explicit reset, and a retry repeats the same call', async () => {
     const tools = {
       ping: makeTool({
         description: 'Ping',
@@ -3221,7 +3215,7 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       await runtime.close();
     }
 
-    // 2. Retry starts clean: carriedInstructions from a failed attempt must NOT leak into the retry attempt.
+    // 2. A retry repeats the failed call as it was prepared: prepareStep is not run again.
     let streamCalls = 0;
     const retrySeenRequests: AgentModelRequest[] = [];
     const retryDriver: AgentModelDriver = {
@@ -3261,10 +3255,10 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     try {
       const retryRes = await retryRuntime.submit(userInput('conv-sticky-retry', 'go')).result;
       expect(retryRes.reason).toBe('success');
-      expect(retrySeenInstructions).toEqual(['Clean base', 'Clean base']);
+      expect(retrySeenInstructions).toEqual(['Clean base']);
       expect(retrySeenRequests.map((r) => r.instructions)).toEqual([
         [{ role: 'system', content: 'Attempt 1 sticky' }],
-        [{ role: 'system', content: 'Clean base' }],
+        [{ role: 'system', content: 'Attempt 1 sticky' }],
       ]);
     } finally {
       await retryRuntime.close();
@@ -3302,7 +3296,7 @@ describe('Single retry decision per failed attempt without double usage accounti
             })(),
           };
         }
-        // Attempt 2, step 0: succeeds with final output.
+        // Step 1, second call: succeeds with final output; step 0 stands.
         return {
           parts: (async function* (): AsyncGenerator<AgentModelStreamPart> {
             yield { type: 'text-delta', id: 't2', delta: 'Final' };
@@ -3370,13 +3364,13 @@ describe('Single retry decision per failed attempt without double usage accounti
       expect(discarded).toHaveLength(1);
       expect(discarded[0]?.attempt).toBe(1);
       expect(discarded[0]?.reason).toBe('rate-limited');
-      expect(discarded[0]?.usage?.inputTokens.value).toBe(20);
-      expect(discarded[0]?.usage?.outputTokens.value).toBe(10);
+      // The discarded call is step 1's, which reported no usage; step 0 is not discarded.
+      expect(discarded[0]?.usage).toBeUndefined();
 
-      // Total billed usage: attempt 1 step 0 (20/10) + attempt 2 step 0 (30/15).
+      // Total billed usage: step 0 (20/10) + step 1's second call (30/15).
       expect(outcome.metrics?.usage.inputTokens.value).toBe(50);
       expect(outcome.metrics?.usage.outputTokens.value).toBe(25);
-      // Initial draft checkpoint + step 0 finish-step + single retry-reset + attempt 2 finish-step.
+      // Initial draft checkpoint + step 0 finish-step + single retry-reset + step 1 finish-step.
       expect(checkpointCalls).toBe(4);
     } finally {
       await runtime.close();

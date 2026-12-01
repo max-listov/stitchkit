@@ -988,11 +988,15 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
 
     const pair = createStringChannelPair();
     expect(() =>
-      serveBridge(pair.hostPort, createHandler({ services: [], trustProxy: true }), {
-        origins: [ALLOWED_ORIGIN],
-        logger: silentLogger,
-      }),
-    ).toThrow('trustProxy: true');
+      serveBridge(
+        pair.hostPort,
+        createHandler({ services: [], trustProxy: { trustedPeer: () => true } }),
+        {
+          origins: [ALLOWED_ORIGIN],
+          logger: silentLogger,
+        },
+      ),
+    ).toThrow('configured with trustProxy');
     expect(() =>
       serveBridge(pair.hostPort, createHandler({ services: [] }), {
         origins: [ALLOWED_ORIGIN],

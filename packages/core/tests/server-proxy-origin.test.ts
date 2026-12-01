@@ -113,7 +113,9 @@ test('proxy origin requires a trusted socket peer independently of trustProxy cl
     const server = createServer({
       hostname: '127.0.0.1',
       port: 0,
-      trustProxy: mode === 'ip-only' || mode === 'denied',
+      ...((mode === 'ip-only' || mode === 'denied') && {
+        trustProxy: { trustedPeer: () => true },
+      }),
       ...(mode !== 'default' &&
         mode !== 'ip-only' && {
           proxyOrigin: {

@@ -95,9 +95,9 @@ describe('typed JSON response metadata — contract boundaries', () => {
 
 function compileTimeContractChecks(): void {
   defineContract(
-    // @ts-expect-error an output cannot use a bodyless response status
     { prefix: 'compile-bodyless' },
     {
+      // @ts-expect-error an output cannot use a bodyless response status
       bad: {
         method: 'POST',
         path: '/',
@@ -108,9 +108,9 @@ function compileTimeContractChecks(): void {
     },
   );
   defineContract(
-    // @ts-expect-error an output cannot use a reset-content response status
     { prefix: 'compile-reset-content' },
     {
+      // @ts-expect-error an output cannot use a reset-content response status
       bad: {
         method: 'POST',
         path: '/',
@@ -121,9 +121,9 @@ function compileTimeContractChecks(): void {
     },
   );
   defineContract(
-    // @ts-expect-error response metadata and raw response ownership are exclusive
     { prefix: 'compile-raw' },
     {
+      // @ts-expect-error response metadata and raw response ownership are exclusive
       bad: {
         method: 'GET',
         path: '/',
@@ -134,9 +134,9 @@ function compileTimeContractChecks(): void {
     },
   );
   defineContract(
-    // @ts-expect-error response metadata endpoints cannot be tools
     { prefix: 'compile-tool' },
     {
+      // @ts-expect-error response metadata endpoints cannot be tools
       bad: {
         method: 'POST',
         path: '/',
@@ -147,9 +147,9 @@ function compileTimeContractChecks(): void {
     },
   );
   defineContract(
-    // @ts-expect-error response metadata endpoints are HTTP-only
     { prefix: 'compile-agent' },
     {
+      // @ts-expect-error response metadata endpoints are HTTP-only
       bad: {
         method: 'POST',
         path: '/',

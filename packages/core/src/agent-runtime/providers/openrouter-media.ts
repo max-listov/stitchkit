@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { assertPositiveSafeInteger } from '../../internal/positive-integer';
+import {
+  assertNonNegativeSafeInteger,
+  assertPositiveSafeInteger,
+} from '../../internal/positive-integer';
 import {
   assertNonEmptyOpenRouterField,
   assertOpenRouterDirectAuth,
@@ -8,15 +11,21 @@ import {
   pickOpenRouterTransport,
 } from './openrouter-http';
 import {
-  type OpenRouterProviderRouting,
+  OpenRouterProviderRoutingSchema,
   serializeOpenRouterProviderRouting,
 } from './openrouter-options';
 import { type OpenRouterStreamResponse, openRouterRequestStream } from './openrouter-stream';
 import { assertOpenRouterHttpUrl, assertOpenRouterPathSegment } from './openrouter-url';
+import {
+  ExtraBodySchema,
+  type OpenRouterResponseMeta,
+  OpenRouterUsageSchema,
+  parseOpenRouterRequest,
+  RangedNumber,
+  responseMetaOf,
+} from './openrouter-wire';
 import { assertNoExtraBodyClash } from './provider-http';
-
-const NonNegativeInt = z.int().nonnegative();
-const NonNegativeNum = z.number().nonnegative();
+import { NonNegativeInt } from './provider-usage';
 
 const IMAGE_OWNED_KEYS = [
   'model',
@@ -50,25 +59,13 @@ const ImageItemSchema = z
   })
   .loose();
 
-const MediaUsageSchema = z
-  .object({
-    prompt_tokens: NonNegativeInt.optional(),
-    completion_tokens: NonNegativeInt.optional(),
-    input_tokens: NonNegativeInt.optional(),
-    output_tokens: NonNegativeInt.optional(),
-    total_tokens: NonNegativeInt.optional(),
-    cost: NonNegativeNum.optional(),
-    is_byok: z.boolean().optional(),
-  })
-  .loose();
-
 /** Zod schema validating OpenRouter's `POST /images` Unified Image API response envelope. */
 export const OpenRouterImageGenerationResponseSchema = z
   .object({
-    created: z.int().nonnegative().optional(),
+    created: NonNegativeInt.optional(),
     data: z.array(ImageItemSchema),
-    expires_at: z.int().nonnegative().optional(),
-    usage: MediaUsageSchema.optional(),
+    expires_at: NonNegativeInt.optional(),
+    usage: OpenRouterUsageSchema.optional(),
   })
   .loose();
 
@@ -77,42 +74,41 @@ export type OpenRouterImageGenerationResponse = z.infer<
   typeof OpenRouterImageGenerationResponseSchema
 >;
 
-/** Input options for {@link openRouterGenerateImages} (`POST /images`). */
-export interface OpenRouterImageGenerationInput extends OpenRouterTransportOptions {
+const ImageGenerationRequestSchema = z.object({
   /** Image generation model identifier. */
-  readonly model: string;
+  model: z.string(),
   /** Prompt describing the image to generate or edit. */
-  readonly prompt: string;
+  prompt: z.string(),
   /** Optional number of images to generate (positive safe integer). */
-  readonly n?: number;
+  n: RangedNumber.optional(),
   /** Optional aspect ratio (for example `'16:9'` or `'1:1'`). */
-  readonly aspectRatio?: string;
+  aspectRatio: z.string().optional(),
   /** Optional target resolution (for example `'1K'` or `'1024x1024'`). */
-  readonly resolution?: string;
+  resolution: z.string().optional(),
   /** Preferred output format (`'b64_json'` or `'url'`). */
-  readonly responseFormat?: 'b64_json' | 'url';
+  responseFormat: z.enum(['b64_json', 'url']).optional(),
   /** Optional reference images for editing or style/character guidance. */
-  readonly inputReferences?: readonly unknown[];
+  inputReferences: z.array(z.unknown()).readonly().optional(),
   /** Optional OpenRouter upstream provider routing preferences. */
-  readonly provider?: OpenRouterProviderRouting;
+  provider: OpenRouterProviderRoutingSchema.optional(),
   /** Optional additional provider-specific body fields that do not shadow owned request keys. */
-  readonly extraBody?: Readonly<Record<string, unknown>>;
-  /** Maximum JSON response size in bytes (default 16 MiB). */
-  readonly maxResponseBytes?: number;
-}
+  extraBody: ExtraBodySchema.optional(),
+});
+
+/** Input options for {@link openRouterGenerateImages} (`POST /images`): the request fields plus the shared transport. */
+export type OpenRouterImageGenerationInput = z.input<typeof ImageGenerationRequestSchema> &
+  OpenRouterTransportOptions & {
+    /** Maximum JSON response size in bytes (default 16 MiB). */
+    readonly maxResponseBytes?: number;
+  };
 
 /** Generated image entries and OpenRouter metadata returned by {@link openRouterGenerateImages}. */
-export interface OpenRouterImageGenerationResult {
+export interface OpenRouterImageGenerationResult extends OpenRouterResponseMeta {
   readonly created?: number;
   readonly images: OpenRouterImageGenerationResponse['data'];
   readonly expiresAt?: number;
   readonly usage?: OpenRouterImageGenerationResponse['usage'];
   readonly raw: OpenRouterImageGenerationResponse;
-  readonly status: number;
-  readonly generationId?: string;
-  readonly requestId?: string;
-  readonly costUsd?: number;
-  readonly headers: Readonly<Record<string, string>>;
 }
 
 /** Generate images through OpenRouter's Unified Image API (`POST /images`). */
@@ -120,29 +116,34 @@ export async function openRouterGenerateImages(
   input: OpenRouterImageGenerationInput,
 ): Promise<OpenRouterImageGenerationResult> {
   assertOpenRouterDirectAuth(input);
+  const request = parseOpenRouterRequest(
+    'openRouterGenerateImages',
+    ImageGenerationRequestSchema,
+    input,
+  );
   const model = assertNonEmptyOpenRouterField(
     'openRouterGenerateImages',
     'model',
-    input.model,
+    request.model,
   );
-  assertNonEmptyOpenRouterField('openRouterGenerateImages', 'prompt', input.prompt);
-  if (input.n !== undefined) assertPositiveSafeInteger('n', input.n);
-  assertNoExtraBodyClash('openRouterGenerateImages', input.extraBody, IMAGE_OWNED_KEYS);
+  assertNonEmptyOpenRouterField('openRouterGenerateImages', 'prompt', request.prompt);
+  if (request.n !== undefined) assertPositiveSafeInteger('n', request.n);
+  assertNoExtraBodyClash('openRouterGenerateImages', request.extraBody, IMAGE_OWNED_KEYS);
   const provider =
-    input.provider !== undefined
-      ? serializeOpenRouterProviderRouting(input.provider)
+    request.provider !== undefined
+      ? serializeOpenRouterProviderRouting(request.provider)
       : undefined;
 
   const body: Record<string, unknown> = {
-    ...(input.extraBody ?? {}),
+    ...(request.extraBody ?? {}),
     model,
-    prompt: input.prompt,
-    ...(input.n !== undefined && { n: input.n }),
-    ...(input.aspectRatio !== undefined && { aspect_ratio: input.aspectRatio }),
-    ...(input.resolution !== undefined && { resolution: input.resolution }),
-    ...(input.responseFormat !== undefined && { response_format: input.responseFormat }),
-    ...(input.inputReferences !== undefined && {
-      input_references: [...input.inputReferences],
+    prompt: request.prompt,
+    ...(request.n !== undefined && { n: request.n }),
+    ...(request.aspectRatio !== undefined && { aspect_ratio: request.aspectRatio }),
+    ...(request.resolution !== undefined && { resolution: request.resolution }),
+    ...(request.responseFormat !== undefined && { response_format: request.responseFormat }),
+    ...(request.inputReferences !== undefined && {
+      input_references: [...request.inputReferences],
     }),
     ...(provider !== undefined && { provider }),
   };
@@ -161,15 +162,12 @@ export async function openRouterGenerateImages(
     ...(response.data.expires_at !== undefined && { expiresAt: response.data.expires_at }),
     ...(response.data.usage !== undefined && { usage: response.data.usage }),
     raw: response.data,
-    status: response.status,
-    ...(response.generationId !== undefined && { generationId: response.generationId }),
-    ...(response.requestId !== undefined && { requestId: response.requestId }),
-    ...(response.costUsd !== undefined && { costUsd: response.costUsd }),
-    headers: response.headers,
+    ...responseMetaOf(response),
   };
 }
 
-const VideoSubmitResponseSchema = z
+/** Zod schema validating OpenRouter's `POST /videos` submit response. */
+export const OpenRouterVideoSubmitResponseSchema = z
   .object({
     id: z.string().min(1),
     status: z.string().min(1),
@@ -177,76 +175,86 @@ const VideoSubmitResponseSchema = z
   })
   .loose();
 
-/** Parsed OpenRouter `POST /videos` submit wire response. */
-export type OpenRouterVideoSubmitResponse = z.infer<typeof VideoSubmitResponseSchema>;
+/** Parsed OpenRouter `POST /videos` submit wire response inferred from `OpenRouterVideoSubmitResponseSchema`. */
+export type OpenRouterVideoSubmitResponse = z.infer<
+  typeof OpenRouterVideoSubmitResponseSchema
+>;
 
-const VideoStatusResponseSchema = z
+/** Zod schema validating OpenRouter's `GET /videos/{jobId}` status response. */
+export const OpenRouterVideoStatusResponseSchema = z
   .object({
     id: z.string().min(1),
     status: z.string().min(1),
     generation_id: z.string().min(1).optional(),
     urls: z.array(z.string()).optional(),
     unsigned_urls: z.array(z.string()).optional(),
-    expires_at: z.int().nonnegative().optional(),
-    usage: MediaUsageSchema.optional(),
+    expires_at: NonNegativeInt.optional(),
+    usage: OpenRouterUsageSchema.optional(),
     error: z.unknown().optional(),
   })
   .loose();
 
-/** Parsed OpenRouter `GET /videos/{jobId}` status wire response. */
-export type OpenRouterVideoStatusResponse = z.infer<typeof VideoStatusResponseSchema>;
+/** Parsed OpenRouter `GET /videos/{jobId}` status wire response inferred from `OpenRouterVideoStatusResponseSchema`. */
+export type OpenRouterVideoStatusResponse = z.infer<
+  typeof OpenRouterVideoStatusResponseSchema
+>;
 
-/** Input options for {@link openRouterSubmitVideo} (`POST /videos`). */
-export interface OpenRouterVideoSubmitInput extends OpenRouterTransportOptions {
+const VideoSubmitRequestSchema = z.object({
   /** Video generation model identifier (for example `'google/veo-3.1'`). */
-  readonly model: string;
+  model: z.string(),
   /** Prompt describing the video to generate. */
-  readonly prompt: string;
+  prompt: z.string(),
   /** Optional video duration in seconds (positive finite number). */
-  readonly duration?: number;
+  duration: RangedNumber.optional(),
   /** Optional aspect ratio (for example `'16:9'`). */
-  readonly aspectRatio?: string;
+  aspectRatio: z.string().optional(),
   /** Optional output resolution (for example `'720p'` or `'1080p'`). */
-  readonly resolution?: string;
+  resolution: z.string().optional(),
   /** Whether to generate synchronized audio alongside the video. */
-  readonly generateAudio?: boolean;
+  generateAudio: z.boolean().optional(),
   /** Optional start/end frame images for image-to-video generation. */
-  readonly frameImages?: readonly unknown[];
+  frameImages: z.array(z.unknown()).readonly().optional(),
   /** Optional reference media assets (images, audio, or video) for reference-to-video generation. */
-  readonly inputReferences?: readonly unknown[];
+  inputReferences: z.array(z.unknown()).readonly().optional(),
   /** Optional HTTP(S) webhook URL invoked when the video job reaches a terminal state. */
-  readonly callbackUrl?: string;
+  callbackUrl: z.string().optional(),
   /** Optional OpenRouter upstream provider routing preferences. */
-  readonly provider?: OpenRouterProviderRouting;
+  provider: OpenRouterProviderRoutingSchema.optional(),
   /** Optional additional provider-specific body fields that do not shadow owned request keys. */
-  readonly extraBody?: Readonly<Record<string, unknown>>;
-  /** Maximum JSON response size in bytes (default 16 MiB). */
-  readonly maxResponseBytes?: number;
-}
+  extraBody: ExtraBodySchema.optional(),
+});
+
+/** Input options for {@link openRouterSubmitVideo} (`POST /videos`): the request fields plus the shared transport. */
+export type OpenRouterVideoSubmitInput = z.input<typeof VideoSubmitRequestSchema> &
+  OpenRouterTransportOptions & {
+    /** Maximum JSON response size in bytes (default 16 MiB). */
+    readonly maxResponseBytes?: number;
+  };
 
 /** Submitted async video job handle returned by {@link openRouterSubmitVideo}. */
-export interface OpenRouterVideoSubmitResult {
+export interface OpenRouterVideoSubmitResult extends OpenRouterResponseMeta {
   readonly id: string;
   readonly jobStatus: string;
   readonly pollingUrl?: string;
   readonly raw: OpenRouterVideoSubmitResponse;
-  readonly status: number;
-  readonly generationId?: string;
-  readonly requestId?: string;
-  readonly costUsd?: number;
-  readonly headers: Readonly<Record<string, string>>;
 }
 
-/** Input options for {@link openRouterGetVideo} and {@link openRouterDownloadVideo}. */
-export interface OpenRouterVideoJobInput extends OpenRouterTransportOptions {
+const VideoJobRequestSchema = z.object({
   /** Video generation job identifier returned by {@link openRouterSubmitVideo}. */
-  readonly jobId: string;
-  /** Maximum JSON response size in bytes (used by {@link openRouterGetVideo}, default 16 MiB). */
-  readonly maxResponseBytes?: number;
-}
+  jobId: z.string(),
+  /** Which generated output to download, zero-based (used by {@link openRouterDownloadVideo}; OpenRouter's default is 0). */
+  index: RangedNumber.optional(),
+});
+
+/** Input options for {@link openRouterGetVideo} and {@link openRouterDownloadVideo}: the job fields plus the shared transport. */
+export type OpenRouterVideoJobInput = z.input<typeof VideoJobRequestSchema> &
+  OpenRouterTransportOptions & {
+    /** Maximum JSON response size in bytes (used by {@link openRouterGetVideo}, default 16 MiB). */
+    readonly maxResponseBytes?: number;
+  };
 
 /** Polled async video job status, signed URLs, and usage returned by {@link openRouterGetVideo}. */
-export interface OpenRouterVideoStatusResult {
+export interface OpenRouterVideoStatusResult extends OpenRouterResponseMeta {
   readonly id: string;
   readonly jobStatus: string;
   readonly urls?: readonly string[];
@@ -255,11 +263,6 @@ export interface OpenRouterVideoStatusResult {
   readonly usage?: OpenRouterVideoStatusResponse['usage'];
   readonly error?: unknown;
   readonly raw: OpenRouterVideoStatusResponse;
-  readonly status: number;
-  readonly generationId?: string;
-  readonly requestId?: string;
-  readonly costUsd?: number;
-  readonly headers: Readonly<Record<string, string>>;
 }
 
 /** Submit an asynchronous video generation job through OpenRouter's `POST /videos` endpoint. */
@@ -267,35 +270,40 @@ export async function openRouterSubmitVideo(
   input: OpenRouterVideoSubmitInput,
 ): Promise<OpenRouterVideoSubmitResult> {
   assertOpenRouterDirectAuth(input);
-  const model = assertNonEmptyOpenRouterField('openRouterSubmitVideo', 'model', input.model);
-  assertNonEmptyOpenRouterField('openRouterSubmitVideo', 'prompt', input.prompt);
+  const request = parseOpenRouterRequest(
+    'openRouterSubmitVideo',
+    VideoSubmitRequestSchema,
+    input,
+  );
+  const model = assertNonEmptyOpenRouterField('openRouterSubmitVideo', 'model', request.model);
+  assertNonEmptyOpenRouterField('openRouterSubmitVideo', 'prompt', request.prompt);
   if (
-    input.duration !== undefined &&
-    (!Number.isFinite(input.duration) || input.duration <= 0)
+    request.duration !== undefined &&
+    (!Number.isFinite(request.duration) || request.duration <= 0)
   ) {
     throw new RangeError('openRouterSubmitVideo: duration must be a positive finite number');
   }
   const callbackUrl =
-    input.callbackUrl !== undefined
-      ? assertOpenRouterHttpUrl('callbackUrl', input.callbackUrl)
+    request.callbackUrl !== undefined
+      ? assertOpenRouterHttpUrl('callbackUrl', request.callbackUrl)
       : undefined;
-  assertNoExtraBodyClash('openRouterSubmitVideo', input.extraBody, VIDEO_OWNED_KEYS);
+  assertNoExtraBodyClash('openRouterSubmitVideo', request.extraBody, VIDEO_OWNED_KEYS);
   const provider =
-    input.provider !== undefined
-      ? serializeOpenRouterProviderRouting(input.provider)
+    request.provider !== undefined
+      ? serializeOpenRouterProviderRouting(request.provider)
       : undefined;
 
   const body: Record<string, unknown> = {
-    ...(input.extraBody ?? {}),
+    ...(request.extraBody ?? {}),
     model,
-    prompt: input.prompt,
-    ...(input.duration !== undefined && { duration: input.duration }),
-    ...(input.aspectRatio !== undefined && { aspect_ratio: input.aspectRatio }),
-    ...(input.resolution !== undefined && { resolution: input.resolution }),
-    ...(input.generateAudio !== undefined && { generate_audio: input.generateAudio }),
-    ...(input.frameImages !== undefined && { frame_images: [...input.frameImages] }),
-    ...(input.inputReferences !== undefined && {
-      input_references: [...input.inputReferences],
+    prompt: request.prompt,
+    ...(request.duration !== undefined && { duration: request.duration }),
+    ...(request.aspectRatio !== undefined && { aspect_ratio: request.aspectRatio }),
+    ...(request.resolution !== undefined && { resolution: request.resolution }),
+    ...(request.generateAudio !== undefined && { generate_audio: request.generateAudio }),
+    ...(request.frameImages !== undefined && { frame_images: [...request.frameImages] }),
+    ...(request.inputReferences !== undefined && {
+      input_references: [...request.inputReferences],
     }),
     ...(callbackUrl !== undefined && { callback_url: callbackUrl }),
     ...(provider !== undefined && { provider }),
@@ -306,7 +314,7 @@ export async function openRouterSubmitVideo(
     path: '/videos',
     method: 'POST',
     body,
-    schema: VideoSubmitResponseSchema,
+    schema: OpenRouterVideoSubmitResponseSchema,
   });
 
   return {
@@ -314,25 +322,22 @@ export async function openRouterSubmitVideo(
     jobStatus: response.data.status,
     ...(response.data.polling_url !== undefined && { pollingUrl: response.data.polling_url }),
     raw: response.data,
-    status: response.status,
-    ...(response.generationId !== undefined && { generationId: response.generationId }),
-    ...(response.requestId !== undefined && { requestId: response.requestId }),
-    ...(response.costUsd !== undefined && { costUsd: response.costUsd }),
-    headers: response.headers,
+    ...responseMetaOf(response),
   };
 }
 
 /** Poll the status, output URLs, and cost of an OpenRouter video generation job (`GET /videos/{jobId}`). */
 export async function openRouterGetVideo(
-  input: OpenRouterVideoJobInput,
+  input: Omit<OpenRouterVideoJobInput, 'index'>,
 ): Promise<OpenRouterVideoStatusResult> {
   assertOpenRouterDirectAuth(input);
-  const jobId = assertOpenRouterPathSegment('jobId', input.jobId);
+  const request = parseOpenRouterRequest('openRouterGetVideo', VideoJobRequestSchema, input);
+  const jobId = assertOpenRouterPathSegment('jobId', request.jobId);
   const response = await openRouterRequestJson({
     ...pickOpenRouterTransport(input),
     path: `/videos/${encodeURIComponent(jobId)}`,
     method: 'GET',
-    schema: VideoStatusResponseSchema,
+    schema: OpenRouterVideoStatusResponseSchema,
   });
 
   return {
@@ -346,11 +351,7 @@ export async function openRouterGetVideo(
     ...(response.data.usage !== undefined && { usage: response.data.usage }),
     ...(response.data.error !== undefined && { error: response.data.error }),
     raw: response.data,
-    status: response.status,
-    ...(response.generationId !== undefined && { generationId: response.generationId }),
-    ...(response.requestId !== undefined && { requestId: response.requestId }),
-    ...(response.costUsd !== undefined && { costUsd: response.costUsd }),
-    headers: response.headers,
+    ...responseMetaOf(response),
   };
 }
 
@@ -359,10 +360,18 @@ export async function openRouterDownloadVideo(
   input: Omit<OpenRouterVideoJobInput, 'maxResponseBytes'>,
 ): Promise<OpenRouterStreamResponse> {
   assertOpenRouterDirectAuth(input);
-  const jobId = assertOpenRouterPathSegment('jobId', input.jobId);
+  const request = parseOpenRouterRequest(
+    'openRouterDownloadVideo',
+    VideoJobRequestSchema,
+    input,
+  );
+  const jobId = assertOpenRouterPathSegment('jobId', request.jobId);
+  const index = request.index;
+  assertNonNegativeSafeInteger('openRouterDownloadVideo: index', index, RangeError);
   return openRouterRequestStream({
     ...pickOpenRouterTransport(input),
     path: `/videos/${encodeURIComponent(jobId)}/content`,
     method: 'GET',
+    ...(index !== undefined && { query: { index } }),
   });
 }

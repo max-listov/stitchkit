@@ -1,4 +1,4 @@
-import { type ZodType, z } from 'zod';
+import type { ZodType, z } from 'zod';
 import { isRecord } from '../internal/typed';
 import { formatZodError, zodIssues } from '../internal/zod-issues';
 import { AppError } from './errors';
@@ -15,15 +15,41 @@ import { AppError } from './errors';
 const MAX_DETAIL_ISSUES = 20;
 
 /**
- * The stable error code for a thrown value — `AppError.code`, `VALIDATION_ERROR`
- * for a `ZodError`, else `undefined`. Side-effect-free (unlike `normalizeError`,
- * it never logs): for access-log attribution on a path where the response is
- * produced elsewhere — a custom `onError` hook that returns its own `Response`.
+ * The stable error code for a thrown value — `AppError.code`, else `undefined`.
+ * Side-effect-free (unlike `normalizeError`, it never logs): for access-log
+ * attribution on a path where the response is produced elsewhere — a custom
+ * `onError` hook that returns its own `Response`.
  */
 export function errorCode(err: unknown): string | undefined {
   if (AppError.is(err)) return err.code;
-  if (err instanceof z.ZodError) return 'VALIDATION_ERROR';
   return undefined;
+}
+
+/**
+ * The caller's input failed the contract: `VALIDATION_ERROR` 400 with the
+ * structured field issues in `details` (so a machine client matches on fields
+ * instead of parsing the message) and the `ZodError` as `cause`.
+ *
+ * Only the contract boundary raises this — {@link parseContractInput}. A
+ * `ZodError` thrown anywhere else is the server's own schema failing on data it
+ * produced or fetched, and `normalizeError` answers it as an internal error.
+ */
+export function invalidInput(error: z.ZodError): AppError {
+  return new AppError('VALIDATION_ERROR', {
+    message: formatZodError(error),
+    status: 400,
+    details: {
+      issues: zodIssues(error).slice(0, MAX_DETAIL_ISSUES),
+    },
+    cause: error,
+  });
+}
+
+/** Validate what the caller sent against a contract schema; a failure is {@link invalidInput}. */
+export function parseContractInput<T>(schema: ZodType<T>, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw invalidInput(parsed.error);
+  return parsed.data;
 }
 
 /**
@@ -78,21 +104,12 @@ export function normalizeError(err: unknown, options: NormalizeErrorOptions = {}
     return err;
   }
 
-  if (err instanceof z.ZodError) {
-    // Carry structured field issues in `details` alongside the text `message`,
-    // so a machine client matches on fields instead of parsing the message.
-    return new AppError('VALIDATION_ERROR', {
-      message: formatZodError(err),
-      status: 400,
-      details: {
-        issues: zodIssues(err).slice(0, MAX_DETAIL_ISSUES),
-      },
-    });
-  }
-
   // An unexpected error: log the real cause server-side, but return a generic
   // message to the caller — a raw `Error.message` can carry internal detail
-  // (a DB connection string, a file path, a stack fragment).
+  // (a DB connection string, a file path, a stack fragment). A `ZodError` is one
+  // of these: the caller's input was already validated at the contract boundary
+  // (`parseContractInput`), so a schema failing here is the server's own parse
+  // of an upstream answer or a stored row, and its paths are internal shape.
   if (options.logUnexpected !== false) console.error('[stitchkit] unhandled error:', err);
   return new AppError('INTERNAL_SERVER_ERROR', {
     message: 'Internal server error',

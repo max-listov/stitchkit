@@ -222,6 +222,8 @@ export function defineEvents<
     declared[prefix === undefined ? name : `${prefix}.${name}`] = topic;
   }
 
+  // Boundary: `declared` is rebuilt key by key at run time (prefixed, validated); the
+  // declaration type restores what the loop above made true of it.
   return { prefix, topics: declared } as EventsDeclaration<
     TConfig extends { prefix: infer TPrefix extends string } ? TPrefix : undefined,
     TTopics
@@ -250,11 +252,11 @@ export function toRealtimeContract<
   declaration: EventsDeclaration<TPrefix, TTopics>,
 ): RealtimeContract<RealtimeEventRegistry, Record<string, never>> {
   const serverToClient: RealtimeEventRegistry = {};
-  for (const [topic, definition] of Object.entries(declaration.topics)) {
-    const schema = (definition as EventTopicDeclaration).schema;
+  const topics: EventTopicRegistry = declaration.topics;
+  for (const [topic, { schema }] of Object.entries(topics)) {
     // A realtime event carries a tuple of wire arguments; one payload is a
     // one-element tuple.
-    serverToClient[topic] = { args: z.tuple([schema]) as unknown as z.ZodType<unknown[]> };
+    serverToClient[topic] = { args: z.tuple([schema]) };
   }
   return { serverToClient, clientToServer: {} };
 }

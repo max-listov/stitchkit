@@ -1,18 +1,26 @@
 /** Single-pass CLI invocation scanner: app globals, framework flags and command routing. */
 import type { z } from 'zod';
 import {
-  brokenBooleanBoundaryError,
   type CliFrameworkOptions,
   classifyLongOptionToken,
+  isCliVersionToken,
+  isOptionShapedToken,
+  isOptionToken,
+  isTopHelpOption,
+} from './args-classify';
+import {
+  describeSchemaFields,
+  type FieldInfo,
+  parseCliGlobalValues,
+  separateBoolValue,
+} from './args-fields';
+import {
+  brokenBooleanBoundaryError,
   coerceAppGlobalMap,
   createFrameworkStepContext,
   deferScanError,
   type FrameworkStepContext,
   finalizeFrameworkView,
-  isCliVersionToken,
-  isOptionShapedToken,
-  isOptionToken,
-  isTopHelpOption,
   markCommandTokenRemoved,
   pushCommandToken,
   pushRestToken,
@@ -21,13 +29,7 @@ import {
   reservedJsonTarget,
   tryReadAppGlobalToken,
   withoutCommandSeparations,
-} from './args-classify';
-import {
-  describeSchemaFields,
-  type FieldInfo,
-  parseCliGlobalValues,
-  separateBoolValue,
-} from './args-fields';
+} from './args-framework';
 import { CliArgumentError } from './argument-error';
 
 export type { CliFrameworkOptions };

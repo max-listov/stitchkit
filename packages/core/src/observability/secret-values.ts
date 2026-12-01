@@ -7,12 +7,10 @@
  * variable's name. So the schema names the secrets, not the code that logs:
  * a key added to the environment is masked from its first line.
  */
+import { isSecretQueryName } from '../internal/secret-shapes';
 
 /** A variable holding a secret, by its name. */
 const SECRET_NAME = /(?:TOKEN|SECRET|KEY|PASSWORD|PASSWD|CREDENTIALS?)(?:_ID)?$/;
-/** A query parameter holding a secret, by its name. */
-const SECRET_PARAMETER =
-  /^(?:key|api[_-]?key|token|access[_-]?token|secret|password|passwd|sig|signature)$/i;
 
 export interface SecretValuesOptions {
   /**
@@ -29,7 +27,7 @@ function urlSecrets(value: string): string[] {
   const url = new URL(value);
   const secrets = url.password === '' ? [] : [url.password, decodeURIComponent(url.password)];
   for (const [name, parameter] of url.searchParams) {
-    if (SECRET_PARAMETER.test(name) && parameter !== '') secrets.push(parameter);
+    if (isSecretQueryName(name) && parameter !== '') secrets.push(parameter);
   }
   return secrets;
 }

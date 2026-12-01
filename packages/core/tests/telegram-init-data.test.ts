@@ -107,7 +107,7 @@ describe('verifying Telegram initData', () => {
     expect(result).toEqual({ valid: false, reason: 'missing-hash' });
   });
 
-  test('maxAgeSeconds bounds a signature that would otherwise last forever', async () => {
+  test('maxAgeSeconds bounds a signature, and omitted it is one day', async () => {
     const initData = validInitData();
     const fresh = await verifyTelegramInitData({
       initData,
@@ -125,14 +125,14 @@ describe('verifying Telegram initData', () => {
     });
     expect(stale).toEqual({ valid: false, reason: 'expired', ageSeconds: 601 });
 
-    // Omitted is unbounded — the option is the only thing that bounds it, so a
-    // caller that forgets it must not be told the string was fresh.
-    const unbounded = await verifyTelegramInitData({
+    // Omitted is one day, not unbounded: a caller that forgets the option must
+    // not turn a captured string into a permanent credential.
+    const dayOld = await verifyTelegramInitData({
       initData,
       botToken: BOT_TOKEN,
-      now: () => NOW_MS + 400 * 86_400_000,
+      now: () => NOW_MS + 86_401_000,
     });
-    expect(unbounded.valid).toBe(true);
+    expect(dayOld).toEqual({ valid: false, reason: 'expired', ageSeconds: 86_401 });
   });
 
   test('expiry is decided after the signature, never before it', async () => {

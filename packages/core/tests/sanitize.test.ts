@@ -77,6 +77,85 @@ describe('redact — secret masking', () => {
     }
   });
 
+  test('masks passphrase, access key and the keys a signature, JWT, OTP, PIN or DSN ends', () => {
+    const secrets = {
+      passphrase: 's',
+      keyPassphrase: 's',
+      accessKey: 's',
+      aws_access_key_id: 's',
+      signature: 's',
+      webhookSignature: 's',
+      'X-Hub-Signature-256': 's',
+      jwt: 's',
+      idJwt: 's',
+      otp: 's',
+      otpCode: 's',
+      pin: 's',
+      userPin: 's',
+      pinCode: 's',
+      dsn: 's',
+      SENTRY_DSN: 's',
+    };
+    const out = redact(secrets);
+    for (const key of Object.keys(secrets)) {
+      expect(out).toHaveProperty(key, '[redacted]');
+    }
+  });
+
+  test('keeps keys that only describe a signature, JWT, OTP, PIN or DSN', () => {
+    const benign = {
+      signatureVersion: 'v4',
+      signatureAlgorithm: 'HMAC-SHA256',
+      jwtExpiresAt: 1,
+      otpSentAt: 2,
+      pinned: true,
+      isPinned: true,
+      pinnedMessageId: 3,
+      spinner: 'dots',
+      dsnHost: 'o1.ingest.sentry.io',
+      accessLevel: 'admin',
+      keyId: 'k-1',
+      opinion: 'fine',
+    };
+    expect(redact(benign)).toEqual(benign);
+  });
+
+  test('a key written as one lowercase run is read by its ending', () => {
+    const compact = {
+      newpassword: 's',
+      passwordconfirmation: 's',
+      accesstoken: 's',
+      clientsecret: 's',
+      xamzsignature: 's',
+    };
+    const out = redact(compact);
+    for (const key of Object.keys(compact)) expect(out).toHaveProperty(key, '[redacted]');
+    const described = { maxtokens: 1, tokenizer: 'bpe', auth_date: 1, authMethod: 'otp' };
+    expect(redact(described)).toEqual(described);
+    expect(redact({ auth: 's', 'X-Auth': 's', basicAuth: 's', authHeader: 's' })).toEqual({
+      auth: '[redacted]',
+      'X-Auth': '[redacted]',
+      basicAuth: '[redacted]',
+      authHeader: '[redacted]',
+    });
+  });
+
+  test('model token counts stay readable; a list of tokens is still masked', () => {
+    const counts = {
+      maxTokens: 4096,
+      inputTokens: 10,
+      cachedTokens: 2,
+      usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 },
+      reasoningTokens: 0,
+    };
+    expect(redact(counts)).toEqual(counts);
+    expect(redact({ tokens: ['t'], accessTokens: ['t'], refresh_tokens: ['t'] })).toEqual({
+      tokens: '[redacted]',
+      accessTokens: '[redacted]',
+      refresh_tokens: '[redacted]',
+    });
+  });
+
   test('word-boundary matching survives benign compounds around secret-looking words', () => {
     expect(
       redact({ author: 'max', authorized: true, tokenizer: 'bpe', keyboard: 'qwerty' }),
@@ -255,8 +334,8 @@ describe('a secret is masked by its key wherever the key exists', () => {
     // A Set has no key, and this masker redacts by key name. Pinned so the
     // limit is a decision someone can read rather than a gap someone assumes
     // is covered.
-    const rendered = JSON.stringify(sanitizePayload({ h: new Set(['Bearer sk-live-abc']) }));
-    expect(rendered).toContain('Bearer sk-live-abc');
+    const rendered = JSON.stringify(sanitizePayload({ h: new Set(['hunter-two']) }));
+    expect(rendered).toContain('hunter-two');
   });
   test('a truncated object keeps its own `_truncated` property and marks the cut in brackets', () => {
     const out = redact({ _truncated: 'real', a: 1, b: 2, c: 3 }, { maxCollectionLength: 2 });

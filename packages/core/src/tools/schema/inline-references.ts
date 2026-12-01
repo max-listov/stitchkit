@@ -17,10 +17,9 @@
 import { assertInputRecursionDepth } from '../../contract/define-validation';
 import { isRecord } from '../../internal/typed';
 import {
+  eachSubschema,
   JSON_SCHEMA_KEYWORDS,
-  SCHEMA_KEYWORDS,
-  SCHEMA_LIST_KEYWORDS,
-  SCHEMA_MAP_KEYWORDS,
+  mapSubschemas,
 } from '../../json-schema/keywords';
 import type { ToolPresentationSchema } from './flatten';
 
@@ -43,7 +42,7 @@ function resolvePointer(root: ToolPresentationSchema, pointer: string): unknown 
   let node: unknown = root;
   for (const segment of pointer.slice(2).split('/').map(unescapePointerSegment)) {
     if (Array.isArray(node)) node = node[Number(segment)];
-    else if (isRecord(node)) node = node[segment];
+    else if (isRecord(node) && Object.hasOwn(node, segment)) node = node[segment];
     else return undefined;
   }
   return node;
@@ -58,51 +57,7 @@ function localReference(node: Record<string, unknown>): string | undefined {
   return reference;
 }
 
-/** Call `visit` for each subschema of `node`, chosen by the keyword table, never by a value's shape. */
-function eachSubschema(node: Record<string, unknown>, visit: (child: unknown) => void): void {
-  for (const [key, child] of Object.entries(node)) {
-    if (DEFINITION_KEYWORDS.has(key)) continue;
-    if (SCHEMA_KEYWORDS.includes(key)) {
-      if (Array.isArray(child)) child.forEach(visit);
-      else visit(child);
-    } else if (SCHEMA_LIST_KEYWORDS.includes(key) && Array.isArray(child)) {
-      child.forEach(visit);
-    } else if (
-      (SCHEMA_MAP_KEYWORDS.includes(key) || key === 'dependencies') &&
-      isRecord(child)
-    ) {
-      for (const value of Object.values(child)) if (isRecord(value)) visit(value);
-    }
-  }
-}
-
-/** Rebuild `node` with every subschema replaced by `rewrite`; definition maps are dropped. */
-function mapSubschemas(
-  node: Record<string, unknown>,
-  rewrite: (child: unknown) => unknown,
-): ToolPresentationSchema {
-  const result: ToolPresentationSchema = {};
-  for (const [key, child] of Object.entries(node)) {
-    if (DEFINITION_KEYWORDS.has(key)) continue;
-    if (SCHEMA_KEYWORDS.includes(key)) {
-      result[key] = Array.isArray(child) ? child.map(rewrite) : rewrite(child);
-    } else if (SCHEMA_LIST_KEYWORDS.includes(key) && Array.isArray(child)) {
-      result[key] = child.map(rewrite);
-    } else if (
-      (SCHEMA_MAP_KEYWORDS.includes(key) || key === 'dependencies') &&
-      isRecord(child)
-    ) {
-      const map: ToolPresentationSchema = {};
-      for (const [name, value] of Object.entries(child)) {
-        map[name] = isRecord(value) ? rewrite(value) : value;
-      }
-      result[key] = map;
-    } else {
-      result[key] = child;
-    }
-  }
-  return result;
-}
+const isDefinitionMap = (keyword: string): boolean => DEFINITION_KEYWORDS.has(keyword);
 
 /** The references each pointer reaches without passing through another reference. */
 function referenceGraph(root: ToolPresentationSchema): Map<string, Set<string>> {
@@ -120,7 +75,7 @@ function referenceGraph(root: ToolPresentationSchema): Map<string, Set<string>> 
         edges.add(reference);
         pending.push(reference);
       }
-      eachSubschema(node, collect);
+      eachSubschema(node, collect, isDefinitionMap);
     };
     const target = resolvePointer(root, pointer);
     if (!isRecord(target)) throw new Error(`Cannot resolve the reference "${pointer}"`);
@@ -291,11 +246,17 @@ export function inlineSchemaReferences(
     if (!isRecord(node)) return node;
     const reference = localReference(node);
     if (reference === undefined) {
-      const rewritten = mapSubschemas(node, (child) => write(child, path));
+      const rewritten = mapSubschemas(node, {
+        schema: (child) => write(child, path),
+        omit: isDefinitionMap,
+      });
       return unwrapReferenceWrapper(node, rewritten);
     }
     const { $ref: _reference, ...rest } = node;
-    const siblings = mapSubschemas(rest, (child) => write(child, path));
+    const siblings = mapSubschemas(rest, {
+      schema: (child) => write(child, path),
+      omit: isDefinitionMap,
+    });
     const occurrences = path.filter((entry) => entry === reference).length;
     if (recursive.has(reference) && occurrences >= depth) {
       return withSiblings(terminal(schema, reference), siblings);

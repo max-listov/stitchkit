@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createConnection, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -292,6 +301,77 @@ describe('long-lived OS process sandbox', () => {
     }
   });
 
+  test('buildSeatbeltProfile fails closed on denyPaths that cannot be resolved and climbs only past absent entries', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'sk-sb-unresolvable-'));
+    try {
+      const workspace = join(root, 'ws');
+      const realState = join(root, 'real-state');
+      const linkState = join(root, 'link-state');
+      const loopA = join(root, 'loop-a');
+      const loopB = join(root, 'loop-b');
+      const dangling = join(root, 'dangling');
+      const regularFile = join(root, 'regular-file');
+      await mkdir(workspace, { recursive: true });
+      await mkdir(realState, { recursive: true });
+      await symlink(realState, linkState);
+      await symlink(loopB, loopA);
+      await symlink(loopA, loopB);
+      await symlink(join(root, 'nowhere'), dangling);
+      await writeFile(regularFile, 'file');
+
+      // A loop, a loop below the leaf, a dangling link and a path through a regular file: each
+      // would otherwise be denied only by its spelling.
+      for (const [denied, code] of [
+        [loopA, 'ELOOP'],
+        [join(loopA, 'api.sock'), 'ELOOP'],
+        [dangling, 'ENOENT'],
+        [join(regularFile, 'api.sock'), 'ENOTDIR'],
+      ] as const) {
+        let caught: unknown;
+        try {
+          buildSeatbeltProfile({
+            profile: 'workspace-strict',
+            workspace,
+            denyPaths: [denied],
+          });
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught, denied).toBeInstanceOf(SandboxError);
+        if (caught instanceof SandboxError) {
+          expect(caught.code).toBe('SANDBOX_UNAVAILABLE');
+          expect(caught.message).toContain(denied);
+          expect(caught.message).toContain(`(${code})`);
+        }
+      }
+
+      // Genuinely absent entries below a symlinked directory still resolve through the ancestor.
+      const absentViaLink = join(linkState, 'not-yet', 'api.sock');
+      const absentReal = join(await realpath(realState), 'not-yet', 'api.sock');
+      const profile = buildSeatbeltProfile({
+        profile: 'workspace-strict',
+        workspace,
+        denyPaths: [absentViaLink],
+      });
+      expect(profile).toContain(`(subpath "${absentViaLink}")`);
+      expect(profile).toContain(`(subpath "${absentReal}")`);
+
+      // The same resolution guards the Linux mask plan.
+      expect(() =>
+        buildLinuxBubblewrapArgs(
+          {
+            profile: 'workspace-strict',
+            workspace,
+            denyPaths: [join(regularFile, 'api.sock')],
+          },
+          { executable: '/bin/true', args: [], cwd: workspace, env: {} },
+        ),
+      ).toThrow(SandboxError);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   test('refuses symlink writableDirs and privateTmpDir that resolve into workspace under workspace-readonly, and cancels aborted probes promptly', async () => {
     const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-symlink-'));
     try {
@@ -444,7 +524,7 @@ describe('long-lived OS process sandbox', () => {
       const spaceB = join(root, 'space-b');
       const profileDir = join(root, 'profile');
       const controlDir = join(root, 'control');
-      const insideDenySock = join(spaceA, 'hidden.sock');
+      const deniedMountedSock = join(root, 'hidden.sock');
       const controlSock = join(controlDir, 'api.sock');
       const mcpSock = join(root, 'space-a-mcp.sock');
       const hiddenServer = createServer();
@@ -459,7 +539,7 @@ describe('long-lived OS process sandbox', () => {
         await mkdir(profileDir, { recursive: true });
         await mkdir(controlDir, { recursive: true });
         await writeFile(join(spaceB, 'secret.txt'), 'SIBLING_SECRET');
-        await listenUnixSocket(hiddenServer, insideDenySock);
+        await listenUnixSocket(hiddenServer, deniedMountedSock);
         await listenUnixSocket(controlServer, controlSock);
         await listenUnixSocket(mcpServer, mcpSock);
 
@@ -468,8 +548,8 @@ describe('long-lived OS process sandbox', () => {
           workspace: spaceA,
           writableDirs: [profileDir],
           readOnlyPaths: [dirname(process.execPath)],
-          denyPaths: [insideDenySock, controlSock],
-          unixSockets: [{ hostPath: mcpSock }],
+          denyPaths: [deniedMountedSock, controlSock],
+          unixSockets: [{ hostPath: mcpSock }, { hostPath: deniedMountedSock }],
           envAllowlist: ['ALLOWED_VAR', 'PATH'],
           homeDir: profileDir,
           network: 'deny',
@@ -505,7 +585,7 @@ describe('long-lived OS process sandbox', () => {
             checkScript,
             join(spaceB, 'secret.txt'),
             controlSock,
-            insideDenySock,
+            deniedMountedSock,
             mcpSock,
           ],
           cwd: spaceA,
@@ -578,7 +658,7 @@ describe('long-lived OS process sandbox', () => {
       }
     });
 
-    test('bind-mounts privateTmpDir, masks denyPaths under /bin, and falls back to workspace when cwd is outside mounted roots', async () => {
+    test('bind-mounts privateTmpDir, masks a denied system mount, and falls back to workspace when cwd is outside mounted roots', async () => {
       const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-tmp-'));
       const workspace = join(root, 'ws');
       const privateTmp = join(root, 'priv-tmp');
@@ -592,7 +672,7 @@ describe('long-lived OS process sandbox', () => {
           profile: 'workspace-readonly',
           workspace,
           privateTmpDir: privateTmp,
-          denyPaths: ['/bin/true'],
+          denyPaths: ['/etc/ld.so.cache'],
           network: 'deny',
         });
 
@@ -600,20 +680,30 @@ describe('long-lived OS process sandbox', () => {
           executable: '/bin/sh',
           args: [
             '-c',
-            'pwd && echo tmp-ok > "$TMPDIR/out.txt" && [ ! -s /bin/true ] && echo masked-ok',
+            'pwd && echo tmp-ok > "$TMPDIR/out.txt" && [ ! -s /etc/ld.so.cache ] && echo masked-ok',
           ],
           cwd: unmountedHostDir,
           env: { PATH: '/usr/bin:/bin' },
         });
-        const realBinTrue = await realpath('/bin/true');
         expect(wrapped.args).toContain('--bind');
         expect(wrapped.args).toContain(privateTmp);
-        expect(wrapped.args).toContain('/dev/null');
-        expect(wrapped.args).toContain(realBinTrue);
-        if (realBinTrue.startsWith('/usr/bin/')) {
-          expect(wrapped.args).toContain(join('/bin', realBinTrue.slice('/usr/bin/'.length)));
-        }
+        // The denied system mount is replaced by the mask, never bound and then covered.
+        const maskIdx = wrapped.args.indexOf('/etc/ld.so.cache');
+        expect(wrapped.args.slice(maskIdx - 2, maskIdx + 1)).toEqual([
+          '--ro-bind',
+          '/dev/null',
+          '/etc/ld.so.cache',
+        ]);
+        expect(wrapped.args.filter((arg) => arg === '/etc/ld.so.cache')).toHaveLength(1);
         expect(wrapped.cwd).toBe(workspace);
+        // A path strictly inside the mounted /usr (reached through the /bin symlink) is refused.
+        await expectSandboxUnavailable(() =>
+          createProcessSandbox({
+            profile: 'workspace-readonly',
+            workspace,
+            denyPaths: ['/bin/true'],
+          }).wrapCommand({ executable: '/bin/true', args: [], cwd: workspace, env: {} }),
+        );
 
         const res = await runWrapped(wrapped);
         expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
@@ -732,24 +822,54 @@ describe('long-lived OS process sandbox', () => {
       expect(['EACCES', 'EROFS', 'EPERM']).toContain(entry?.writeErr ?? '');
     };
 
+    const expectDenyRefused = async (
+      spec: Parameters<typeof createProcessSandbox>[0],
+      mountPath: string,
+    ) => {
+      let caught: unknown;
+      try {
+        await createProcessSandbox(spec).wrapCommand({
+          executable: '/bin/true',
+          args: [],
+          cwd: spec.workspace,
+          env: {},
+        });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(SandboxError);
+      if (caught instanceof SandboxError) {
+        expect(caught.code).toBe('SANDBOX_UNAVAILABLE');
+        expect(caught.message).toContain('cannot keep denyPath');
+        expect(caught.message).toContain(`mounted host directory "${mountPath}"`);
+      }
+    };
+
     test('masks denyPaths file specified via symlinked parent directory while keeping sibling files readable', async () => {
       const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-deny-link-parent-'));
       try {
+        const workspace = join(root, 'ws');
         const realParent = join(root, 'real-parent');
         const linkParent = join(root, 'link-parent');
+        await mkdir(workspace, { recursive: true });
         await mkdir(realParent, { recursive: true });
         await writeFile(join(realParent, 'secret.txt'), 'TOP-SECRET');
         await writeFile(join(realParent, 'public.txt'), 'PUBLIC-DATA');
         await symlink(realParent, linkParent);
 
+        // Both files are mounted on their own; lexically the deny names neither mount.
         const sandbox = createProcessSandbox({
           profile: 'workspace-strict',
-          workspace: realParent,
-          readOnlyPaths: [dirname(process.execPath)],
+          workspace,
+          readOnlyPaths: [
+            dirname(process.execPath),
+            join(realParent, 'secret.txt'),
+            join(realParent, 'public.txt'),
+          ],
           denyPaths: [join(linkParent, 'secret.txt')],
           network: 'deny',
         });
-        const report = await runBwrapProbe(sandbox, realParent, [
+        const report = await runBwrapProbe(sandbox, workspace, [
           ['secret', `rw:${join(realParent, 'secret.txt')}`],
           ['pub', `r:${join(realParent, 'public.txt')}`],
         ]);
@@ -766,25 +886,28 @@ describe('long-lived OS process sandbox', () => {
       try {
         const wsReal = join(root, 'ws-real');
         const wsLink = join(root, 'ws-link');
+        const tokenReal = join(root, 'token-real');
+        const tokenLink = join(root, 'token-link');
         await mkdir(wsReal, { recursive: true });
-        await writeFile(join(wsReal, 'secret.txt'), 'TOP-SECRET');
         await writeFile(join(wsReal, 'public.txt'), 'PUBLIC-DATA');
+        await writeFile(tokenReal, 'TOKEN-SECRET');
         await symlink(wsReal, wsLink);
+        await symlink(tokenReal, tokenLink);
 
         const sandbox = createProcessSandbox({
           profile: 'workspace-strict',
           workspace: wsLink,
-          readOnlyPaths: [dirname(process.execPath)],
-          denyPaths: [join(wsReal, 'secret.txt')],
+          readOnlyPaths: [dirname(process.execPath), tokenLink],
+          denyPaths: [tokenReal],
           network: 'deny',
         });
         const report = await runBwrapProbe(sandbox, wsLink, [
-          ['secret', `rw:${join(wsLink, 'secret.txt')}`],
+          ['token', `rw:${tokenLink}`],
           ['pub', `r:${join(wsLink, 'public.txt')}`],
         ]);
-        expectMaskedFile(report.secret);
+        expectMaskedFile(report.token);
         expect(report.pub?.read).toBe('PUBLIC-DATA');
-        expect(await readFile(join(wsReal, 'secret.txt'), 'utf8')).toBe('TOP-SECRET');
+        expect(await readFile(tokenReal, 'utf8')).toBe('TOKEN-SECRET');
       } finally {
         await rm(root, { recursive: true, force: true });
       }
@@ -794,26 +917,27 @@ describe('long-lived OS process sandbox', () => {
       const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-deny-link-dir-'));
       try {
         const dirWs = join(root, 'dir-ws');
-        const secretDir = join(dirWs, 'secret-dir');
-        const nestedDir = join(secretDir, 'nested');
-        const dirLink = join(dirWs, 'dir-link');
+        const vault = join(root, 'vault');
+        const vaultLink = join(root, 'vault-link');
+        const nestedDir = join(vault, 'nested');
         const unmountedSecret = join(root, 'unmounted.txt');
         const outsideLink = join(dirWs, 'outside-link');
+        await mkdir(dirWs, { recursive: true });
         await mkdir(nestedDir, { recursive: true });
-        await writeFile(join(secretDir, 'secret.txt'), 'DIR-SECRET');
+        await writeFile(join(vault, 'secret.txt'), 'DIR-SECRET');
         await writeFile(join(nestedDir, 'deep.txt'), 'DEEP-SECRET');
         await writeFile(join(dirWs, 'public.txt'), 'PUBLIC-DATA');
         await writeFile(unmountedSecret, 'UNMOUNTED-SECRET');
-        await symlink('secret-dir', dirLink);
+        await symlink('vault', vaultLink);
         await symlink(unmountedSecret, outsideLink);
 
         const sandbox = createProcessSandbox({
           profile: 'workspace-strict',
           workspace: dirWs,
-          readOnlyPaths: [dirname(process.execPath)],
+          readOnlyPaths: [dirname(process.execPath), vault],
           denyPaths: [
             join(nestedDir, 'deep.txt'),
-            dirLink,
+            vaultLink,
             outsideLink,
             join(root, 'genuinely-absent.txt'),
           ],
@@ -825,24 +949,165 @@ describe('long-lived OS process sandbox', () => {
           cwd: dirWs,
           env: { PATH: '/usr/bin:/bin' },
         });
-        const tmpfsIdx = wrapped.args.indexOf(secretDir);
-        expect(tmpfsIdx).toBeGreaterThan(0);
-        expect(wrapped.args[tmpfsIdx - 1]).toBe('--tmpfs');
+        const vaultIdx = wrapped.args.indexOf(vault);
+        expect(wrapped.args[vaultIdx - 1]).toBe('--tmpfs');
+        expect(wrapped.args.filter((arg) => arg === vault)).toHaveLength(1);
         expect(wrapped.args).not.toContain(join(nestedDir, 'deep.txt'));
         expect(wrapped.args).not.toContain(outsideLink);
 
         const report = await runBwrapProbe(sandbox, dirWs, [
-          ['direct', `r:${join(secretDir, 'secret.txt')}`],
-          ['viaLink', `r:${join(dirLink, 'secret.txt')}`],
+          ['direct', `r:${join(vault, 'secret.txt')}`],
           ['deep', `r:${join(nestedDir, 'deep.txt')}`],
           ['outside', `r:${outsideLink}`],
           ['pub', `r:${join(dirWs, 'public.txt')}`],
         ]);
         expect(report.direct?.readErr).toBe('ENOENT');
-        expect(report.viaLink?.readErr).toBe('ENOENT');
         expect(report.deep?.readErr).toBe('ENOENT');
         expect(report.outside?.readErr).toBe('ENOENT');
         expect(report.pub?.read).toBe('PUBLIC-DATA');
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    test('keeps denied mounts hidden from a long-lived process across host atomic renames and files created after start', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-deny-rename-'));
+      try {
+        const workspace = join(root, 'ws');
+        const vault = join(root, 'vault');
+        const tokenFile = join(root, 'token');
+        const publicDir = join(root, 'public');
+        const laterSock = join(root, 'control', 'later.sock');
+        await mkdir(workspace, { recursive: true });
+        await mkdir(vault, { recursive: true });
+        await mkdir(publicDir, { recursive: true });
+        await writeFile(join(vault, 'secret'), 'VAULT-SECRET-V1\n');
+        await writeFile(tokenFile, 'TOKEN-SECRET-V1\n');
+        await writeFile(join(publicDir, 'data'), 'PUBLIC-V1\n');
+
+        const sandbox = createProcessSandbox({
+          profile: 'workspace-strict',
+          workspace,
+          readOnlyPaths: [vault, tokenFile, publicDir],
+          denyPaths: [vault, tokenFile, laterSock],
+          network: 'deny',
+        });
+        const reads = [join(vault, 'secret'), join(vault, 'later'), tokenFile, laterSock];
+        const wrapped = await sandbox.wrapCommand({
+          executable: '/bin/sh',
+          args: [
+            '-c',
+            [
+              'echo started > started',
+              'while [ ! -e go ]; do sleep 0.05; done',
+              `cat "${join(publicDir, 'data')}"`,
+              'for f in "$@"; do cat "$f" 2>/dev/null || echo "denied"; done',
+              'echo done',
+            ].join('; '),
+            'sh',
+            ...reads,
+          ],
+          cwd: workspace,
+          env: { PATH: '/usr/bin:/bin' },
+        });
+        const running = runWrapped(wrapped);
+        const startedAt = Date.now();
+        while (!(await Bun.file(join(workspace, 'started')).exists())) {
+          if (Date.now() - startedAt > 10_000)
+            throw new Error('sandboxed process never started');
+          await Bun.sleep(20);
+        }
+        // Atomic replacement (write temp, rename over) and creation after start, on the host.
+        for (const [target, content] of [
+          [join(vault, 'secret'), 'VAULT-SECRET-V2\n'],
+          [tokenFile, 'TOKEN-SECRET-V2\n'],
+          [join(publicDir, 'data'), 'PUBLIC-V2\n'],
+        ] as const) {
+          await writeFile(`${target}.tmp`, content);
+          await rename(`${target}.tmp`, target);
+        }
+        await writeFile(join(vault, 'later'), 'VAULT-LATER-SECRET\n');
+        await mkdir(dirname(laterSock), { recursive: true });
+        await writeFile(laterSock, 'LATER-SOCK-SECRET\n');
+        await writeFile(join(workspace, 'go'), '');
+
+        const res = await running;
+        const stdout = new TextDecoder().decode(res.stdout);
+        expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
+        // Positive control: the process read after the host changes and sees a live mount.
+        expect(stdout).toContain('PUBLIC-V2');
+        expect(stdout).toContain('done');
+        expect(stdout).not.toContain('SECRET');
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    test('refuses denyPaths strictly inside a mounted directory, whether present at start or created later', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'sk-proc-sandbox-deny-inside-'));
+      try {
+        const workspace = join(root, 'ws');
+        const wsLink = join(root, 'ws-link');
+        const realParent = join(root, 'real-parent');
+        const linkParent = join(root, 'link-parent');
+        await mkdir(join(workspace, 'secret-dir'), { recursive: true });
+        await mkdir(realParent, { recursive: true });
+        await writeFile(join(workspace, 'secret'), 'SECRET');
+        await writeFile(join(realParent, 'secret.txt'), 'SECRET');
+        await symlink(workspace, wsLink);
+        await symlink(realParent, linkParent);
+        await symlink('secret-dir', join(workspace, 'dir-link'));
+
+        const refused: ReadonlyArray<
+          readonly [Parameters<typeof createProcessSandbox>[0], string]
+        > = [
+          // Present at start, absent, and absent below absent directories.
+          ...[
+            join(workspace, 'secret'),
+            join(workspace, 'later'),
+            join(workspace, 'not-yet', 'deeper', 'later'),
+          ].map((denied): readonly [Parameters<typeof createProcessSandbox>[0], string] => [
+            { profile: 'workspace-readonly', workspace, denyPaths: [denied] },
+            workspace,
+          ]),
+          // Symlinked spellings resolve before the check: none of them is lexically under a mount.
+          [
+            {
+              profile: 'workspace-strict',
+              workspace,
+              readOnlyPaths: [realParent],
+              denyPaths: [join(linkParent, 'secret.txt')],
+            },
+            realParent,
+          ],
+          [
+            {
+              profile: 'workspace-strict',
+              workspace: wsLink,
+              denyPaths: [join(workspace, 'secret')],
+            },
+            wsLink,
+          ],
+          [
+            {
+              profile: 'workspace-strict',
+              workspace,
+              denyPaths: [join(workspace, 'dir-link')],
+            },
+            workspace,
+          ],
+        ];
+        for (const [spec, mountPath] of refused) {
+          await expectDenyRefused(spec, mountPath);
+          expect(() =>
+            buildLinuxBubblewrapArgs(spec, {
+              executable: '/bin/true',
+              args: [],
+              cwd: spec.workspace,
+              env: {},
+            }),
+          ).toThrow(SandboxError);
+        }
       } finally {
         await rm(root, { recursive: true, force: true });
       }

@@ -2,10 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import {
-  deferredToolCatalog,
-  registerDeferredToolCatalog,
-} from '../src/agent-runtime/loop/deferred-tools-internal';
 import { createStepCallScheduler } from '../src/agent-runtime/loop/run-step-barriers';
 import {
   type AgentRuntimeEvent,
@@ -220,15 +216,11 @@ describe('step barriers', () => {
     expect(result.reason).toBe('policy_stop');
   });
 
-  test('wrapping keeps a deferred tool catalog, and a bound no step could meet is refused at creation', () => {
-    const search = defineAgentTool({ input: noInput, execute: async () => 'found' });
-    const tools: AgentToolSet = { search };
-    registerDeferredToolCatalog(tools, 'search', new Set(['hidden']));
+  test('a step bound counts calls, and a bound no step could meet is refused at creation', () => {
     const scheduler = createStepCallScheduler({ maxToolCallsPerStep: 2 });
     expect(scheduler.enter('search', {}).refused).toBe(false);
     expect(scheduler.enter('search', {}).refused).toBe(false);
     expect(scheduler.enter('search', {}).refused).toBe(true);
-    expect(deferredToolCatalog(tools, 'search')).toEqual(new Set(['hidden']));
     // A misspelt mode from configuration is refused, not read as `immediate`.
     const misspelt: AgentStepBarriers = JSON.parse('{"stepText":"after-tool"}');
     const badReasoningAction: AgentStepBarriers = JSON.parse('{"onMaxReasoningChars":"drop"}');

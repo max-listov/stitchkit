@@ -84,10 +84,6 @@ export function createAgentRunOperationLifecycle(config: AgentRunOperationLifecy
     checkpointStep(step: number): void {
       checkpointedStep = Math.max(checkpointedStep, step);
     },
-    /** Reset the durable step admission watermark when a failed attempt restarts from step 0. */
-    resetCheckpointStep(): void {
-      checkpointedStep = -1;
-    },
     startCompaction(operationId: string): Promise<void> {
       return record(
         AgentRunOperationSchema.parse({

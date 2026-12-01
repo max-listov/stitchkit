@@ -87,7 +87,11 @@ reconnect, create the coding profile from the new handle; old tools remain stopp
 host services. `{ allow: [{ origin, headers }] }` retains that isolation and
 allows HTTP through a Unix-socket gateway only. Origins are exact HTTP(S) origins,
 including scheme and port; no wildcard, redirect, arbitrary TCP or CONNECT tunnel
-is allowed. For HTTPS upstreams the **host** establishes TLS. Guests speak HTTP
+is allowed. An origin must be `https:`; plain `http:` is accepted only for a
+loopback host (`localhost`, `127.0.0.0/8`, `[::1]`), because the gateway would
+otherwise send the rule's headers and the guest's request in clear text. A policy
+naming any other `http:` origin is refused when it is parsed. For HTTPS upstreams
+the **host** establishes TLS. Guests speak HTTP
 over the socket with the upstream host in `Host`, for example:
 
 ```ts
@@ -119,6 +123,17 @@ state storage and other host sockets are not mounted. Each command gets ephemera
 `/tmp`; only `/workspace` persists. Runtime binaries and the configured state
 directory belong to the trusted host. See the
 [Bubblewrap security model](https://github.com/containers/bubblewrap#system-security).
+
+Every Linux launch — this backend, `createProcessSandbox` and its probe — runs
+Bubblewrap with `--unshare-user --disable-userns`: a sandboxed process cannot
+create a nested user namespace (`unshare -U` fails with `ENOSPC`), so it cannot
+regain capabilities there and remount its view of the filesystem. Software that
+needs its own user namespace inside the sandbox — a nested `bwrap`, a browser's
+namespace sandbox — does not run there. On a host where Bubblewrap cannot create
+a user namespace, or with a setuid `bwrap`, which does not support
+`--disable-userns`, `probeProcessSandbox` reports the sandbox unavailable
+(`createProcessSandbox` refuses with `SANDBOX_UNAVAILABLE`) and backend commands
+fail at launch; neither falls back to a sandbox without the lock.
 
 This is namespace isolation over the host kernel, not a VM. It does not impose
 memory, CPU, disk or process-count quotas. A host running mutually untrusted workloads
@@ -169,19 +184,43 @@ const driver = createCodexDriver({ wrapCommand: sandbox.wrapCommand });
   the platform is unsupported; there is no unsandboxed fallback.
 - **Symlink-safe `workspace-readonly` and `denyPaths`:** `ProcessSandboxSpecSchema` resolves
   symlinks via `realpathSync` so none of `writableDirs`, `privateTmpDir`, or `homeDir` can overlap
-  `workspace` through a symlink. Both Linux Bubblewrap and macOS Seatbelt resolve symlinks for
-  `denyPaths`: Linux maps each resolved target onto every host-backed mount (including symlinked
-  mounts, symlinked directories masked with `tmpfs`, and ancestor directories that cover descendant
-  mounts) and fails closed with `SandboxError('SANDBOX_UNAVAILABLE', ...)` on broken/dangling
-  symlinks or unresolvable symlink loops (`ELOOP`), while macOS emits deny rules for both the
-  lexical path and the symlink-resolved path (or deepest existing ancestor).
+  `workspace` through a symlink. Both Linux Bubblewrap and macOS Seatbelt resolve every path the
+  same way: through symlinks, or — only for an entry that does not exist yet — through its deepest
+  existing ancestor. A path that exists but cannot be resolved — a dangling symlink, a symlink loop
+  (`ELOOP`), a path through a regular file (`ENOTDIR`) or an unreadable directory (`EACCES`) —
+  fails closed with `SandboxError('SANDBOX_UNAVAILABLE', ...)` naming the path and the error code
+  on both platforms, rather than being matched by its spelling. Linux then compares each resolved
+  `denyPaths` target with every host-backed mount, including symlinked mounts, while macOS emits
+  deny rules for both the lexical path and the resolved path. On Linux the mount sources resolve
+  the same way when `denyPaths` are planned, because Bubblewrap follows a source when it starts:
+  an explicit mount through a dangling symlink or a regular file is refused, and a default
+  optional system mount (`/lib64`, `/etc/ssl`, `/etc/resolv.conf`, ...) that is absent or a
+  dangling symlink at plan time is planned as the path it would bind, so a covering deny masks it
+  even if it appears before start.
+- **What a Linux deny guarantees, and what it refuses:** a Bubblewrap mask is a mount, and a mount
+  sits on a directory entry. On a host directory that entry is replaced when the host renames a
+  file over it (the usual atomic update of a token or `.env`) and does not exist for a file created
+  after start, so a mask there would stop hiding the path while the sandboxed process keeps running.
+  Linux therefore accepts only denies it can hold for the process's whole lifetime:
+  - a deny that equals or contains a host-backed mount (`workspace`, `readOnlyPaths`,
+    `writableDirs`, `privateTmpDir`, a `unixSockets` entry, a system root) replaces that mount with
+    an empty `tmpfs` (directories) or `/dev/null` (files and sockets) — the host path is never
+    bound, so renames and new files under it stay invisible;
+  - a deny outside every mount needs no mask: nothing outside the mounts exists in the sandbox,
+    including files created there later;
+  - a deny strictly inside a mounted host directory — present at start or not — is refused with
+    `SANDBOX_UNAVAILABLE` naming the path and the mount. Keep such secrets out of mounted trees
+    (for example outside the workspace) or deny the whole mounted path.
+
+  macOS Seatbelt matches `denyPaths` by path on every access, so a path inside the workspace stays
+  denied across renames and later creation there; that placement is accepted on macOS and refused
+  on Linux.
 - **Platform read/write and IPC models differ:**
   - **Linux (`bwrap`):** mount-namespace allowlist — only mounted system roots, `workspace`,
     `readOnlyPaths`, `writableDirs`, `privateTmpDir`, `homeDir`, and `unixSockets` exist inside the
-    sandbox; unmounted host paths are absent, and `denyPaths` resolving into or above any
-    host-backed mount (including `/bin` and `/sbin`) are masked over `/dev/null` (for files and
-    sockets) or an empty `tmpfs` (for directories), while an isolated `tmpfs` `homeDir` is not
-    treated as host-backed. A `cwd` outside mounted roots (such as `driver.info()` /
+    sandbox; unmounted host paths are absent, and `denyPaths` equal to or above a host-backed
+    mount replace it as described above, while an isolated `tmpfs` `homeDir` is not treated as
+    host-backed. A `cwd` outside mounted roots (such as `driver.info()` /
     `driver.status()`) falls back to `workspace`.
   - **macOS (`sandbox-exec` Seatbelt, compiled by `buildSeatbeltProfile`):** default-deny writes
     with default-allow reads — writes are denied globally except `privateTmpDir`, `workspace`

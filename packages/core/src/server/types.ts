@@ -14,6 +14,7 @@ import type { HandlerContext, RuntimeContext } from '../contract/runtime-context
 import type { EndpointToolOptions, OperationToolOption } from '../contract/tool-options';
 import type { EndpointToolView } from '../contract/tool-view';
 import type { StitchLogger } from '../internal/logger';
+import type { ClientIpOptions } from '../internal/request';
 import type { PathParams } from '../internal/route-pattern';
 import type { HttpRequestObserver } from '../observability/audit';
 import type { ReleaseMarker } from '../release/marker';
@@ -358,8 +359,9 @@ export interface RawRouteContext<TServer = unknown> {
    */
   server?: TServer;
   /**
-   * Client IP — the real socket peer, or the `x-forwarded-for` client when
-   * `trustProxy` is set. Resolved by the framework; never spoofable by default.
+   * Client IP — the real socket peer, or, when that peer is a `trustProxy`
+   * proxy, the first untrusted `x-forwarded-for` hop from the right. Resolved
+   * by the framework; never spoofable by a client header.
    */
   ipAddress?: string;
 }
@@ -506,8 +508,8 @@ export interface HandlerConfig<TServer = unknown> {
   rawRoutes?: RawRoute<TServer>[];
   /**
    * Default JSON request-body ceiling in bytes. A per-route
-   * `EndpointDef.maxJsonBodyBytes` overrides it. Unset preserves the existing
-   * unbounded JSON-body behaviour.
+   * `EndpointDef.maxJsonBodyBytes` overrides it. Unset: 1 MiB — a larger body
+   * is refused with `400 BAD_REQUEST` before it is buffered or parsed.
    */
   maxJsonBodyBytes?: number;
   /**
@@ -551,12 +553,15 @@ export interface HandlerConfig<TServer = unknown> {
    */
   traceId?: (req: Request) => string | undefined;
   /**
-   * Trust the `x-forwarded-for` / `x-real-ip` headers for the client IP.
-   * These are client-controllable — enable only when the server runs behind a
-   * proxy that overwrites them. Default `false`: the IP a spoofable header
-   * carries never reaches `ctx.ipAddress`, a rate-limit key or an audit row.
+   * Read the client IP from `x-forwarded-for` behind proxies you run:
+   * `{ trustedPeer: (address) => boolean }` names them. The real socket peer
+   * must be a trusted proxy, and the header is walked right to left to the
+   * first untrusted address — the client's own left-hand entries are never
+   * believed. Unset (the default): the socket peer is `ctx.ipAddress`, and a
+   * spoofable header never reaches a rate-limit key or an audit row.
+   * See {@link ClientIpOptions.trustProxy}.
    */
-  trustProxy?: boolean;
+  trustProxy?: ClientIpOptions['trustProxy'];
 }
 
 /**

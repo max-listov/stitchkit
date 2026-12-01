@@ -871,7 +871,7 @@ call, over HTTP or a Unix socket alike:
 import { withContractIdentity } from 'stitchkit/server'
 createServer({ services: withContractIdentity(services) })
 
-// client
+// client (`stitchkit/http` exports the same function for React Native/Hermes)
 import { readContractIdentity } from 'stitchkit'
 const { client, server } = await readContractIdentity(contracts, config)
 if (server === undefined) {
@@ -1208,7 +1208,9 @@ character split across chunks is never torn. A line that crosses `maxLineBytes` 
 retains at most the limit, however long the line. With `finalLine: 'require-newline'`, a source
 that ends inside a line throws `StreamTruncatedLineError` (`lineBytes`) instead of yielding the
 fragment as a value — the right policy for a socket or a child process, where a missing newline
-means the writer died. Both errors extend the `RangeError` / `SyntaxError` they replace.
+means the writer died. Both errors extend the `RangeError` / `SyntaxError` they replace, and
+both are exported from `stitchkit` and `stitchkit/http`, so a React Native client checks a contract
+stream's failure without importing the root entry.
 
 ## Reading a body up to a byte limit
 

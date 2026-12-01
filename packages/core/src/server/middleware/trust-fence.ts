@@ -192,6 +192,10 @@ function comparablePort(port: string | null): string | null {
  * `ctx.ipAddress` — not for the fence, which compares authorities. An empty
  * string is what `extractIp` returns when the runtime could not tell it, and
  * "not known" is answered `false` here: an unknown peer is not a local one.
+ *
+ * Behind a reverse proxy on the same host the socket peer of **every** request is
+ * loopback. Without `trustProxy` resolving the visitor from `x-forwarded-for`,
+ * a rule built on this admits the whole internet through that proxy.
  */
 export function isLoopbackAddress(address: string): boolean {
   if (address === '') return false;

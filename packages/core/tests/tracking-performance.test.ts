@@ -479,6 +479,27 @@ describe('redaction', () => {
     ['/a?code=abc&amp;state=def', '/a?code=[masked]&amp;state=[masked]'],
     ['/docs/token:abc', '/docs/token:abc'],
     ['/plain/path', '/plain/path'],
+    // Names and shapes from the shared rule, which this list did not know before.
+    ['/a?newpassword=x&accesstoken=y', '/a?newpassword=[masked]&accesstoken=[masked]'],
+    [
+      '/a?passphrase=x&session=y&key=z',
+      '/a?passphrase=[masked]&session=[masked]&key=[masked]',
+    ],
+    [
+      '/a?ref=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln&utm_source=mail',
+      '/a?ref=[masked]&utm_source=mail',
+    ],
+    [`/a?note=${['sk', 'proj', 'A'.repeat(24)].join('-')}`, '/a?note=[masked]'],
+    ['Authorization: Basic dXNlcjpwYXNz', 'Authorization: [masked] [masked]'],
+    [
+      ['postgres://app', 'pw-1@db/app'].join(':'),
+      ['postgres://app', '[masked]@db/app'].join(':'),
+    ],
+    // Described, not held: a login timestamp, a method name, a token count.
+    [
+      '/a?auth_date=1&authMethod=google&maxTokens=5',
+      '/a?auth_date=1&authMethod=google&maxTokens=5',
+    ],
   ])('%s', (input, expected) => {
     expect(redactTrackingText(input)).toBe(expected);
   });

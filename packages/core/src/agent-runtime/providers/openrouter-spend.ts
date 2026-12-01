@@ -5,17 +5,11 @@ import { openAiCompatibleUsage, type SpendFactsReader } from '../../spend/facts'
 import type { SpendProvider } from '../../spend/gateway';
 import type { SpendReconciler } from '../../spend/reconcile';
 import type { SpendFacts, SpendRecord } from '../../spend/schemas';
-import {
-  nonEmptyTrimmed,
-  type OpenRouterCatalogFetch,
-  OpenRouterHttpError,
-  openRouterJson,
-  withOpenRouterTimeout,
-} from './openrouter-models';
-import { resolveOpenRouterUrl, validateOpenRouterBaseUrl } from './openrouter-url';
-
-const Count = z.int().nonnegative();
-const NonNegativeFinite = z.number().nonnegative();
+import { type OpenRouterFetch, openRouterRequestJson } from './openrouter-http';
+import { nonEmptyTrimmed } from './openrouter-models';
+import { validateOpenRouterBaseUrl } from './openrouter-url';
+import { AgentProviderError } from './provider-failure';
+import { NonNegativeInt, NonNegativeNum } from './provider-usage';
 
 function readOptional<T>(schema: z.ZodType<T>, value: unknown): T | undefined {
   if (value === undefined || value === null) return undefined;
@@ -42,15 +36,19 @@ const openRouterSpendFacts: SpendFactsReader = {
       usage && isRecord(usage.input_tokens_details) ? usage.input_tokens_details : undefined;
     const outputDetails =
       usage && isRecord(usage.output_tokens_details) ? usage.output_tokens_details : undefined;
-    const inputTokens = restBase.inputTokens ?? readOptional(Count, usage?.input_tokens);
-    const outputTokens = restBase.outputTokens ?? readOptional(Count, usage?.output_tokens);
+    const inputTokens =
+      restBase.inputTokens ?? readOptional(NonNegativeInt, usage?.input_tokens);
+    const outputTokens =
+      restBase.outputTokens ?? readOptional(NonNegativeInt, usage?.output_tokens);
     const cacheReadTokens =
-      restBase.cacheReadTokens ?? readOptional(Count, inputDetails?.cached_tokens);
+      restBase.cacheReadTokens ?? readOptional(NonNegativeInt, inputDetails?.cached_tokens);
     const cacheWriteTokens =
-      restBase.cacheWriteTokens ?? readOptional(Count, inputDetails?.cache_write_tokens);
+      restBase.cacheWriteTokens ??
+      readOptional(NonNegativeInt, inputDetails?.cache_write_tokens);
     const reasoningTokens =
-      restBase.reasoningTokens ?? readOptional(Count, outputDetails?.reasoning_tokens);
-    const seconds = readOptional(NonNegativeFinite, usage?.seconds);
+      restBase.reasoningTokens ??
+      readOptional(NonNegativeInt, outputDetails?.reasoning_tokens);
+    const seconds = readOptional(NonNegativeNum, usage?.seconds);
     return {
       ...restBase,
       ...(generationId !== undefined && { providerRequestId: generationId }),
@@ -83,12 +81,12 @@ export function openRouterSpendProvider(options: {
 const GenerationSchema = z.object({
   data: z
     .object({
-      total_cost: z.number().nonnegative().nullish(),
+      total_cost: NonNegativeNum.nullish(),
       provider_name: z.string().min(1).nullish(),
       model: z.string().min(1).nullish(),
-      native_tokens_prompt: z.int().nonnegative().nullish(),
-      native_tokens_completion: z.int().nonnegative().nullish(),
-      native_tokens_reasoning: z.int().nonnegative().nullish(),
+      native_tokens_prompt: NonNegativeInt.nullish(),
+      native_tokens_completion: NonNegativeInt.nullish(),
+      native_tokens_reasoning: NonNegativeInt.nullish(),
     })
     .loose(),
 });
@@ -106,29 +104,34 @@ export function createOpenRouterSpendReconciler(options: {
   apiKey: string | ((record: SpendRecord) => string | Promise<string>);
   /** Optional OpenRouter API root override (defaults to `OPENROUTER_API_BASE_URL`). */
   baseUrl?: string;
-  fetcher?: OpenRouterCatalogFetch;
+  fetch?: OpenRouterFetch;
   timeoutMs?: number;
 }): SpendReconciler {
-  const fetcher = options.fetcher ?? fetch;
   const timeoutMs = options.timeoutMs ?? 10_000;
   assertTimerMs('timeoutMs', timeoutMs);
   validateOpenRouterBaseUrl(options.baseUrl);
   return async (record) => {
     const id = record.receipt?.facts.providerRequestId;
     if (id === undefined) return { costStatus: 'unknown', failureCode: 'no-generation-id' };
-    const url = resolveOpenRouterUrl(options.baseUrl, '/generation', { id });
-    let body: unknown;
+    let data: z.infer<typeof GenerationSchema>['data'];
     try {
       const apiKey =
         typeof options.apiKey === 'string' ? options.apiKey : await options.apiKey(record);
-      body = await withOpenRouterTimeout(timeoutMs, undefined, (signal) =>
-        openRouterJson({ fetcher, url, apiKey, signal, maxBytes: 1024 * 1024 }),
-      );
+      const response = await openRouterRequestJson({
+        path: '/generation',
+        query: { id },
+        schema: GenerationSchema,
+        apiKey,
+        timeoutMs,
+        maxResponseBytes: 1024 * 1024,
+        ...(options.baseUrl !== undefined && { baseUrl: options.baseUrl }),
+        ...(options.fetch !== undefined && { fetch: options.fetch }),
+      });
+      data = response.data.data;
     } catch (error) {
-      if (error instanceof OpenRouterHttpError && error.status === 404) return undefined;
+      if (error instanceof AgentProviderError && error.statusCode === 404) return undefined;
       throw error;
     }
-    const { data } = GenerationSchema.parse(body);
     if (data.total_cost == null) return undefined;
     return {
       costStatus: 'reported',

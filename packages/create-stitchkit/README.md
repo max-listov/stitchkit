@@ -1,11 +1,16 @@
 # create-stitchkit
 
-Create the canonical StitchKit application:
+Create the canonical StitchKit application. Before you start it needs
+**Bun ≥ 1.4**, a reachable **PostgreSQL** server (the project owns its schema,
+never the database process) and **PM2** on `PATH` (`bun add --global pm2`):
+`bun run dev` runs the two roles under PM2, `bun run dev:logs` follows them and
+`bun run dev:stop` removes them — only this project's processes.
 
 ```bash
 bun create stitchkit my-app
 cd my-app
-# Point DATABASE_URL in .env at your PostgreSQL database.
+bun run env:ensure   # writes .env from .env.example
+# Replace USER:PASSWORD in DATABASE_URL in .env with your PostgreSQL role.
 bun run dev
 ```
 

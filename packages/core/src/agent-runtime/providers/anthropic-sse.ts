@@ -1,3 +1,4 @@
+import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 import {
   mapAnthropicStopReason,
@@ -36,17 +37,18 @@ function mergeRawUsage(target: Record<string, unknown>, incoming: unknown): void
   for (const [key, value] of Object.entries(incoming)) {
     if (value === undefined || value === null) continue;
     if (isRecord(value)) {
-      const existing = target[key];
+      const existing = Object.hasOwn(target, key) ? target[key] : undefined;
       const mergedNested: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
       for (const [nestedKey, nestedValue] of Object.entries(value)) {
         if (nestedValue !== undefined && nestedValue !== null) {
-          mergedNested[nestedKey] = nestedValue;
+          setOwnMember(mergedNested, nestedKey, nestedValue);
         }
       }
-      target[key] = mergedNested;
+      setOwnMember(target, key, mergedNested);
       continue;
     }
-    target[key] = value;
+    // Usage keys are the provider's: `__proto__` is a field, not the prototype.
+    setOwnMember(target, key, value);
   }
 }
 

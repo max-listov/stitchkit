@@ -2,7 +2,7 @@
  * Cross-UID and pinned-owner coverage for `createUnixClientTransport`:
  * - eager validation of `expectedOwnerUid` (including `0`, negative, float, > uint32)
  * - same-UID default unchanged, mismatched `expectedOwnerUid` refused on both Bun and Node
- * - live Linux cross-UID test (UID 65534 connecting to root-owned `0750` dir + `0660` socket)
+ * - live Linux cross-UID test (`nobody` connecting to root-owned `0750` dir + `0660` socket)
  *   verifying HTTP 200 on both Bun and Node paths, plus OS access refusals (`0700` dir ->
  *   `UNIX_TARGET_REFUSED`, `0600` socket -> `UNIX_CONNECT_FAILED`), group-writable dir refusal,
  *   and symlinked socket refusal.
@@ -24,6 +24,7 @@ import { join } from 'node:path';
 import { createUnixClientTransport } from '../src/entrypoints/server';
 import * as unixClientBun from '../src/server/unix-client-bun';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
+import { UNPRIVILEGED_ID } from './support/unprivileged';
 
 reapAfterEachTest();
 
@@ -123,7 +124,7 @@ describe('createUnixClientTransport expectedOwnerUid', () => {
       chmodSync(extRoot, 0o755);
       const sockDir = join(extRoot, 'svc');
       mkdirSync(sockDir);
-      chownSync(sockDir, 0, 65534);
+      chownSync(sockDir, 0, UNPRIVILEGED_ID);
       chmodSync(sockDir, 0o750);
       const socketPath = join(sockDir, 'api.sock');
 
@@ -133,7 +134,7 @@ describe('createUnixClientTransport expectedOwnerUid', () => {
       });
       servers.push(server);
       await listen(server, socketPath);
-      chownSync(socketPath, 0, 65534);
+      chownSync(socketPath, 0, UNPRIVILEGED_ID);
       chmodSync(socketPath, 0o660);
 
       const built = await Bun.build({
@@ -183,8 +184,8 @@ try {
         new Promise((resolve, reject) => {
           const runtime = mode === 'node' ? 'node' : process.execPath;
           const child = spawn(runtime, [probePath, target, expected], {
-            uid: 65534,
-            gid: 65534,
+            uid: UNPRIVILEGED_ID,
+            gid: UNPRIVILEGED_ID,
             stdio: ['ignore', 'pipe', 'pipe'],
           });
           trackProcess(child.pid);

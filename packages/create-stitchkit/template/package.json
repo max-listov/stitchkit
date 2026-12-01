@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "catalog": {
-    "stitchkit": "^0.134.0"
+    "stitchkit": "^0.135.1"
   },
   "overrides": {
     "@playwright/test": "1.65.1",
@@ -17,10 +17,12 @@
   },
   "scripts": {
     "dev": "bun scripts/dev.ts",
+    "dev:logs": "bun scripts/dev.ts logs",
+    "dev:stop": "bun scripts/dev.ts stop",
     "check": "bun run db:generate && bun run check:authored && bun run check:guides && bun x tsc -p tsconfig.json --noEmit && bun run --filter '*' check",
     "check:authored": "bun scripts/check-authored.ts",
     "check:guides": "bun scripts/guide-paths.ts",
-    "test": "bun test scripts && bun run --filter '*' test",
+    "test": "bun test ./scripts ./packages",
     "build": "bun scripts/build-inputs.ts && bun run db:generate && bun --filter @app/backend build && bun --filter @app/frontend build && bun scripts/build-stamp.ts",
     "start:api": "bun --filter @app/backend start",
     "start:web": "bun --filter @app/frontend start",
@@ -49,13 +51,13 @@
   "devDependencies": {
     "@app/config": "workspace:*",
     "@app/shared": "workspace:*",
-    "@axe-core/playwright": "^4.14.0",
-    "@biomejs/biome": "2.6.8",
+    "@axe-core/playwright": "^4.14.1",
+    "@biomejs/biome": "2.6.9",
     "@modelcontextprotocol/client": "^2.4.0",
     "@playwright/test": "^1.65.1",
     "@types/bun": "^1.4.5",
-    "@types/node": "^26.6.6",
-    "oxc-parser": "^0.159.0",
+    "@types/node": "^26.6.11",
+    "oxc-parser": "^0.160.0",
     "socket.io-client": "^4.8.4",
     "stitchkit": "catalog:",
     "typescript": "^7.0.2",

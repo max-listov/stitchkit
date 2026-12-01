@@ -260,7 +260,7 @@ describe('the catalog snapshot', () => {
     };
     const snapshot = await loadOpenRouterCatalogSnapshot({
       apiKey: 'k',
-      fetcher,
+      fetch: fetcher,
       endpointsFor: ['author/model'],
       now: () => new Date('2026-11-24T00:00:00.000Z'),
     });
@@ -285,7 +285,7 @@ describe('the catalog snapshot', () => {
     };
     for (const id of ['author/../x', 'author/model?x=1', 'nope', 'a/b#c'])
       await expect(
-        fetchOpenRouterModelEndpoints(id, { apiKey: 'k', fetcher }),
+        fetchOpenRouterModelEndpoints(id, { apiKey: 'k', fetch: fetcher }),
       ).rejects.toThrow(TypeError);
     expect(called).toBe(0);
   });
@@ -293,10 +293,15 @@ describe('the catalog snapshot', () => {
   test('bounds the response body and the concurrency', async () => {
     const fetcher = async () => Response.json({ data: [], padding: 'x'.repeat(4096) });
     await expect(
-      loadOpenRouterCatalogSnapshot({ apiKey: 'k', fetcher, maxResponseBytes: 1024 }),
-    ).rejects.toThrow(RangeError);
+      loadOpenRouterCatalogSnapshot({ apiKey: 'k', fetch: fetcher, maxResponseBytes: 1024 }),
+    ).rejects.toThrow(
+      expect.objectContaining({
+        name: 'AgentProviderError',
+        message: 'OpenRouter JSON response exceeded 1024 byte limit',
+      }),
+    );
     await expect(
-      loadOpenRouterCatalogSnapshot({ apiKey: 'k', fetcher, concurrency: 17 }),
+      loadOpenRouterCatalogSnapshot({ apiKey: 'k', fetch: fetcher, concurrency: 17 }),
     ).rejects.toThrow('concurrency must be an integer from 1 to 16');
   });
 });
@@ -428,7 +433,7 @@ describe('spend', () => {
     ]);
     const reconcile = createOpenRouterSpendReconciler({
       apiKey: 'k',
-      fetcher: async (url) =>
+      fetch: async (url) =>
         answers.get(url.searchParams.get('id') ?? '') ?? new Response('{}', { status: 500 }),
     });
     const record = (providerRequestId?: string) => ({
@@ -589,7 +594,7 @@ describe('options of the provider and the snapshot', () => {
     };
     const snapshot = await loadOpenRouterCatalogSnapshot({
       apiKey: 'secret-key',
-      fetcher,
+      fetch: fetcher,
       endpointsFor: ['a/one', 'a/two', 'a/three', 'a/four', 'a/five'],
       concurrency: 2,
       now: () => new Date('2026-11-24T03:00:00.000Z'),
@@ -611,12 +616,12 @@ describe('options of the provider and the snapshot', () => {
     await expect(
       loadOpenRouterCatalogSnapshot({
         apiKey: 'k',
-        fetcher: hanging,
+        fetch: hanging,
         signal: controller.signal,
       }),
     ).rejects.toThrow('shutting down');
     await expect(
-      loadOpenRouterCatalogSnapshot({ apiKey: 'k', fetcher: hanging, timeoutMs: 20 }),
+      loadOpenRouterCatalogSnapshot({ apiKey: 'k', fetch: hanging, timeoutMs: 20 }),
     ).rejects.toThrow();
   });
 });
@@ -704,7 +709,7 @@ describe('review findings', () => {
           });
     const snapshot = await loadOpenRouterCatalogSnapshot({
       apiKey: 'k',
-      fetcher,
+      fetch: fetcher,
       endpointsFor: ['a/request'],
     });
     expect(snapshot.models[0]).toMatchObject({
@@ -733,7 +738,7 @@ describe('review findings', () => {
     await expect(
       loadOpenRouterCatalogSnapshot({
         apiKey: 'k',
-        fetcher,
+        fetch: fetcher,
         concurrency: 3,
         endpointsFor: Array.from({ length: 10 }, (_, i) => `a/m${i}`),
       }),
@@ -785,7 +790,7 @@ describe('review findings', () => {
     const keys: (string | null)[] = [];
     const reconcile = createOpenRouterSpendReconciler({
       apiKey: (record) => `key-of-${record.attempt.attribution.scope}`,
-      fetcher: async (_url, init) => {
+      fetch: async (_url, init) => {
         keys.push(new Headers(init?.headers).get('authorization'));
         return Response.json({ data: { total_cost: 0.1, native_tokens_reasoning: 7 } });
       },
@@ -811,7 +816,7 @@ describe('review findings', () => {
     const slow = createOpenRouterSpendReconciler({
       apiKey: 'k',
       timeoutMs: 20,
-      fetcher: (_url, init) =>
+      fetch: (_url, init) =>
         new Promise((_resolve, reject) =>
           init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
         ),
@@ -824,7 +829,7 @@ describe('review findings', () => {
       url.pathname.endsWith('/models')
         ? Response.json(models)
         : Response.json({ data: [], meta: { as_of: '2026-11-24T00:00:00.000Z' } });
-    const catalog = await openRouterModelCatalog({ apiKey: 'k', fetcher }).load();
+    const catalog = await openRouterModelCatalog({ apiKey: 'k', fetch: fetcher }).load();
     expect(
       catalog.models.find((model) => model.id === 'author/unpriced')?.price,
     ).toBeUndefined();

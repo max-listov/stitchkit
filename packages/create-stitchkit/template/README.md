@@ -41,7 +41,22 @@ create the shadow database`. Grant `CREATEDB` to the development role, or point
 Prisma at a shadow database you create yourself.
 
 The command validates the environment, generates the Prisma client, applies any
-database migrations you add and launches:
+database migrations you add and starts the two roles under PM2 as
+`<slug>-api-dev` and `<slug>-web-dev`. It prints only its own processes, and
+returns once both answer; the roles keep running with `--watch`. PM2 is one
+daemon shared with every other project on the machine, so these two commands
+address this application's processes by name and nothing else:
+
+```bash
+bun run dev:logs   # follow both roles' output
+bun run dev:stop   # remove both roles from PM2
+```
+
+`dev` reads only the variables the application declares: the
+`ACCEPTANCE_DATABASE_URL` placeholder belongs to `acceptance:local` and can stay
+until you run that gate.
+
+Once running:
 
 - Web: <http://localhost:3210>
 - UI catalogue: <http://localhost:3210/en/ui>

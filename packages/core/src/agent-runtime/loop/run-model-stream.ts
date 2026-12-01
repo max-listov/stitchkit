@@ -1,5 +1,5 @@
 import type { AgentToolSet } from '../../tools/agent-tools';
-import type { AgentModelStream } from '../providers/models-driver';
+import type { AgentModelStream, AgentModelStreamPart } from '../providers/models-driver';
 import type { AgentUsage } from '../schemas';
 import { statedUsage, unknownUsage } from '../schemas-usage-state';
 import { ownedProviderStream } from './owned-provider-stream';
@@ -25,6 +25,8 @@ export async function consumeModelStepStream<CONTEXT, TOOLS extends AgentToolSet
   isDraining: () => boolean;
   onErrorPart: (error: unknown) => Promise<boolean>;
   onAbandonedUsage?: (usage: AgentUsage) => void;
+  /** Sees every provider part before it is consumed (a retry asks whether a tool has acted). */
+  onProviderPart?: (part: AgentModelStreamPart) => void;
   abortStepStream: () => void;
   modelStream: AgentModelStream;
   emit: (event: AgentLoopEvent) => Promise<void>;
@@ -43,6 +45,7 @@ export async function consumeModelStepStream<CONTEXT, TOOLS extends AgentToolSet
       },
     })) {
       idleDeadline.touch();
+      input.onProviderPart?.(part);
       if (input.isDraining()) {
         if (part.type === 'finish') {
           const fallbackId =

@@ -8,5 +8,5 @@
 export {
   type FromAiSdkModelOptions,
   fromAiSdkModel,
-  fromAiSdkTools,
 } from '../../agent-runtime/providers/ai-sdk';
+export { fromAiSdkTools } from '../../agent-runtime/providers/ai-sdk-tools';

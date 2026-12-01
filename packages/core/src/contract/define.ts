@@ -176,7 +176,7 @@ interface EndpointDefBase extends EndpointRouteBase {
   multipart?: MultipartDescriptor;
   /**
    * Per-route ceiling in bytes for a JSON request body. Overrides the server's
-   * `maxJsonBodyBytes`; without either, JSON body size is unchanged/unbounded.
+   * `maxJsonBodyBytes`; without either, the ceiling is 1 MiB.
    * Enforced while streaming, before the complete body is buffered.
    */
   maxJsonBodyBytes?: number;
@@ -403,15 +403,14 @@ export interface ContractDef<
  * the HTTP routes, the MCP and agent tools, and the typed client. Throws at
  * definition time on a duplicate `tool.name`.
  */
-export function defineContract<const T extends Record<string, EndpointDef>>(
-  meta: { prefix: string; meta?: Record<string, unknown> },
-  endpoints: T,
-): ContractDef<T, 'public'>;
+// One signature, not an overload per scope form: with two, a mistake inside an endpoint was
+// reported against the last overload — "Property 'scope' is missing" for a missing `desc`.
+// Omitted, `scope` infers nothing and the contract's scope is the default `'public'`.
 export function defineContract<
-  TScope extends string,
   const T extends Record<string, EndpointDef>,
+  TScope extends string = 'public',
 >(
-  meta: { prefix: string; scope: TScope; meta?: Record<string, unknown> },
+  meta: { prefix: string; scope?: TScope; meta?: Record<string, unknown> },
   endpoints: T,
 ): ContractDef<T, TScope>;
 export function defineContract(
@@ -431,7 +430,11 @@ export function defineContract(
     assertEndpointEffect(meta.prefix, key, ep);
     assertEndpointRefusals(`Contract "${meta.prefix}": endpoint "${key}"`, ep.refuses);
     // `desc` is the description a model reads to decide whether to call the
-    // tool — an empty one passes the type check but ships an unusable tool.
+    // tool. A contract built in JavaScript or at runtime can omit it entirely,
+    // and an empty one passes the type check but ships an unusable tool.
+    if (typeof ep.desc !== 'string') {
+      throw new Error(`Contract "${meta.prefix}": endpoint "${key}" requires desc`);
+    }
     if (ep.desc.trim() === '') {
       throw new Error(`Contract "${meta.prefix}": endpoint "${key}" has an empty desc`);
     }

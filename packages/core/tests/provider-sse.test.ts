@@ -276,7 +276,7 @@ describe('provider-http: error body prefix, header redaction, joinProviderUrl, a
         headers: {},
         body: {},
         signal: new AbortController().signal,
-        fetcher: async () => new Response(bigBody, { status: 502 }),
+        fetch: async () => new Response(bigBody, { status: 502 }),
         parseError: (_parsed, rawText) => ({ message: rawText }),
         maxErrorBytes: 256,
       });
@@ -347,7 +347,7 @@ describe('provider-http: error body prefix, header redaction, joinProviderUrl, a
       headers: {},
       body: {},
       signal: controller.signal,
-      fetcher: async () =>
+      fetch: async () =>
         new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
       parseError: (_p, raw) => ({ message: raw }),
     });
@@ -374,7 +374,7 @@ describe('provider-http: error body prefix, header redaction, joinProviderUrl, a
       headers: {},
       body: {},
       signal: controller.signal,
-      fetcher: async () =>
+      fetch: async () =>
         new Response(stallingHtml, {
           status: 200,
           headers: { 'content-type': 'text/html' },

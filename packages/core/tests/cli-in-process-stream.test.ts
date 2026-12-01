@@ -316,6 +316,33 @@ describe('a batch resumes instead of repeating', () => {
     expect(answers(retry.out)[0]?.ok).toBe(true);
   });
 
+  test('an id that names an Object.prototype member runs once, then replays', async () => {
+    // The record is keyed by the line's id, and an id is the producer's free
+    // string: an inherited member read as a record refused a never-run line as
+    // a CONFLICT, and an id `__proto__` was written as the prototype and lost.
+    const checkpoint = join(scratch(), 'batch.json');
+    const ids = ['toString', 'constructor', '__proto__'];
+    const lines = ids
+      .map((id) => JSON.stringify({ id, command: 'create_item', args: { title: `t-${id}` } }))
+      .join('\n');
+    const before = created;
+
+    const first = await runCli(['batch', '--checkpoint', checkpoint], lines);
+    const second = await runCli(['batch', '--checkpoint', checkpoint], lines);
+
+    expect(answers(first.out).map((answer) => [answer.id, answer.ok])).toEqual(
+      ids.map((id) => [id, true]),
+    );
+    expect(answers(second.out).map((answer) => [answer.id, answer.replayed])).toEqual(
+      ids.map((id) => [id, true]),
+    );
+    expect(created).toBe(before + ids.length);
+    const recorded: unknown = JSON.parse(readFileSync(checkpoint, 'utf8'));
+    expect(Object.keys((recorded as { entries: Record<string, unknown> }).entries)).toEqual(
+      ids,
+    );
+  });
+
   test('an unreadable checkpoint starts a new one rather than refusing to run', async () => {
     const checkpoint = join(scratch(), 'batch.json');
     writeFileSync(checkpoint, 'not json');
@@ -324,6 +351,34 @@ describe('a batch resumes instead of repeating', () => {
       JSON.stringify({ id: 'a', command: 'create_item', args: { title: 'fresh' } }),
     );
     expect(answers(out)[0]?.ok).toBe(true);
+  });
+
+  test('a recorded line whose answer is unreadable is refused, not replayed as a shapeless answer', async () => {
+    // The digest still matches, so the operation did run: running it again
+    // would repeat its effect. Replaying the damaged record answered with no
+    // `ok` and no `exitCode` — a line a consumer reads as neither done nor failed.
+    const checkpoint = join(scratch(), 'batch.json');
+    const line = JSON.stringify({ id: 'a', command: 'create_item', args: { title: 'once' } });
+    await runCli(['batch', '--checkpoint', checkpoint], line);
+    const recorded: unknown = JSON.parse(readFileSync(checkpoint, 'utf8'));
+    const entries = z
+      .object({ entries: z.record(z.string(), z.object({ digest: z.string() })) })
+      .parse(recorded).entries;
+    writeFileSync(
+      checkpoint,
+      JSON.stringify({ entries: { a: { digest: entries.a?.digest, answer: { data: 'x' } } } }),
+    );
+    const before = created;
+
+    const { out } = await runCli(['batch', '--checkpoint', checkpoint], line);
+
+    expect(created).toBe(before);
+    expect(answers(out)[0]).toMatchObject({
+      id: 'a',
+      ok: false,
+      exitCode: 2,
+      error: { code: 'CONFLICT' },
+    });
   });
 });
 

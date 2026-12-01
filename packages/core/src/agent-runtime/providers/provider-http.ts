@@ -1,4 +1,5 @@
 import { concatChunks, readBoundedChunks, readBoundedText } from '../../internal/bounded-body';
+import { isSecretKeyName, maskSecretShapes } from '../../internal/secret-shapes';
 import { isRecord } from '../../internal/typed';
 import { AgentProviderError, type AgentProviderFailureReason } from './provider-failure';
 
@@ -52,32 +53,20 @@ function stripControlChars(raw: string): string {
 }
 
 /**
- * Redact bearer tokens, API keys, URL query strings/credentials, and control
+ * Redact credentials — every shape `maskSecretShapes` knows, read as untrusted
+ * text: bearer and basic values, provider keys, JWTs, secret-named assignments
+ * (plain or JSON), URL userinfo, query strings and fragments — and control
  * characters before storing or returning provider error text (I12/I13).
  */
 export function redactProviderFailureText(
   raw: string,
   maxChars = MAX_ERROR_MESSAGE_CHARS,
 ): string {
-  const cleaned = stripControlChars(raw)
-    // Redact Bearer/Basic authorization values
-    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/giu, '$1 [REDACTED]')
-    // Redact common API key prefixes (sk-*, sk-ant-*, sk-or-*)
-    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/gu, '[REDACTED_KEY]')
-    // Redact key/token/secret assignments
-    .replace(
-      /\b(api[_-]?key|access[_-]?token|auth[_-]?token|authorization|secret)\s*[:=]\s*["']?[^\s"',}]+/giu,
-      '$1=[REDACTED]',
-    )
-    // Strip credentials, query strings, and fragments from URLs
-    .replace(
-      /(https?:\/\/)([^/\s@]+@)?([^\s/?#]+)([^\s]*)/giu,
-      (_m, proto: string, _creds, host: string, rest: string) => {
-        const pathOnly = rest.split(/[?#]/u)[0] ?? '';
-        return `${proto}${host}${pathOnly}`;
-      },
-    )
-    .trim();
+  const cleaned = maskSecretShapes(stripControlChars(raw), {
+    mask: '[REDACTED]',
+    isSecretName: isSecretKeyName,
+    untrusted: true,
+  }).trim();
   return truncateSurrogateSafe(cleaned, maxChars);
 }
 
@@ -191,7 +180,7 @@ export interface PostProviderStreamInput {
   readonly requestHeaders?: Readonly<Record<string, string>>;
   readonly body: unknown;
   readonly signal: AbortSignal;
-  readonly fetcher?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  readonly fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
   readonly parseError: (
     payload: unknown,
     rawText: string,
@@ -326,8 +315,8 @@ export async function postProviderStream(
     }
   }
 
-  const fetcher = input.fetcher ?? fetch;
-  const response = await fetcher(input.url, {
+  const send = input.fetch ?? fetch;
+  const response = await send(input.url, {
     method: 'POST',
     headers,
     body: JSON.stringify(input.body),
@@ -349,7 +338,26 @@ export async function postProviderStream(
       ...(input.maxErrorBytes !== undefined && { maxErrorBytes: input.maxErrorBytes }),
     });
   }
+  return readProviderStreamResponse(response, {
+    provider: input.provider,
+    signal: input.signal,
+    ...(input.maxJsonBytes !== undefined && { maxJsonBytes: input.maxJsonBytes }),
+  });
+}
 
+/**
+ * Classify a 2xx model-provider response as a bounded JSON body or an SSE stream: an unexpected
+ * content type or an empty body is refused, and the stream keeps an abort guard until a consumer
+ * takes its reader (`detachProviderBodyAbortGuard`).
+ */
+export async function readProviderStreamResponse(
+  response: Response,
+  input: {
+    readonly provider: string;
+    readonly signal: AbortSignal;
+    readonly maxJsonBytes?: number;
+  },
+): Promise<ProviderStreamResponse> {
   const requestId = extractProviderRequestId(response.headers);
   const responseHeaders = headersToRecord(response.headers);
 

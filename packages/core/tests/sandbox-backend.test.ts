@@ -30,9 +30,10 @@ const supported = process.platform === 'linux' && probe.status === 0;
 test('sandbox policy and paths reject ambiguous authority', () => {
   expect(() =>
     SandboxNetworkPolicySchema.parse({
-      allow: [{ origin: 'https://example.com' }, { origin: 'http://example.com' }],
+      // Both origins are valid alone (loopback http: is allowed); only the shared host refuses.
+      allow: [{ origin: 'https://localhost' }, { origin: 'http://localhost' }],
     }),
-  ).toThrow();
+  ).toThrow('Each gateway host must have exactly one origin');
   expect(() =>
     SandboxNetworkPolicySchema.parse({
       allow: [{ origin: 'https://example.com', headers: { Host: 'other.invalid' } }],
@@ -61,6 +62,37 @@ test('sandbox policy and paths reject ambiguous authority', () => {
   });
   expect(args).toContain('--unshare-all');
   expect(args).not.toContain('--share-net');
+});
+
+test('a brokered origin uses https: unless it names a loopback host', () => {
+  const secret = { authorization: 'Bearer host-credential' };
+  const refusal = 'A brokered origin must use https: unless it names a loopback host';
+  for (const origin of [
+    'http://example.com',
+    'http://10.0.0.1:8080',
+    'http://127.0.0.1.nip.io',
+    'http://localhost.',
+    'http://[::ffff:7f00:1]',
+  ]) {
+    expect(() =>
+      SandboxNetworkPolicySchema.parse({ allow: [{ origin, headers: secret }] }),
+    ).toThrow(refusal);
+    expect(() => SandboxNetworkPolicySchema.parse({ allow: [{ origin }] })).toThrow(refusal);
+  }
+  for (const origin of [
+    'https://example.com',
+    'https://example.com:8443',
+    'http://127.0.0.1:8080',
+    'http://127.1.2.3',
+    'http://localhost',
+    'http://[::1]:8080',
+  ]) {
+    expect(SandboxNetworkPolicySchema.parse({ allow: [{ origin, headers: secret }] })).toEqual(
+      {
+        allow: [{ origin, headers: secret }],
+      },
+    );
+  }
 });
 
 describe.skipIf(!supported)('real Bubblewrap sandbox', () => {

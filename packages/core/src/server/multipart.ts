@@ -1,5 +1,7 @@
+import type { ZodType } from 'zod';
 import type { MultipartDescriptor, MultipartFilePolicy } from '../contract/client-types';
 import { badRequest } from '../contract/errors';
+import { parseContractInput } from '../contract/normalize';
 import { abortReason } from '../internal/abort-race';
 import { concatChunks, readBoundedChunks } from '../internal/bounded-body';
 import {
@@ -113,7 +115,7 @@ function required(policy: MultipartFilePolicy): boolean {
 export async function parseMultipart(
   req: Request,
   descriptor: MultipartDescriptor,
-  fieldsSchema?: { parse(value: unknown): unknown },
+  fieldsSchema?: ZodType,
   receivers?: Record<string, MultipartReceiver>,
 ): Promise<MultipartResult> {
   const maxRequestBytes = descriptor.maxRequestBytes ?? DEFAULT_MAX_REQUEST_BYTES;
@@ -221,7 +223,7 @@ export async function parseMultipart(
 
     return {
       files,
-      fields: fieldsSchema ? fieldsSchema.parse(fields) : fields,
+      fields: fieldsSchema ? parseContractInput(fieldsSchema, fields) : fields,
       rollback,
     };
   } catch (error) {

@@ -40,7 +40,6 @@ export {
   CodexCollaborationModeSchema,
   type CodexListedTurn,
   CodexListedTurnSchema,
-  type CodexMcpElicitationMode,
   CodexProtocolError,
   type CodexSandboxMode,
   CodexSandboxModeSchema,
@@ -109,6 +108,7 @@ export {
   CodexThreadUnsubscribeStatusSchema,
 } from '../../agent-executor/codex/responses';
 export { codexFakeScenarios } from '../../agent-executor/codex/scenarios';
+export type { CodexMcpElicitationMode } from '../../agent-executor/codex/server-requests';
 export type {
   CodexDriver,
   CodexForkedThread,

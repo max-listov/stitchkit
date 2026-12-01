@@ -384,7 +384,8 @@ test('permission denied is reported as a directory error on the mounted public t
   await mkdir(path.join(root, 'denied'));
   await writeFile(path.join(root, 'denied', 'secret.txt'), 'needle');
   await chmod(path.join(root, 'denied'), 0);
-  const pidFile = path.join(root, 'probe.pid');
+  // Outside the searched root: the probe writes it as root, before dropping to an unprivileged id.
+  const pidFile = path.join(await workspace(), 'probe.pid');
   trackPidFile(pidFile);
   try {
     const child = spawnSync(

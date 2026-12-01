@@ -16,6 +16,8 @@ const ENV = {
   AWS_ACCESS_KEY_ID: 'AKIAEXAMPLE0001',
   DATABASE_URL: 'postgresql://app_role:db-pass%2Fword@db.internal:5432/app',
   SOURCE_URL: 'https://api.example.test/v1?region=eu-central&api_key=query-key-0123',
+  OAUTH_URL:
+    'https://idp.example.test/token?client_id=public-id-1&client_secret=client-secret-0123',
   GOOGLE_CLIENT_ID: 'public-client-id.apps.example',
   PUBLIC_URL: 'https://app.example.test/path',
   SHORT_TOKEN: 'short',
@@ -34,12 +36,14 @@ describe('secretValuesFromEnv', () => {
       'db-pass%2Fword',
       'db-pass/word',
       'query-key-0123',
+      'client-secret-0123',
     ]) {
       expect(secrets).toContain(value);
     }
     for (const value of [
       'app_role',
       'eu-central',
+      'public-id-1',
       ENV.GOOGLE_CLIENT_ID,
       ENV.PUBLIC_URL,
       'short',

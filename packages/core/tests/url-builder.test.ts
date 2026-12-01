@@ -178,6 +178,56 @@ describe('contract URL builders', () => {
   });
 });
 
+describe('dot segments in URL arguments', () => {
+  const sent: string[] = [];
+  const countingFetch = async (input: string | URL | Request): Promise<Response> => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input);
+    sent.push(pathname);
+    return Response.json({ url: pathname });
+  };
+  const client = createClient(media, { baseUrl, fetch: countingFetch }, scope);
+  const urls = createUrlBuilder(media, http, scope);
+
+  test.each([
+    ['fileId', { tenantId: 't1', fileId: '..', filePath: 'leaf' }],
+    ['fileId', { tenantId: 't1', fileId: '.', filePath: 'leaf' }],
+    ['filePath', { tenantId: 't1', fileId: 'f', filePath: '..' }],
+    ['filePath', { tenantId: 't1', fileId: 'f', filePath: 'a/../b' }],
+    ['filePath', { tenantId: 't1', fileId: 'f', filePath: 'a/./b' }],
+    ['tenantId', { tenantId: '..', fileId: 'f', filePath: 'leaf' }],
+    ['tenantId', { tenantId: '%2e%2e', fileId: 'f', filePath: 'leaf' }],
+    ['tenantId', { tenantId: '%2E.', fileId: 'f', filePath: 'leaf' }],
+    ['tenantId', { tenantId: 't1\\..', fileId: 'f', filePath: 'leaf' }],
+    ['tenantId', { tenantId: 't1?', fileId: 'f', filePath: 'leaf' }],
+    ['tenantId', { tenantId: 't1#', fileId: 'f', filePath: 'leaf' }],
+  ])('refuses a %s carrying a dot segment before any request', async (name, args) => {
+    sent.length = 0;
+    const refusal = await client.file(args).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(refusal).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { issues: [{ path: name }] },
+    });
+    expect(String(refusal)).toContain(`"${name}"`);
+    expect(sent).toEqual([]);
+    expect(() => urls.file(args)).toThrow(`"${name}"`);
+  });
+
+  test('sends a segment that only contains dots among other characters', async () => {
+    sent.length = 0;
+    await client.file({ tenantId: 't1', fileId: 'a..b', filePath: '.env/...' });
+    await client.download({ tenantId: 't1', fileId: '%2e%2e' });
+    await client.download({ tenantId: 't1.v2%20a', fileId: 'x' });
+    expect(sent).toEqual([
+      '/tenants/t1/media/a..b/.env/...',
+      '/tenants/t1/media/download/%252e%252e',
+      '/tenants/t1.v2%20a/media/download/x',
+    ]);
+  });
+});
+
 function _typeChecks() {
   const urls = createUrlBuilder(media, http, {
     pathPrefix: ({ tenantId }) => `tenants/${tenantId}`,

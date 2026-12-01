@@ -149,7 +149,7 @@ function versionOf(packageJsonPath: string): string | undefined {
   const parsed: unknown = JSON.parse(text);
   if (typeof parsed !== 'object' || parsed === null || !('version' in parsed))
     return undefined;
-  const { version } = parsed as { version: unknown };
+  const { version } = parsed;
   return typeof version === 'string' ? version : undefined;
 }
 
