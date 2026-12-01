@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.136.1] - 2026-12-01
+
 ### Fixed
 
 - `stitchkit/agent-runtime` — a later turn sends what a tool's `toModelOutput` showed the model in the live step: the run records it as `tool-result.modelOutput` and history reads it back, instead of calling `toModelOutput` a second time on the JSON form of the output, where a `Date` is already a string. `toModelOutput: ({ output }) => ({ type: 'text', value: output.at.toISOString() })` passed its first turn and failed the next as `runtime_failure`; a `mountAgentTools` presenter over an output schema with `z.date()` silently became `JSON.stringify` of the output on later turns; and a changed `toModelOutput` rewrote what earlier turns said. A record without the field — written by an earlier version, holding a `file` content part, or branched — is presented through `toModelOutput` as before, and `resolveToolModelOutput` still runs first. A string output of a tool without `toModelOutput` is `{ type: 'text' }` on later turns as in the live step (it was a JSON string there). The field is optional and additive: `AgentToolResultPartSchema` accepts records without it, an earlier version drops it, and it does not cross the executor ↔ server wire. → ADR 0342
