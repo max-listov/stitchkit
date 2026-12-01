@@ -14,6 +14,7 @@ import {
   type GuideSnippet,
   guideSection,
   snippetContaining,
+  TYPECHECK_TIMEOUT_MS,
   writeScratchProject,
 } from './support/guide-snippets';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
@@ -117,74 +118,98 @@ const onPort = (files: ReadonlyMap<string, string>, port: number) =>
   new Map([...files].map(([file, text]) => [file, text.replaceAll('3000', String(port))]));
 
 describe('first-path guide examples compile against the current exports', () => {
-  test('getting-started first app: contract, server and client', () => {
-    const files = firstApp();
-    expect([...files.keys()]).toEqual([
-      'src/shared/contracts.ts',
-      'src/server/index.ts',
-      'src/client/api.ts',
-    ]);
-    expect(compileProject('first_app', files)).toEqual([]);
-  });
+  test(
+    'getting-started first app: contract, server and client',
+    () => {
+      const files = firstApp();
+      expect([...files.keys()]).toEqual([
+        'src/shared/contracts.ts',
+        'src/server/index.ts',
+        'src/client/api.ts',
+      ]);
+      expect(compileProject('first_app', files)).toEqual([]);
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 
-  test('README Quick Start: contract, server and client', () => {
-    const files = quickStart();
-    expect([...files.keys()]).toEqual([
-      'shared/contracts.ts',
-      'server/index.ts',
-      'client/api.ts',
-    ]);
-    expect(compileProject('quick_start', files)).toEqual([]);
-  });
+  test(
+    'README Quick Start: contract, server and client',
+    () => {
+      const files = quickStart();
+      expect([...files.keys()]).toEqual([
+        'shared/contracts.ts',
+        'server/index.ts',
+        'client/api.ts',
+      ]);
+      expect(compileProject('quick_start', files)).toEqual([]);
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 
-  test('agent runtime minimal composition and its real-provider registry', () => {
-    const snippets = minimalAgent();
-    expect(snippets.map((snippet) => snippet.file)).toEqual(['agent.ts', undefined]);
-    expect(
-      compileSnippets(
-        snippets.map((snippet) => snippet.text),
-        'minimal_agent',
-      ),
-    ).toEqual([[], []]);
-  });
+  test(
+    'agent runtime minimal composition and its real-provider registry',
+    () => {
+      const snippets = minimalAgent();
+      expect(snippets.map((snippet) => snippet.file)).toEqual(['agent.ts', undefined]);
+      expect(
+        compileSnippets(
+          snippets.map((snippet) => snippet.text),
+          'minimal_agent',
+        ),
+      ).toEqual([[], []]);
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 
-  test('application kernel grammY adapter', () => {
-    const fragment = snippetContaining(
-      guideSection('docs/guide/application-kernel.md', '## Optional grammY adapter'),
-      'grammyBotResources({',
-    );
-    expect(compileSnippets([GRAMMY_PRELUDE + fragment.text], 'kernel_grammy')).toEqual([[]]);
-  });
+  test(
+    'application kernel grammY adapter',
+    () => {
+      const fragment = snippetContaining(
+        guideSection('docs/guide/application-kernel.md', '## Optional grammY adapter'),
+        'grammyBotResources({',
+      );
+      expect(compileSnippets([GRAMMY_PRELUDE + fragment.text], 'kernel_grammy')).toEqual([[]]);
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 
-  test('server createImplement and createScopedImplement', () => {
-    const fixed = guideSection(
-      'docs/guide/server.md',
-      '### `createImplement` — a fixed context type',
-    );
-    const scoped = snippetContaining(
-      guideSection(
+  test(
+    'server createImplement and createScopedImplement',
+    () => {
+      const fixed = guideSection(
         'docs/guide/server.md',
-        '### Per-scope handler context — `createScopedImplement`',
-      ),
-      'createScopedImplement<{',
-    );
-    expect(fixed).toHaveLength(1);
-    expect(
-      compileSnippets(
-        [...fixed.map((snippet) => snippet.text), scoped.text],
-        'server_implement',
-      ),
-    ).toEqual([[], []]);
-  });
+        '### `createImplement` — a fixed context type',
+      );
+      const scoped = snippetContaining(
+        guideSection(
+          'docs/guide/server.md',
+          '### Per-scope handler context — `createScopedImplement`',
+        ),
+        'createScopedImplement<{',
+      );
+      expect(fixed).toHaveLength(1);
+      expect(
+        compileSnippets(
+          [...fixed.map((snippet) => snippet.text), scoped.text],
+          'server_implement',
+        ),
+      ).toEqual([[], []]);
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 
-  test('a broken example is reported (negative control)', () => {
-    const files = firstApp();
-    const client = files.get('src/client/api.ts') ?? '';
-    files.set('src/client/api.ts', `${client}\nawait api.remove({ id: '1' })\n`);
-    expect(compileProject('first_app_broken', files).join('\n')).toContain(
-      "Property 'remove' does not exist",
-    );
-  });
+  test(
+    'a broken example is reported (negative control)',
+    () => {
+      const files = firstApp();
+      const client = files.get('src/client/api.ts') ?? '';
+      files.set('src/client/api.ts', `${client}\nawait api.remove({ id: '1' })\n`);
+      expect(compileProject('first_app_broken', files).join('\n')).toContain(
+        "Property 'remove' does not exist",
+      );
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 });
 
 describe('first-path guide programs run', () => {

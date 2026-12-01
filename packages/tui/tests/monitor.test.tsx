@@ -160,10 +160,12 @@ describe('live monitor fixture', () => {
     );
   });
 
+  // A hundred and twenty rendered ticks: under a full gate the default five seconds were not
+  // enough, so it has the budget of the ten-minute runs beside it.
   test('the memory check sees history that is not bounded by its window', async () => {
     const { historyLength } = await run(120, { defect: 'unbounded' });
     expect(historyLength).toBe(120);
-  });
+  }, 120_000);
 });
 
 describe('keyboard ownership', () => {

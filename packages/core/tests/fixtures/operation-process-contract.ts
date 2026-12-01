@@ -39,7 +39,9 @@ export const heavyContract = defineContract(
       path: '/linger',
       desc: 'A stream that outlives its declared lifetime',
       input: z.object({ pidFile: z.string() }),
-      stream: { item: z.object({ n: z.number() }), lifetimeMs: 400 },
+      // Long enough to spawn a Bun child and see its first items on a loaded machine (400 ms
+      // was not, under a full gate); the test is about what happens when it runs out.
+      stream: { item: z.object({ n: z.number() }), lifetimeMs: 2_000 },
     },
   },
 );

@@ -37,6 +37,7 @@ import {
   createStubClaudeSdkSession,
 } from '../../src/entrypoints/agent-executor/testing/claude-sdk';
 import { ambientIn, drain, inScratch } from '../support/engine-driver-harness';
+import { TYPECHECK_TIMEOUT_MS } from '../support/guide-snippets';
 import { reapAfterEachTest } from '../support/process-reaper';
 
 reapAfterEachTest();
@@ -691,9 +692,11 @@ describe('agent-executor consumer testing kit', () => {
     expect(CodexThreadSchema.parse(defaultIdThread).id).toBe('thread-1');
   });
 
-  test('agent-executor entrypoints and testing stubs compile cleanly under exactOptionalPropertyTypes: true alongside real @anthropic-ai/claude-agent-sdk', () => {
-    const probePath = join(CORE_ROOT, 'src/__exact_optional_probe__.ts');
-    const probeSource = `
+  test(
+    'agent-executor entrypoints and testing stubs compile cleanly under exactOptionalPropertyTypes: true alongside real @anthropic-ai/claude-agent-sdk',
+    () => {
+      const probePath = join(CORE_ROOT, 'src/__exact_optional_probe__.ts');
+      const probeSource = `
       import { query as realSdkQuery } from '@anthropic-ai/claude-agent-sdk';
       import type {
         ExecutorProfileConfig,
@@ -852,30 +855,32 @@ describe('agent-executor consumer testing kit', () => {
       export const threadFix = makeCodexThreadFixture({ id: undefined, name: undefined });
     `;
 
-    const compilerOptions: ts.CompilerOptions = {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      strict: true,
-      exactOptionalPropertyTypes: true,
-      skipLibCheck: true,
-      noEmit: true,
-    };
-    const host = ts.createCompilerHost(compilerOptions);
-    const origGetSourceFile = host.getSourceFile.bind(host);
-    const origFileExists = host.fileExists.bind(host);
-    const origReadFile = host.readFile.bind(host);
-    host.getSourceFile = (name, languageVersion, ...rest) =>
-      name === probePath
-        ? ts.createSourceFile(name, probeSource, languageVersion, true)
-        : origGetSourceFile(name, languageVersion, ...rest);
-    host.fileExists = (name) => name === probePath || origFileExists(name);
-    host.readFile = (name) => (name === probePath ? probeSource : origReadFile(name));
+      const compilerOptions: ts.CompilerOptions = {
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        strict: true,
+        exactOptionalPropertyTypes: true,
+        skipLibCheck: true,
+        noEmit: true,
+      };
+      const host = ts.createCompilerHost(compilerOptions);
+      const origGetSourceFile = host.getSourceFile.bind(host);
+      const origFileExists = host.fileExists.bind(host);
+      const origReadFile = host.readFile.bind(host);
+      host.getSourceFile = (name, languageVersion, ...rest) =>
+        name === probePath
+          ? ts.createSourceFile(name, probeSource, languageVersion, true)
+          : origGetSourceFile(name, languageVersion, ...rest);
+      host.fileExists = (name) => name === probePath || origFileExists(name);
+      host.readFile = (name) => (name === probePath ? probeSource : origReadFile(name));
 
-    const program = ts.createProgram([probePath], compilerOptions, host);
-    const diagnostics = ts
-      .getPreEmitDiagnostics(program, program.getSourceFile(probePath))
-      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
-    expect(diagnostics).toEqual([]);
-  });
+      const program = ts.createProgram([probePath], compilerOptions, host);
+      const diagnostics = ts
+        .getPreEmitDiagnostics(program, program.getSourceFile(probePath))
+        .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
+      expect(diagnostics).toEqual([]);
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 });

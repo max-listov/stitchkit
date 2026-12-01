@@ -77,9 +77,11 @@ try {
       authorize: () => true,
       executables: { test: process.execPath },
       sandbox: { adapter, required: [] },
+      // The proof is about ownership crossing bundles, not about speed: two Node starts and a
+      // group close must fit on a machine a full gate loads (a 100 ms close did not).
       limits: {
-        shellTimeoutMs: 2000,
-        shellTerminationGraceMs: 100,
+        shellTimeoutMs: 20_000,
+        shellTerminationGraceMs: 2_000,
         maxShellOutputBytes: 1024,
       },
     }),

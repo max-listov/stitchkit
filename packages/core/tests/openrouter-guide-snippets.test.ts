@@ -8,7 +8,12 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createOpenRouterClient } from '../src/entrypoints/agent-runtime/openrouter';
-import { compileSnippets, guideSection, REPOSITORY } from './support/guide-snippets';
+import {
+  compileSnippets,
+  guideSection,
+  REPOSITORY,
+  TYPECHECK_TIMEOUT_MS,
+} from './support/guide-snippets';
 
 const SECTION = '### OpenRouter non-chat endpoints and shared transport';
 
@@ -18,22 +23,30 @@ const compile = (snippets: readonly string[]): string[][] =>
   compileSnippets(snippets, 'openrouter_guide_snippet');
 
 describe('OpenRouter non-chat guide examples', () => {
-  test('every ts example of the section compiles against the current exports', () => {
-    const snippets = sectionSnippets();
-    expect(snippets.length).toBeGreaterThanOrEqual(4);
-    expect(compile(snippets)).toEqual(snippets.map(() => []));
-  });
+  test(
+    'every ts example of the section compiles against the current exports',
+    () => {
+      const snippets = sectionSnippets();
+      expect(snippets.length).toBeGreaterThanOrEqual(4);
+      expect(compile(snippets)).toEqual(snippets.map(() => []));
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 
-  test('a broken example is reported (negative control)', () => {
-    const [diagnostics] = compile([
-      [
-        "import { createOpenRouterClient } from 'stitchkit/agent-runtime/openrouter';",
-        'const openRouter = createOpenRouterClient({});',
-        "await openRouter.audioSpeech({ model: 'm', input: 'hi', responseFormat: 'flac' });",
-      ].join('\n'),
-    ]);
-    expect(diagnostics?.join('\n')).toContain('"flac"');
-  });
+  test(
+    'a broken example is reported (negative control)',
+    () => {
+      const [diagnostics] = compile([
+        [
+          "import { createOpenRouterClient } from 'stitchkit/agent-runtime/openrouter';",
+          'const openRouter = createOpenRouterClient({});',
+          "await openRouter.audioSpeech({ model: 'm', input: 'hi', responseFormat: 'flac' });",
+        ].join('\n'),
+      ]);
+      expect(diagnostics?.join('\n')).toContain('"flac"');
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 });
 
 describe('the spend guide coverage guard', () => {

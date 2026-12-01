@@ -21,7 +21,12 @@ import {
   defineModelRegistry,
 } from '../src/entrypoints/agent-runtime';
 import { createScriptedModelDriver } from '../src/entrypoints/agent-runtime/testing';
-import { compileSnippets, guideSection, snippetContaining } from './support/guide-snippets';
+import {
+  compileSnippets,
+  guideSection,
+  snippetContaining,
+  TYPECHECK_TIMEOUT_MS,
+} from './support/guide-snippets';
 
 const unmeasured = { provenance: 'unavailable' } as const;
 
@@ -128,17 +133,21 @@ describe('the cause of a runtime_failure', () => {
     );
   });
 
-  test('the guide example of the operator sink compiles', () => {
-    const example = snippetContaining(
-      guideSection('docs/guide/agent-runtime.md', '### When a run ends `runtime_failure`'),
-      'includeInternalCause: true',
-    );
-    const prelude = [
-      "import type { AgentRuntime, AgentRuntimeConfig } from 'stitchkit/agent-runtime'",
-      'declare const composition: AgentRuntimeConfig<{ userId: string }>',
-      "declare const input: Parameters<AgentRuntime<{ userId: string }>['submit']>[0]",
-      '',
-    ].join('\n');
-    expect(compileSnippets([prelude + example.text], 'failure_cause')).toEqual([[]]);
-  });
+  test(
+    'the guide example of the operator sink compiles',
+    () => {
+      const example = snippetContaining(
+        guideSection('docs/guide/agent-runtime.md', '### When a run ends `runtime_failure`'),
+        'includeInternalCause: true',
+      );
+      const prelude = [
+        "import type { AgentRuntime, AgentRuntimeConfig } from 'stitchkit/agent-runtime'",
+        'declare const composition: AgentRuntimeConfig<{ userId: string }>',
+        "declare const input: Parameters<AgentRuntime<{ userId: string }>['submit']>[0]",
+        '',
+      ].join('\n');
+      expect(compileSnippets([prelude + example.text], 'failure_cause')).toEqual([[]]);
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 });

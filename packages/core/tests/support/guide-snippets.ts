@@ -128,6 +128,13 @@ export function compileVirtualFiles(
   );
 }
 
+/**
+ * The budget of a test that type-checks snippets: one TypeScript program over the source
+ * entrypoints. It takes a second or two alone and well past five — `bun test`'s default — when a
+ * full gate shares the machine, which is not what such a test checks.
+ */
+export const TYPECHECK_TIMEOUT_MS = 60_000;
+
 /** Type-check standalone snippets, each as its own module; returns the diagnostics per snippet. */
 export function compileSnippets(
   snippets: readonly string[],

@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract, type EndpointDef } from '../src/entrypoints/contract';
-import { compileSnippets } from './support/guide-snippets';
+import { compileSnippets, TYPECHECK_TIMEOUT_MS } from './support/guide-snippets';
 
 /** An endpoint as untyped code hands it over: the type system never saw it. */
 function untyped(endpoint: Record<string, unknown>): Record<string, EndpointDef> {
@@ -50,16 +50,18 @@ describe('defineContract requires desc', () => {
     expect(scoped.meta.scope).toBe('user');
   });
 
-  test('TypeScript names desc, not scope, for an endpoint without one', () => {
-    const [unscoped, scoped, valid] = compileSnippets(
-      [
-        `import { defineContract } from 'stitchkit'
+  test(
+    'TypeScript names desc, not scope, for an endpoint without one',
+    () => {
+      const [unscoped, scoped, valid] = compileSnippets(
+        [
+          `import { defineContract } from 'stitchkit'
 import { z } from 'zod'
 defineContract({ prefix: 'notes' }, { list: { method: 'GET', path: '/', output: z.string() } })`,
-        `import { defineContract } from 'stitchkit'
+          `import { defineContract } from 'stitchkit'
 import { z } from 'zod'
 defineContract({ prefix: 'notes', scope: 'user' }, { list: { method: 'GET', path: '/', output: z.string() } })`,
-        `import { defineContract, type ContractDef } from 'stitchkit'
+          `import { defineContract, type ContractDef } from 'stitchkit'
 const open = defineContract({ prefix: 'notes' }, { list: { method: 'GET', path: '/', desc: 'List' } })
 const scoped = defineContract({ prefix: 'notes', scope: 'user' }, { list: { method: 'GET', path: '/', desc: 'List' } })
 const publicScope: ContractDef<typeof open.endpoints, 'public'> = open
@@ -67,14 +69,16 @@ const userScope: ContractDef<typeof scoped.endpoints, 'user'> = scoped
 // @ts-expect-error the inferred scope is the literal, not any string
 const wrongScope: ContractDef<typeof scoped.endpoints, 'admin'> = scoped
 export { publicScope, userScope, wrongScope }`,
-      ],
-      'contract_desc',
-    );
-    for (const diagnostics of [unscoped, scoped]) {
-      // Which union member TypeScript elaborates varies; every one of them names `desc` as missing.
-      expect(diagnostics?.join('\n')).toMatch(/missing[^\n]*\bdesc\b/u);
-      expect(diagnostics?.join('\n')).not.toContain("'scope'");
-    }
-    expect(valid).toEqual([]);
-  });
+        ],
+        'contract_desc',
+      );
+      for (const diagnostics of [unscoped, scoped]) {
+        // Which union member TypeScript elaborates varies; every one of them names `desc` as missing.
+        expect(diagnostics?.join('\n')).toMatch(/missing[^\n]*\bdesc\b/u);
+        expect(diagnostics?.join('\n')).not.toContain("'scope'");
+      }
+      expect(valid).toEqual([]);
+    },
+    TYPECHECK_TIMEOUT_MS,
+  );
 });

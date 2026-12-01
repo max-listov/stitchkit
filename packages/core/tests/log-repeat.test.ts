@@ -752,31 +752,47 @@ describe('repeatLimited kind of an entry', () => {
 });
 
 describe('repeatLimited holds no data it has written', () => {
+  // A conservative collector may keep any one object alive through a stray stack word, so one
+  // entry proves nothing either way. Many kinds are logged instead, and what stays reachable
+  // must not follow their number: an implementation that kept the data would keep every one.
+  const KINDS = 200;
+  const BOUND = KINDS / 10;
+
   test('a written entry, and a suppressed one once its count is written, keep no reference to the caller data', async () => {
-    let flush: (() => void) | undefined;
+    const flushes: (() => void)[] = [];
     // The sink keeps nothing either: what stays reachable is only what repeat holds.
     const drop = () => undefined;
     const log = repeatLimited(
       { debug: drop, info: drop, warn: drop, error: drop },
       {
         now: () => 1_000,
+        // The kind is the message: the two entries of a kind differ only in their data.
+        kindOf: (_level, message) => message,
         schedule: (run) => {
-          flush = run;
+          flushes.push(run);
           return () => undefined;
         },
       },
     );
     const refs: WeakRef<object>[] = [];
-    const entry = (payload: object) => {
+    const entry = (message: string, payload: object) => {
       refs.push(new WeakRef(payload));
-      log.error('stream failed', { payload: [payload] });
+      log.error(message, { payload: [payload] });
     };
-    entry({ written: 'first' });
-    entry({ suppressed: 'second' });
-    flush?.();
+    for (let kind = 0; kind < KINDS; kind += 1) {
+      // Numbers in a message are one kind; letters name a kind of its own.
+      const name = String.fromCharCode(97 + (kind % 26), 97 + Math.floor(kind / 26));
+      entry(`stream ${name} failed`, { written: kind });
+      entry(`stream ${name} failed`, { suppressed: kind });
+    }
+    expect(flushes).toHaveLength(KINDS);
+    for (const flush of flushes) flush();
     // A WeakRef keeps its target alive until the job that made it ends.
     await Bun.sleep(0);
     Bun.gc(true);
-    expect(refs.map((ref) => ref.deref())).toEqual([undefined, undefined]);
+    await Bun.sleep(10);
+    Bun.gc(true);
+    const alive = refs.filter((ref) => ref.deref() !== undefined).length;
+    expect(alive).toBeLessThan(BOUND);
   });
 });
