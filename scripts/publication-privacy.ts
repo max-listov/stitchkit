@@ -207,6 +207,24 @@ export const STITCHKIT_EXEMPTIONS: readonly PublicationPrivacyExemption[] = [
       'A URL with embedded userinfo, asserted to be rejected before any request is made.',
   },
   {
+    file: 'packages/core/tests/openrouter-base-url.test.ts',
+    rule: 'credential embedded in a URL',
+    because:
+      'A baseUrl with embedded userinfo, asserted to be refused before any request is made.',
+  },
+  {
+    file: 'packages/core/tests/provider-redaction.test.ts',
+    rule: 'credential embedded in a URL',
+    because:
+      'A synthetic database URL password, asserted to be masked in a provider error before it leaves the process.',
+  },
+  {
+    file: 'packages/create-stitchkit/template/scripts/local-env.test.ts',
+    rule: 'credential embedded in a URL',
+    because:
+      'Synthetic local database URLs written to a temporary .env to prove which variables the dev command refuses.',
+  },
+  {
     file: 'packages/create-stitchkit/template/scripts/acceptance-database.test.ts',
     rule: 'credential embedded in a URL',
     because:
