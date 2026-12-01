@@ -6,6 +6,7 @@ import {
 } from '../../agent-parts/model';
 import { envelopeToProviderOptions } from '../providers/provider-media';
 import type { AgentMessage, AgentMessagePart } from '../schemas';
+import { defaultToolWireOutput, projectModelOutput } from '../schemas-json-projection';
 import type { AgentHistoryProjectionOptions } from './history';
 
 export type HistoryPartType = AgentMessagePart['type'];
@@ -97,8 +98,14 @@ async function projectToolResultOutput(
       output: part.output,
       outcome: part.outcome,
     });
-    if (resolved !== undefined) return AgentToolModelOutputSchema.parse(resolved);
+    if (resolved !== undefined) {
+      return AgentToolModelOutputSchema.parse(projectModelOutput(part.toolName, resolved));
+    }
   }
+  // What the live step showed the model, where the run recorded it: sent again as it was.
+  if (part.outcome === 'success' && part.modelOutput) return part.modelOutput;
+  // A record without it (written before the field, branched, or holding a file part) is
+  // presented anew from the JSON form of its output.
   if (
     part.outcome === 'success' &&
     options.tools &&
@@ -106,17 +113,17 @@ async function projectToolResultOutput(
   ) {
     const tool = options.tools[part.toolName];
     if (tool?.toModelOutput) {
-      return AgentToolModelOutputSchema.parse(
-        await tool.toModelOutput({
-          toolCallId: part.callId,
-          input: callInput,
-          output: part.output,
-        }),
-      );
+      // Read back as the live step sent it (`projectModelOutput`), not refused on an `undefined` key.
+      const output = await tool.toModelOutput({
+        toolCallId: part.callId,
+        input: callInput,
+        output: part.output,
+      });
+      return AgentToolModelOutputSchema.parse(projectModelOutput(part.toolName, output));
     }
   }
   return part.outcome === 'success'
-    ? { type: 'json', value: part.output ?? null }
+    ? defaultToolWireOutput(part.output ?? null)
     : { type: 'error-json', value: part.output ?? { message: part.outcome } };
 }
 

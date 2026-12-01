@@ -139,9 +139,57 @@ test('plans are immutable across attempts and a plan of an unknown version waits
   expect(sends).toBe(1);
 });
 
+test('a receipt is kept as JSON.stringify writes it, not dropped for an undefined field or a Date', async () => {
+  const store = memoryState<NotificationOutboxState<Payload>>();
+  const errors: unknown[] = [];
+  const projected: unknown[] = [];
+  const outbox = createNotificationOutbox<Payload>({
+    store,
+    payloadSchema: schema,
+    backoffMs: () => 0,
+    send: () => ({ messageId: 42, sentAt: new Date(0), thread: undefined }),
+    delivery: {
+      version: 'v1',
+      actions: () => ['telegram'],
+      project: (_, receipts) => {
+        projected.push(...receipts);
+      },
+    },
+    classify: () => ({ retryable: true }),
+    onError: (error) => {
+      errors.push(error);
+    },
+  });
+  await outbox.enqueue({ key: 'k', payload: { text: 'hi' } });
+  expect(await outbox.flush()).toBe(1);
+  expect(projected).toEqual([
+    { action: 'telegram', receipt: { messageId: 42, sentAt: '1970-01-01T00:00:00.000Z' } },
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test('a receipt JSON cannot carry is reported with the field that stops it', async () => {
+  const errors: unknown[] = [];
+  const outbox = createNotificationOutbox<Payload>({
+    store: memoryState<NotificationOutboxState<Payload>>(),
+    payloadSchema: schema,
+    backoffMs: () => 0,
+    send: () => ({ messageId: 42, chatId: 1n }),
+    delivery: { version: 'v1', actions: () => ['telegram'], project: () => undefined },
+    classify: () => ({ retryable: true }),
+    onError: (error) => {
+      errors.push(error);
+    },
+  });
+  await outbox.enqueue({ key: 'k', payload: { text: 'hi' } });
+  expect(await outbox.flush()).toBe(1);
+  expect(errors).toHaveLength(1);
+  expect(String(errors[0])).toContain('is not JSON: a BigInt at chatId');
+});
+
 test('an action that succeeded is never sent again, whatever its receipt', async () => {
   for (const [label, returned, unrecorded] of [
-    ['not JSON', { messageId: 42, sentAt: new Date(0) }, 'not-json'],
+    ['not JSON', { messageId: 42, chatId: 1n }, 'not-json'],
     ['larger than the state', { body: 'x'.repeat(4_096) }, 'too-large'],
   ] as const) {
     const store = memoryState<NotificationOutboxState<Payload>>();

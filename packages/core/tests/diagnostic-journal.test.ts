@@ -112,6 +112,34 @@ describe('bounded ordered diagnostic journal', () => {
     await journal.close();
   });
 
+  test('an event is kept as JSON.stringify writes it: an undefined field is accepted, a cycle refused', async () => {
+    const { storage } = fakeStorage();
+    const journal = createDiagnosticJournalManager(
+      {
+        eventSchema: z.object({ message: z.string(), detail: z.unknown().optional() }),
+        epoch,
+        lock: { policy: 'refuse' as const, reclaimedStale: false },
+        limits,
+      },
+      storage,
+    );
+    expect(journal.submit({ message: 'a', detail: undefined })).toMatchObject({
+      outcome: 'accepted',
+      sequence: 1,
+    });
+    const cycle: Record<string, unknown> = {};
+    cycle.self = cycle;
+    expect(journal.submit({ message: 'b', detail: cycle })).toEqual({
+      outcome: 'refused',
+      reason: 'invalid',
+    });
+    expect(journal.submit({ message: 'c', detail: { at: 1n } })).toEqual({
+      outcome: 'refused',
+      reason: 'invalid',
+    });
+    await journal.close();
+  });
+
   test('invalid, oversized and byte-capacity refusals consume no sequence', async () => {
     const held = deferred();
     const { storage } = fakeStorage({ hold: held.promise });

@@ -1,5 +1,9 @@
-import type { AgentGeneratedFileData } from '../../agent-parts/model';
+import type {
+  AgentGeneratedFileData,
+  AgentRecordedToolModelOutput,
+} from '../../agent-parts/model';
 import type { AgentProviderEnvelope, AgentSourcePart } from '../../agent-parts/parts';
+import type { JsonValue } from '../../internal/json-stringify';
 import type {
   AgentModelCostDetails,
   AgentModelFinishReason,
@@ -63,6 +67,10 @@ export type AgentLoopEvent =
       readonly toolName: string;
       readonly input?: unknown;
       readonly output: unknown;
+      /** The output as the model read it, read once where it arrived; the record keeps this. */
+      readonly recorded?: JsonValue;
+      /** What the tool's `toModelOutput` showed the model, kept in the record for later turns. */
+      readonly modelOutput?: AgentRecordedToolModelOutput;
       readonly preliminary?: boolean;
       readonly provider?: AgentProviderEnvelope;
     }

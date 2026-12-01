@@ -6,8 +6,10 @@ import {
   type AgentToolModelOutput,
   AgentToolModelOutputSchema,
 } from '../../agent-parts/model';
+import { describeJsonRefusal, projectJson } from '../../internal/json-stringify';
 import { isRecord } from '../../internal/typed';
 import { runWithCompatToolCallContext } from '../../tools/agent-call-context';
+import { AgentToolError } from '../../tools/agent-tool-error';
 import type { AgentTool, AgentToolSet } from '../../tools/agent-tools';
 import type { ToolPresentationSchema } from '../../tools/schema/flatten';
 import { toAiSdkModelMessages } from './ai-sdk-convert';
@@ -18,6 +20,12 @@ import {
   toAgentProviderOptions,
 } from './ai-sdk-normalize';
 
+/** `raw` as `JSON.stringify` writes it, `''` for what it writes as nothing; never throws. */
+function jsonText(raw: unknown): string {
+  if (raw === undefined || typeof raw === 'function' || typeof raw === 'symbol') return '';
+  return JSON.stringify(toAgentJsonValue(raw));
+}
+
 /**
  * Normalize external AI SDK `ToolResultOutput` (including deprecated legacy content part
  * shapes emitted by third-party AI SDK tools) into canonical peer-free `AgentToolModelOutput`.
@@ -26,7 +34,7 @@ function normalizeExternalToolOutput(raw: unknown): AgentToolModelOutput {
   const direct = AgentToolModelOutputSchema.safeParse(raw);
   if (direct.success) return direct.data;
   if (!isRecord(raw) || typeof raw.type !== 'string') {
-    return { type: 'text', value: JSON.stringify(raw) ?? '' };
+    return { type: 'text', value: jsonText(raw) };
   }
   const topOpts = toAgentProviderOptions(raw.providerOptions);
   const parsedCc = AgentCacheControlSchema.safeParse(raw.cacheControl);
@@ -38,7 +46,15 @@ function normalizeExternalToolOutput(raw: unknown): AgentToolModelOutput {
     return { type: raw.type, value: raw.value, ...topFields };
   }
   if ((raw.type === 'json' || raw.type === 'error-json') && 'value' in raw) {
-    return { type: raw.type, value: toAgentJsonValue(raw.value), ...topFields };
+    // What the model reads must be what a later turn reads: JSON as `JSON.stringify` writes it,
+    // and a value it cannot write fails the call rather than reaching the model as a stand-in.
+    const value = projectJson(raw.value);
+    if (!value.ok) {
+      throw new AgentToolError({
+        message: `toModelOutput value cannot be sent as JSON: ${describeJsonRefusal(value.refusal)}`,
+      });
+    }
+    return { type: raw.type, value: value.value, ...topFields };
   }
   if (raw.type === 'execution-denied') {
     return {
@@ -48,7 +64,7 @@ function normalizeExternalToolOutput(raw: unknown): AgentToolModelOutput {
     };
   }
   if (raw.type !== 'content' || !Array.isArray(raw.value)) {
-    return { type: 'text', value: JSON.stringify(raw) ?? '' };
+    return { type: 'text', value: jsonText(raw) };
   }
   const parts: AgentToolModelContentPart[] = [];
   for (const entry of raw.value) {

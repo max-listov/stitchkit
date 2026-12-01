@@ -1,10 +1,12 @@
+import { recordedJson } from '../../internal/json-stringify';
 import { isAgentToolError } from '../../tools/agent-tool-error';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import { isToolExecutionControlError } from '../../tools/execute';
 import type { AgentResolvedModel } from '../providers/models';
 import { isToolResultFailure } from '../providers/provider-failure';
-import { abortTerminalReason, jsonValue, mergeModelTotals } from '../runtime-internals';
+import { abortTerminalReason, mergeModelTotals } from '../runtime-internals';
 import { AgentMessagePartSchema } from '../schemas';
+import { agentToolErrorDetail } from '../schemas-json-projection';
 import { normalizePersistedToolInput } from './run-approval-signature';
 import {
   checkpoint,
@@ -211,13 +213,16 @@ async function applyToolPart<CONTEXT, TOOLS extends AgentToolSet>(
       input: part.input,
       output: part.output,
     });
+    // The output as the model saw it, read once where it arrived.
+    const output = part.recorded ?? recordedJson(part.output);
     state.parts.push(
       AgentMessagePartSchema.parse({
         type: 'tool-result',
         callId: part.toolCallId,
         toolName: part.toolName,
         outcome: 'success',
-        output: jsonValue(part.output),
+        output,
+        ...(part.modelOutput && { modelOutput: part.modelOutput }),
         ...(part.provider && { provider: part.provider }),
       }),
     );
@@ -225,7 +230,7 @@ async function applyToolPart<CONTEXT, TOOLS extends AgentToolSet>(
       callId: part.toolCallId,
       toolName: part.toolName,
       status: 'completed',
-      output: jsonValue(part.output),
+      output,
     });
   } else if (part.type === 'tool-error') {
     state.settledToolCalls.add(part.toolCallId);
@@ -241,7 +246,7 @@ async function applyToolPart<CONTEXT, TOOLS extends AgentToolSet>(
     state.stepGuard.toolFailed = true;
     // What the model was told in the next step is what a later turn reads back from the record.
     const output = isAgentToolError(part.error)
-      ? jsonValue(part.error.output)
+      ? agentToolErrorDetail(part.error)
       : { message: safeToolErrorMessage(part.error) };
     state.parts.push(
       AgentMessagePartSchema.parse({

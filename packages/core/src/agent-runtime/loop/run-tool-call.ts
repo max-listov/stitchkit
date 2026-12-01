@@ -2,10 +2,12 @@ import type {
   AgentModelAssistantContentPart,
   AgentModelMessage,
   AgentModelToolContentPart,
+  AgentRecordedToolModelOutput,
   AgentToolModelOutput,
 } from '../../agent-parts/model';
 import type { LocalStepDurability } from '../../durability/contract';
 import { createLocalStepDurability } from '../../durability/engine';
+import type { JsonValue } from '../../internal/json-stringify';
 import { isAsyncIterable } from '../../internal/typed';
 import {
   type AgentTool,
@@ -20,7 +22,12 @@ import type {
   AgentStepToolResult,
 } from '../providers/models-driver-step';
 import { isToolResultFailure } from '../providers/provider-failure';
-import { jsonValue } from '../runtime-internals';
+import {
+  defaultToolWireOutput,
+  projectModelOutput,
+  projectToolOutput,
+  recordedModelOutput,
+} from '../schemas-json-projection';
 import { AgentToolApprovalError, evaluateToolApprovalPolicy } from './run-approval';
 import type { RunExecution } from './run-execution-state';
 import { failureThisRuntimeOwns } from './run-failure';
@@ -56,11 +63,6 @@ export function createCallSlotResult(): CallSlotResult {
   };
 }
 
-export function defaultToolWireOutput(output: unknown): AgentToolModelOutput {
-  if (typeof output === 'string') return { type: 'text', value: output };
-  return { type: 'json', value: jsonValue(output ?? null) };
-}
-
 function buildToolDurability<CONTEXT, TOOLS extends AgentToolSet>(
   execution: RunExecution<CONTEXT, TOOLS>,
   toolName: string,
@@ -89,7 +91,15 @@ function buildToolDurability<CONTEXT, TOOLS extends AgentToolSet>(
 }
 
 export type SingleToolExecutionOutcome =
-  | { readonly ok: true; readonly output: unknown; readonly wireOutput: AgentToolModelOutput }
+  | {
+      readonly ok: true;
+      readonly output: unknown;
+      /** `output` as JSON, read once: what the model was sent and what the record keeps. */
+      readonly recorded: JsonValue;
+      /** What `toModelOutput` showed the model, where the record can keep it (`recordedModelOutput`). */
+      readonly modelOutput?: AgentRecordedToolModelOutput;
+      readonly wireOutput: AgentToolModelOutput;
+    }
   | { readonly ok: false; readonly error: unknown; readonly wireOutput: AgentToolModelOutput };
 
 export interface SingleToolExecutionHooks {
@@ -101,7 +111,11 @@ export interface SingleToolExecutionHooks {
   }) => AgentToolCall;
   readonly isFatalError?: (error: unknown) => boolean;
   readonly onPreliminary: (chunk: unknown) => Promise<void>;
-  readonly onResult: (output: unknown) => Promise<void>;
+  readonly onResult: (result: {
+    readonly output: unknown;
+    readonly recorded: JsonValue;
+    readonly modelOutput?: AgentRecordedToolModelOutput;
+  }) => Promise<void>;
   readonly onError: (error: unknown) => Promise<void>;
 }
 
@@ -162,13 +176,15 @@ function resolveSingleToolHooks<CONTEXT, TOOLS extends AgentToolSet>(
         output: chunk,
         preliminary: true,
       }),
-    onResult: (output) =>
+    onResult: ({ output, recorded, modelOutput }) =>
       emit({
         type: 'tool-result',
         toolCallId,
         toolName,
         input: parsedInput,
         output,
+        recorded,
+        ...(modelOutput && { modelOutput }),
         preliminary: false,
       }),
     onError: (error) =>
@@ -233,12 +249,26 @@ export async function runSingleToolExecution<
       finalValue = last;
     }
     finalValue = finalizeAgentToolOutput(tool, finalValue, wasAsyncIterable);
+    // Read once: a later turn replays `toModelOutput` from the record, so even a tool with its own
+    // `toModelOutput` fails here when JSON cannot carry its output.
+    const recorded = projectToolOutput(toolName, finalValue);
     const wireOutput = tool.toModelOutput
-      ? await tool.toModelOutput({ toolCallId, input: parsedInput, output: finalValue })
-      : defaultToolWireOutput(finalValue);
+      ? projectModelOutput(
+          toolName,
+          await tool.toModelOutput({ toolCallId, input: parsedInput, output: finalValue }),
+        )
+      : defaultToolWireOutput(recorded);
     signal.throwIfAborted();
     succeeded = !isToolResultFailure(finalValue);
-    outcome = { ok: true, output: finalValue, wireOutput };
+    // A later turn sends this again instead of presenting the JSON form of the output anew.
+    const modelOutput = tool.toModelOutput ? recordedModelOutput(wireOutput) : undefined;
+    outcome = {
+      ok: true,
+      output: finalValue,
+      recorded,
+      ...(modelOutput && { modelOutput }),
+      wireOutput,
+    };
   } catch (error) {
     if (
       emitFailed ||
@@ -263,7 +293,7 @@ export async function runSingleToolExecution<
   signal.throwIfAborted();
   // Emit terminal tool-result / tool-error outside tool try/catch so store/CAS or caller onPart failures propagate.
   if (outcome.ok) {
-    await hooks.onResult(outcome.output);
+    await hooks.onResult(outcome);
   } else {
     await hooks.onError(outcome.error);
   }

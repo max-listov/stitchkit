@@ -545,6 +545,20 @@ with `mountAgentTools` from `stitchkit/tools` (including the single-argument
 `mountAgentTools({ runtimeTools, access })` form when no HTTP service contracts are mounted). Both
 return `AgentTool` / `AgentToolSet` carrying JSON Schema 2020-12 `inputSchema`, Zod `parseInput`,
 optional `needsApproval`, `onInputAvailable`, and `toModelOutput` returning `AgentToolModelOutput`.
+Without `toModelOutput`, a tool's output reaches the model, and every later turn that reads the run
+back, as `JSON.stringify` writes it: a field left `undefined` drops its key and a `Date` becomes its
+ISO string; a `toModelOutput` JSON value is read the same way. An output `JSON.stringify` cannot
+write (a BigInt, a cycle, a throwing `toJSON`) fails the call with an `AgentToolError` naming the
+tool and the field and saying the tool ran, so the model does not take it for a call that never
+happened. That holds with `toModelOutput` too: a branch presents the result again from the
+recorded output.
+
+What `toModelOutput` showed the model is recorded beside the result (`tool-result.modelOutput`),
+and a later turn sends that again rather than calling `toModelOutput` a second time: history is
+what the model read, and it does not change when the function does. Three records are presented
+anew, from the JSON form of the output — where a `Date` is its ISO string: one written before the
+field existed, one whose model output held a `file` part, and a branched one. To present recorded
+results differently on purpose, pass `resolveToolModelOutput` to the history projection.
 
 When an operation needs one or a few model steps without a durable conversation store — structured
 extraction, classification, a bounded tool loop, or standalone streaming — call `completeText`,

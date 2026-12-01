@@ -127,9 +127,12 @@ function branchPartAt(ids: BranchIdentities, part: AgentMessagePart): AgentMessa
         callId: ids.reference('call', part.callId),
         input: branchToolJson(ids, part.toolName, part.input, false),
       };
-    case 'tool-result':
+    case 'tool-result': {
+      // What the source showed its model names the source's identities as free text, which cannot
+      // be rekeyed: the branch presents its own rekeyed output instead.
+      const { modelOutput: _shownInSource, ...result } = part;
       return {
-        ...part,
+        ...result,
         callId: ids.reference('call', part.callId),
         ...(part.output !== undefined && {
           output:
@@ -138,6 +141,7 @@ function branchPartAt(ids: BranchIdentities, part: AgentMessagePart): AgentMessa
               : branchOpaqueJson(ids, part.output),
         }),
       };
+    }
     case 'tool-approval-request':
       return {
         type: part.type,

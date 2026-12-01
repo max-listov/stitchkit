@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { describeJsonRefusal, type JsonValue, projectJson } from '../internal/json-stringify';
 import type {
   NotificationOutboxItem,
   NotificationOutboxState,
@@ -83,12 +84,20 @@ function projectionFor<T>(
     : undefined;
 }
 
+/** A receipt as `JSON.stringify` writes it: an `undefined` field drops, a `Date` is its ISO string. */
 function recordable(result: unknown): {
-  receipt: z.infer<ReturnType<typeof z.json>>;
+  receipt: JsonValue;
   unrecorded?: 'not-json';
+  refusal?: string;
 } {
-  const parsed = z.json().safeParse(result ?? null);
-  return parsed.success ? { receipt: parsed.data } : { receipt: null, unrecorded: 'not-json' };
+  const projected = projectJson(result);
+  return projected.ok
+    ? { receipt: projected.value }
+    : {
+        receipt: null,
+        unrecorded: 'not-json',
+        refusal: describeJsonRefusal(projected.refusal),
+      };
 }
 
 /** Immutable plan captured at enqueue, never recomputed on retry. */
@@ -165,7 +174,11 @@ export async function deliverNotification<T>(input: {
     let confirmed: boolean;
     let dropped: unknown;
     try {
-      confirmed = await confirm({ action, ...entry });
+      confirmed = await confirm({
+        action,
+        receipt: entry.receipt,
+        ...(entry.unrecorded && { unrecorded: entry.unrecorded }),
+      });
     } catch (error) {
       // Only a receipt too large for the state is given up; any other failure
       // to checkpoint is the store's and propagates as before.
@@ -178,7 +191,9 @@ export async function deliverNotification<T>(input: {
     if (dropped) await input.report(dropped);
     if (entry.unrecorded) {
       await input.report(
-        new Error(`Notification action "${action}" returned a receipt that is not JSON`),
+        new Error(
+          `Notification action "${action}" returned a receipt that is not JSON: ${entry.refusal}`,
+        ),
       );
     }
     if (!confirmed) return false;

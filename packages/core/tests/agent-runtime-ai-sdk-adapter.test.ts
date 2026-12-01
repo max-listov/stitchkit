@@ -558,6 +558,37 @@ describe('stitchkit/agent-runtime/ai-sdk adapter', () => {
     }
   });
 
+  test('an AI SDK toModelOutput JSON value is read as JSON.stringify writes it; a BigInt fails the call', async () => {
+    const adapted = await fromAiSdkTools({
+      dated: tool({
+        inputSchema: z.object({}),
+        execute: async () => 'ok',
+        toModelOutput: () =>
+          ({
+            type: 'json',
+            value: { at: new Date(0), list: [1, undefined], ratio: Number.NaN },
+          }) as unknown as { type: 'text'; value: string },
+      }),
+      big: tool({
+        inputSchema: z.object({}),
+        execute: async () => 'ok',
+        toModelOutput: () =>
+          ({ type: 'json', value: { n: 2n } }) as unknown as { type: 'text'; value: string },
+      }),
+    });
+    expect(
+      await adapted.dated?.toModelOutput?.({ toolCallId: 'c1', input: {}, output: 'ok' }),
+    ).toEqual({
+      type: 'json',
+      value: { at: '1970-01-01T00:00:00.000Z', list: [1, null], ratio: null },
+    });
+    expect(
+      Promise.resolve(
+        adapted.big?.toModelOutput?.({ toolCallId: 'c2', input: {}, output: 'ok' }),
+      ),
+    ).rejects.toThrow('toModelOutput value cannot be sent as JSON: a BigInt at n');
+  });
+
   test('guards malformed URLs, normalizes legacy media parts, preserves error-text/error-json providerOptions, and checks abort signal', async () => {
     // 1. Legacy `media`, invalid `file-url`/`image-url`, and `error-text`/`error-json` with non-strict providerOptions
     const sdkTools = {

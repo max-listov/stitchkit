@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type {
   AgentGeneratedFileData,
   AgentModelAssistantContentPart,
@@ -76,11 +75,6 @@ export function parseProviderToolInput(raw: string): unknown {
   } catch {
     return raw;
   }
-}
-
-export function safeJsonValue(value: unknown): z.infer<ReturnType<typeof z.json>> {
-  const parsed = z.json().safeParse(value);
-  return parsed.success ? parsed.data : { message: 'Non-JSON tool output omitted' };
 }
 
 export function toProviderToolError(result: unknown): AgentToolError {

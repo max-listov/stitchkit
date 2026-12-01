@@ -8,26 +8,15 @@ import type {
   AgentModelJsonValue,
   AgentModelProviderOptions,
 } from '../../agent-parts/model';
+import { recordedJson } from '../../internal/json-stringify';
 import { isRecord } from '../../internal/typed';
 
+/**
+ * A value the SDK hands back, as `JSON.stringify` writes it (`recordedJson`): a `Date` is its ISO
+ * string and `NaN` is `null`, and what JSON cannot carry is a marker naming the field.
+ */
 export function toAgentJsonValue(value: unknown): AgentModelJsonValue {
-  if (
-    value === null ||
-    typeof value === 'string' ||
-    typeof value === 'boolean' ||
-    (typeof value === 'number' && Number.isFinite(value))
-  ) {
-    return value;
-  }
-  if (Array.isArray(value)) return value.map(toAgentJsonValue);
-  if (isRecord(value)) {
-    const nested: Record<string, AgentModelJsonValue> = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (v !== undefined) nested[k] = toAgentJsonValue(v);
-    }
-    return nested;
-  }
-  return String(value);
+  return recordedJson(value);
 }
 
 export function toAgentProviderOptions(raw: unknown): AgentModelProviderOptions | undefined {

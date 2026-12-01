@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AgentRecordedToolModelOutputSchema } from './model';
 
 /**
  * The blocks a message is made of — text, reasoning, files, sources, tool calls
@@ -61,6 +62,12 @@ export const AgentToolResultPartSchema = z.object({
   toolName: z.string().min(1),
   outcome: z.enum(['success', 'error', 'interrupted']),
   output: z.json().optional(),
+  /**
+   * What the tool's `toModelOutput` showed the model in the live step, kept so a later turn sends
+   * the same and does not present the JSON form of `output` a second time. Absent when the tool
+   * has no `toModelOutput`, when the output held a file part, and on a branched record.
+   */
+  modelOutput: AgentRecordedToolModelOutputSchema.optional(),
   provider: AgentProviderEnvelopeSchema.optional(),
 });
 

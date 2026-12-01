@@ -1,7 +1,11 @@
 import { z } from 'zod';
-import { AgentMessagePartSchema } from '../agent-parts/parts';
+
 import { MAX_TIMER_MS } from '../internal/timers';
-import { ExecutorDeltaSchema, ExecutorThreadDispositionSchema } from './vocabulary';
+import {
+  ExecutorDeltaSchema,
+  ExecutorMessagePartSchema,
+  ExecutorThreadDispositionSchema,
+} from './vocabulary';
 
 /** An id the contract carries: a turn, a thread, an executor, an instance, a profile. */
 export const ExecutorIdSchema = z.string().min(1).max(256);
@@ -54,7 +58,7 @@ export const TurnOfferSchema = z.strictObject({
   threadId: ExecutorIdSchema,
   turnOrdinal: TurnOrdinalSchema,
   fence: Fence,
-  input: z.array(AgentMessagePartSchema).min(1),
+  input: z.array(ExecutorMessagePartSchema).min(1),
   /** The input's digest, so a resent offer is recognized as the same turn. */
   inputDigest: z.string().min(1),
   /** The engine's own session id once known: only a join key, never an identity. */

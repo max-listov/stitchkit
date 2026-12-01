@@ -144,6 +144,41 @@ export const AgentToolModelOutputSchema = z.discriminatedUnion('type', [
 
 export type AgentToolModelOutput = z.infer<typeof AgentToolModelOutputSchema>;
 
+/** `ProviderOptionsField` as a run record keeps it: the same options, typed as the JSON they are. */
+const RecordedOptionsField = {
+  providerOptions: z.record(z.string(), z.record(z.string(), z.json())).optional(),
+  cacheControl: AgentCacheControlSchema.optional(),
+};
+
+/**
+ * `AgentToolModelOutputSchema` as a run record keeps it beside a tool result: the same forms,
+ * JSON throughout, without the `file` content part — a file's bytes and `URL` belong to the tool,
+ * not to the record.
+ */
+export const AgentRecordedToolModelOutputSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), value: z.string(), ...RecordedOptionsField }),
+  z.object({ type: z.literal('error-text'), value: z.string(), ...RecordedOptionsField }),
+  z.object({ type: z.literal('json'), value: z.json(), ...RecordedOptionsField }),
+  z.object({ type: z.literal('error-json'), value: z.json(), ...RecordedOptionsField }),
+  z.object({
+    type: z.literal('execution-denied'),
+    reason: z.string().optional(),
+    ...RecordedOptionsField,
+  }),
+  z.object({
+    type: z.literal('content'),
+    value: z.array(
+      z.discriminatedUnion('type', [
+        z.object({ type: z.literal('text'), text: z.string(), ...RecordedOptionsField }),
+        z.object({ type: z.literal('custom'), ...RecordedOptionsField }),
+      ]),
+    ),
+    ...RecordedOptionsField,
+  }),
+]);
+
+export type AgentRecordedToolModelOutput = z.infer<typeof AgentRecordedToolModelOutputSchema>;
+
 /** One system instruction block, with optional provider-specific cache/routing options. */
 export const AgentModelSystemMessageSchema = z.object({
   role: z.literal('system'),

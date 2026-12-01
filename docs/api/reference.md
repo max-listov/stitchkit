@@ -948,7 +948,8 @@ never trust a client-supplied owner ID as that scope.
 immutable executor `version`, pure `actions(payload)` plan selector (1–128 unique
 names, each at most 128 characters), and idempotent `project(notification, receipts)`.
 `send` receives optional `action` and stable `idempotencyKey`, and returns a JSON
-remote receipt (void becomes null). A result that is not JSON or does not fit the
+remote receipt (void becomes null), kept as `JSON.stringify` writes it. A result JSON
+cannot carry (a BigInt, a cycle; `onError` names the field) or that does not fit the
 byte budget is kept as `receipt: null` with `unrecorded: 'not-json' | 'too-large'`;
 the action stays confirmed and is not sent again. `retiredVersions` maps earlier
 plan versions to their `NotificationProjection` so queued items drain after an
@@ -1058,7 +1059,7 @@ Server-only, peer-free optional application runtime. Runs models exclusively thr
 | `AgentConversationPurgeResultSchema` / `AgentConversationPurgeResult` | schema / _type_ | typed deletion/refusal outcomes; active refusal includes run IDs |
 | `AgentConversationPurgedError` | class | runtime mutation rejected because its conversation ID is permanently purged |
 | `AgentConversationPurgeDriver` | _type_ | optional `driver.conversations` capability: serialized tombstone read and atomic removal of all owned records |
-| `projectAgentHistory` | function | asynchronously project canonical records and resolved multimodal files into provider-valid peer-free `AgentModelMessage[]` |
+| `projectAgentHistory` | function | asynchronously project canonical records and resolved multimodal files into provider-valid peer-free `AgentModelMessage[]`; a `tool-result` part sends its recorded `modelOutput` (what the tool's `toModelOutput` showed the model in the live step) and calls `toModelOutput` only for a record without it; `resolveToolModelOutput` runs first |
 | `defineModelRegistry` | function | typed language-model descriptors, capabilities and `AgentModelDriverFactory` construction |
 | `AgentModelCatalogSchema` / `AgentModelCatalog` | schema / _type_ | provider-neutral complete/partial model catalog with separately sourced popularity, metrics, prices and observation time |
 | `AgentModelCatalogEntrySchema` / `AgentModelCatalogEntry` | schema / _type_ | one canonical provider model descriptor with optional price, popularity and metric evidence |

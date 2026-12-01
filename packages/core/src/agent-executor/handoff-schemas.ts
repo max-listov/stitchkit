@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentMessagePartSchema } from '../agent-parts/parts';
+import { ExecutorMessagePartSchema } from './vocabulary';
 
 export const HANDOFF_LIMITS = {
   id: 256,
@@ -21,7 +21,7 @@ export const ContextHandoffMessageEntrySchema = z.strictObject({
   kind: z.literal('message'),
   id: IdSchema,
   role: z.enum(['user', 'assistant']),
-  parts: z.array(AgentMessagePartSchema).max(HANDOFF_LIMITS.partsPerEntry),
+  parts: z.array(ExecutorMessagePartSchema).max(HANDOFF_LIMITS.partsPerEntry),
   turnId: IdSchema.optional(),
   providerThreadId: IdSchema.optional(),
   status: z.enum(['completed', 'interrupted', 'failed']).optional(),

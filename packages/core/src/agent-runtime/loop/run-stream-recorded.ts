@@ -4,9 +4,9 @@ import {
   createAgentGeneratedFile,
 } from '../../agent-parts/model';
 import type { AgentProviderEnvelope } from '../../agent-parts/parts';
+import { recordedJson } from '../../internal/json-stringify';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import { envelopeToProviderOptions } from '../providers/provider-media';
-import { jsonValue } from '../runtime-internals';
 import { AgentMessagePartSchema } from '../schemas';
 import type { RunExecution } from './run-execution-state';
 import type { AgentLoopEvent } from './run-loop-events';
@@ -110,7 +110,7 @@ export async function applyRecordedPart<CONTEXT, TOOLS extends AgentToolSet>(
         envelope: {
           schemaVersion: 1,
           provider: 'raw',
-          data: { value: jsonValue(part.rawValue) },
+          data: { value: recordedJson(part.rawValue) },
         },
       }),
     );

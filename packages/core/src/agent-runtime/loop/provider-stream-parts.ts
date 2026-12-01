@@ -1,6 +1,8 @@
+import { recordedJson } from '../../internal/json-stringify';
 import type { AgentModelStreamPart } from '../providers/models-driver';
 import type { AgentStepToolCall, AgentStepToolResult } from '../providers/models-driver-step';
 import { envelopeToProviderOptions } from '../providers/provider-media';
+import { agentToolErrorDetail } from '../schemas-json-projection';
 import {
   type ConsumedStepStream,
   ensureReasoningSegment,
@@ -10,7 +12,6 @@ import {
   parseProviderToolInput,
   recordOutputChunk,
   type StreamAccumulator,
-  safeJsonValue,
   toProviderToolError,
 } from './provider-stream-segments';
 import type { AgentLoopEvent } from './run-loop-events';
@@ -60,7 +61,8 @@ async function handleProviderToolResult(
         type: 'tool-result',
         toolCallId: part.toolCallId,
         toolName: part.toolName,
-        output: { type: 'error-json', value: safeJsonValue(part.result ?? null) },
+        // What the record keeps for this failure (`run-stream-parts`), so a later turn reads the same.
+        output: { type: 'error-json', value: agentToolErrorDetail(providerError) },
         ...(providerOptions && { providerOptions }),
       },
       stepPart: {
@@ -73,12 +75,14 @@ async function handleProviderToolResult(
     });
     return;
   }
+  const recorded = recordedJson(part.result);
   await emit({
     type: 'tool-result',
     toolCallId: part.toolCallId,
     toolName: part.toolName,
     input: matchingInput,
     output: part.result,
+    recorded,
     ...(part.preliminary !== undefined && { preliminary: part.preliminary }),
     ...(part.provider && { provider: part.provider }),
   });
@@ -98,7 +102,7 @@ async function handleProviderToolResult(
       type: 'tool-result',
       toolCallId: part.toolCallId,
       toolName: part.toolName,
-      output: { type: 'json', value: safeJsonValue(part.result ?? null) },
+      output: { type: 'json', value: recorded },
       ...(providerOptions && { providerOptions }),
     },
     stepPart: stepResult,

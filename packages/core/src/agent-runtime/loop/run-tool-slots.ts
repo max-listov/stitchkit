@@ -77,7 +77,7 @@ export function createStandaloneToolHooks(
         output: chunk,
         preliminary: true,
       }),
-    onResult: (output) =>
+    onResult: ({ output }) =>
       sink.onToolResult({
         toolCallId,
         toolName,

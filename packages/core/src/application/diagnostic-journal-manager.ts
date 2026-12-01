@@ -1,6 +1,7 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import { createBoundedChannel } from '../internal/channel';
 import { assertTimerMs } from '../internal/deadline';
+import { type JsonValue, projectJson } from '../internal/json-stringify';
 import {
   type DiagnosticJournal,
   DiagnosticJournalCloseResultSchema,
@@ -81,6 +82,18 @@ function waitForProgress(
     if (timeoutMs !== undefined) timer = setTimeout(() => finish('timed-out'), timeoutMs);
     onProgress();
   });
+}
+
+/**
+ * The event as the journal keeps it: as `JSON.stringify` writes it, and only if the reader's
+ * `eventSchema` reads that form back — an optional field left `undefined` is accepted, a `Date` a
+ * `z.date()` field would not read back, a cycle or a BigInt is refused rather than thrown.
+ */
+function admittedEventJson(schema: z.ZodType, event: unknown): JsonValue | undefined {
+  const parsed = schema.safeParse(event);
+  if (!parsed.success) return undefined;
+  const json = projectJson(parsed.data);
+  return json.ok && schema.safeParse(json.value).success ? json.value : undefined;
 }
 
 export function createDiagnosticJournalManager<SCHEMA extends z.ZodType>(
@@ -222,11 +235,9 @@ export function createDiagnosticJournalManager<SCHEMA extends z.ZodType>(
       received += 1;
       if (state === 'failed') return refuse('failed');
       if (state !== 'open') return refuse('closed');
-      const parsed = config.eventSchema.safeParse(event);
-      if (!parsed.success) return refuse('invalid');
-      const json = z.json().safeParse(parsed.data);
-      if (!json.success) return refuse('invalid');
-      const payload = encoder.encode(JSON.stringify(json.data));
+      const json = admittedEventJson(config.eventSchema, event);
+      if (json === undefined) return refuse('invalid');
+      const payload = encoder.encode(JSON.stringify(json));
       if (payload.byteLength > limits.maxEventBytes) return refuse('oversized');
       if (pendingItems >= limits.maxPendingItems) return refuse('item-capacity');
 
@@ -235,7 +246,7 @@ export function createDiagnosticJournalManager<SCHEMA extends z.ZodType>(
         schemaVersion: 1,
         epoch: config.epoch,
         sequence,
-        event: json.data,
+        event: json,
       });
       const bytes = encoder.encode(`${JSON.stringify(frame)}\n`);
       if (bytes.byteLength > limits.maxFileBytes) return refuse('oversized');

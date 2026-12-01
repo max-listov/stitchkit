@@ -633,7 +633,10 @@ if (result.outcome === 'refused') internalCounter.add(1, { reason: result.reason
 await journal.close({ timeoutMs: 5_000 })
 ```
 
-The owner schema and JSON serialization run synchronously before admission. Accepted frames carry
+The owner schema and JSON serialization run synchronously before admission. An event is kept as
+`JSON.stringify` writes it, and only if the schema reads that form back: an optional field left
+`undefined` is accepted, while a cycle, a BigInt or a `Date` in a `z.date()` field is `invalid`.
+Accepted frames carry
 a process epoch and contiguous sequence and retain their complete bytes inside both pending limits
 until their append attempt settles. Capacity, invalid, oversized, closed and terminal-failure
 refusals are explicit; accepted ordered frames are never evicted.
@@ -1186,9 +1189,12 @@ Opt into `delivery: { version, actions, project }` on `createNotificationOutbox`
 The pure `actions(payload)` selector runs at enqueue; the versioned plan remains
 fixed throughout retry. Each `send` receives its action and a stable idempotency
 key; return a small JSON receipt such as a remote message or uploaded object ID.
-An action that returned is confirmed and is never sent again: a result that is not
-JSON, or does not fit the state's byte budget, is kept as `receipt: null` with
-`unrecorded: 'not-json' | 'too-large'` and reported to `onError`.
+The receipt is kept as `JSON.stringify` writes it: a field left `undefined` drops,
+a `Date` becomes its ISO string. An action that returned is confirmed and is never
+sent again: a result JSON cannot carry (a BigInt, a cycle), or one that does not fit
+the state's byte budget, is kept as `receipt: null` with
+`unrecorded: 'not-json' | 'too-large'` and reported to `onError`, naming the field
+for `not-json`.
 `project(notification, receipts)` applies all confirmed results locally and must
 be idempotent. Checkpoints and the final projection timestamp live in the existing
 atomic StateStore; completed receipts retain them within retention/byte limits.

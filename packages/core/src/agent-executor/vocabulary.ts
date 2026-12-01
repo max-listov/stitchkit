@@ -1,10 +1,39 @@
 import { z } from 'zod';
 import {
+  AgentControlPartSchema,
+  AgentFilePartSchema,
+  AgentOpaquePartSchema,
   AgentReasoningPartSchema,
+  AgentSourcePartSchema,
   AgentTextPartSchema,
+  AgentToolApprovalRequestPartSchema,
+  AgentToolApprovalResponsePartSchema,
   AgentToolCallPartSchema,
   AgentToolResultPartSchema,
 } from '../agent-parts/parts';
+
+/**
+ * A tool result as an engine speaks it. `modelOutput` is the agent runtime's own record of what
+ * a tool showed its model: no engine says it, and it does not cross the executor ↔ server wire.
+ */
+const ExecutorToolResultPartSchema = AgentToolResultPartSchema.omit({ modelOutput: true });
+
+/**
+ * A message part as it crosses the executor ↔ server wire: every block of
+ * `AgentMessagePartSchema`, the tool result without `modelOutput`.
+ */
+export const ExecutorMessagePartSchema = z.discriminatedUnion('type', [
+  AgentTextPartSchema,
+  AgentReasoningPartSchema,
+  AgentFilePartSchema,
+  AgentSourcePartSchema,
+  AgentToolCallPartSchema,
+  ExecutorToolResultPartSchema,
+  AgentToolApprovalRequestPartSchema,
+  AgentToolApprovalResponsePartSchema,
+  AgentOpaquePartSchema,
+  AgentControlPartSchema,
+]);
 
 /**
  * What an engine said, as the executor streams it: the blocks of
@@ -34,7 +63,8 @@ export const ExecutorTextDeltaSchema = AgentTextPartSchema.omit({ provider: true
 export const ExecutorReasoningDeltaSchema = AgentReasoningPartSchema.extend(base).strict();
 export const ExecutorToolCallDeltaSchema = AgentToolCallPartSchema.extend(base).strict();
 /** `toolName` is required, as in a message: a dialect that omits it (Claude's `tool_result`) is mapped by `callId`. */
-export const ExecutorToolResultDeltaSchema = AgentToolResultPartSchema.extend(base).strict();
+export const ExecutorToolResultDeltaSchema =
+  ExecutorToolResultPartSchema.extend(base).strict();
 
 /** The engine asks: approve a tool call, or give it input. Answered with `respond()`. */
 export const ExecutorRequestDeltaSchema = z.strictObject({

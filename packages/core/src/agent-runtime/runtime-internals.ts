@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { linkAbortSignals } from '../internal/abort-race';
 import {
   AgentJsonObjectSchema,
@@ -24,11 +23,6 @@ export function findRun(runs: readonly AgentRun[], runId: string): AgentRun {
   const run = runs.find((candidate) => candidate.id === runId);
   if (!run) throw new AgentRuntimeConflictError('run lookup');
   return run;
-}
-
-export function jsonValue(value: unknown): z.infer<ReturnType<typeof z.json>> {
-  const parsed = z.json().safeParse(value);
-  return parsed.success ? parsed.data : { message: 'Non-JSON tool output omitted' };
 }
 
 export function providerEnvelope(value: unknown) {

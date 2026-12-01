@@ -3,7 +3,7 @@
  * JSON, and the HMAC-SHA256 a continuation must carry back (byte-compatible with AI SDK v1).
  */
 import type { z } from 'zod';
-import { jsonValue } from '../runtime-internals';
+import { recordedJson } from '../../internal/json-stringify';
 
 const encoder = new TextEncoder();
 
@@ -25,18 +25,15 @@ export function assertToolApprovalSecret(secret: string | Uint8Array | undefined
   throw new TypeError('loop.toolApprovalSecret must be a non-empty string or Uint8Array');
 }
 
-/** Normalize a parsed tool input into the exact JSON value persisted in `tool-call` and signed in HMACs. */
+/**
+ * Normalize a parsed tool input into the exact JSON value persisted in `tool-call` and signed in
+ * HMACs: what `JSON.stringify` writes, read back as `z.json()` reads it — the same value the
+ * stringify-and-parse round trip gave. An input it cannot write is recorded and signed as a marker.
+ */
 export function normalizePersistedToolInput(
   value: unknown,
 ): z.infer<ReturnType<typeof z.json>> {
-  if (value === undefined) return null;
-  try {
-    const serialized = JSON.stringify(value);
-    if (serialized !== undefined) return jsonValue(JSON.parse(serialized));
-  } catch {
-    // Fall through to jsonValue for non-JSON values (e.g. BigInt, circular references).
-  }
-  return jsonValue(value);
+  return recordedJson(value);
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
