@@ -12,6 +12,10 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+### Changed
+
+- The starter catalog moves to `stitchkit@^0.136.1` and its lockfile resolves the published 0.136.1: a new project's agent tools now reach the model as `JSON.stringify` writes their output, where an optional field left `undefined` used to replace the whole result with a placeholder.
+
 ## [0.9.1] - 2026-12-01
 
 ### Changed
