@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: trusted-proxy-chain
+## Released migration: 0.136.0
+
+### trusted-proxy-chain
 
 **Who must act:** applications passing `trustProxy` to `createServer`, `createHandler`, `serveNode`, `wrapInRequestContext`, `extractIp` or `getClientInfo`.
 
@@ -29,7 +31,7 @@ getClientInfo(req, { trustProxy: { trustedPeer: isLoopbackAddress }, socketIp: r
 
 `wrapInRequestContext(fetch, { trustProxy: { trustedPeer } })` takes the same policy.
 
-## Unreleased migration: json-body-default-limit
+### json-body-default-limit
 
 **Who must act:** applications whose endpoints accept JSON request bodies larger than 1 MiB without setting `maxJsonBodyBytes`.
 
@@ -45,7 +47,7 @@ importItems: { method: 'POST', path: '/import', desc: 'Import items', input: Imp
 
 A route value wins over the handler value. Uploads belong in `multipart`, which has its own per-file limits.
 
-## Unreleased migration: validation-error-is-input-only
+### validation-error-is-input-only
 
 **Who must act:** applications whose handlers throw a `ZodError` to refuse the caller's input, and applications whose own `onError` checks `instanceof ZodError`.
 
@@ -70,7 +72,7 @@ if (error instanceof ZodError) return validationFailed(zodIssues(error))
 if (AppError.is(error) && error.code === 'VALIDATION_ERROR') return validationFailed(error.details?.issues)
 ```
 
-## Unreleased migration: safe-auth-defaults
+### safe-auth-defaults
 
 **Who must act:** applications serving files whose names start with a dot through `staticRoute`, verifying JWTs that carry no `exp` with `verifyJwt`, or calling `verifyTelegramInitData` without `maxAgeSeconds` and accepting strings older than a day.
 
@@ -91,7 +93,7 @@ await verifyTelegramInitData({ initData, botToken, maxAgeSeconds: 7 * 86_400 })
 
 There is no unbounded `maxAgeSeconds`: pass the longest lifetime your Mini App session needs.
 
-## Unreleased migration: react-query-floor
+### react-query-floor
 
 **Who must act:** applications importing `stitchkit/react` with `@tanstack/react-query` older than 5.103.0.
 
@@ -101,7 +103,7 @@ There is no unbounded `maxAgeSeconds`: pass the longest lifetime your Mini App s
 bun add @tanstack/react-query@^5.103.0
 ```
 
-## Unreleased migration: openrouter-tts-formats
+### openrouter-tts-formats
 
 **Who must act:** applications passing `responseFormat: 'opus'`, `'aac'` or `'flac'` to `openRouterAudioSpeech` in `stitchkit/agent-runtime/openrouter`.
 
@@ -115,7 +117,7 @@ await openRouterAudioSpeech({ model, input, voice, responseFormat: 'flac' });
 await openRouterAudioSpeech({ model, input, voice, responseFormat: 'mp3' });
 ```
 
-## Unreleased migration: openrouter-stt-integer-speaker
+### openrouter-stt-integer-speaker
 
 **Who must act:** applications reading diarized `segments` / `words` from `openRouterAudioTranscription` in `stitchkit/agent-runtime/openrouter`.
 
@@ -132,7 +134,7 @@ const label: string | undefined = result.words?.[0]?.speakerLabel;
 const logprob = result.raw.segments?.[0]?.avg_logprob;
 ```
 
-## Unreleased migration: openrouter-base-url-rule
+### openrouter-base-url-rule
 
 **Who must act:** applications whose OpenRouter `baseUrl` uses plain `http:` to a non-loopback host, names the `/chat/completions` endpoint instead of the API root, or carries credentials, a query string or a fragment, in `stitchkit/agent-runtime/openrouter`; tests that derive a provider `baseUrl` from `createFaultProviderServer().url` in `stitchkit/agent-runtime/testing`.
 
@@ -170,7 +172,7 @@ anthropicProvider({ apiKey: 'test-key', baseUrl: new URL('/v1', server.url).toSt
 anthropicProvider({ apiKey: 'test-key', baseUrl: server.url });
 ```
 
-## Unreleased migration: openrouter-one-transport
+### openrouter-one-transport
 
 **Who must act:** applications that catch `OpenRouterHttpError`, type a fetch as `OpenRouterCatalogFetch`, read the request URL in a custom `OpenRouterFetch` as a string, catch the catalog's `RangeError` for an oversized body, or pass `fetcher` to `openRouterModelCatalog`, `loadOpenRouterCatalogSnapshot`, `fetchOpenRouterModelEndpoints`, `createOpenRouterCatalogCache` or `createOpenRouterSpendReconciler`, in `stitchkit/agent-runtime/openrouter`.
 
@@ -193,7 +195,7 @@ const custom: OpenRouterFetch = (url) => fetch(url.href.replace('/v1', '/v1beta'
 await loadOpenRouterCatalogSnapshot({ apiKey, fetch: fetcher });
 ```
 
-## Unreleased migration: deferred-tools-explicit-repair
+### deferred-tools-explicit-repair
 
 **Who must act:** applications using `createDeferredAgentToolSurface` from `stitchkit/agent-runtime` that relied on inactive-call repair without passing `repairToolCall`.
 
@@ -218,7 +220,7 @@ await completeText({ driver, prompt, tools, repairToolCall: deferred.repairToolC
 const repairToolCall = first.repairToolCall(second.repairToolCall(applicationRepairToolCall));
 ```
 
-## Unreleased migration: linux-deny-paths-inside-mounts
+### linux-deny-paths-inside-mounts
 
 **Who must act:** Linux applications whose `createProcessSandbox` `denyPaths` name a path strictly inside a mounted directory (the workspace, `readOnlyPaths`, `writableDirs`, `privateTmpDir` or a system root such as `/usr`), in `stitchkit/agent-runtime/sandbox`.
 
@@ -242,7 +244,7 @@ createProcessSandbox({
 
 macOS Seatbelt matches `denyPaths` by path and keeps accepting paths inside the workspace.
 
-## Unreleased migration: sandbox-gateway-https-origins
+### sandbox-gateway-https-origins
 
 **Who must act:** applications whose sandbox network policy (`createBubblewrapSandboxBackend` `create({ network })`, `setNetworkPolicy`, `createSandboxSession`) allows a plain-`http:` origin on a host other than `localhost`, `127.0.0.0/8` or `[::1]`, in `stitchkit/agent-runtime/sandbox`.
 
@@ -262,7 +264,7 @@ await handle.session.setNetworkPolicy({
 
 An upstream without TLS stays reachable only through a loopback origin on the host (for example a local TLS-terminating proxy at `http://127.0.0.1:8080`).
 
-## Unreleased migration: bubblewrap-no-nested-user-namespaces
+### bubblewrap-no-nested-user-namespaces
 
 **Who must act:** Linux applications in `stitchkit/agent-runtime/sandbox` (`createBubblewrapSandboxBackend`, `createProcessSandbox`) that run software needing its own user namespace inside the sandbox, or whose hosts run a setuid `bwrap` or cannot give Bubblewrap a user namespace.
 
@@ -272,7 +274,7 @@ Bubblewrap now starts with `--unshare-user --disable-userns`, so `unshare -U`, a
 bwrap --unshare-all --unshare-user --disable-userns --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 -- /usr/bin/true && echo ok
 ```
 
-## Unreleased migration: stream-complete-parts-mode
+### stream-complete-parts-mode
 
 **Who must act:** applications in `stitchkit/agent-runtime` that await `streamComplete(...).result` without iterating `parts`.
 
@@ -288,7 +290,7 @@ const { text } = await streamComplete({ driver, prompt, onPart, parts: 'ignore' 
 const { text } = await completeText({ driver, prompt, onPart });
 ```
 
-## Unreleased migration: one-model-step-loop
+### one-model-step-loop
 
 **Who must act:** applications in `stitchkit/agent-runtime` that use `loop.retry` and expect a retry to start the run's model steps over (or `prepareStep` to run again for it), subscribers with a hand-written `attempt-reset` reducer, and standalone completions that rely on having no idle deadline.
 
