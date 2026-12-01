@@ -41,11 +41,8 @@
  * cannot be scrubbed by the next release.
  */
 
-import {
-  inspectTrackedPublication,
-  STITCHKIT_CONVENTIONS,
-  STITCHKIT_EXEMPTIONS,
-} from './publication-privacy';
+import { inspectTrackedPublication, STITCHKIT_CONVENTIONS } from './publication-privacy';
+import { STITCHKIT_EXEMPTIONS } from './publication-privacy-exemptions';
 import {
   inspectTrackedNames,
   PRIVATE_NAME_RULE,
@@ -83,7 +80,7 @@ if (findings.length > 0) {
   process.stderr.write(
     findings.every((finding) => finding.rule === PRIVATE_NAME_RULE)
       ? '  Remove it: a private project name has no allowance — write "a consuming project" or a neutral name.\n'
-      : '  Remove it, or add an allowance to STITCHKIT_EXEMPTIONS in scripts/publication-privacy.ts saying why it is not a leak.\n',
+      : '  Remove it, or add an allowance to STITCHKIT_EXEMPTIONS in scripts/publication-privacy-exemptions.ts saying why it is not a leak.\n',
   );
   process.exit(1);
 }

@@ -37,8 +37,8 @@ import {
   isPublicationTextPath,
   privateShapes,
   STITCHKIT_CONVENTIONS,
-  STITCHKIT_EXEMPTIONS,
 } from './publication-privacy';
+import { STITCHKIT_EXEMPTIONS } from './publication-privacy-exemptions';
 
 const ROOT = `${import.meta.dir}/..`;
 

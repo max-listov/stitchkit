@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { z } from 'zod';
 import { errnoOf } from '../../internal/errno';
@@ -60,11 +60,29 @@ function unresolvablePath(path: string, cursor: string, error: unknown): Sandbox
 }
 
 /**
+ * An entry that exists but that `realpath` cannot open — a Unix socket on macOS answers
+ * `EOPNOTSUPP`. A name that is not a symlink (`readlink` answers `EINVAL`) is real under its real
+ * parent; a symlink resolves through its target. Any other answer fails closed.
+ */
+function resolveUnopenableEntry(path: string, cursor: string): string {
+  const realParent = resolveRealOrAncestor(posix.dirname(cursor));
+  let target: string;
+  try {
+    target = readlinkSync(cursor);
+  } catch (error) {
+    if (errnoOf(error) !== 'EINVAL') throw unresolvablePath(path, cursor, error);
+    return posix.join(realParent, posix.basename(cursor));
+  }
+  return resolveRealOrAncestor(posix.resolve(realParent, target));
+}
+
+/**
  * Resolve symlinks on `path`, or on its deepest existing ancestor when the leaf does not exist
  * on disk yet. Only a genuinely absent entry (`ENOENT` with nothing at that name) climbs to the
  * parent; a dangling or looping symlink, a path through a regular file (`ENOTDIR`) or an
  * unreadable directory (`EACCES`) fails closed with `SANDBOX_UNAVAILABLE`, because matching such a
- * path by its spelling would let a symlink bypass a deny.
+ * path by its spelling would let a symlink bypass a deny. An existing entry `realpath` cannot open
+ * (a macOS Unix socket) resolves through `resolveUnopenableEntry`.
  */
 export function resolveRealOrAncestor(path: string): string {
   const normalized = normalizeAbsolute(path);
@@ -75,6 +93,10 @@ export function resolveRealOrAncestor(path: string): string {
       const resolved = normalizeAbsolute(realpathSync(cursor));
       return tail.length === 0 ? resolved : posix.join(resolved, ...tail.reverse());
     } catch (error) {
+      if (errnoOf(error) === 'EOPNOTSUPP') {
+        const resolved = resolveUnopenableEntry(path, cursor);
+        return tail.length === 0 ? resolved : posix.join(resolved, ...tail.reverse());
+      }
       if (errnoOf(error) !== 'ENOENT') throw unresolvablePath(path, cursor, error);
       try {
         lstatSync(cursor);
