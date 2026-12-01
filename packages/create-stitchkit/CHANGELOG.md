@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-01
+
 ### Changed
 
 - The starter's `src/i18n/request.ts` reads the locale from `next/root-params` (`rootParams.locale()`), as next-intl 4.16 recommends, instead of the deprecated `requestLocale`; a locale passed explicitly (`getTranslations({ locale })`) still takes its place, and an unsupported one is `notFound()`. One `localeParam` (`src/i18n/locale-param.ts`) now reads the `[locale]` segment for the request config, the layout, the pages and their metadata, so an unsupported locale such as `/de` is a plain 404 instead of a `ZodError` thrown from the page's `generateMetadata`. A new e2e test switches the locale both ways through the language menu and requests an unsupported one.
