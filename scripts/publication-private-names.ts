@@ -17,6 +17,9 @@ import path from 'node:path';
 import { z } from 'zod';
 import {
   type PublicationPrivacyFinding,
+  type PublicationScope,
+  type PublicationSource,
+  publicationScopeOf,
   trackedPublicationBlobs,
   trackedPublicationFiles,
 } from './publication-privacy';
@@ -99,12 +102,13 @@ export function inspectNames(
   file: string,
   contents: string,
   shapes: ReadonlyArray<{ rule: string; pattern: RegExp }>,
+  scope: PublicationScope = 'tracked',
 ): PublicationPrivacyFinding[] {
   return contents
     .split('\n')
     .flatMap((line, index): PublicationPrivacyFinding[] =>
       shapes.some((shape) => shape.pattern.test(line))
-        ? [{ file, line: index + 1, rule: PRIVATE_NAME_RULE, scope: 'tracked' }]
+        ? [{ file, line: index + 1, rule: PRIVATE_NAME_RULE, scope }]
         : [],
     );
 }
@@ -117,20 +121,21 @@ export function inspectNames(
 export async function inspectTrackedNames(
   root: string,
   names: readonly string[],
+  source: PublicationSource = 'index',
 ): Promise<PublicationPrivacyFinding[]> {
   const shapes = privateNameShapes(names);
-  const paths = (await trackedPublicationFiles(root, []))
+  const paths = (await trackedPublicationFiles(root, [], source))
     .filter((file) => shapes.some((shape) => shape.pattern.test(file)))
     .map(
       (file): PublicationPrivacyFinding => ({
         file,
         line: 0,
         rule: PRIVATE_NAME_RULE,
-        scope: 'tracked',
+        scope: publicationScopeOf(source),
       }),
     );
-  const lines = (await trackedPublicationBlobs(root)).flatMap((blob) =>
-    inspectNames(blob.file, blob.contents, shapes),
+  const lines = (await trackedPublicationBlobs(root, source)).flatMap((blob) =>
+    inspectNames(blob.file, blob.contents, shapes, publicationScopeOf(source)),
   );
   return [...paths, ...lines].sort((left, right) =>
     left.file === right.file ? left.line - right.line : left.file < right.file ? -1 : 1,

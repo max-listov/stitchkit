@@ -4,7 +4,7 @@ description: Which local gate a push earns, why the release rows cost what they 
 type: architecture
 status: active
 created: 2026-09-23
-updated: 2026-11-25 07:27 +08:00
+updated: 2026-12-01
 ---
 
 # Local gates — what runs where, and why
@@ -141,13 +141,19 @@ side by side is load, so a test must hold under it: a shell it kills is `exec`ed
 or the whole group is killed, because a forked child outlives a signal sent to the shell alone; and
 a wait derives its delay from the same clock read that decided to wait.
 
-## The publication-privacy scan is never memoised
+## The publication-privacy scan runs twice: on the working tree and on push
 
-The scan runs on both pushes and is never memoised. It reads the index, and the memo's key is a
+The push scan runs on both pushes and is never memoised. It reads the index, and the memo's key is a
 working-tree hash that counts untracked files — so a new file is inside the key and outside the
 scan at the same time, and `git add` moves neither. A push therefore skipped it once and published
 a real machine path; CI went red afterwards, which for a public repository is a report rather than
 a refusal. It costs 367 ms. → [ADR 0164](../decisions/0164-a-local-gate-refuses-ci-only-reports.md)
+
+`bun run lint` scans the working tree as well (`lint:privacy`, `--worktree`): what the next
+`git add --all` would carry, read from disk, ignored files left out. That is the set the memo's key
+describes, so it may sit inside `verify` and CI: a leak written but not yet staged refuses there
+instead of at the push that follows a green `verify`. It costs about three seconds.
+→ [ADR 0341](../decisions/0341-the-working-tree-scan-refuses-a-leak-before-it-is-staged.md)
 
 Its shapes know no names, since a list kept here would publish what it protects; a project name has
 no shape, though. So the names come from outside: a clone whose git config `stitchkit.privateNames`

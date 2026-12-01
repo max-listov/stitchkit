@@ -137,7 +137,8 @@ AI-agent tools, a CLI and a typed client. What it is and is not: [`docs/PRINCIPL
 - **NEVER** skip or remove a lane build in `verify` or a release profile on the presence of an existing `dist`
   without a mechanical freshness guarantee (`STITCHKIT_VERIFY_BUILT`, `scripts/lane-build.ts`) that `dist`
   matches the current working tree. → [gates](./docs/architecture/gates.md#verify-is-every-portable-gate-ci-runs)
-- Never memoise the publication-privacy scan; it runs on every push. → ADR 0164
+- Never memoise the push publication-privacy scan of the index; it runs on every push. `bun run lint`
+  also scans the working tree, so `verify` and CI refuse a leak before it is staged. → ADR 0164, ADR 0341
 - Check release metadata before any machinery. → [gates](./docs/architecture/gates.md#metadata-before-machinery)
 - Key the green memo (`scripts/gate-memo.ts`) on what was checked — tree and toolchain, the fast subset only —
   never a commit, branch or clock. → [gates](./docs/architecture/gates.md#the-green-memo)

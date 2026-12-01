@@ -39,9 +39,20 @@
  * alike. The `none` profile is a tag push, which is what triggers publication to
  * npm — and an npm version is immutable, so that is the one push where a leak
  * cannot be scrubbed by the next release.
+ *
+ * `--worktree` scans the working tree instead of the index, and is how `lint`
+ * (so `verify` and CI) runs it. Pre-push alone reported a leak after `verify`
+ * was green: 0.136.0 was refused at push for four URLs with credentials that
+ * were written but not yet staged when verify ran. The working tree is the set
+ * the verify memo is keyed on, so this scan is safe inside the memo; the index
+ * scan stays outside it, here at pre-push.
  */
 
-import { inspectTrackedPublication, STITCHKIT_CONVENTIONS } from './publication-privacy';
+import {
+  inspectTrackedPublication,
+  type PublicationSource,
+  STITCHKIT_CONVENTIONS,
+} from './publication-privacy';
 import { STITCHKIT_EXEMPTIONS } from './publication-privacy-exemptions';
 import {
   inspectTrackedNames,
@@ -51,6 +62,11 @@ import {
 } from './publication-private-names';
 
 const root = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const args = process.argv.slice(2);
+if (args.some((arg) => arg !== '--worktree'))
+  throw new Error(`Usage: check-publication-privacy.ts [--worktree], got ${args.join(' ')}`);
+const source: PublicationSource = args.includes('--worktree') ? 'worktree' : 'index';
+const scanned = source === 'worktree' ? 'the working tree' : 'what git carries';
 
 // Names have no shape: they come from a list this clone names and the repository never holds
 // (`publication-private-names.ts`). A clone without one says so instead of reporting them clean.
@@ -60,8 +76,9 @@ const findings = [
     root,
     conventions: STITCHKIT_CONVENTIONS,
     exemptions: STITCHKIT_EXEMPTIONS,
+    source,
   })),
-  ...(names.kind === 'listed' ? await inspectTrackedNames(root, names.names) : []),
+  ...(names.kind === 'listed' ? await inspectTrackedNames(root, names.names, source) : []),
 ];
 if (names.kind === 'unconfigured')
   process.stderr.write(
@@ -70,7 +87,7 @@ if (names.kind === 'unconfigured')
 
 if (findings.length > 0) {
   process.stderr.write(
-    `[gate] publication privacy: ${findings.length} unexplained finding(s) in what git carries\n`,
+    `[gate] publication privacy: ${findings.length} unexplained finding(s) in ${scanned}\n`,
   );
   for (const finding of findings) {
     const where =
@@ -85,4 +102,4 @@ if (findings.length > 0) {
   process.exit(1);
 }
 
-process.stderr.write('[gate] publication privacy: what git carries is clean\n');
+process.stderr.write(`[gate] publication privacy: ${scanned} is clean\n`);

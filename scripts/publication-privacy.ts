@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, readlink, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { inspectPublicDocument } from './public-docs-hygiene';
 
@@ -172,8 +172,23 @@ async function filesBelow(root: string): Promise<string[]> {
 export async function trackedPublicationFiles(
   root: string,
   paths: readonly string[],
+  source: PublicationSource = 'index',
 ): Promise<string[]> {
-  const child = Bun.spawn(['git', '-C', root, 'ls-files', '-z', '--', ...paths], {
+  const listed = await gitListedFiles(root, paths, source);
+  if (source === 'index') return listed;
+  return (await worktreeEntries(root, listed)).map((entry) => entry.file);
+}
+
+async function gitListedFiles(
+  root: string,
+  paths: readonly string[],
+  source: PublicationSource,
+): Promise<string[]> {
+  // The working tree is what the next `git add --all` would carry: the index,
+  // plus files nobody staged yet, minus what `.gitignore` keeps out.
+  const listing =
+    source === 'index' ? [] : ['--cached', '--others', '--exclude-standard', '--deduplicate'];
+  const child = Bun.spawn(['git', '-C', root, 'ls-files', '-z', ...listing, '--', ...paths], {
     stdout: 'pipe',
     stderr: 'pipe',
     stdin: 'ignore',
@@ -185,6 +200,50 @@ export async function trackedPublicationFiles(
   ]);
   if (exitCode !== 0) throw new Error(`Tracked publication surface unreadable: ${stderr}`);
   return stdout.split('\0').filter((entry) => entry.length > 0);
+}
+
+/**
+ * The listed paths that are in the working tree as git would store them: a file, a symlink,
+ * or a directory (a submodule). The index still lists a file deleted but not yet staged, or
+ * one whose directory became a file; neither is there for `git add --all` to carry. A FIFO or
+ * a socket is not something git stores, and reading one would block or fail.
+ */
+async function worktreeEntries(
+  root: string,
+  listed: readonly string[],
+): Promise<{ file: string; kind: 'file' | 'symlink' | 'directory' }[]> {
+  const entries = await Promise.all(
+    listed.map(async (file) => {
+      const stats = await lstat(path.join(root, file)).catch(
+        (error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
+          throw error;
+        },
+      );
+      if (stats?.isSymbolicLink()) return { file, kind: 'symlink' as const };
+      if (stats?.isFile()) return { file, kind: 'file' as const };
+      if (stats?.isDirectory()) return { file, kind: 'directory' as const };
+      return undefined;
+    }),
+  );
+  return entries.filter((entry) => entry !== undefined);
+}
+
+/**
+ * Where the scanned text comes from.
+ *
+ * `index` is what the next commit carries, and it is the pre-push answer (see
+ * `trackedPublicationBlobs`). `worktree` is what the next `git add --all` would
+ * carry — the same set `worktreeTreeHash` keys the verify memo on — so `verify`
+ * reads it: a scan of the index there was green for a leak written but not yet
+ * staged, and the push that followed refused it. Ignored files stay out, so
+ * scratch kept out of git never reddens the gate.
+ */
+export type PublicationSource = 'index' | 'worktree';
+
+/** The scope a finding from `source` is reported in. */
+export function publicationScopeOf(source: PublicationSource = 'index'): PublicationScope {
+  return source === 'worktree' ? 'working-tree' : 'tracked';
 }
 
 /**
@@ -315,18 +374,20 @@ export async function trackedPublicationText(root: string, file: string): Promis
  * size is a thousand spawns and turns a gate meant to run on every check into
  * one that times out.
  *
- * The content comes from the INDEX, which is what the next commit will carry —
- * not from `HEAD`, and not from the working tree. Reading `HEAD` looks correct
- * and is a hole: a leak that is staged is already green, and the gate reports
- * it one run later, after the commit that made it permanent. Reading the
- * working tree is a different hole in the other direction: it flags untracked
- * scratch files that no clone will ever see. On CI the index equals `HEAD`, so
- * one implementation answers both "is a leak about to become history" and "does
- * history already carry one".
+ * By default the content comes from the INDEX, which is what the next commit will
+ * carry — not from `HEAD`. Reading `HEAD` looks correct and is a hole: a leak
+ * that is staged is already green, and the gate reports it one run later, after
+ * the commit that made it permanent. On CI the index equals `HEAD`, so one
+ * implementation answers both "is a leak about to become history" and "does
+ * history already carry one". `source: 'worktree'` reads what the next
+ * `git add --all` would carry instead (`PublicationSource`): unstaged edits and
+ * new files, never ignored scratch.
  */
 export async function trackedPublicationBlobs(
   root: string,
+  source: PublicationSource = 'index',
 ): Promise<{ file: string; contents: string }[]> {
+  if (source === 'worktree') return worktreePublicationBlobs(root);
   const listing = Bun.spawn(['git', '-C', root, 'ls-files', '-s', '-z'], {
     stdout: 'pipe',
     stderr: 'pipe',
@@ -385,19 +446,47 @@ export async function trackedPublicationBlobs(
   return blobs;
 }
 
+/**
+ * Every working-tree text file as git would store it: a symlink is its target path, and
+ * what `worktreeEntries` leaves out (a deleted file, a submodule, a FIFO) is not read.
+ */
+async function worktreePublicationBlobs(
+  root: string,
+): Promise<{ file: string; contents: string }[]> {
+  const entries = await worktreeEntries(root, await gitListedFiles(root, [], 'worktree'));
+  return Promise.all(
+    entries
+      .filter((entry) => entry.kind !== 'directory' && isPublicationTextPath(entry.file))
+      .map(async (entry) => {
+        const absolute = path.join(root, entry.file);
+        return {
+          file: entry.file,
+          contents:
+            entry.kind === 'symlink'
+              ? await readlink(absolute)
+              : await readFile(absolute, 'utf8'),
+        };
+      }),
+  );
+}
+
 /** Every finding in what git carries, with the exemptions this repository grants. */
 export async function inspectTrackedPublication(input: {
   root: string;
   conventions?: PublicationPrivacyConventions;
   exemptions?: readonly PublicationPrivacyExemption[];
+  source?: PublicationSource;
 }): Promise<PublicationPrivacyFinding[]> {
   const shapes = privateShapes(input.conventions ?? DEFAULT_PUBLICATION_CONVENTIONS);
   const findings: PublicationPrivacyFinding[] = [];
-  for (const blob of (await trackedPublicationBlobs(input.root)).sort((left, right) =>
-    left.file < right.file ? -1 : 1,
+  for (const blob of (await trackedPublicationBlobs(input.root, input.source)).sort(
+    (left, right) => (left.file < right.file ? -1 : 1),
   )) {
     findings.push(
-      ...inspectPublicationText(blob.file, blob.contents, { scope: 'tracked', shapes }),
+      ...inspectPublicationText(blob.file, blob.contents, {
+        scope: publicationScopeOf(input.source),
+        shapes,
+      }),
     );
   }
   return applyPublicationExemptions(findings, input.exemptions ?? []);

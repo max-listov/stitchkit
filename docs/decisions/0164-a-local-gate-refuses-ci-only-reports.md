@@ -3,8 +3,9 @@ title: A local gate refuses; CI only reports
 description: The publication-privacy scan sat inside a memo whose key could not describe its input, so a push skipped it and published a real machine path. CI went red afterwards, which for a public repository is a report, not a refusal.
 type: decision
 status: accepted
+amendedBy: ["0341"]
 created: 2026-09-05
-updated: 2026-09-05
+updated: 2026-12-01
 ---
 
 # 0164 — A local gate refuses; CI only reports
@@ -94,7 +95,9 @@ So the cheap gate leaves the memo instead of the expensive ones joining it.
 - A file cannot enter history without the scan having looked at it.
 - An untracked file is still not flagged: the scan's scope is deliberate, and
   a `.gitignore`d scratch file that no clone will receive stays unflagged —
-  verified from both sides.
+  verified from both sides. (amended by ADR 0341: `bun run lint` also scans the
+  working tree, so an untracked file that is not ignored is flagged there; the
+  push scan of the index is unchanged.)
 - `STITCHKIT_EXEMPTIONS` moved from the test into `publication-privacy.ts`. Two
   callers now need it, and of two copies the one that drifted would be the one
   deciding what reaches a public repository.

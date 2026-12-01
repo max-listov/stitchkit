@@ -29,7 +29,7 @@ runs from the repo root:
 
 ```bash
 bun run dev       # watch-rebuild packages/core/dist
-bun run lint      # Biome — root and template configs, warnings fail
+bun run lint      # Biome (warnings fail) and the working-tree publication-privacy scan
 bun run check     # tsc — framework, scaffolder and canonical template
 bun run test      # the test suite
 bun run build     # build dist/ (bun build + tsc declarations)

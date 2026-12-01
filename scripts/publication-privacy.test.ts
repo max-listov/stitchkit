@@ -9,18 +9,25 @@
  * a home path, a fleet-style node identity, agent routing metadata, a
  * credential in a URL.
  *
- * The scope is `tracked`, read from the index rather than the working tree,
- * because that is the only question whose answer cannot be taken back. The
- * working tree answers "is a leak about to be written" and the packed artifact
- * answers "does a leak ship"; neither answers "is one already in history", and
- * for a repository whose objects are already public that is physics rather than
- * policy. The tracked scope therefore also needs zero false positives — a red
+ * The push scan is `tracked`, read from the index, because that is the only
+ * question whose answer cannot be taken back. The working tree answers "is a
+ * leak about to be written" — `bun run lint` asks it, so `verify` and CI refuse a
+ * leak before it is staged — and the packed artifact answers "does a leak ship";
+ * neither answers "is one already in history", and for a repository whose
+ * objects are already public that is physics rather than policy. The tracked scope therefore also needs zero false positives — a red
  * check everyone has learned to skip protects nothing — which is why the
  * allowances below are granted per occurrence, with a reason, rather than by
  * widening one global list until the strict reader stops being strict.
  */
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { worktreeTreeHash } from './gate-memo';
@@ -39,8 +46,17 @@ import {
   STITCHKIT_CONVENTIONS,
 } from './publication-privacy';
 import { STITCHKIT_EXEMPTIONS } from './publication-privacy-exemptions';
+import { inspectTrackedNames } from './publication-private-names';
 
 const ROOT = `${import.meta.dir}/..`;
+
+function git(root: string, ...args: string[]): void {
+  const result = Bun.spawnSync(['git', '-C', root, ...args], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  if (result.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+}
 
 describe('the private working companion is never named here', () => {
   // Its **path** was already refused by the home-directory shapes; its bare
@@ -156,14 +172,6 @@ describe('the scan cannot be skipped by the gate memo', () => {
    * runs inside the memo at all, and this test states the arithmetic that made
    * the repair necessary, so nobody "optimises" it back under the memo later.
    */
-  const git = (root: string, ...args: string[]): void => {
-    const result = Bun.spawnSync(['git', '-C', root, ...args], {
-      stdout: 'pipe',
-      stderr: 'pipe',
-    });
-    if (result.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
-  };
-
   test('a new file is inside the memo key and outside the scan until it is staged', async () => {
     const root = mkdtempSync(join(tmpdir(), 'stitchkit-privacy-memo-'));
     try {
@@ -193,6 +201,94 @@ describe('the scan cannot be skipped by the gate memo', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test('the working-tree scan sees what verify is keyed on: unstaged edits and new files, not ignored ones', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stitchkit-privacy-worktree-'));
+    try {
+      git(root, 'init', '--quiet');
+      git(root, 'config', 'user.email', 'gate@example.invalid');
+      git(root, 'config', 'user.name', 'gate');
+      writeFileSync(join(root, '.gitignore'), 'scratch.md\n');
+      writeFileSync(join(root, 'kept.md'), 'nothing private here\n');
+      git(root, 'add', '.gitignore', 'kept.md');
+      git(root, 'commit', '--quiet', '-m', 'base');
+
+      const scan = async (source: 'index' | 'worktree'): Promise<string[]> =>
+        (
+          await inspectTrackedPublication({ root, conventions: STITCHKIT_CONVENTIONS, source })
+        ).map((finding) => `${finding.file}:${finding.line} ${finding.rule}`);
+      const leak = 'see https://user:hunter2@db.example.invalid/x\n';
+
+      // Ignored scratch is outside both: no clone ever sees it.
+      writeFileSync(join(root, 'scratch.md'), leak);
+      expect(await scan('worktree')).toEqual([]);
+
+      // An unstaged edit and a new file: the index scan is blind, the working-tree scan is not.
+      writeFileSync(join(root, 'kept.md'), leak);
+      writeFileSync(join(root, 'new.md'), leak);
+      expect(await scan('index')).toEqual([]);
+      expect(await scan('worktree')).toEqual([
+        'kept.md:1 credential embedded in a URL',
+        'new.md:1 credential embedded in a URL',
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the working-tree scan reads only what git add --all would carry', () => {
+  test('a deleted file, a directory turned file, a FIFO and a symlink', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stitchkit-privacy-edges-'));
+    try {
+      git(root, 'init', '--quiet');
+      git(root, 'config', 'user.email', 'gate@example.invalid');
+      git(root, 'config', 'user.name', 'gate');
+      mkdirSync(join(root, 'sub'));
+      writeFileSync(join(root, 'sub', 'a.md'), 'plain\n');
+      writeFileSync(join(root, 'acme-chat.md'), 'plain\n');
+      git(root, 'add', '.');
+      git(root, 'commit', '--quiet', '-m', 'base');
+
+      // Gone from the working tree, still listed by the index: neither is read nor named.
+      rmSync(join(root, 'acme-chat.md'));
+      rmSync(join(root, 'sub'), { recursive: true });
+      writeFileSync(join(root, 'sub'), 'now a file\n');
+      // Git stores no FIFO; reading one would block the gate.
+      Bun.spawnSync(['mkfifo', join(root, 'pipe.md')]);
+      // A symlink is stored as its target path, which is what is scanned.
+      symlinkSync('https://user:hunter2@db.example.invalid/x', join(root, 'link.md'));
+
+      const content = await inspectTrackedPublication({
+        root,
+        conventions: STITCHKIT_CONVENTIONS,
+        source: 'worktree',
+      });
+      expect(content.map((finding) => `${finding.file} ${finding.scope}`)).toEqual([
+        'link.md working-tree',
+      ]);
+      expect(await inspectTrackedNames(root, ['acme-chat'], 'worktree')).toEqual([]);
+      // The index scan still names the staged path: the deletion is not staged yet.
+      expect(
+        (await inspectTrackedNames(root, ['acme-chat'], 'index')).map(
+          (finding) => finding.file,
+        ),
+      ).toEqual(['acme-chat.md']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('bun run lint runs the working-tree scan, so verify and CI refuse an unstaged leak', () => {
+    const scripts: unknown = JSON.parse(
+      readFileSync(join(ROOT, 'package.json'), 'utf8'),
+    ).scripts;
+    const lint = String(Reflect.get(Object(scripts), 'lint'));
+    expect(lint.split(' && ')).toContain('bun run lint:privacy');
+    expect(String(Reflect.get(Object(scripts), 'lint:privacy'))).toBe(
+      'bun scripts/check-publication-privacy.ts --worktree',
+    );
   });
 });
 

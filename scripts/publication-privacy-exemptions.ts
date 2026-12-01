@@ -5,8 +5,9 @@ import type { PublicationPrivacyExemption } from './publication-privacy';
  *
  * Exported rather than declared in the test, because the test is no longer the
  * only caller: `check-publication-privacy.ts` runs the same scan on every push,
- * outside the gate memo. Two copies of this list would drift, and the copy that
- * drifted would be the one deciding what reaches a public repository.
+ * outside the gate memo, and on the working tree inside `bun run lint`. Two copies
+ * of this list would drift, and the copy that drifted would be the one deciding
+ * what reaches a public repository.
  *
  * A stale one is refused by `applyPublicationExemptions`, so an allowance
  * cannot outlive the line it was written for.
