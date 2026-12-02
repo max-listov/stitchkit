@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-02
+
 ### Changed
 
 - The starter catalog moves to `stitchkit@^0.136.3` and its lockfile resolves the published 0.136.3: a new project gets transient `peers.client` chunk-load retries on realtime reconnect (`0.136.3`) and out-of-tree temporary declaration tsconfigs in `buildClientPackage` (`0.136.2`).
