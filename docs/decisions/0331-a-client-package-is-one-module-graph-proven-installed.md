@@ -3,9 +3,9 @@ title: "ADR 0331: A client package is one module graph, declared for both resolu
 description: "`buildClientPackage` builds every entry of a typed client in one pass with its peers outside, rewrites the emitted declarations with one tokenizer so they resolve under Bundler and NodeNext, and returns the archive only after it was installed into an empty directory and used there; `buildClientArtifact` stays the one self-contained file and no longer packs an archive."
 type: decision
 status: accepted
-amendedBy: ["0335"]
+amendedBy: ["0335", "0343"]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-12-02
 ---
 
 # ADR 0331: A client package is one module graph, declared for both resolutions and proven installed
@@ -55,7 +55,9 @@ Four things were missing, and each was measured before this decision:
 4. **Declarations are emitted for the entries' graph and normalised.** A generated tsconfig
    extends the project's with `files` set to the entries, `emitDeclarationOnly` and
    `declarationMap: false`; it is written beside the project's own, because type roots are looked
-   up from the config's directory, and removed afterwards. Every relative specifier is rewritten
+   up from the config's directory, and removed afterwards (amended by ADR 0343: the generated
+   tsconfig is written inside the temporary build directory under a mirrored ancestor `node_modules`
+   symlink chain, leaving the project tree untouched). Every relative specifier is rewritten
    to the `.js` file it stands for; one with no declaration in the tree, and any
    `/// <reference path>`, is refused. Every bare specifier must be a peer, a dependency or a
    platform module, or the consumer could not resolve a public type.

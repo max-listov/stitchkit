@@ -314,6 +314,7 @@ export async function buildClientPackage(
       tsc,
       tsconfig: planned.tsconfig,
       entries: [...planned.entries.values()],
+      work,
       outDir: join(staged, 'dist'),
     });
     normalizeClientDeclarations(join(staged, 'dist'), {

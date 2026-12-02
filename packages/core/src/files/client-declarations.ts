@@ -10,8 +10,7 @@
  * not the package declares it, so a type can depend on something the consumer
  * will not have. Both are settled here, by refusal where they cannot be.
  */
-import { randomUUID } from 'node:crypto';
-import { rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { type ClientBuildStep, type ClientToolCommand, runClientTool } from './client-build';
@@ -30,46 +29,99 @@ export interface ClientDeclarationsInput {
   tsconfig: string;
   /** Absolute paths of the entry modules. */
   entries: readonly string[];
+  /** Temporary build directory that hosts the generated tsconfig outside the project tree. */
+  work: string;
   /** Where the declaration tree is written, mirroring the tsconfig's directory. */
   outDir: string;
+}
+
+/**
+ * Real paths of every `node_modules` directory on the ancestor chain of `from`,
+ * ordered farthest-first so nesting them from outer to inner preserves Node
+ * and TypeScript lookup priority (nearest wins). Regular files named
+ * `node_modules` and dangling symlinks are ignored; duplicates collapse to the
+ * nearest occurrence.
+ */
+async function ancestorNodeModules(from: string): Promise<string[]> {
+  const nearestFirst: string[] = [];
+  const seen = new Set<string>();
+  for (let directory = from; ; directory = dirname(directory)) {
+    const candidate = join(directory, 'node_modules');
+    const info = await stat(candidate).catch(() => undefined);
+    if (info?.isDirectory()) {
+      const target = await realpath(candidate).catch(() => undefined);
+      if (target !== undefined && !seen.has(target)) {
+        seen.add(target);
+        nearestFirst.push(target);
+      }
+    }
+    const parent = dirname(directory);
+    if (parent === directory) break;
+  }
+  return nearestFirst.reverse();
+}
+
+/**
+ * Build a nested directory chain inside `hostRoot` whose `node_modules` links
+ * mirror the project's ancestor chain. Returns the innermost directory where
+ * the generated `tsconfig.json` is written.
+ */
+async function prepareDeclarationConfigHost(hostRoot: string, root: string): Promise<string> {
+  const targets = await ancestorNodeModules(root);
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  let current = hostRoot;
+  for (const [index, target] of targets.entries()) {
+    current = join(current, `d${index}`);
+    await mkdir(current);
+    await symlink(target, join(current, 'node_modules'), linkType);
+  }
+  return current;
 }
 
 /**
  * Emit declarations for the entries and what they import, and nothing else of
  * the project: an unrelated file with a type error does not fail a client.
  *
- * The generated config sits beside the project's own for the length of the
- * run. Anywhere else, the type roots and `types` the project relies on would be
- * looked up from the wrong directory.
+ * The generated config lives inside `input.work`, never in the project tree.
+ * Because TypeScript resolves default `typeRoots` and non-`@types` `types`
+ * entries by walking `node_modules` upward from the config's directory, the
+ * config is nested under symlinks mirroring the project's ancestor
+ * `node_modules` chain while `extends` preserves every relative path declared
+ * in the project tsconfig. Known boundaries: `${configDir}` in non-overridden
+ * base-config options resolves to the temporary host directory, `preserveSymlinks`
+ * exposes symlinked type paths separately from imported modules, and an ambient
+ * `node_modules` above `input.work` remains reachable after the mirrored chain.
  */
 export async function emitClientDeclarations(input: ClientDeclarationsInput): Promise<void> {
   const root = dirname(input.tsconfig);
-  const generated = join(root, `.client-package-${randomUUID()}.tsconfig.json`);
-  await writeFile(
-    generated,
-    `${JSON.stringify(
-      {
-        extends: input.tsconfig,
-        compilerOptions: {
-          noEmit: false,
-          declaration: true,
-          emitDeclarationOnly: true,
-          // The archive carries no path of the machine that built it.
-          declarationMap: false,
-          composite: false,
-          incremental: false,
-          rootDir: root,
-          outDir: input.outDir,
-          declarationDir: input.outDir,
-        },
-        files: input.entries,
-        include: [],
-      },
-      null,
-      2,
-    )}\n`,
-  );
+  const hostRoot = await mkdtemp(join(input.work, 'declarations-'));
   try {
+    const configHost = await prepareDeclarationConfigHost(hostRoot, root);
+    const generated = join(configHost, 'tsconfig.json');
+    await writeFile(
+      generated,
+      `${JSON.stringify(
+        {
+          extends: input.tsconfig,
+          compilerOptions: {
+            noEmit: false,
+            declaration: true,
+            emitDeclarationOnly: true,
+            // The archive carries no path of the machine that built it.
+            declarationMap: false,
+            composite: false,
+            incremental: false,
+            rootDir: root,
+            outDir: input.outDir,
+            declarationDir: input.outDir,
+          },
+          files: input.entries,
+          include: [],
+        },
+        null,
+        2,
+      )}\n`,
+    );
     const [compiler, ...leading] = input.tsc;
     const emitted = await runClientTool(
       input.step,
@@ -85,7 +137,7 @@ export async function emitClientDeclarations(input: ClientDeclarationsInput): Pr
       );
     }
   } finally {
-    await rm(generated, { force: true });
+    await rm(hostRoot, { recursive: true, force: true });
   }
 }
 

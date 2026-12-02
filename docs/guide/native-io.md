@@ -1013,9 +1013,8 @@ version is outside the range you declared.
 Declarations are emitted with `tsconfig`, for the entries and what they import — nothing else of
 the project is typechecked or shipped. The tsconfig's directory is the root: every entry lies
 under it, and `dist/` in the archive mirrors it. A `typescript` package must be installed in the
-project; the build runs its compiler with the runtime that runs the build (Bun or Node), and
-writes a temporary `.client-package-*.tsconfig.json` beside your tsconfig for the length of the
-emit.
+project; the build runs its compiler with the runtime that runs the build (Bun or Node) from a
+generated tsconfig inside the build's temporary directory, leaving the project tree untouched.
 
 The compiler leaves relative specifiers in a declaration as the source wrote them, and a
 consumer under `moduleResolution: NodeNext` cannot resolve an extensionless one. The build

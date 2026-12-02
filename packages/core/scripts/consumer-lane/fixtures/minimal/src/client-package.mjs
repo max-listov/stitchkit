@@ -6,7 +6,7 @@
  * imports both entries in Node and Bun and typechecks a strict consumer under both resolutions.
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,7 +58,21 @@ try {
     },
   };
 
-  const built = await buildClientPackage(options);
+  const isTempTsconfig = (name) => name.endsWith('.tsconfig.json') && name !== 'tsconfig.json';
+  const tempTsconfigsAppeared = new Set();
+  const fixtureWatcher = watch(fixture, (_event, filename) => {
+    if (filename && isTempTsconfig(String(filename))) {
+      tempTsconfigsAppeared.add(String(filename));
+    }
+  });
+  let built;
+  try {
+    built = await buildClientPackage(options);
+  } finally {
+    fixtureWatcher.close();
+  }
+  assert.deepEqual([...tempTsconfigsAppeared], []);
+  assert.deepEqual(readdirSync(fixture).filter(isTempTsconfig), []);
   // The contract, its schema and its error class are one object across both entries.
   assert.deepEqual(built.sharedExports, ['SessionError', 'SessionSchema', 'sessions']);
   assert.deepEqual(built.proof.runtimes, ['node', 'bun']);
