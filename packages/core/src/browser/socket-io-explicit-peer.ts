@@ -11,10 +11,11 @@ import type {
   SocketIOClientConfig,
   SocketIOClientPeerLoaders,
 } from './socket-io-contract';
+import { TerminalPeerLoadError } from './socket-io-peer';
 
 const missingPeer = () =>
   Promise.reject(
-    new Error(
+    new TerminalPeerLoadError(
       "stitchkit/realtime requires peers.client: () => import('socket.io-client') so the native bundler includes its transport.",
     ),
   );

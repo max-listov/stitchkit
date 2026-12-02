@@ -531,9 +531,10 @@ subscribe once; reconnection is the wrapper's problem, not yours.
 
 `SocketIOClientConfig` takes `url`, `path`, `withCredentials` (cookies on the
 handshake — default `true`), `auth`, `query`, `extraHeaders`, `transports`,
-`reconnectionAttempts`, `reconnectionDelay`, `retain` (below), `onConnectError`
-(handshake/connection failures — see the auth section) and `onDroppedEmit`
-(observability for emits dropped while disconnected — see below).
+`reconnectionAttempts`, `reconnectionDelay`, `reconnectionDelayMax`, `retain`
+(below), `onConnectError` (handshake/connection and peer-loader failures — see
+the auth section) and `onDroppedEmit` (observability for emits dropped while
+disconnected — see below).
 
 ### Honest emit — what happens while disconnected
 
@@ -684,6 +685,19 @@ const client = createRealtimeClient(realtimeContract, {
 If an auth producer throws or rejects, the wrapper sends an empty auth object —
 the server gate then rejects it visibly (via `onConnectError`) instead of
 leaving the handshake waiting forever.
+
+**Peer-loader failures (`peers.client`) follow the same `terminal` split.** A
+permanent packaging or wiring defect — the `socket.io-client` package is absent
+from the artifact (`MODULE_NOT_FOUND` / `ERR_MODULE_NOT_FOUND` / `Cannot find
+package` / `Cannot find module`), the loader resolves to an object without a
+callable `io`, a required `peers.client` is omitted on `stitchkit/realtime`, the
+default bare-specifier loader fails on root `stitchkit`, or
+`reconnectionAttempts` is exhausted — reports `terminal: true` and stops
+retrying. A transient loader failure (such as a chunk-load or network error on a
+dynamic `import()`) reports `terminal: false` and retries automatically with
+exponential backoff bounded by `reconnectionDelay`, `reconnectionDelayMax`, and
+`reconnectionAttempts`. Calling `disconnect()` discards any in-flight load and
+cancels any pending peer-load retry.
 
 ## Cache bridge
 

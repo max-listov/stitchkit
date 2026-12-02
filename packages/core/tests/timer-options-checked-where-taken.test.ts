@@ -15,6 +15,7 @@ import {
   BackoffPolicySchema,
   createClient,
   createHttpClient,
+  createRealtimeClient,
   createSocketIOClient,
   uploadInChunks,
 } from '../src/entrypoints';
@@ -37,6 +38,9 @@ import { createCacheBridge } from '../src/entrypoints/react';
 import {
   createDevicePresenceClient,
   createDevicePresenceContract,
+  createRealtimeClient as createExplicitRealtimeClient,
+  createSocketIOClient as createExplicitSocketIOClient,
+  defineRealtimeContract,
   type RealtimeClientTransport,
 } from '../src/entrypoints/realtime';
 import { createReleaseWatcher } from '../src/entrypoints/release';
@@ -202,7 +206,9 @@ describe('an option that reached a timer unchecked is refused where it is taken'
     expect(pauses).toEqual([2 ** 30, MAX_TIMER_MS, MAX_TIMER_MS]);
   });
 
-  test('stitchkit: the server-disconnect recycle delay', () => {
+  test('stitchkit: the server-disconnect recycle and peer-retry delays', () => {
+    const emptyContract = defineRealtimeContract({ serverToClient: {}, clientToServer: {} });
+    const explicitPeer = { client: () => import('socket.io-client') };
     expectTimerRefusal(
       () =>
         createSocketIOClient({ url: 'http://127.0.0.1:9', reconnectOnServerDisconnect: PAST }),
@@ -210,6 +216,72 @@ describe('an option that reached a timer unchecked is refused where it is taken'
       PAST,
       0,
     );
+    for (const option of ['reconnectionDelay', 'reconnectionDelayMax'] as const) {
+      expectTimerRefusal(
+        () => createSocketIOClient({ url: 'http://127.0.0.1:9', [option]: PAST }),
+        option,
+        PAST,
+        0,
+      );
+      expectTimerRefusal(
+        () =>
+          createRealtimeClient(emptyContract, { url: 'http://127.0.0.1:9', [option]: PAST }),
+        option,
+        PAST,
+        0,
+      );
+      expectTimerRefusal(
+        () =>
+          createExplicitSocketIOClient({
+            url: 'http://127.0.0.1:9',
+            peers: explicitPeer,
+            [option]: PAST,
+          }),
+        option,
+        PAST,
+        0,
+      );
+      expectTimerRefusal(
+        () =>
+          createExplicitRealtimeClient(emptyContract, {
+            url: 'http://127.0.0.1:9',
+            peers: explicitPeer,
+            [option]: PAST,
+          }),
+        option,
+        PAST,
+        0,
+      );
+    }
+  });
+
+  test('stitchkit: peer-load retry backoff stops doubling at MAX_TIMER_MS', async () => {
+    const pauses: number[] = [];
+    const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((
+      fn: (...args: unknown[]) => void,
+      ms?: number,
+    ) => {
+      pauses.push(Number(ms));
+      queueMicrotask(() => fn());
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }) as typeof setTimeout);
+    try {
+      const client = createSocketIOClient({
+        url: 'http://127.0.0.1:9',
+        reconnectionDelay: 2 ** 30,
+        reconnectionDelayMax: MAX_TIMER_MS,
+        reconnectionAttempts: 3,
+        peers: { client: () => Promise.reject(new Error('Failed to load chunk')) },
+        onConnectError: () => undefined,
+      });
+      client.connect();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      client.disconnect();
+    } finally {
+      timer.mockRestore();
+    }
+    expect(pauses).toEqual([2 ** 30, MAX_TIMER_MS, MAX_TIMER_MS]);
   });
 
   test('stitchkit/react: the cache bridge fresh window', () => {

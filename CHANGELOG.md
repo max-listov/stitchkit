@@ -15,6 +15,11 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+### Fixed
+
+- `stitchkit`, `stitchkit/realtime` — a transient failure from `peers.client` (such as a dynamic `import()` chunk-load or network error during a dev-server restart or deploy) now reports `terminal: false` to `onConnectError` and retries automatically with exponential backoff bounded by `reconnectionDelay`, `reconnectionDelayMax`, and `reconnectionAttempts` (counting retries after the initial attempt, matching Socket.IO). Previously any `peers.client` failure was reported as `terminal: true`, leaving the client permanently offline until a manual `connect()`. Permanent peer defects (missing `socket.io-client` package, invalid module returned by `peers.client`, missing explicit peer, default bare-specifier failure) and an exhausted `reconnectionAttempts` budget remain `terminal: true` without further retries; `disconnect()` discards any in-flight load and cancels any pending retry timer; and `reconnectionDelay`, `reconnectionDelayMax`, and `reconnectionAttempts` are validated upfront at client creation.
+  **Affects:** `stitchkit` createRealtimeClient, createSocketIOClient; `stitchkit/realtime` createRealtimeClient, createSocketIOClient
+
 ## [0.136.2] - 2026-12-02
 
 ### Fixed

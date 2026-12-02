@@ -7,6 +7,7 @@ import { bindRealtimeClient } from './realtime-client';
 import {
   awaitAcknowledgement,
   connectErrorReport,
+  createPeerRetry,
   createRecycle,
   createStickyEvents,
   ioOptions,
@@ -19,7 +20,7 @@ import type {
   SocketIOClient,
   SocketIOClientConfig,
 } from './socket-io-contract';
-import { createIoResolver, type IoFn } from './socket-io-peer';
+import { createIoResolver, type IoFn, isTerminalPeerLoadError } from './socket-io-peer';
 import { createRequestTracer, realtimeRequestTraces } from './socket-io-trace';
 
 type ClientSocket = ReturnType<IoFn>;
@@ -58,6 +59,64 @@ export function createSocketIOClientWithPeer<
   return createSocketIOClientInternal(config, defaultIo);
 }
 
+function createPeerLoadController(input: {
+  config: Pick<
+    SocketIOClientConfig,
+    'onConnectError' | 'reconnectionAttempts' | 'reconnectionDelay' | 'reconnectionDelayMax'
+  >;
+  resolveIo: () => Promise<IoFn>;
+  isWanted: () => boolean;
+  onTerminal: () => void;
+  onLoaded: (io: IoFn) => void;
+}) {
+  const retry = createPeerRetry(input.config);
+  // Prevents attaching a second handler to an in-flight `resolveIo()` across
+  // `connect() -> disconnect() -> connect()` while the load is still running.
+  let loading = false;
+  // Incremented on `disconnect()` so a re-entrant teardown/reconnect inside
+  // `onConnectError` cannot arm a stale peer-retry timer.
+  let epoch = 0;
+
+  function load(): void {
+    if (!input.isWanted() || loading) return;
+    loading = true;
+    void input.resolveIo().then(
+      (io) => {
+        loading = false;
+        retry.reset();
+        input.onLoaded(io);
+      },
+      (error: unknown) => {
+        loading = false;
+        if (!input.isWanted()) return;
+        const wait = isTerminalPeerLoadError(error) ? null : retry.nextRetryDelay();
+        if (wait === null) {
+          retry.reset();
+          input.onTerminal();
+          reportPeerFailure(input.config, error, true);
+          return;
+        }
+        const epochBefore = epoch;
+        try {
+          reportPeerFailure(input.config, error, false);
+        } finally {
+          if (input.isWanted() && !loading && epoch === epochBefore) {
+            retry.schedule(wait, load);
+          }
+        }
+      },
+    );
+  }
+
+  return {
+    load,
+    cancel(): void {
+      epoch += 1;
+      retry.reset();
+    },
+  };
+}
+
 function createSocketIOClientInternal<
   TServerEvents extends SocketEventMap,
   TClientEvents extends SocketEventMap,
@@ -72,19 +131,8 @@ function createSocketIOClientInternal<
   // the default-typed socket lets the delegation stay cast-free.
   let socket: ClientSocket | null = null;
   const resolveIo = createIoResolver(config.peers?.client, defaultIo);
-  // Whether a connection is wanted right now — the source of truth the async
-  // peer load reconciles against. `connect()` sets it, `disconnect()` clears it;
-  // if a disconnect races the load, the resolved `io` is discarded.
+  // Source of truth the async peer load reconciles against; `disconnect()` clears it.
   let desiredConnected = false;
-  // Whether a peer load is in flight. Separate from `desiredConnected`, because
-  // `disconnect()` clears that while the load is still running: a
-  // `connect() → disconnect() → connect()` sequence then saw "not connecting,
-  // no socket" and attached a SECOND handler to the same pending promise, so one
-  // failure was reported twice — `onConnectError` fired twice, or, with no hook,
-  // threw twice. The success side was already idempotent (`openSocket` re-checks
-  // intent); this is its missing counterpart.
-  let loadingPeer = false;
-  // Pending server-disconnect recycle (see `reconnectOnServerDisconnect`).
   const recycle = createRecycle(config.reconnectOnServerDisconnect ?? 1000);
   const pendingRequestDisconnects = new Set<() => void>();
   const tracer = createRequestTracer(onRequestPhase);
@@ -138,56 +186,41 @@ function createSocketIOClientInternal<
     socket.connect();
   }
 
+  const peerLoader = createPeerLoadController({
+    config,
+    resolveIo,
+    isWanted: () => desiredConnected && socket === null,
+    onTerminal: () => {
+      desiredConnected = false;
+    },
+    onLoaded: openSocket,
+  });
+
   return {
     get connected() {
       return socket?.connected ?? false;
     },
 
     connect() {
-      // Idempotent: already connected, or a peer load is already in flight.
       if (socket?.connected || desiredConnected) return;
       desiredConnected = true;
       if (socket) {
         socket.connect();
         return;
       }
-      // `socket.io-client` loads lazily — the socket appears a tick later. Every
-      // method already tolerates a null socket (durable subscriptions attach on
-      // build; `emit` in this window drops — returns `false` and fires
-      // `onDroppedEmit`), so callers see no difference beyond the connection
-      // opening asynchronously, as it always did.
-      if (loadingPeer) return;
-      loadingPeer = true;
-      void resolveIo().then(
-        (io) => {
-          loadingPeer = false;
-          openSocket(io);
-        },
-        (error: unknown) => {
-          loadingPeer = false;
-          // Cleared first: the attempt is over either way, and a later
-          // `connect()` must be able to start a fresh one.
-          desiredConnected = false;
-          reportPeerFailure(config, error);
-        },
-      );
+      peerLoader.load();
     },
 
     disconnect() {
-      // Mark the connection unwanted first — cancels an in-flight peer load and
-      // any pending server-disconnect recycle; an explicit disconnect is a
-      // deliberate teardown that a queued reconnect must not undo.
       desiredConnected = false;
+      peerLoader.cancel();
       recycle.clear();
       for (const reject of [...pendingRequestDisconnects]) reject();
       if (!socket) return;
       const wasConnected = socket.connected;
-      // Drop every listener before releasing the socket — otherwise the
-      // `connect`/`disconnect`/handler closures leak with the orphaned instance.
       socket.removeAllListeners();
       socket.disconnect();
       socket = null;
-      // Only report a transition if there was a live connection to lose.
       if (wasConnected) notifyConnection(false);
     },
 

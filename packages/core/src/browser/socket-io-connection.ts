@@ -1,4 +1,5 @@
 import { assertTimerMs } from '../internal/deadline';
+import { assertNonNegativeSafeInteger } from '../internal/positive-integer';
 import {
   RealtimeRequestDisconnectedError,
   RealtimeRequestTimeoutError,
@@ -8,6 +9,36 @@ import type { SocketEventMap, SocketIOClientConfig } from './socket-io';
 import type { IoFn } from './socket-io-peer';
 
 type ClientSocket = ReturnType<IoFn>;
+
+function assertReconnectionAttempts(value: number | undefined): number {
+  if (value === undefined || value === Infinity) return Infinity;
+  if (typeof value !== 'number') {
+    throw new TypeError(
+      `reconnectionAttempts must be a non-negative safe integer or Infinity, received ${String(value)}`,
+    );
+  }
+  assertNonNegativeSafeInteger('reconnectionAttempts', value, RangeError);
+  return value;
+}
+
+function createOneShotTimer() {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const clear = (): void => {
+    if (timer === null) return;
+    clearTimeout(timer);
+    timer = null;
+  };
+  return {
+    clear,
+    schedule(delay: number, run: () => void): void {
+      clear();
+      timer = setTimeout(() => {
+        timer = null;
+        run();
+      }, delay);
+    },
+  };
+}
 
 function toIoAuth(
   auth: SocketIOClientConfig['auth'],
@@ -24,6 +55,7 @@ function toIoAuth(
 export function ioOptions<TServerEvents extends SocketEventMap>(
   config: SocketIOClientConfig<TServerEvents>,
 ) {
+  const reconnectionDelay = config.reconnectionDelay ?? 1000;
   return {
     path: config.path ?? '/socket.io/',
     withCredentials: config.withCredentials ?? true,
@@ -34,38 +66,35 @@ export function ioOptions<TServerEvents extends SocketEventMap>(
     autoConnect: false,
     reconnection: true,
     reconnectionAttempts: config.reconnectionAttempts ?? Infinity,
-    reconnectionDelay: config.reconnectionDelay ?? 1000,
-    reconnectionDelayMax: config.reconnectionDelayMax ?? 5000,
+    reconnectionDelay,
+    reconnectionDelayMax: config.reconnectionDelayMax ?? Math.max(5000, reconnectionDelay),
     timeout: config.timeout ?? 20_000,
   };
 }
 
 /**
- * A peer that will not load is a TERMINAL connection failure, and it is
- * reported as one.
+ * Report a peer-load failure to `onConnectError`.
  *
- * It used to be an unhandled rejection: `connect()` fired the load and
- * nothing was listening on the failure path, so a missing `socket.io-client`
- * took the process down at the first connect. The message was already the
- * right one — the loader has wrapped the cause in an explanatory error for a
- * long time — but an unhandled rejection is not something a caller can act
- * on, retry, or report: the only outcome available was the process dying.
- * For the self-contained-artifact consumer this adapter's `peers` option
- * exists for, that is the worst possible moment to have no choices.
- *
- * With no `onConnectError` the failure is still re-thrown, so a project that
- * asked for nothing keeps today's loud behaviour instead of a silent
- * never-connecting client.
+ * A permanent failure (`terminal: true` — missing peer, wrong module shape, or
+ * exhausted retry budget) re-throws when `onConnectError` is omitted so a
+ * silently never-connecting client fails loudly instead. A transient failure
+ * (`terminal: false` — e.g. a temporary chunk-load or network error while
+ * retries remain) returns silently when `onConnectError` is omitted because
+ * automatic retry is already scheduled.
  */
 export function reportPeerFailure(
   config: Pick<SocketIOClientConfig, 'onConnectError'>,
   error: unknown,
+  terminal: boolean,
 ): void {
-  if (!config.onConnectError) throw error;
+  if (!config.onConnectError) {
+    if (terminal) throw error;
+    return;
+  }
   config.onConnectError({
     message: error instanceof Error ? error.message : String(error),
     data: error,
-    terminal: true,
+    terminal,
   });
 }
 
@@ -148,21 +177,52 @@ export function createStickyEvents(retain: readonly PropertyKey[] | undefined) {
 /** The one pending server-disconnect recycle, replaced by a newer one and cleared on teardown. */
 export function createRecycle(delay: number | false) {
   if (delay !== false) assertTimerMs('reconnectOnServerDisconnect', delay, { min: 0 });
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const clear = (): void => {
-    if (timer === null) return;
-    clearTimeout(timer);
-    timer = null;
-  };
+  const slot = createOneShotTimer();
   return {
-    clear,
+    clear: slot.clear,
     schedule(run: () => void): void {
       if (delay === false) return;
-      clear();
-      timer = setTimeout(() => {
-        timer = null;
-        run();
-      }, delay);
+      slot.schedule(delay, run);
+    },
+  };
+}
+
+/**
+ * Bounded exponential backoff for transient peer-load failures, matching the
+ * client's `reconnectionAttempts` (retries after initial attempt),
+ * `reconnectionDelay`, and `reconnectionDelayMax` options.
+ */
+export function createPeerRetry(
+  config: Pick<
+    SocketIOClientConfig,
+    'reconnectionAttempts' | 'reconnectionDelay' | 'reconnectionDelayMax'
+  >,
+) {
+  assertTimerMs('reconnectionDelay', config.reconnectionDelay, { min: 0 });
+  assertTimerMs('reconnectionDelayMax', config.reconnectionDelayMax, { min: 0 });
+  const maxAttempts = assertReconnectionAttempts(config.reconnectionAttempts);
+  const baseDelay = config.reconnectionDelay ?? 1000;
+  const maxDelay = config.reconnectionDelayMax ?? Math.max(5000, baseDelay);
+  const initialDelay = Math.min(baseDelay, maxDelay);
+  const slot = createOneShotTimer();
+  let retriesUsed = 0;
+  let nextDelay = initialDelay;
+
+  return {
+    reset(): void {
+      slot.clear();
+      retriesUsed = 0;
+      nextDelay = initialDelay;
+    },
+    nextRetryDelay(): number | null {
+      if (retriesUsed >= maxAttempts) return null;
+      const wait = nextDelay;
+      retriesUsed += 1;
+      nextDelay = Math.min(nextDelay * 2, maxDelay);
+      return wait;
+    },
+    schedule(wait: number, run: () => void): void {
+      slot.schedule(wait, run);
     },
   };
 }

@@ -67,11 +67,21 @@ export interface SocketIOClientConfig<TServerEvents extends SocketEventMap = Soc
   extraHeaders?: Record<string, string>;
   /** Transports, in preference order. Default `['websocket', 'polling']`. */
   transports?: Array<'websocket' | 'polling'>;
-  /** Reconnection attempts. Default `Infinity`. */
+  /**
+   * Reconnection attempts after the initial attempt (also bounds retries for
+   * transient `peers.client` load failures). Default `Infinity`.
+   */
   reconnectionAttempts?: number;
-  /** Initial reconnection delay (ms). Default `1000`. */
+  /**
+   * Initial reconnection delay in milliseconds (also used as the starting
+   * backoff for transient `peers.client` load failures). Default `1000`.
+   */
   reconnectionDelay?: number;
-  /** Max reconnection delay (ms). Default `5000`. */
+  /**
+   * Max reconnection delay in milliseconds (also caps the backoff for
+   * transient `peers.client` load failures). Default `5000` (or
+   * `reconnectionDelay` when greater).
+   */
   reconnectionDelayMax?: number;
   /** Connection timeout (ms). Default `20000`. */
   timeout?: number;
@@ -101,16 +111,19 @@ export interface SocketIOClientConfig<TServerEvents extends SocketEventMap = Soc
    */
   retain?: Array<keyof TServerEvents & string>;
   /**
-   * Observe handshake/connection failures (`connect_error`). `terminal: true`
-   * means socket.io will NOT retry on its own — that is how a server-side
-   * handshake gate rejection (`io.use` middleware / the stitchkit `handshake`
-   * option, `data.code === 'handshake_rejected'`) arrives, unlike a
-   * transport-level failure which keeps retrying. On a terminal error the
-   * client resets its connection intent, so a later `connect()` starts a fresh
-   * attempt and re-reads a function-form `auth` — the recovery path after
-   * rotating a rejected token. For transport-level failures (server down) the
-   * hook fires once **per retry attempt** — debounce before wiring it to
-   * user-facing alerts.
+   * Observe handshake/connection failures (`connect_error`) and peer-loader
+   * failures. `terminal: true` means the client will NOT retry on its own —
+   * that covers server-side handshake gate rejections (`io.use` middleware /
+   * the stitchkit `handshake` option, `data.code === 'handshake_rejected'`),
+   * permanent peer defects (missing `socket.io-client` package or invalid
+   * module returned by `peers.client`), and an exhausted `reconnectionAttempts`
+   * budget. Transient `peers.client` load failures (such as a chunk-load or
+   * network error on dynamic `import()`) report `terminal: false` and retry
+   * with `reconnectionDelay`..`reconnectionDelayMax` backoff, just like
+   * transport-level failures. On a terminal error the client resets its
+   * connection intent, so a later `connect()` starts a fresh attempt and
+   * re-reads a function-form `auth`. For retrying failures the hook fires once
+   * **per retry attempt** — debounce before wiring it to user-facing alerts.
    */
   onConnectError?: (error: { message: string; data?: unknown; terminal: boolean }) => void;
   /**

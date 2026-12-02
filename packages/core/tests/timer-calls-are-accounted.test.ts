@@ -148,7 +148,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'browser/session-refresh-policy.ts': { calls: 1, delays: 'a domain range of at most a day' },
   'browser/socket-io-connection.ts': {
     calls: 1,
-    delays: `reconnectOnServerDisconnect: ${RULE}`,
+    delays: `reconnectOnServerDisconnect, reconnectionDelay, reconnectionDelayMax: ${RULE}`,
   },
   'device-relay/agent.ts': {
     calls: 1,

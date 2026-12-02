@@ -1,4 +1,4 @@
-import type { IoFn } from './socket-io-peer';
+import { type IoFn, TerminalPeerLoadError } from './socket-io-peer';
 
 // Held in a variable, not a string literal, on purpose: under `--target node`
 // the bundler rewrites a *literal* external dynamic import into a `createRequire`
@@ -9,7 +9,10 @@ const SOCKET_IO_CLIENT = 'socket.io-client';
 // The peer module, loaded once and shared by every client that does NOT inject
 // a loader. Failure clears the cache so a later `connect()` can retry, and
 // reports the missing peer clearly (the same courtesy `stitchkit/server` gives
-// for its Socket.IO server peer).
+// for its Socket.IO server peer). Every rejection on the default bare-specifier
+// path is treated as terminal: browsers throw specifier TypeErrors that do not
+// match `isModuleNotFound`, and consumers wanting bundler chunk loading/retries
+// pass a literal `peers.client` loader.
 let ioLoader: Promise<IoFn> | null = null;
 export function loadDefaultIo(): Promise<IoFn> {
   if (!ioLoader) {
@@ -20,7 +23,7 @@ export function loadDefaultIo(): Promise<IoFn> {
       (mod: typeof import('socket.io-client')) => mod.io,
       (cause) => {
         ioLoader = null;
-        throw new Error(
+        throw new TerminalPeerLoadError(
           'stitchkit: createSocketIOClient needs the "socket.io-client" peer — install it (e.g. `bun add socket.io-client`). Shipping one self-contained artifact instead? Pass `peers: { client: () => import(\'socket.io-client\') }` so your bundler puts it inside.',
           { cause },
         );

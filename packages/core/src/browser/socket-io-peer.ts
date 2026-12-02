@@ -4,6 +4,21 @@ import type { SocketIOClientPeerLoaders } from './socket-io-contract';
 export type IoFn = typeof import('socket.io-client')['io'];
 
 /**
+ * Permanent peer-loading defect (missing package, wrong module shape, or missing
+ * required explicit loader) that retrying cannot fix.
+ */
+export class TerminalPeerLoadError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'TerminalPeerLoadError';
+  }
+}
+
+export function isTerminalPeerLoadError(error: unknown): boolean {
+  return error instanceof TerminalPeerLoadError;
+}
+
+/**
  * The one boundary where the injected module regains its type.
  *
  * `io` is a callable with properties, so the check is "callable" — anything
@@ -43,7 +58,7 @@ export function createIoResolver(
             const io = isIoModule(module) ? module.io : null;
             if (!io) {
               pending = null;
-              throw new Error(
+              throw new TerminalPeerLoadError(
                 'stitchkit: the loader passed in `peers.client` did not return the "socket.io-client" module — it must resolve to the module itself, as `() => import(\'socket.io-client\')`.',
               );
             }
@@ -59,7 +74,7 @@ export function createIoResolver(
             // means the BUNDLE does not contain the package, and installing
             // something on the machine is the wrong answer for an artifact meant
             // to be self-contained.
-            throw new Error(
+            throw new TerminalPeerLoadError(
               'stitchkit: createSocketIOClient could not load "socket.io-client" through the loader passed in `peers` — the artifact does not contain it. Check that the loader is a literal `import(\'socket.io-client\')` your bundler can follow, and that "socket.io-client" is a dependency of the package being bundled.',
               { cause },
             );

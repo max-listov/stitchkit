@@ -1593,45 +1593,61 @@ describe('the client half of peer injection', () => {
       onConnectError: (error) =>
         errors.push({ message: error.message, terminal: error.terminal }),
     });
-    client.connect();
-    await Bun.sleep(50);
+    try {
+      client.connect();
+      await Bun.sleep(50);
 
-    expect(errors).toHaveLength(1);
-    expect(errors[0]?.terminal).toBe(true);
-    expect(errors[0]?.message).toContain('through the loader passed in `peers`');
-    expect(errors[0]?.message).toContain('the artifact does not contain it');
-    expect(errors[0]?.message).not.toContain('bun add');
-    // The attempt is over, so a later connect() may start a fresh one rather
-    // than finding a client that believes it is already connecting.
-    expect(client.connected).toBe(false);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]?.terminal).toBe(true);
+      expect(errors[0]?.message).toContain('through the loader passed in `peers`');
+      expect(errors[0]?.message).toContain('the artifact does not contain it');
+      expect(errors[0]?.message).not.toContain('bun add');
+      // The attempt is over, so a later connect() may start a fresh one rather
+      // than finding a client that believes it is already connecting.
+      expect(client.connected).toBe(false);
+    } finally {
+      client.disconnect();
+    }
   });
 
   test('a loader that returns the wrong module is refused by name', async () => {
-    const errors: string[] = [];
+    const errors: { message: string; terminal: boolean }[] = [];
     const client = createSocketIOClient<ServerEvents, ClientEvents>({
       url: peerUrl,
       // The likely slip: handing back a default export or a namespace with no
       // `io`. Without this it fails much later as `io is not a function`.
       peers: { client: () => Promise.resolve({ io: undefined as never }) },
-      onConnectError: (error) => errors.push(error.message),
+      onConnectError: (error) =>
+        errors.push({ message: error.message, terminal: error.terminal }),
     });
-    client.connect();
-    await Bun.sleep(50);
-    expect(errors[0]).toContain('did not return the "socket.io-client" module');
+    try {
+      client.connect();
+      await Bun.sleep(50);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]?.terminal).toBe(true);
+      expect(errors[0]?.message).toContain('did not return the "socket.io-client" module');
+    } finally {
+      client.disconnect();
+    }
   });
 
   test('an error that is not a missing module is passed through untouched', async () => {
     // A loader that throws for its own reasons must not be reported as a
     // packaging problem — that would send the reader after the wrong thing.
-    const errors: string[] = [];
+    const errors: { message: string; terminal: boolean }[] = [];
     const client = createSocketIOClient<ServerEvents, ClientEvents>({
       url: peerUrl,
       peers: { client: () => Promise.reject(new Error('the loader itself is broken')) },
-      onConnectError: (error) => errors.push(error.message),
+      onConnectError: (error) =>
+        errors.push({ message: error.message, terminal: error.terminal }),
     });
-    client.connect();
-    await Bun.sleep(50);
-    expect(errors).toEqual(['the loader itself is broken']);
+    try {
+      client.connect();
+      await Bun.sleep(50);
+      expect(errors).toEqual([{ message: 'the loader itself is broken', terminal: false }]);
+    } finally {
+      client.disconnect();
+    }
   });
 
   test('omitting peers changes nothing — the lazy default still connects', async () => {
