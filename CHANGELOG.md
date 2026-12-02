@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.136.2] - 2026-12-02
+
 ### Fixed
 
 - `stitchkit/files/packaging` — `buildClientPackage` writes its temporary declaration tsconfig inside its temporary build directory instead of beside the project's `tsconfig.json`, so no `.client-package-*.tsconfig.json` file flickers as untracked in Git or editor source control during declaration emission or lingers after an abrupt abort. The temporary host nests symlinks (junctions on Windows) mirroring the project's ancestor `node_modules` chain so monorepo `@types/*` shadowing, non-`@types` `types` packages and explicit relative `typeRoots` keep resolving. → ADR 0343
