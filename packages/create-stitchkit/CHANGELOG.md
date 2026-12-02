@@ -12,9 +12,14 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+### Changed
+
+- The starter catalog moves to `stitchkit@^0.136.3` and its lockfile resolves the published 0.136.3: a new project gets transient `peers.client` chunk-load retries on realtime reconnect (`0.136.3`) and out-of-tree temporary declaration tsconfigs in `buildClientPackage` (`0.136.2`).
+
 ### Fixed
 
 - The application starter (`blank` and `repository` variants) now centers its hero section safely (`my-auto` inside `min-h-full` and `h-svh overflow-y-auto`, with `relative z-10` on `<header>`) instead of clamping `<main>` with `lg:overflow-hidden` and unsafe `justify-center` + `lg:min-h-0`. On shorter desktop viewports (such as 1280×720 in WebKit) or taller localized copy / live board notes, the hero `<h1>` no longer overflows upward over `<header>` and blocks clicks on the `Change language` control.
+- The application starter's mobile viewport e2e test (`e2e/starter.spec.ts`) now queries the visible `main` landmark (`getByRole('main')` with `data-testid="catalogue-content"` and a visibility assertion) instead of raw `getByTestId('catalogue-content')`, preventing transient strict-mode violations when Next.js SSR streaming briefly renders a hidden duplicate node in the DOM.
 
 ## [0.9.2] - 2026-12-01
 

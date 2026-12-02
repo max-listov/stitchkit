@@ -168,6 +168,12 @@ test('has no serious accessibility violations on the main surfaces', async ({ pa
 
 test('keeps the mobile surface inside the viewport', async ({ page }) => {
   await page.goto('/en/ui/blocks');
+  // Query the visible landmark rather than getByTestId alone: during Next.js SSR
+  // streaming a hidden streaming node can briefly carry the same data-testid.
+  const content = page.getByRole('main');
+  await expect(content).toHaveAttribute('data-testid', 'catalogue-content');
+  await expect(content).toBeVisible();
+
   const viewport = await page.evaluate(() => ({
     horizontalOverflow: document.documentElement.scrollWidth - window.innerWidth,
     verticalOverflow: document.documentElement.scrollHeight - window.innerHeight,
@@ -175,7 +181,6 @@ test('keeps the mobile surface inside the viewport', async ({ page }) => {
   expect(viewport.horizontalOverflow).toBeLessThanOrEqual(1);
   expect(viewport.verticalOverflow).toBeLessThanOrEqual(1);
 
-  const content = page.getByTestId('catalogue-content');
   const scrollSurface = await content.evaluate((element) => ({
     clientHeight: element.clientHeight,
     scrollHeight: element.scrollHeight,
