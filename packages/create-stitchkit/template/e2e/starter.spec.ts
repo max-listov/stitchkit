@@ -192,6 +192,31 @@ test('keeps the desktop starter inside one viewport', async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
+test('keeps the starter header clear of the hero heading on short desktop viewports', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto('/ru');
+  const languageButton = page.getByRole('button', { name: 'Change language' });
+  await expect(languageButton).toBeVisible();
+
+  const geometry = await page.evaluate(() => {
+    const header = document.querySelector('header');
+    const heading = document.querySelector('h1');
+    if (!header || !heading) return null;
+    return {
+      headerBottom: header.getBoundingClientRect().bottom,
+      headingTop: heading.getBoundingClientRect().top,
+    };
+  });
+  if (!geometry) throw new Error('Expected header and h1 on starter page');
+  expect(geometry.headingTop).toBeGreaterThanOrEqual(geometry.headerBottom);
+
+  await languageButton.click();
+  await page.getByRole('menuitem', { name: 'English' }).click();
+  await expect(page).toHaveURL(/\/en$/);
+});
+
 test('keeps long localized navigation labels inside the mobile drawer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/ru/ui/components');

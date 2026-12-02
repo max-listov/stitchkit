@@ -81,10 +81,10 @@ export async function StarterPage({
   };
 
   return (
-    <main className='h-svh overflow-y-auto bg-background lg:overflow-hidden'>
+    <main className='h-svh overflow-y-auto bg-background'>
       <script type='application/ld+json'>{JSON.stringify(structuredData)}</script>
-      <div className='mx-auto flex min-h-full w-full max-w-7xl flex-col px-5 lg:h-full lg:px-8'>
-        <header className='flex h-16 shrink-0 items-center justify-between'>
+      <div className='mx-auto flex min-h-full w-full max-w-7xl flex-col px-5 lg:px-8'>
+        <header className='relative z-10 flex h-16 shrink-0 items-center justify-between'>
           <div className='flex min-w-0 items-center gap-2 font-medium'>
             <BrandMark priority />
             <span className='truncate'>{applicationName}</span>
@@ -105,8 +105,8 @@ export async function StarterPage({
           </div>
         </header>
 
-        <div className='flex flex-1 flex-col items-center justify-center py-8 text-center lg:min-h-0 lg:py-5'>
-          <section className='flex w-full min-w-0 flex-col items-center'>
+        <div className='flex flex-1 flex-col items-center py-8 text-center lg:py-5'>
+          <section className='my-auto flex w-full min-w-0 flex-col items-center'>
             <h1 className='max-w-4xl font-display text-5xl font-medium tracking-tight sm:text-6xl lg:text-7xl lg:leading-[0.96]'>
               {heroTitle}
             </h1>

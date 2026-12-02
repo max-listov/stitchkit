@@ -12,6 +12,10 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+### Fixed
+
+- The application starter (`blank` and `repository` variants) now centers its hero section safely (`my-auto` inside `min-h-full` and `h-svh overflow-y-auto`, with `relative z-10` on `<header>`) instead of clamping `<main>` with `lg:overflow-hidden` and unsafe `justify-center` + `lg:min-h-0`. On shorter desktop viewports (such as 1280×720 in WebKit) or taller localized copy / live board notes, the hero `<h1>` no longer overflows upward over `<header>` and blocks clicks on the `Change language` control.
+
 ## [0.9.2] - 2026-12-01
 
 ### Changed
