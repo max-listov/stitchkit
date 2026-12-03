@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.136.5] - 2026-12-03
+
 ### Added
 
 - `stitchkit/cli/publish` — add git-backed shipping-input versioning and source verification (`deriveCliVersionFromShippingInputs`, `cliShippingInputsChanged`, `assertCleanCliSource`, and options types `CliShippingVersionOptions`, `CliShippingInputsChangedOptions`, `CleanCliSourceOptions`) over declared-only `runNativeCommand` git calls (supporting both worktree and bare repository roots for version/diff queries while refusing shallow clones, subdirectories, non-bare `.git` dirs, non-commit SHAs, and git magic pathspecs, and supporting `*` globs in `untrackedPaths`), plus `createCliDistributionRoutes` (`CliDistributionRoutesOptions`, `CliDistributionUnavailableEvent`) returning portable `RawRoute[]` (`GET` only, compatible with `stitchkit/handler`, `stitchkit/server`, and `stitchkit/node`) to serve verified signed channel manifests (`no-store`), immutable versioned manifests and descriptor-streamed binary assets without `Bun.file`, and `install.sh` with uniform `503 No verified CLI build is published` fail-closed responses.
