@@ -3,7 +3,7 @@
   "releases": [
     {
       "target": "core",
-      "version": "0.136.5"
+      "version": "0.136.6"
     }
   ]
 }
