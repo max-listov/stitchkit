@@ -4447,5 +4447,11 @@
     "rateLimited",
     "serveNode",
     "unauthorized"
+  ],
+  "stitchkit/postgres": [
+    "PrismaDriverAdapter",
+    "PrismaDriverAdapterFactory",
+    "PrismaDriverTransaction",
+    "withSerializedPrismaTransactions"
   ]
 }

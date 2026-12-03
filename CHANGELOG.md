@@ -15,6 +15,10 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+### Added
+
+- `stitchkit/postgres` — new peer-free `evolving` server entrypoint exporting `withSerializedPrismaTransactions` (plus structural interfaces `PrismaDriverAdapterFactory`, `PrismaDriverAdapter`, `PrismaDriverTransaction`) to serialize statements inside each Prisma interactive transaction (`queryRaw`, `executeRaw`, `commit`, `rollback`, `createSavepoint`, `rollbackToSavepoint`, `releaseSavepoint`) in strict FIFO order without overlapping on one `pg.Client`, while keeping non-transactional pool queries and concurrent transactions parallel, preserving `connectToShadowDb`, `userDefinedTypeParser` re-entrancy, `#private` fields, `Symbol` properties, and `$disconnect()` → reconnect lifecycle without adding `@prisma/adapter-pg` or `pg` as peers. → ADR 0344
+
 ## [0.136.6] - 2026-12-03
 
 ### Fixed

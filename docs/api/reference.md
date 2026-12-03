@@ -3033,6 +3033,33 @@ The server half, inside the application's own transaction. See the [sync guide](
 
 ---
 
+## `stitchkit/postgres`
+
+Server-only, peer-free PostgreSQL application helpers. Wraps any Prisma SQL driver adapter factory
+(such as `new PrismaPg(...)`) without importing `@prisma/adapter-pg` or `pg`, so statements inside
+each interactive transaction reach its single PostgreSQL connection one at a time while queries
+outside transactions and separate transactions stay parallel across the pool. See
+[ADR 0344](../decisions/0344-peer-free-prisma-transaction-serialization.md).
+
+```ts
+import { PrismaPg } from '@prisma/adapter-pg';
+import { withSerializedPrismaTransactions } from 'stitchkit/postgres';
+
+const adapter = withSerializedPrismaTransactions(
+  new PrismaPg({ connectionString: env.DATABASE_URL }),
+);
+const prisma = new PrismaClient({ adapter });
+```
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `withSerializedPrismaTransactions` | function | wraps a Prisma SQL driver adapter factory (`connect` and optional `connectToShadowDb`) so `queryRaw`, `executeRaw`, `commit`, `rollback` and savepoints inside each interactive transaction execute in strict FIFO order without overlapping on one connection; idempotent and fails fast with `TypeError` on non-factory inputs (such as a raw `pg.Pool`) |
+| `PrismaDriverAdapterFactory` | _type_ | minimal structural Prisma SQL driver adapter factory (`provider`, `adapterName`, `connect`, optional `connectToShadowDb`) accepted by `withSerializedPrismaTransactions` |
+| `PrismaDriverAdapter` | _type_ | minimal structural connected Prisma SQL driver adapter (`startTransaction`) |
+| `PrismaDriverTransaction` | _type_ | minimal structural interactive transaction handle (`queryRaw`, `executeRaw`, `commit`, `rollback` and optional savepoints) |
+
+---
+
 ## `stitchkit/geo`
 
 Server-only managed GeoIP generations. Applications own database acquisition,

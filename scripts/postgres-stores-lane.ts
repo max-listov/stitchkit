@@ -10,6 +10,7 @@ function laneEnv(databaseUrl: string) {
   return {
     ...Bun.env,
     AGENT_STORE_DATABASE_URL: databaseUrl,
+    POSTGRES_ADAPTER_DATABASE_URL: databaseUrl,
     TELEGRAM_STORE_DATABASE_URL: databaseUrl,
     SYNC_STORE_DATABASE_URL: databaseUrl,
   };
@@ -65,6 +66,7 @@ try {
   );
   for (const file of [
     'examples/agent-store-prisma/adapter.test.ts',
+    'packages/core/tests/postgres-prisma-pg.test.ts',
     'packages/core/tests/agent-runtime-store-postgres.test.ts',
     'packages/core/tests/agent-runtime-companions-postgres.test.ts',
     'packages/core/tests/agent-runtime-event-search-backends.test.ts',

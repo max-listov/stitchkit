@@ -325,6 +325,10 @@
       "types": "./dist/entrypoints/sync/postgres.d.ts",
       "import": "./dist/entrypoints/sync/postgres.js"
     },
+    "./postgres": {
+      "types": "./dist/entrypoints/postgres.d.ts",
+      "import": "./dist/entrypoints/postgres.js"
+    },
     "./oauth": {
       "types": "./dist/entrypoints/oauth.d.ts",
       "import": "./dist/entrypoints/oauth.js"

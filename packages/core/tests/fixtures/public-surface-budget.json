@@ -78,6 +78,7 @@
     "stitchkit/device-relay": 79,
     "stitchkit/sync": 51,
     "stitchkit/sync/postgres": 25,
+    "stitchkit/postgres": 4,
     "stitchkit/service-host": 104,
     "stitchkit/service-host/macos": 103,
     "stitchkit/service-host/work": 31

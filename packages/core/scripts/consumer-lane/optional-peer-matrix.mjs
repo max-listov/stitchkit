@@ -763,6 +763,88 @@ console.log('sync server store: ok');`,
     execute: true,
   },
   {
+    id: 'postgres-bun',
+    subpath: './postgres',
+    fixture: 'minimal',
+    installedPeers: FIXTURE_PEERS.minimal,
+    target: 'bun',
+    source: `import { withSerializedPrismaTransactions } from 'stitchkit/postgres';
+let active = 0;
+let maxActive = 0;
+const adapter = withSerializedPrismaTransactions({
+  provider: 'postgres',
+  adapterName: 'synthetic',
+  async connect() {
+    return {
+      async startTransaction() {
+        return {
+          async queryRaw() {
+            active += 1;
+            maxActive = Math.max(maxActive, active);
+            await Promise.resolve();
+            active -= 1;
+            return { rows: [] };
+          },
+          async executeRaw() { return 0; },
+          async commit() {},
+          async rollback() {},
+        };
+      },
+    };
+  },
+});
+const connected = await adapter.connect();
+const tx = await connected.startTransaction();
+await Promise.all([tx.queryRaw(), tx.queryRaw(), tx.queryRaw()]);
+await tx.commit();
+if (maxActive !== 1) throw new Error('expected maxActive === 1');
+console.log('postgres bun: ok');`,
+    runtimePeers: [],
+    declarationPeers: [],
+    execute: true,
+  },
+  {
+    id: 'postgres-node',
+    subpath: './postgres',
+    fixture: 'minimal',
+    installedPeers: FIXTURE_PEERS.minimal,
+    target: 'node',
+    source: `import { withSerializedPrismaTransactions } from 'stitchkit/postgres';
+let active = 0;
+let maxActive = 0;
+const adapter = withSerializedPrismaTransactions({
+  provider: 'postgres',
+  adapterName: 'synthetic',
+  async connect() {
+    return {
+      async startTransaction() {
+        return {
+          async queryRaw() {
+            active += 1;
+            maxActive = Math.max(maxActive, active);
+            await Promise.resolve();
+            active -= 1;
+            return { rows: [] };
+          },
+          async executeRaw() { return 0; },
+          async commit() {},
+          async rollback() {},
+        };
+      },
+    };
+  },
+});
+const connected = await adapter.connect();
+const tx = await connected.startTransaction();
+await Promise.all([tx.queryRaw(), tx.queryRaw(), tx.queryRaw()]);
+await tx.commit();
+if (maxActive !== 1) throw new Error('expected maxActive === 1');
+console.log('postgres node: ok');`,
+    runtimePeers: [],
+    declarationPeers: [],
+    execute: true,
+  },
+  {
     id: 'process',
     subpath: './process',
     fixture: 'minimal',

@@ -1,7 +1,11 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { PrismaPg } from '@prisma/adapter-pg';
+import pg from 'pg';
 import { AgentMessageSchema, AgentRunSchema } from 'stitchkit/agent-runtime';
 import { runAgentStoreConformance } from 'stitchkit/agent-runtime/testing';
+import { withSerializedPrismaTransactions } from 'stitchkit/postgres';
 import { createPrismaAgentStoreFixture } from './adapter';
+import { PrismaClient } from './generated/client';
 
 const connectionString = process.env.AGENT_STORE_DATABASE_URL;
 if (connectionString && !new URL(connectionString).pathname.startsWith('/sk_lane_')) {
@@ -425,5 +429,81 @@ describe.skipIf(!fixture)('Prisma/PostgreSQL agent store reference', () => {
     ).rejects.toThrow(/event_id|unique constraint/i);
     // One transaction, not thirty-two serializable attempts.
     expect(performance.now() - startedAt).toBeLessThan(2_000);
+  });
+
+  test('withSerializedPrismaTransactions works inside PrismaClient.$transaction and across $disconnect', async () => {
+    if (!connectionString) return;
+    const proto = pg.Client.prototype;
+    const original: (...args: unknown[]) => unknown = Reflect.get(proto, 'query');
+    const busy = new WeakMap<object, number>();
+    let overlaps = 0;
+    let queryCount = 0;
+    let serialized: PrismaClient | undefined;
+    Reflect.set(proto, 'query', function (this: object, ...args: unknown[]) {
+      const running = busy.get(this) ?? 0;
+      if (running > 0) overlaps += 1;
+      queryCount += 1;
+      busy.set(this, running + 1);
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        busy.set(this, Math.max(0, (busy.get(this) ?? 1) - 1));
+      };
+      const last = args.at(-1);
+      if (typeof last === 'function') {
+        const wrappedArgs = [
+          ...args.slice(0, -1),
+          (...cbArgs: unknown[]) => {
+            done();
+            return Reflect.apply(last, undefined, cbArgs);
+          },
+        ];
+        try {
+          return Reflect.apply(original, this, wrappedArgs);
+        } catch (error) {
+          done();
+          throw error;
+        }
+      }
+      try {
+        const result = Reflect.apply(original, this, args);
+        if (result instanceof Promise) return result.finally(done);
+        done();
+        return result;
+      } catch (error) {
+        done();
+        throw error;
+      }
+    });
+    try {
+      serialized = new PrismaClient({
+        adapter: withSerializedPrismaTransactions(new PrismaPg({ connectionString })),
+      });
+      const runInTx = (client: PrismaClient) =>
+        client.$transaction((tx) =>
+          Promise.all(
+            [1, 2, 3].map((n) =>
+              tx.$queryRawUnsafe<{ n: number }[]>(
+                'SELECT $1::int AS n FROM pg_sleep(0.02)',
+                n,
+              ),
+            ),
+          ),
+        );
+      const first = await runInTx(serialized);
+      expect(first.map((rows) => rows[0]?.n)).toEqual([1, 2, 3]);
+      expect(overlaps).toBe(0);
+
+      // Reconnect after $disconnect keeps the wrapped PrismaPg operational with zero overlaps.
+      await serialized.$disconnect();
+      const afterReconnect = await runInTx(serialized);
+      expect(afterReconnect.map((rows) => rows[0]?.n)).toEqual([1, 2, 3]);
+      expect(queryCount).toBeGreaterThanOrEqual(6);
+      expect(overlaps).toBe(0);
+    } finally {
+      Reflect.set(proto, 'query', original);
+      await serialized?.$disconnect();
+    }
   });
 });

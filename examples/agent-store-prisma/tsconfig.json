@@ -11,7 +11,8 @@
       ],
       "stitchkit/agent-runtime/testing": [
         "../../packages/core/src/entrypoints/agent-runtime/testing.ts"
-      ]
+      ],
+      "stitchkit/postgres": ["../../packages/core/src/entrypoints/postgres.ts"]
     },
     "noEmit": true,
     "skipLibCheck": true,
