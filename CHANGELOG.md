@@ -15,6 +15,11 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+### Fixed
+
+- `stitchkit`, `stitchkit/http` — `createHttpClient` retries with a request body (such as an `idempotent: true` `POST`, `PUT`, or `PATCH` with JSON or `FormData`) now buffer the body into concrete `ArrayBuffer` bytes with headers copied beforehand, instead of forwarding `Request.body` (`ReadableStream`) with `duplex: 'half'`. Previously Chromium rejected such retries over HTTP/1.1 with `net::ERR_ALPN_NEGOTIATION_FAILED` before sending the request, causing recoverable network failures to exhaust retries and fail with `ApiError` (`UNKNOWN_ERROR`, `status: 0`) wrapping Ky's `NetworkError`; WebKit/Safari do not support streaming request bodies either, and non-Streams Fetch polyfills (such as React Native's `whatwg-fetch`, where `Request.body` is `undefined`) now forward the `Request` without losing its body. Calls whose method is not retriable now pass `retry: { limit: 0 }` to Ky so Ky skips `Request.prototype.clone()`, keeping the body as direct bytes visible to browser DevTools Protocol and Playwright `request.postData()`, while `createHttpClient` validates `config.retry` upfront and guards `FormData` checks when `FormData` is absent from the global realm.
+  **Affects:** `stitchkit` createHttpClient, createClient, createClients, createScopedClients; `stitchkit/http` createHttpClient, createClient, createClients, createScopedClients
+
 ## [0.136.3] - 2026-12-02
 
 ### Fixed

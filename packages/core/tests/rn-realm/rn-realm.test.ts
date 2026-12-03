@@ -550,6 +550,35 @@ describe('RN 0.88 realm — stitchkit/http and stitchkit/sync', () => {
     expect(answer).toEqual({ ok: true, echo: 'hello-rn' });
   });
 
+  test('createHttpClient retries an idempotent POST body without ReadableStream in RN 0.88 realm', async () => {
+    const bundle = await httpBundlePromise;
+    const realm = createRnRealm({ withTextEncoding: true });
+    realm.evaluate(bundle, 'stitchkit-http-retry.iife.js');
+
+    const answer = await realm.evaluate<
+      Promise<{ calls: number; echoed: string }>
+    >(`(async () => {
+      const { createHttpClient } = globalThis.__skHttp;
+      let calls = 0;
+      const flaky = async (input) => {
+        calls += 1;
+        if (calls === 1) throw new TypeError('Network request failed');
+        const body = input instanceof Request ? await input.text() : '';
+        return new Response(JSON.stringify({ calls, echoed: body }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      };
+      const http = createHttpClient({
+        baseUrl: 'http://bridge.invalid',
+        credentials: 'omit',
+        fetch: flaky,
+      });
+      return http.post('/echo', { a: 1 }, { idempotent: true });
+    })()`);
+    expect(answer).toEqual({ calls: 2, echoed: '{"a":1}' });
+  });
+
   test('a call that outlives its timeout rejects with REQUEST_TIMEOUT where no DOMException exists', async () => {
     const bundle = await httpBundlePromise;
     const realm = createRnRealm({ withTextEncoding: true });

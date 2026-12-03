@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { builtByVerify } from './lane-build';
@@ -13,6 +13,7 @@ import {
   sweepAbandonedTemporaryDirectories,
 } from './lane-processes';
 import { findNeutralIdentity } from './neutral-identity';
+import { runBrowserHttpRetrySmoke, runStarterBrowserSuite } from './starter-browser-smoke';
 import { buildStarter, spawnTee } from './starter-build';
 import { createStarterLaneDatabase } from './starter-database';
 import { parseStarterLaneOptions } from './starter-lane-options';
@@ -569,32 +570,14 @@ try {
           );
         }
 
-        const browserNames = browser === 'all' ? ['chromium', 'webkit'] : [browser];
-        await run(['bunx', 'playwright', 'install', ...browserNames], generated, { env });
-        const browserProjects =
-          browser === 'chromium'
-            ? ['--project=chromium', '--project=mobile-chromium']
-            : browser === 'webkit'
-              ? ['--project=webkit']
-              : [];
-        try {
-          await run(['bun', 'run', 'e2e', ...browserProjects], generated, { env });
-        } catch (error) {
-          // The workspace is removed when the lane ends; the traces of a failed run are the
-          // only account of it, so they leave first.
-          if (evidenceDir) {
-            const destination = join(evidenceDir, `${mode}-${variant}-${browser}`);
-            await cp(join(generated, 'test-results'), destination, { recursive: true }).catch(
-              (copyError: unknown) => {
-                console.error(
-                  `[starter-lane] could not keep e2e evidence: ${String(copyError)}`,
-                );
-              },
-            );
-            console.error(`[starter-lane] e2e evidence kept in ${destination}`);
-          }
-          throw error;
-        }
+        await runStarterBrowserSuite({
+          browser,
+          generated,
+          mode,
+          variant,
+          evidenceDir,
+          env,
+        });
 
         // The same artifact with the default a real deployment gets.
         await Promise.allSettled([api && stopProcessGroup(api), web && stopProcessGroup(web)]);
@@ -604,6 +587,10 @@ try {
       } finally {
         roles = [];
         await Promise.allSettled([api && stopProcessGroup(api), web && stopProcessGroup(web)]);
+      }
+
+      if (mode === 'head' && variant === 'blank') {
+        await runBrowserHttpRetrySmoke({ repositoryRoot, generated, browser, env });
       }
 
       console.log(

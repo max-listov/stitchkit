@@ -523,8 +523,8 @@ try {
   }
 }
 
-// An opt-in body-method retry must preserve the stream body and Undici's
-// `duplex: "half"` requirement when the adapter materializes URL + init.
+// An opt-in body-method retry must materialize concrete body bytes without
+// streaming or `duplex: "half"` when the adapter materializes URL + init.
 let bodyAttempts = 0;
 const bodyServer = createNativeNodeServer(async (request, response) => {
   bodyAttempts += 1;

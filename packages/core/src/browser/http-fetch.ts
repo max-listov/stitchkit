@@ -3,11 +3,125 @@
  * query string, and how a response becomes the value a caller asked for.
  */
 import type { Options, ResponsePromise } from 'ky';
+import { abortReason, untilAborted } from '../internal/abort-race';
 import { transportResult } from '../internal/typed';
 import type { ClientFetch } from './transport';
 
 export type ParamValue = string | number | boolean | undefined;
 export type ParamArrayValue = Array<string | number>;
+
+function buildMaterializedInit(
+  input: Request,
+  init: RequestInit | undefined,
+  headers: Headers,
+  signal: AbortSignal | null | undefined,
+  body: ArrayBuffer | undefined,
+  unix: string | undefined,
+): RequestInit & { unix?: string } {
+  const materialized: RequestInit & { unix?: string } = {
+    ...init,
+    ...(unix !== undefined && { unix }),
+    method: init?.method ?? input.method,
+    headers,
+    ...(body !== undefined && { body }),
+    cache: init?.cache ?? input.cache,
+    credentials: init?.credentials ?? input.credentials,
+    integrity: init?.integrity ?? input.integrity,
+    keepalive: init?.keepalive ?? input.keepalive,
+    mode: init?.mode ?? input.mode,
+    redirect: init?.redirect ?? input.redirect,
+    referrer: init?.referrer ?? input.referrer,
+    referrerPolicy: init?.referrerPolicy ?? input.referrerPolicy,
+    ...(signal !== undefined && { signal }),
+  };
+  if (init?.body === undefined && 'duplex' in materialized) {
+    Reflect.deleteProperty(materialized, 'duplex');
+  }
+  return materialized;
+}
+
+function concatChunks(chunks: readonly Uint8Array[], totalBytes: number): ArrayBuffer {
+  if (totalBytes === 0) return new ArrayBuffer(0);
+  if (chunks.length === 1) {
+    const [only] = chunks;
+    if (only) {
+      if (
+        only.byteOffset === 0 &&
+        only.byteLength === only.buffer.byteLength &&
+        only.buffer instanceof ArrayBuffer
+      ) {
+        return only.buffer;
+      }
+      return only.slice().buffer;
+    }
+  }
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged.buffer;
+}
+
+async function readRequestBodyBytes(
+  input: Request,
+  signal: AbortSignal | null | undefined,
+): Promise<ArrayBuffer> {
+  if (!signal || !input.body) return input.arrayBuffer();
+  const reader = input.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  let cancelled = false;
+  try {
+    for (;;) {
+      const outcome = await untilAborted(reader.read(), signal);
+      if (outcome.aborted) {
+        cancelled = true;
+        void reader
+          .cancel(abortReason(signal))
+          .catch(() => undefined)
+          .finally(() => {
+            try {
+              reader.releaseLock();
+            } catch {
+              // Lock may already be released after cancellation.
+            }
+          });
+        throw abortReason(signal);
+      }
+      if (outcome.value.done) return concatChunks(chunks, totalBytes);
+      chunks.push(outcome.value.value);
+      totalBytes += outcome.value.value.byteLength;
+    }
+  } finally {
+    if (!cancelled) {
+      try {
+        reader.releaseLock();
+      } catch {
+        // Ignore if stream errored and released its reader.
+      }
+    }
+  }
+}
+
+async function dispatchMaterializedBody(
+  runtimeFetch: ClientFetch,
+  input: Request,
+  init: RequestInit | undefined,
+  signal: AbortSignal | null | undefined,
+  unix: string | undefined,
+): Promise<Response> {
+  // Copy headers before reading the body: Bun drops a FormData's generated
+  // multipart boundary header once the Request body is consumed.
+  const headers =
+    init?.headers !== undefined ? new Headers(init.headers) : new Headers(input.headers);
+  const body = await readRequestBodyBytes(input, signal);
+  return runtimeFetch(
+    input.url,
+    buildMaterializedInit(input, init, headers, signal, body, unix),
+  );
+}
 
 /**
  * Keep Next.js request memoization for the first attempt, then make each Ky
@@ -16,6 +130,12 @@ export type ParamArrayValue = Array<string | number>;
  * Its patched fetch merges `init` into Request inputs first, so retries use a
  * URL plus a materialized init while the untouched first attempt keeps the
  * exact Ky Request.
+ *
+ * When the Request carries a body, buffer it into concrete `ArrayBuffer` bytes
+ * instead of forwarding `input.body` (`ReadableStream`) with `duplex: 'half'`:
+ * Chromium refuses streaming request bodies over HTTP/1.1
+ * (`net::ERR_ALPN_NEGOTIATION_FAILED`), WebKit does not support them, and
+ * buffering also works in Node/Undici without `duplex`.
  */
 export function createRetryAwareFetch(
   transportFetch: ClientFetch,
@@ -39,27 +159,28 @@ export function createRetryAwareFetch(
       const unixInit: RequestInit & { unix: string } = { ...init, unix };
       return runtimeFetch(input, unixInit);
     }
-    // Undici requires `duplex: 'half'` when a Request body stream is moved into
-    // URL + RequestInit form. Keep it in a spread because `duplex` is a runtime
-    // Fetch field that is not yet present in every TypeScript DOM lib.
-    const streamedBody = input.body ? { body: input.body, duplex: 'half' } : {};
-    const materialized: RequestInit & { unix?: string } = {
-      ...init,
-      ...(unix !== undefined && { unix }),
-      method: input.method,
-      headers: input.headers,
-      ...streamedBody,
-      cache: input.cache,
-      credentials: input.credentials,
-      integrity: input.integrity,
-      keepalive: input.keepalive,
-      mode: input.mode,
-      redirect: input.redirect,
-      referrer: input.referrer,
-      referrerPolicy: input.referrerPolicy,
-      signal: input.signal,
-    };
-    return runtimeFetch(input.url, materialized);
+    if (unix === undefined && input.body === undefined) {
+      // Non-Streams Fetch polyfills (such as React Native's `whatwg-fetch`)
+      // store the body outside `Request.body` (`undefined`, never `null`).
+      // Materializing URL + init would drop that body; Next.js SSR never runs
+      // on such a polyfill, so forwarding the Request preserves body and signal.
+      return runtimeFetch(input, init);
+    }
+    const signal = init?.signal !== undefined ? init.signal : input.signal;
+    if (
+      init?.body === undefined &&
+      input.body !== null &&
+      input.body !== undefined &&
+      !signal?.aborted
+    ) {
+      return dispatchMaterializedBody(runtimeFetch, input, init, signal, unix);
+    }
+    const headers =
+      init?.headers !== undefined ? new Headers(init.headers) : new Headers(input.headers);
+    return runtimeFetch(
+      input.url,
+      buildMaterializedInit(input, init, headers, signal, undefined, unix),
+    );
   };
 }
 

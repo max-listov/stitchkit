@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseStarterLaneOptions } from './starter-lane-options';
 
 describe('starter lane options', () => {
@@ -79,5 +81,14 @@ describe('starter lane options', () => {
         '--evidence-dir=/b',
       ]),
     ).toThrow('Expected exactly one --evidence-dir=<value> argument');
+  });
+
+  test('head blank lane wires the real-browser HTTP/1.1 retry smoke', () => {
+    const lane = readFileSync(join(import.meta.dir, 'starter-lane.ts'), 'utf8');
+    const helper = readFileSync(join(import.meta.dir, 'starter-browser-smoke.ts'), 'utf8');
+    expect(lane).toMatch(
+      /if\s*\(\s*mode === 'head'\s*&&\s*variant === 'blank'\s*\)\s*\{\s*await runBrowserHttpRetrySmoke\(/,
+    );
+    expect(helper).toContain('packages/core/scripts/browser-http-retry-smoke.ts');
   });
 });

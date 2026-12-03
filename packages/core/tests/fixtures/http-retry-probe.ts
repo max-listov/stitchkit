@@ -186,13 +186,15 @@ async function optInHeadRetryProbe() {
 async function optInBodyRetryProbe() {
   const nativeFetch = globalThis.fetch;
   let attempts = 0;
-  let retryDuplex = false;
+  let retryHasDuplex = false;
+  let retryBodyIsStream = false;
   let retryBody = '';
   globalThis.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
       attempts += 1;
       if (attempts === 1) throw retryableConnectionError();
-      retryDuplex = init !== undefined && 'duplex' in init && init.duplex === 'half';
+      retryHasDuplex = init !== undefined && 'duplex' in init;
+      retryBodyIsStream = init?.body instanceof ReadableStream;
       retryBody = await new Request(input, init).text();
       return Response.json({ ok: true });
     },
@@ -205,7 +207,7 @@ async function optInBodyRetryProbe() {
       retry: { limit: 1, methods: ['put'] },
     });
     const result = await http.put<{ ok: boolean }>('/body', { value: 'preserved' });
-    return { attempts, retryDuplex, retryBody, result };
+    return { attempts, retryHasDuplex, retryBodyIsStream, retryBody, result };
   } finally {
     globalThis.fetch = nativeFetch;
   }

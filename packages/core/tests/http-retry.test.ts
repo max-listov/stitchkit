@@ -19,7 +19,8 @@ const ProbeResultSchema = z.object({
   head: z.object({ attempts: z.number(), signals: z.array(z.boolean()) }),
   body: z.object({
     attempts: z.number(),
-    retryDuplex: z.boolean(),
+    retryHasDuplex: z.boolean(),
+    retryBodyIsStream: z.boolean(),
     retryBody: z.string(),
     result: z.object({ ok: z.boolean() }),
   }),
@@ -88,7 +89,8 @@ test('Bun HTTP retry preserves method, budget, cancellation and response semanti
   expect(result.head).toEqual({ attempts: 2, signals: [false, true] });
   expect(result.body).toEqual({
     attempts: 2,
-    retryDuplex: true,
+    retryHasDuplex: false,
+    retryBodyIsStream: false,
     retryBody: '{"value":"preserved"}',
     result: { ok: true },
   });

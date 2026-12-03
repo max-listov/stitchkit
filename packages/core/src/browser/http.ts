@@ -30,7 +30,9 @@ import {
   assertTransportChoice,
   errorBodyOf,
   jsonBodyOf,
+  normalizeClientRetryConfig,
   requestFailure,
+  resolveCallRetry,
 } from './http-helpers';
 import { resolveClientFetch } from './native-fetch';
 import { responseTraceId } from './request-id';
@@ -267,6 +269,7 @@ function resolveOutboundDeadlineAt(
 export function createHttpClient(config: HttpClientConfig): ConfiguredHttpClient {
   assertTransportChoice(config);
   assertTimerMs('HTTP client timeout', config.timeout);
+  const retryConfig = normalizeClientRetryConfig(config.retry);
   let ssrCookies: string | null = null;
   let isLoggedOut = false;
   const listeners = new Set<ApiEventListener>();
@@ -293,10 +296,10 @@ export function createHttpClient(config: HttpClientConfig): ConfiguredHttpClient
     // that responded with an error is the data layer's call. Empty
     // `statusCodes` = retry network failures only.
     retry: {
-      limit: config.retry?.limit ?? 2,
+      limit: retryConfig.limit,
       // `HEAD` reads like `GET`: an endpoint that does not say otherwise is repeated (ADR 0303).
-      methods: config.retry?.methods ?? ['get', 'head'],
-      statusCodes: config.retry?.statusCodes ?? [],
+      methods: [...retryConfig.methods],
+      statusCodes: [...retryConfig.statusCodes],
       shouldRetry: ({ error }) => shouldRetryBunNetworkError(error),
     },
     hooks: {
@@ -383,6 +386,8 @@ export function createHttpClient(config: HttpClientConfig): ConfiguredHttpClient
         throw cause;
       });
     };
+    const isFormData = typeof FormData === 'function' && data instanceof FormData;
+    const callRetry = resolveCallRetry(retryConfig, method, options.idempotent);
     const kyOptions: Options = {
       fetch: createRetryAwareFetch(
         options.onUploadProgress
@@ -392,23 +397,20 @@ export function createHttpClient(config: HttpClientConfig): ConfiguredHttpClient
               ),
               // Ky hands its fetch a `Request`, from which React Native cannot
               // read a `FormData` back; its route sends the body as built here.
-              nativeBody: data instanceof FormData ? data : jsonBodyOf(data),
+              nativeBody: isFormData ? data : jsonBodyOf(data),
               responseType: options.responseType,
             })
           : transport,
         config.unix,
       ),
       timeout: false,
-      // Merged into the instance's retry: the limit, status codes and network
-      // predicate stay the client's, only which methods may repeat changes.
-      ...(options.idempotent === true && { retry: { methods: [method] } }),
-      ...(options.idempotent === false && { retry: { limit: 0 } }),
+      ...(callRetry !== undefined && { retry: callRetry }),
     };
 
     const searchParams = options.params ? searchParamsOf(options.params) : undefined;
     if (searchParams) kyOptions.searchParams = searchParams;
 
-    if (data instanceof FormData) {
+    if (isFormData) {
       kyOptions.body = data;
     } else if (data !== undefined) {
       kyOptions.json = data;

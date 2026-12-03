@@ -174,8 +174,16 @@ StitchKit passes that retry's current `Request.signal` in the second fetch
 argument and materializes the current Request as URL + init. Next 16.3 otherwise
 merges `init` into a Request before its dedupe layer and loses the explicit
 signal opt-out. The retry therefore performs a new network attempt instead of
-returning the cached rejection. This adapter does not broaden retry policy: POST, unconfigured HTTP
-statuses, cancellation and exhausted budgets retain the rules above.
+returning the cached rejection. When a retried request carries a body (for
+example an `idempotent: true` `POST` or `PUT` with JSON or `FormData`),
+StitchKit copies its headers and buffers the body into concrete `ArrayBuffer`
+bytes instead of forwarding `Request.body` as a `ReadableStream` with
+`duplex: 'half'`, so browser HTTP/1.1 transports (Chromium, WebKit) deliver the
+retry intact. Calls whose method is not retried pass `retry: { limit: 0 }` so Ky
+does not clone the `Request`, keeping the body as direct bytes in browser
+DevTools Protocol and Playwright `request.postData()`. This adapter does not broaden retry policy: POST,
+unconfigured HTTP statuses, cancellation and exhausted budgets retain the rules
+above.
 
 ## `createClient`
 

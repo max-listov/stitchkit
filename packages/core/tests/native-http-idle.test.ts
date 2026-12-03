@@ -104,7 +104,16 @@ test('patched fetch retries keep explicit signal, body and unix materialization'
   expect(seen[0]?.input).toBe(request);
   expect(seen[0]?.init).toBeUndefined();
   expect(seen[1]?.input).toBe(request.url);
-  expect(seen[1]?.init).toMatchObject({ signal: request.signal, duplex: 'half' });
+  expect(seen[1]?.init).toMatchObject({ signal: request.signal });
+  const retryInit = seen[1]?.init;
+  expect(typeof retryInit === 'object' && retryInit !== null && 'duplex' in retryInit).toBe(
+    false,
+  );
+  expect(
+    typeof retryInit === 'object' &&
+      retryInit !== null &&
+      Reflect.get(retryInit, 'body') instanceof ArrayBuffer,
+  ).toBe(true);
   expect(seen[1]?.body).toBe('retry-original-body');
   const socketRequest = new Request(request.url, { method: 'GET' });
   await createRetryAwareFetch(resolveClientFetch(), '/tmp/control-unused.sock')(socketRequest);
