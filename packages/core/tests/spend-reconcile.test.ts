@@ -273,3 +273,424 @@ test('store.settle failure rejects reconcilePendingSpend and does not invoke onE
   ).rejects.toThrow('db down');
   expect(errors).toEqual([]);
 });
+
+test('maxPendingAgeMs settles expired undefined reconciler answers as unknown with price-never-reported', async () => {
+  const ledger = memorySpendLedger();
+  // Aborted call with a receipt: reference timestamp is receipt.at (00:00:01.100Z).
+  await ledger.store.begin(attempt('aborted-expired', 'models', '2026-11-24T00:00:00.000Z'));
+  await ledger.store.settle({
+    attemptId: 'aborted-expired',
+    rank: 1,
+    at: '2026-11-24T00:00:01.100Z',
+    outcome: 'aborted',
+    facts: {
+      provider: 'models',
+      httpStatus: 200,
+      providerRequestId: 'gen-aborted-01',
+      costStatus: 'pending',
+      durationMs: 1100,
+    },
+  });
+  // Exact boundary (age === maxPendingAgeMs): settles as unknown.
+  await ledger.store.begin(attempt('at-boundary', 'models', '2026-11-24T00:04:00.000Z'));
+  await ledger.store.settle({
+    attemptId: 'at-boundary',
+    rank: 1,
+    at: '2026-11-24T00:04:01.100Z',
+    outcome: 'succeeded',
+    facts: { costStatus: 'pending', inputTokens: 12 },
+  });
+  // 1 ms before the boundary: stays pending.
+  await ledger.store.begin(attempt('before-boundary', 'models', '2026-11-24T00:04:00.000Z'));
+  await ledger.store.settle({
+    attemptId: 'before-boundary',
+    rank: 1,
+    at: '2026-11-24T00:04:01.101Z',
+    outcome: 'aborted',
+    facts: { costStatus: 'pending', providerRequestId: 'gen-fresh-01' },
+  });
+  // Long stream whose startedAt is older than maxPendingAgeMs, but receipt.at is fresh: stays pending.
+  await ledger.store.begin(attempt('long-stream', 'models', '2026-11-23T23:55:00.000Z'));
+  await ledger.store.settle({
+    attemptId: 'long-stream',
+    rank: 1,
+    at: '2026-11-24T00:13:30.000Z',
+    outcome: 'succeeded',
+    facts: { costStatus: 'pending', providerRequestId: 'gen-long-01' },
+  });
+  // Clock skew (receipt.at in the future relative to now): stays pending.
+  await ledger.store.begin(attempt('future-skew', 'models', '2026-11-24T00:14:00.000Z'));
+  await ledger.store.settle({
+    attemptId: 'future-skew',
+    rank: 1,
+    at: '2026-11-24T00:15:00.000Z',
+    outcome: 'succeeded',
+    facts: { costStatus: 'pending' },
+  });
+  // Past maxPendingAgeMs, but the provider returns a price: still settles as reported.
+  await ledger.store.begin(attempt('late-priced', 'models', '2026-11-23T23:00:00.000Z'));
+  await ledger.store.settle({
+    attemptId: 'late-priced',
+    rank: 1,
+    at: '2026-11-23T23:00:05.000Z',
+    outcome: 'aborted',
+    facts: { costStatus: 'pending', providerRequestId: 'gen-late-priced' },
+  });
+  // Past maxPendingAgeMs on a gateway without a reconciler: stays pending.
+  await ledger.store.begin(attempt('no-reconciler', 'other', '2026-11-23T23:00:00.000Z'));
+  await ledger.store.settle({
+    attemptId: 'no-reconciler',
+    rank: 1,
+    at: '2026-11-23T23:00:01.000Z',
+    outcome: 'aborted',
+    facts: { costStatus: 'pending' },
+  });
+  // Past maxPendingAgeMs, but reconciler throws: counted as failed and stays pending.
+  await ledger.store.begin(attempt('provider-error', 'models', '2026-11-23T23:00:00.000Z'));
+  await ledger.store.settle({
+    attemptId: 'provider-error',
+    rank: 1,
+    at: '2026-11-23T23:00:01.000Z',
+    outcome: 'aborted',
+    facts: { costStatus: 'pending' },
+  });
+
+  const errors: string[] = [];
+  const result = await reconcilePendingSpend({
+    store: ledger.store,
+    reconcilers: {
+      models: async (record) => {
+        if (record.attempt.attemptId === 'late-priced')
+          return { costStatus: 'reported', costUsd: 0.006759 };
+        if (record.attempt.attemptId === 'provider-error') throw new Error('upstream 500');
+        return undefined;
+      },
+    },
+    maxPendingAgeMs: 10 * 60 * 1000,
+    now: () => new Date('2026-11-24T00:14:01.100Z'),
+    onError: ({ record }) => errors.push(record.attempt.attemptId),
+  });
+
+  expect(result).toEqual({ checked: 8, reconciled: 3, stillPending: 4, failed: 1 });
+  expect(errors).toEqual(['provider-error']);
+  expect(ledger.receipts.get('aborted-expired')).toEqual({
+    attemptId: 'aborted-expired',
+    rank: 3,
+    at: '2026-11-24T00:14:01.100Z',
+    outcome: 'aborted',
+    facts: {
+      provider: 'models',
+      httpStatus: 200,
+      providerRequestId: 'gen-aborted-01',
+      costStatus: 'unknown',
+      durationMs: 1100,
+      failureCode: 'price-never-reported',
+    },
+  });
+  expect(ledger.receipts.get('aborted-expired')?.facts.costUsd).toBeUndefined();
+  expect(ledger.receipts.get('at-boundary')).toMatchObject({
+    rank: 3,
+    outcome: 'succeeded',
+    facts: { costStatus: 'unknown', failureCode: 'price-never-reported', inputTokens: 12 },
+  });
+  expect(ledger.receipts.get('late-priced')).toMatchObject({
+    rank: 3,
+    outcome: 'aborted',
+    facts: { costStatus: 'reported', costUsd: 0.006759, providerRequestId: 'gen-late-priced' },
+  });
+  expect(ledger.receipts.get('late-priced')?.facts.failureCode).toBeUndefined();
+  for (const id of [
+    'before-boundary',
+    'long-stream',
+    'future-skew',
+    'no-reconciler',
+    'provider-error',
+  ]) {
+    expect(ledger.receipts.get(id)?.facts.costStatus, id).toBe('pending');
+  }
+  const remaining = (await ledger.store.pendingCosts?.({ limit: 100 })) ?? [];
+  expect(remaining.map((r) => r.attempt.attemptId).sort()).toEqual([
+    'before-boundary',
+    'future-skew',
+    'long-stream',
+    'no-reconciler',
+    'provider-error',
+  ]);
+});
+
+test('maxPendingAgeMs falls back to attempt.startedAt when no receipt exists and does not read now when omitted', async () => {
+  const settled: unknown[] = [];
+  const receiptlessStore = {
+    begin: async () => undefined,
+    settle: async (receipt: unknown) => {
+      settled.push(receipt);
+    },
+    pendingCosts: async () => [
+      { attempt: attempt('no-receipt', 'models', '2026-11-24T00:00:00.000Z') },
+    ],
+  };
+
+  let nowCalls = 0;
+  const withoutLimit = await reconcilePendingSpend({
+    store: receiptlessStore,
+    reconcilers: { models: async () => undefined },
+    now: () => {
+      nowCalls += 1;
+      return new Date('2026-11-24T05:00:00.000Z');
+    },
+  });
+  expect(withoutLimit).toEqual({ checked: 1, reconciled: 0, stillPending: 1, failed: 0 });
+  expect(nowCalls).toBe(0);
+  expect(settled).toEqual([]);
+
+  const withLimit = await reconcilePendingSpend({
+    store: receiptlessStore,
+    reconcilers: { models: async () => undefined },
+    maxPendingAgeMs: 60_000,
+    now: () => new Date('2026-11-24T00:01:00.000Z'),
+  });
+  expect(withLimit).toEqual({ checked: 1, reconciled: 1, stillPending: 0, failed: 0 });
+  expect(settled).toEqual([
+    {
+      attemptId: 'no-receipt',
+      rank: 3,
+      at: '2026-11-24T00:01:00.000Z',
+      outcome: 'pending',
+      facts: { costStatus: 'unknown', failureCode: 'price-never-reported' },
+    },
+  ]);
+});
+
+test('reconcilePendingSpend validates maxPendingAgeMs upfront and handles invalid timestamps, broken clocks, and settle failures', async () => {
+  let pendingCostsCalls = 0;
+  const spyStore = {
+    begin: async () => undefined,
+    settle: async () => undefined,
+    pendingCosts: async () => {
+      pendingCostsCalls += 1;
+      return [];
+    },
+  };
+  for (const invalid of [
+    0,
+    -1,
+    1.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    Number.MAX_SAFE_INTEGER + 1,
+    JSON.parse('"60000"'),
+    JSON.parse('null'),
+  ]) {
+    await expect(
+      reconcilePendingSpend({
+        store: spyStore,
+        reconcilers: {},
+        maxPendingAgeMs: invalid,
+      }),
+    ).rejects.toThrow(TypeError);
+  }
+  expect(pendingCostsCalls).toBe(0);
+
+  // Invalid record timestamps route to failed + onError without stopping the pass.
+  for (const badTimestamp of ['1', '9999', '2026-11-24T00:00:00', 'not-a-date']) {
+    const ledger = memorySpendLedger();
+    await ledger.store.begin(attempt('good', 'models', '2026-11-24T00:00:00.000Z'));
+    await ledger.store.settle({
+      attemptId: 'good',
+      rank: 1,
+      at: '2026-11-24T00:00:01.000Z',
+      outcome: 'aborted',
+      facts: { costStatus: 'pending' },
+    });
+    const corruptStore = {
+      ...ledger.store,
+      pendingCosts: async () => [
+        { attempt: attempt('bad-ts', 'models', badTimestamp) },
+        ...((await ledger.store.pendingCosts?.({ limit: 10 })) ?? []),
+      ],
+    };
+    const errors: { attemptId: string; error: unknown }[] = [];
+    const res = await reconcilePendingSpend({
+      store: corruptStore,
+      reconcilers: { models: async () => undefined },
+      maxPendingAgeMs: 60_000,
+      now: () => new Date('2026-11-24T00:10:00.000Z'),
+      onError: ({ record, error }) =>
+        errors.push({ attemptId: record.attempt.attemptId, error }),
+    });
+    expect(res, badTimestamp).toEqual({
+      checked: 2,
+      reconciled: 1,
+      stillPending: 0,
+      failed: 1,
+    });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.attemptId).toBe('bad-ts');
+    expect(errors[0]?.error).toBeInstanceOf(TypeError);
+    expect(ledger.receipts.get('good')?.facts).toMatchObject({
+      costStatus: 'unknown',
+      failureCode: 'price-never-reported',
+    });
+  }
+
+  // An invalid record.receipt.at also routes to failed + onError even when attempt.startedAt is valid.
+  {
+    const ledger = memorySpendLedger();
+    await ledger.store.begin(
+      attempt('good-after-bad-receipt-at', 'models', '2026-11-24T00:00:00.000Z'),
+    );
+    await ledger.store.settle({
+      attemptId: 'good-after-bad-receipt-at',
+      rank: 1,
+      at: '2026-11-24T00:00:01.000Z',
+      outcome: 'aborted',
+      facts: { costStatus: 'pending' },
+    });
+    const badReceiptStore = {
+      ...ledger.store,
+      pendingCosts: async () => [
+        {
+          attempt: attempt('bad-receipt-at', 'models', '2026-11-24T00:00:00.000Z'),
+          receipt: {
+            attemptId: 'bad-receipt-at',
+            rank: 1 as const,
+            at: 'not-a-date',
+            outcome: 'aborted' as const,
+            facts: { costStatus: 'pending' as const },
+          },
+        },
+        ...((await ledger.store.pendingCosts?.({ limit: 10 })) ?? []),
+      ],
+    };
+    const errors: { attemptId: string; error: unknown }[] = [];
+    const res = await reconcilePendingSpend({
+      store: badReceiptStore,
+      reconcilers: { models: async () => undefined },
+      maxPendingAgeMs: 60_000,
+      now: () => new Date('2026-11-24T00:10:00.000Z'),
+      onError: ({ record, error }) =>
+        errors.push({ attemptId: record.attempt.attemptId, error }),
+    });
+    expect(res).toEqual({ checked: 2, reconciled: 1, stillPending: 0, failed: 1 });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.attemptId).toBe('bad-receipt-at');
+    expect(errors[0]?.error).toBeInstanceOf(TypeError);
+    expect(ledger.receipts.get('good-after-bad-receipt-at')?.facts).toMatchObject({
+      costStatus: 'unknown',
+      failureCode: 'price-never-reported',
+    });
+  }
+
+  // A broken clock rejects reconcilePendingSpend without invoking onError (both on expiry and on priced paths).
+  const ledger = memorySpendLedger();
+  await ledger.store.begin(attempt('a1', 'models', '2026-11-24T00:00:00.000Z'));
+  await ledger.store.settle({
+    attemptId: 'a1',
+    rank: 1,
+    at: '2026-11-24T00:00:01.000Z',
+    outcome: 'aborted',
+    facts: { costStatus: 'pending' },
+  });
+  const clockErrors: unknown[] = [];
+  const brokenClockCases: Array<{
+    name: string;
+    now: () => Date;
+    errorType: typeof Error;
+  }> = [
+    {
+      name: 'throws',
+      now: () => {
+        throw new Error('clock broken');
+      },
+      errorType: Error,
+    },
+    { name: 'NaN date', now: () => new Date(Number.NaN), errorType: RangeError },
+    {
+      name: 'out-of-range year date',
+      now: () => new Date(1_790_000_000_000_000),
+      errorType: RangeError,
+    },
+    {
+      name: '+Infinity getTime',
+      now: () =>
+        Object.assign(new Date('2026-11-24T00:00:00.000Z'), {
+          getTime: () => Number.POSITIVE_INFINITY,
+        }),
+      errorType: RangeError,
+    },
+    {
+      name: '-Infinity getTime',
+      now: () =>
+        Object.assign(new Date('2026-11-24T00:00:00.000Z'), {
+          getTime: () => Number.NEGATIVE_INFINITY,
+        }),
+      errorType: RangeError,
+    },
+    {
+      name: 'non-string toISOString',
+      now: () =>
+        Object.assign(new Date('2026-11-24T00:00:00.000Z'), {
+          toISOString: () => JSON.parse('123'),
+        }),
+      errorType: TypeError,
+    },
+    {
+      name: 'non-ISO toISOString',
+      now: () =>
+        Object.assign(new Date('2026-11-24T00:00:00.000Z'), {
+          toISOString: () => 'not-iso',
+        }),
+      errorType: RangeError,
+    },
+    {
+      name: 'divergent getTime and toISOString',
+      now: () =>
+        Object.assign(new Date('2026-11-24T00:00:00.000Z'), {
+          getTime: () => 2_000_000_000_000,
+        }),
+      errorType: RangeError,
+    },
+    { name: 'null', now: () => JSON.parse('null'), errorType: TypeError },
+  ];
+  for (const broken of brokenClockCases) {
+    await expect(
+      reconcilePendingSpend({
+        store: ledger.store,
+        reconcilers: { models: async () => undefined },
+        maxPendingAgeMs: 60_000,
+        now: broken.now,
+        onError: ({ error }) => clockErrors.push(error),
+      }),
+      `expired path: ${broken.name}`,
+    ).rejects.toThrow(broken.errorType);
+    await expect(
+      reconcilePendingSpend({
+        store: ledger.store,
+        reconcilers: { models: async () => ({ costStatus: 'reported', costUsd: 0.1 }) },
+        now: broken.now,
+        onError: ({ error }) => clockErrors.push(error),
+      }),
+      `priced path: ${broken.name}`,
+    ).rejects.toThrow(broken.errorType);
+  }
+  expect(clockErrors).toEqual([]);
+
+  // store.settle failure on maxPendingAgeMs expiry rejects without invoking onError.
+  const settleErrors: unknown[] = [];
+  await expect(
+    reconcilePendingSpend({
+      store: {
+        ...ledger.store,
+        settle: async () => {
+          throw new Error('settle failed on expiry');
+        },
+      },
+      reconcilers: { models: async () => undefined },
+      maxPendingAgeMs: 60_000,
+      now: () => new Date('2026-11-24T00:10:00.000Z'),
+      onError: ({ error }) => settleErrors.push(error),
+    }),
+  ).rejects.toThrow('settle failed on expiry');
+  expect(settleErrors).toEqual([]);
+});

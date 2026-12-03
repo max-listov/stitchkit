@@ -4,7 +4,7 @@ description: One door to paid model APIs — the attempt recorded before the cal
 type: guide
 status: active
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-03
 ---
 
 # Spend
@@ -119,9 +119,15 @@ nor stored refuses the call.
 
 ## Afterwards
 
-- `reconcilePendingSpend({ store, reconcilers })` asks each provider for the cost of
-  attempts still `pending` (OpenRouter: `GET /api/v1/generation?id=`) and settles
-  rank-3 receipts. The store needs `pendingCosts`.
+- `reconcilePendingSpend({ store, reconcilers, maxPendingAgeMs })` asks each provider for
+  the cost of attempts still `pending` (OpenRouter: `GET /api/v1/generation?id=`) and
+  settles rank-3 receipts. Pass `maxPendingAgeMs` so an attempt whose reconciler still
+  returns `undefined` (for example a 404 or missing `total_cost`) after that age — measured
+  from `record.receipt.at`, or `record.attempt.startedAt` when no receipt exists — settles
+  as `costStatus: 'unknown'` with `failureCode: 'price-never-reported'` instead of staying
+  `pending` forever and filling `pendingCosts`; before `maxPendingAgeMs`, or when omitted,
+  `undefined` keeps the row `pending`, and reconciler failures stay `pending` for the next
+  pass. The store needs `pendingCosts`.
 - `closeOrphanedSpend({ store, olderThanMs })` closes attempts whose process never
   came back to them as `orphaned`, cost `unknown`. The store needs `openAttempts`.
 

@@ -3,7 +3,7 @@ import { z } from 'zod';
 const Id = z.string().min(1).max(256);
 const Label = z.string().min(1).max(512);
 const Count = z.int().nonnegative();
-const Timestamp = z.iso.datetime({ offset: true });
+export const SpendTimestampSchema = z.iso.datetime({ offset: true });
 
 /**
  * Who and what a model call is for. Free strings, no domain vocabulary (ADR 0002):
@@ -93,7 +93,7 @@ export type SpendFacts = z.infer<typeof SpendFactsSchema>;
 export const SpendAttemptSchema = z.strictObject({
   attemptId: Id,
   gateway: Label,
-  startedAt: Timestamp,
+  startedAt: SpendTimestampSchema,
   attribution: SpendAttributionSchema,
   request: z.strictObject({
     method: z.string().min(1).max(16),
@@ -117,7 +117,7 @@ export type SpendReceiptRank = z.infer<typeof SpendReceiptRankSchema>;
 export const SpendReceiptSchema = z.strictObject({
   attemptId: Id,
   rank: SpendReceiptRankSchema,
-  at: Timestamp,
+  at: SpendTimestampSchema,
   outcome: SpendOutcomeSchema,
   facts: SpendFactsSchema,
 });

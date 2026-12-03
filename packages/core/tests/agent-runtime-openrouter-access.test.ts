@@ -24,7 +24,11 @@ import {
   openRouterProvider,
   openRouterSpendProvider,
 } from '../src/entrypoints/agent-runtime/openrouter';
-import { createSpendGateway, runWithSpendAttribution } from '../src/entrypoints/spend';
+import {
+  createSpendGateway,
+  reconcilePendingSpend,
+  runWithSpendAttribution,
+} from '../src/entrypoints/spend';
 import { defineAgentTool } from '../src/entrypoints/tools';
 import { memorySpendLedger } from './support/spend-ledger';
 
@@ -467,6 +471,122 @@ describe('spend', () => {
       failureCode: 'no-generation-id',
     });
     await expect(reconcile(record('gen-broken'))).rejects.toThrow('HTTP 500');
+  });
+
+  test('reconcilePendingSpend with OpenRouter closes expired 404 and null total_cost as unknown while keeping reported and 500 intact', async () => {
+    const ledger = memorySpendLedger();
+    const seed = async (
+      attemptId: string,
+      providerRequestId: string,
+      outcome: 'aborted' | 'succeeded' = 'aborted',
+    ) => {
+      await ledger.store.begin({
+        attemptId,
+        gateway: 'openrouter',
+        startedAt: '2026-11-24T10:00:00.000Z',
+        attribution: { purpose: 'live' },
+        request: {
+          method: 'POST',
+          origin: 'https://openrouter.ai',
+          path: '/api/v1/chat/completions',
+        },
+      });
+      await ledger.store.settle({
+        attemptId,
+        rank: 1,
+        at: '2026-11-24T10:00:01.100Z',
+        outcome,
+        facts: {
+          provider: 'openrouter',
+          httpStatus: 200,
+          providerRequestId,
+          costStatus: 'pending',
+          durationMs: 1100,
+        },
+      });
+    };
+    await seed('aborted-404', 'gen-not-found');
+    await seed('null-cost', 'gen-null-cost', 'succeeded');
+    await seed('cancelled-priced', 'gen-cancelled-priced');
+    await seed('zero-cost', 'gen-zero-cost', 'succeeded');
+    await seed('server-500', 'gen-server-500');
+
+    const reconciler = createOpenRouterSpendReconciler({
+      apiKey: 'sk-or-test',
+      fetch: async (url) => {
+        const id = url.searchParams.get('id');
+        if (id === 'gen-not-found')
+          return Response.json(
+            { error: { message: 'Generation not found' } },
+            { status: 404 },
+          );
+        if (id === 'gen-null-cost') return Response.json({ data: { total_cost: null } });
+        if (id === 'gen-cancelled-priced')
+          return Response.json({ data: { total_cost: 0.006759, cancelled: true } });
+        if (id === 'gen-zero-cost') return Response.json({ data: { total_cost: 0 } });
+        return Response.json({ error: { message: 'upstream failure' } }, { status: 500 });
+      },
+    });
+
+    // Before maxPendingAgeMs (5 min < 10 min): 404 and null total_cost stay pending, priced rows settle as reported.
+    const errorsEarly: string[] = [];
+    const early = await reconcilePendingSpend({
+      store: ledger.store,
+      reconcilers: { openrouter: reconciler },
+      maxPendingAgeMs: 10 * 60 * 1000,
+      now: () => new Date('2026-11-24T10:05:01.100Z'),
+      onError: ({ record }) => errorsEarly.push(record.attempt.attemptId),
+    });
+    expect(early).toEqual({ checked: 5, reconciled: 2, stillPending: 2, failed: 1 });
+    expect(errorsEarly).toEqual(['server-500']);
+    expect(ledger.receipts.get('cancelled-priced')).toMatchObject({
+      rank: 3,
+      outcome: 'aborted',
+      facts: {
+        costStatus: 'reported',
+        costUsd: 0.006759,
+        providerRequestId: 'gen-cancelled-priced',
+      },
+    });
+    expect(ledger.receipts.get('zero-cost')).toMatchObject({
+      rank: 3,
+      outcome: 'succeeded',
+      facts: { costStatus: 'reported', costUsd: 0, providerRequestId: 'gen-zero-cost' },
+    });
+    expect(ledger.receipts.get('aborted-404')?.facts.costStatus).toBe('pending');
+    expect(ledger.receipts.get('null-cost')?.facts.costStatus).toBe('pending');
+
+    // Past maxPendingAgeMs (14 min >= 10 min): 404 and null total_cost settle as unknown with price-never-reported; 500 stays pending.
+    const errorsLate: string[] = [];
+    const late = await reconcilePendingSpend({
+      store: ledger.store,
+      reconcilers: { openrouter: reconciler },
+      maxPendingAgeMs: 10 * 60 * 1000,
+      now: () => new Date('2026-11-24T10:14:01.100Z'),
+      onError: ({ record }) => errorsLate.push(record.attempt.attemptId),
+    });
+    expect(late).toEqual({ checked: 3, reconciled: 2, stillPending: 0, failed: 1 });
+    expect(errorsLate).toEqual(['server-500']);
+    expect(ledger.receipts.get('aborted-404')).toMatchObject({
+      rank: 3,
+      outcome: 'aborted',
+      facts: {
+        provider: 'openrouter',
+        httpStatus: 200,
+        providerRequestId: 'gen-not-found',
+        costStatus: 'unknown',
+        failureCode: 'price-never-reported',
+      },
+    });
+    expect(ledger.receipts.get('aborted-404')?.facts.costUsd).toBeUndefined();
+    expect(ledger.receipts.get('null-cost')).toMatchObject({
+      rank: 3,
+      outcome: 'succeeded',
+      facts: { costStatus: 'unknown', failureCode: 'price-never-reported' },
+    });
+    expect(ledger.receipts.get('server-500')?.facts.costStatus).toBe('pending');
+    const pendingAfter = (await ledger.store.pendingCosts?.({ limit: 200 })) ?? [];
+    expect(pendingAfter.map((r) => r.attempt.attemptId)).toEqual(['server-500']);
   });
 
   test('end to end: an agent-runtime model call through the spend gateway is recorded with its invocation', async () => {

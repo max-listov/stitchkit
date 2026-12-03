@@ -93,8 +93,10 @@ const GenerationSchema = z.object({
 
 /**
  * Ask OpenRouter what an attempt cost (`GET /api/v1/generation?id=`), by the
- * generation id the gateway read from the response. A 404 is "not yet" — the
- * attempt stays pending; an attempt with no generation id can never be priced.
+ * generation id the gateway read from the response. A 404 or missing `total_cost`
+ * returns `undefined` ("not yet", settled as `unknown` once `maxPendingAgeMs`
+ * passes in `reconcilePendingSpend`); an attempt with no generation id can never
+ * be priced.
  */
 export function createOpenRouterSpendReconciler(options: {
   /**

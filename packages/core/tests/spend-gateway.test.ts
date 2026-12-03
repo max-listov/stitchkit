@@ -493,6 +493,122 @@ describe('mergeSpendReceipt', () => {
     expect(merged.facts.costUsd).toBeUndefined();
     expect(() => mergeSpendReceipt(closed, { ...later, attemptId: 'b' })).toThrow(TypeError);
   });
+
+  test('non-factual rank-3 reconciler failures never pollute a factual cost and clear when a factual price arrives', () => {
+    const reportedRank2 = receipt({
+      rank: 2,
+      at: at(2),
+      outcome: 'aborted',
+      facts: { costStatus: 'reported', costUsd: 0.006759, providerRequestId: 'gen-1' },
+    });
+    const unknownLater = receipt({
+      rank: 3,
+      at: at(10),
+      outcome: 'aborted',
+      facts: {
+        costStatus: 'unknown',
+        failureCode: 'price-never-reported',
+        failureMessage: 'generation 404 after deadline',
+      },
+    });
+    const keptReported = mergeSpendReceipt(reportedRank2, unknownLater);
+    expect(keptReported.facts).toEqual({
+      costStatus: 'reported',
+      costUsd: 0.006759,
+      providerRequestId: 'gen-1',
+    });
+
+    // Reverse order: rank-3 unknown settled first, then a later rank-3 reported arrives and clears reconciler failure fields.
+    const reportedRank3Later = receipt({
+      rank: 3,
+      at: at(20),
+      outcome: 'aborted',
+      facts: { costStatus: 'reported', costUsd: 0.02 },
+    });
+    const cleared = mergeSpendReceipt(unknownLater, reportedRank3Later);
+    expect(cleared.facts).toEqual({ costStatus: 'reported', costUsd: 0.02 });
+    expect(mergeSpendReceipt(reportedRank3Later, unknownLater)).toEqual(cleared);
+
+    // Exact-timestamp tie at equal rank resolves in favor of the factual receipt regardless of arrival order.
+    const unknownTie = receipt({
+      rank: 3,
+      at: at(15),
+      outcome: 'aborted',
+      facts: {
+        costStatus: 'unknown',
+        failureCode: 'price-never-reported',
+        failureMessage: 'stale 404',
+        inputTokens: 1,
+      },
+    });
+    const reportedTie = receipt({
+      rank: 3,
+      at: at(15),
+      outcome: 'aborted',
+      facts: { costStatus: 'reported', costUsd: 0.005, inputTokens: 9 },
+    });
+    expect(mergeSpendReceipt(unknownTie, reportedTie)).toEqual(
+      mergeSpendReceipt(reportedTie, unknownTie),
+    );
+    expect(mergeSpendReceipt(unknownTie, reportedTie).facts).toEqual({
+      costStatus: 'reported',
+      costUsd: 0.005,
+      inputTokens: 9,
+    });
+
+    // Associativity across rank-2 reported, rank-3 unknown, and later rank-3 reported.
+    expect(
+      mergeSpendReceipt(mergeSpendReceipt(reportedRank2, unknownLater), reportedRank3Later),
+    ).toEqual(
+      mergeSpendReceipt(reportedRank2, mergeSpendReceipt(unknownLater, reportedRank3Later)),
+    );
+
+    // Real transport failure codes from ranks 1–2 and refused free receipts stay intact.
+    const failedTransport = receipt({
+      rank: 1,
+      at: at(1),
+      outcome: 'failed',
+      facts: {
+        costStatus: 'pending',
+        failureCode: 'http-500',
+        failureMessage: 'server error',
+      },
+    });
+    expect(mergeSpendReceipt(failedTransport, reportedRank3Later).facts).toEqual({
+      costStatus: 'reported',
+      costUsd: 0.02,
+      failureCode: 'http-500',
+      failureMessage: 'server error',
+    });
+    const refusedFree = receipt({
+      rank: 1,
+      at: at(1),
+      outcome: 'refused',
+      facts: { costStatus: 'free', costUsd: 0, failureCode: 'refused' },
+    });
+    expect(mergeSpendReceipt(refusedFree, unknownLater).facts).toEqual({
+      costStatus: 'free',
+      costUsd: 0,
+      failureCode: 'refused',
+    });
+    // Non-factual rank 1–2 transport failure details still merge onto a rank-1 factual receipt (only rank 3 reconciler failures are suppressed).
+    const laterRank1Transport = receipt({
+      rank: 1,
+      at: at(2),
+      outcome: 'failed',
+      facts: {
+        costStatus: 'pending',
+        failureCode: 'transport',
+        failureMessage: 'socket reset',
+      },
+    });
+    expect(mergeSpendReceipt(refusedFree, laterRank1Transport).facts).toEqual({
+      costStatus: 'free',
+      costUsd: 0,
+      failureCode: 'transport',
+      failureMessage: 'socket reset',
+    });
+  });
 });
 
 describe('gateway and spool options', () => {

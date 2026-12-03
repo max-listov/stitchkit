@@ -15,6 +15,11 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+### Fixed
+
+- `stitchkit/spend` — `reconcilePendingSpend` accepts `maxPendingAgeMs` (`ReconcilePendingSpendOptions`, a positive safe integer validated upfront with `TypeError`): when a gateway's reconciler still returns `undefined` ("not yet", such as OpenRouter's `404` or absent `total_cost`) and at least `maxPendingAgeMs` has elapsed since `record.receipt.at` (or `record.attempt.startedAt` when no receipt exists), `reconcilePendingSpend` settles a rank-3 receipt with `costStatus: 'unknown'` and `failureCode: 'price-never-reported'` so permanently unpriced rows leave `pendingCosts` instead of accumulating forever. Before `maxPendingAgeMs` (or when omitted), `undefined` still leaves the row `pending`; reconciler throws (`failed` / `onError`), gateways without a configured reconciler, and answers that return a price (including cancelled generations with `total_cost`, even past `maxPendingAgeMs`) keep their existing behaviour; invalid record timestamps route to `failed` / `onError`, while a broken `now()` clock or `store.settle` failure still rejects without calling `onError`. `mergeSpendReceipt` also resolves equal-rank exact-timestamp ties in favour of a factual cost (`reported` or `free`) and symmetrically prevents a non-factual rank-3 reconciler receipt from adding or leaving behind `failureCode` / `failureMessage` on a factual receipt, while preserving rank 1–2 transport failure codes.
+  **Affects:** `stitchkit/spend` reconcilePendingSpend, ReconcilePendingSpendOptions, mergeSpendReceipt
+
 ## [0.136.5] - 2026-12-03
 
 ### Added

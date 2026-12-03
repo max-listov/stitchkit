@@ -3474,6 +3474,9 @@
     "limit": {
       "test": "limit bounds one pass, and now stamps the reconciled receipt"
     },
+    "maxPendingAgeMs": {
+      "test": "maxPendingAgeMs settles expired undefined reconciler answers as unknown with price-never-reported"
+    },
     "now": {
       "test": "limit bounds one pass, and now stamps the reconciled receipt"
     },

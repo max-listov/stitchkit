@@ -355,6 +355,8 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
     'an age',
   "internal/atomic-staging.ts: assertPositiveSafeInteger('olderThanMs', olderThanMs, RangeError);":
     'an age',
+  "spend/reconcile.ts: assertPositiveSafeInteger('maxPendingAgeMs', maxPendingAgeMs);":
+    'an age',
   "agent-runtime/providers/openrouter-route.ts: assertPositiveSafeInteger('ttlMs', ttlMs);":
     'a cache expiry instant',
   "server/oauth/cimd.ts: assertPositiveInteger('cimd.cache.resolutionWindowMs', resolutionWindowMs);":
