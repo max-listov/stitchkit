@@ -21,9 +21,33 @@
  * main thread for ~15 s — every timer and request of a daemon stood still.
  */
 
-import { closeSync, fchmodSync, fsyncSync, openSync, unlinkSync, writeSync } from 'node:fs';
-import { open, unlink } from 'node:fs/promises';
+import {
+  closeSync,
+  fchmodSync,
+  fchownSync,
+  fstatSync,
+  fsyncSync,
+  lstatSync,
+  openSync,
+  unlinkSync,
+  writeSync,
+} from 'node:fs';
+import { lstat, open, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import {
+  applyAtomicFileOwner,
+  applyAtomicFileOwnerSync,
+  type DescriptorOwnerView,
+  initialCreateMode,
+  ownerMatches,
+  type ResolvedAtomicWriteOptions,
+  resolveAtomicWriteOptions,
+  resolveDesiredOwner,
+  resolveDesiredOwnerSync,
+  stagingOpenFlags,
+  type TargetLstatView,
+  type WriteFileAtomicOwner,
+} from './atomic-file-owner';
 import {
   AtomicFilePublicationError,
   type AtomicPublishOptions,
@@ -51,8 +75,9 @@ export interface WriteFileAtomicOptions {
   /**
    * Only valid with `replace: false` (throws `TypeError` otherwise). When `true`
    * and `target` already exists, succeed without replacing it if the existing
-   * regular file (not a symlink, FIFO, or directory) already has identical bytes
-   * and matching permission bits (`mode`, on POSIX).
+   * regular file (not a symlink, FIFO, or directory) already has identical bytes,
+   * matching permission bits (`mode`, on POSIX), and matching `(uid, gid)` when an
+   * explicit `owner` is requested.
    */
   idempotent?: boolean;
   /**
@@ -60,18 +85,20 @@ export interface WriteFileAtomicOptions {
    * also fsyncs the parent after it; `'none'` does neither.
    */
   durability?: 'none' | 'file' | 'directory';
+  /**
+   * POSIX file ownership applied via `fchown` before `fchmod`, `fsync` and
+   * publication: `'preserve'` copies `(uid, gid)` from an existing regular file
+   * at `target` via `lstat` (requires `replace !== false`; missing or non-regular
+   * targets keep the kernel default), and `{ uid, gid }` sets an explicit owner.
+   * Compared against the staged descriptor's real `fstat(fd)`; unsupported on Windows.
+   */
+  owner?: 'preserve' | WriteFileAtomicOwner;
 }
 
 const DEFAULT_MODE = 0o600;
 
 function bytesOf(data: Uint8Array | string): Uint8Array {
   return typeof data === 'string' ? new TextEncoder().encode(data) : data;
-}
-
-function assertWriteOptions(options: WriteFileAtomicOptions): void {
-  if (options.idempotent === true && options.replace !== false) {
-    throw new TypeError('writeFileAtomic option "idempotent: true" requires "replace: false"');
-  }
 }
 
 function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
@@ -99,6 +126,8 @@ function syncDirectorySync(dir: string): void {
 /** The staged file as a writer sees it; a `FileHandle` satisfies it. */
 export interface StagedFile {
   write(bytes: Uint8Array, offset: number, length: number): Promise<{ bytesWritten: number }>;
+  stat(): Promise<DescriptorOwnerView>;
+  chown(uid: number, gid: number): Promise<void>;
   chmod(mode: number): Promise<void>;
   sync(): Promise<void>;
   close(): Promise<void>;
@@ -134,14 +163,21 @@ export async function writeFileAtomic(
 }
 
 interface AtomicFileWriteIO {
-  open(path: string, flags: 'wx', mode: number): Promise<StagedFile>;
+  open(path: string, flags: number, mode: number): Promise<StagedFile>;
   unlink(path: string): Promise<void>;
   publish(staged: string, target: string, options: AtomicPublishOptions): Promise<void>;
+  lstat?(path: string): Promise<TargetLstatView>;
   readExisting?(
     target: string,
     maxBytes: number,
-  ): Promise<{ bytes: Uint8Array; mode: number | undefined }>;
+  ): Promise<{
+    bytes: Uint8Array;
+    mode: number | undefined;
+    uid?: number | undefined;
+    gid?: number | undefined;
+  }>;
   syncDir?(dir: string): Promise<void>;
+  platform?: string;
 }
 
 /** How the staged bytes of one atomic write are produced and vetted. */
@@ -161,31 +197,31 @@ function isMissing(error: unknown): boolean {
 async function publishMaybeIdempotent(
   staged: string,
   target: string,
-  mode: number,
-  options: WriteFileAtomicOptions,
+  resolved: ResolvedAtomicWriteOptions,
   expectedBytes: Uint8Array | undefined,
   io: AtomicFileWriteIO,
 ): Promise<void> {
   const publishOptions: AtomicPublishOptions = {
-    replace: options.replace ?? true,
-    durability: options.durability ?? 'file',
+    replace: resolved.replace,
+    durability: resolved.durability,
   };
   try {
     await io.publish(staged, target, publishOptions);
     return;
   } catch (error) {
-    if (
-      options.idempotent !== true ||
-      errnoOf(error) !== 'EEXIST' ||
-      expectedBytes === undefined
-    ) {
+    if (!resolved.idempotent || errnoOf(error) !== 'EEXIST' || expectedBytes === undefined) {
       throw error;
     }
     const readExisting =
       io.readExisting ??
       ((path: string, maxBytes: number) =>
         readBoundedFile(path, maxBytes, { rejectSymlinks: true }));
-    let existing: { bytes: Uint8Array; mode: number | undefined };
+    let existing: {
+      bytes: Uint8Array;
+      mode: number | undefined;
+      uid?: number | undefined;
+      gid?: number | undefined;
+    };
     try {
       existing = await readExisting(target, expectedBytes.byteLength);
     } catch (readError) {
@@ -196,7 +232,11 @@ async function publishMaybeIdempotent(
       }
       throw error;
     }
-    if (!modeMatches(existing.mode, mode) || !bytesEqual(existing.bytes, expectedBytes)) {
+    if (
+      !modeMatches(existing.mode, resolved.mode) ||
+      !ownerMatches(existing.uid, existing.gid, resolved.ownerPolicy) ||
+      !bytesEqual(existing.bytes, expectedBytes)
+    ) {
       throw error;
     }
     try {
@@ -217,9 +257,9 @@ async function publishMaybeIdempotent(
 
 /**
  * The one staging sequence behind every asynchronous atomic write: exclusive
- * create, fill, chmod, fsync, publication, and removal of the
- * staging file on any failure. Also the internal syscall seam for
- * publication-order and precommit fault controls.
+ * create with `O_NOFOLLOW`, fill, optional `fstat`/`fchown`, `fchmod`, `fsync`,
+ * publication, and removal of the staging file on any failure. Also the internal
+ * syscall seam for publication-order and precommit fault controls.
  */
 export async function writeAtomicFileStaged<T>(
   target: string,
@@ -227,20 +267,29 @@ export async function writeAtomicFileStaged<T>(
   options: WriteFileAtomicOptions,
   io: AtomicFileWriteIO = { open, unlink, publish: publishAtomicFile },
 ): Promise<T> {
-  assertWriteOptions(options);
-  const mode = options.mode ?? DEFAULT_MODE;
+  const resolved = resolveAtomicWriteOptions(options, DEFAULT_MODE, io.platform);
   const staged = stagingPath(target);
-  // `wx` — create, fail if the path exists at all. The descriptor is then the
-  // file this call made, so the chmod and the write cannot be redirected.
-  const file = await io.open(staged, 'wx', mode);
+  // Exclusive create with O_NOFOLLOW: the descriptor is the file this call made,
+  // so write, fchown and fchmod cannot be redirected through a planted link.
+  const file = await io.open(
+    staged,
+    stagingOpenFlags(),
+    initialCreateMode(resolved.mode, resolved.ownerPolicy),
+  );
   try {
     const value = await closeAfter(file, async () => {
       const filled = await stage.fill(file);
-      await file.chmod(mode);
-      if (options.durability !== 'none') await file.sync();
+      const desiredOwner = await resolveDesiredOwner(
+        target,
+        resolved.ownerPolicy,
+        io.lstat ?? lstat,
+      );
+      await applyAtomicFileOwner(file, desiredOwner);
+      await file.chmod(resolved.mode);
+      if (resolved.durability !== 'none') await file.sync();
       return filled;
     });
-    await publishMaybeIdempotent(staged, target, mode, options, stage.expectedBytes, io);
+    await publishMaybeIdempotent(staged, target, resolved, stage.expectedBytes, io);
     return value;
   } catch (error) {
     await io.unlink(staged).catch((cleanup: unknown) => {
@@ -269,17 +318,24 @@ export async function writeAtomicFileData(
 /** The staged file of the synchronous form. */
 interface StagedFileSync {
   write(bytes: Uint8Array, offset: number, length: number): number;
+  stat(): DescriptorOwnerView;
+  chown(uid: number, gid: number): void;
   chmod(mode: number): void;
   sync(): void;
   close(): void;
 }
 
 interface AtomicFileWriteSyncIO {
-  open(path: string, flags: 'wx', mode: number): StagedFileSync;
+  open(path: string, flags: number, mode: number): StagedFileSync;
   unlink(path: string): void;
   publish(staged: string, target: string, options: AtomicPublishOptions): void;
-  readExisting?(target: string, maxBytes: number): { bytes: Uint8Array; mode: number };
+  lstat?(path: string): TargetLstatView;
+  readExisting?(
+    target: string,
+    maxBytes: number,
+  ): { bytes: Uint8Array; mode: number; uid?: number | undefined; gid?: number | undefined };
   syncDir?(dir: string): void;
+  platform?: string;
 }
 
 const nativeSync: AtomicFileWriteSyncIO = {
@@ -287,6 +343,8 @@ const nativeSync: AtomicFileWriteSyncIO = {
     const descriptor = openSync(path, flags, mode);
     return {
       write: (bytes, offset, length) => writeSync(descriptor, bytes, offset, length),
+      stat: () => fstatSync(descriptor),
+      chown: (uid, gid) => fchownSync(descriptor, uid, gid),
       chmod: (bits) => fchmodSync(descriptor, bits),
       sync: () => fsyncSync(descriptor),
       close: () => closeSync(descriptor),
@@ -299,27 +357,31 @@ const nativeSync: AtomicFileWriteSyncIO = {
 function publishMaybeIdempotentSync(
   staged: string,
   target: string,
-  mode: number,
-  options: WriteFileAtomicOptions,
+  resolved: ResolvedAtomicWriteOptions,
   expectedBytes: Uint8Array,
   io: AtomicFileWriteSyncIO,
 ): void {
   const publishOptions: AtomicPublishOptions = {
-    replace: options.replace ?? true,
-    durability: options.durability ?? 'file',
+    replace: resolved.replace,
+    durability: resolved.durability,
   };
   try {
     io.publish(staged, target, publishOptions);
     return;
   } catch (error) {
-    if (options.idempotent !== true || errnoOf(error) !== 'EEXIST') {
+    if (!resolved.idempotent || errnoOf(error) !== 'EEXIST') {
       throw error;
     }
     const readExisting =
       io.readExisting ??
       ((path: string, maxBytes: number) =>
         readBoundedFileSync(path, maxBytes, { rejectSymlinks: true }));
-    let existing: { bytes: Uint8Array; mode: number };
+    let existing: {
+      bytes: Uint8Array;
+      mode: number;
+      uid?: number | undefined;
+      gid?: number | undefined;
+    };
     try {
       existing = readExisting(target, expectedBytes.byteLength);
     } catch (readError) {
@@ -329,7 +391,11 @@ function publishMaybeIdempotentSync(
       }
       throw error;
     }
-    if (!modeMatches(existing.mode, mode) || !bytesEqual(existing.bytes, expectedBytes)) {
+    if (
+      !modeMatches(existing.mode, resolved.mode) ||
+      !ownerMatches(existing.uid, existing.gid, resolved.ownerPolicy) ||
+      !bytesEqual(existing.bytes, expectedBytes)
+    ) {
       throw error;
     }
     try {
@@ -358,11 +424,14 @@ export function writeAtomicFileDataSync(
   options: WriteFileAtomicOptions,
   io: AtomicFileWriteSyncIO = nativeSync,
 ): void {
-  assertWriteOptions(options);
-  const mode = options.mode ?? DEFAULT_MODE;
+  const resolved = resolveAtomicWriteOptions(options, DEFAULT_MODE, io.platform);
   const bytes = bytesOf(data);
   const staged = stagingPath(target);
-  const file = io.open(staged, 'wx', mode);
+  const file = io.open(
+    staged,
+    stagingOpenFlags(),
+    initialCreateMode(resolved.mode, resolved.ownerPolicy),
+  );
   try {
     closeAfterSync(
       () => file.close(),
@@ -374,14 +443,20 @@ export function writeAtomicFileDataSync(
           if (written === 0) throw new Error('zero-byte atomic-file write');
           offset += written;
         }
+        const desiredOwner = resolveDesiredOwnerSync(
+          target,
+          resolved.ownerPolicy,
+          io.lstat ?? lstatSync,
+        );
+        applyAtomicFileOwnerSync(file, desiredOwner);
         // The mode passed to `open` is masked by the process umask; the explicit
-        // chmod on the open descriptor is what makes an executable executable on
-        // a machine with a strict umask, and it cannot follow a link.
-        file.chmod(mode);
-        if (options.durability !== 'none') file.sync();
+        // chmod on the open descriptor runs after fchown so it sets the exact
+        // requested bits on a machine with a strict umask without following a link.
+        file.chmod(resolved.mode);
+        if (resolved.durability !== 'none') file.sync();
       },
     );
-    publishMaybeIdempotentSync(staged, target, mode, options, bytes, io);
+    publishMaybeIdempotentSync(staged, target, resolved, bytes, io);
   } catch (error) {
     try {
       io.unlink(staged);

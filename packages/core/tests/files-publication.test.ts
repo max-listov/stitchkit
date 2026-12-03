@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
   closeSync,
+  fchownSync,
+  fstatSync,
   fsyncSync,
   linkSync,
   mkdirSync,
@@ -315,6 +317,8 @@ test('sync atomic file fsync precedes publication and a failed precommit sync pr
                 writeFileSync(descriptor, bytes.subarray(offset, offset + length));
                 return length;
               },
+              stat: () => fstatSync(descriptor),
+              chown: (uid, gid) => fchownSync(descriptor, uid, gid),
               chmod: () => undefined,
               sync: () => {
                 events.push('file-sync');
@@ -577,6 +581,8 @@ test('idempotent replace: false performs 1 bounded retry on EEXIST -> ENOENT rac
             writeFileSync(fd, bytes.subarray(offset, offset + length));
             return length;
           },
+          stat: () => fstatSync(fd),
+          chown: (uid, gid) => fchownSync(fd, uid, gid),
           chmod: () => undefined,
           sync: () => fsyncSync(fd),
           close: () => closeSync(fd),
@@ -610,6 +616,8 @@ test('idempotent replace: false performs 1 bounded retry on EEXIST -> ENOENT rac
             writeFileSync(fd, bytes.subarray(offset, offset + length));
             return length;
           },
+          stat: () => fstatSync(fd),
+          chown: (uid, gid) => fchownSync(fd, uid, gid),
           chmod: () => undefined,
           sync: () => fsyncSync(fd),
           close: () => closeSync(fd),
@@ -641,6 +649,8 @@ test('idempotent replace: false performs 1 bounded retry on EEXIST -> ENOENT rac
               writeFileSync(fd, bytes.subarray(offset, offset + length));
               return length;
             },
+            stat: () => fstatSync(fd),
+            chown: (uid, gid) => fchownSync(fd, uid, gid),
             chmod: () => undefined,
             sync: () => fsyncSync(fd),
             close: () => closeSync(fd),

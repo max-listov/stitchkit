@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +12,14 @@ import {
   rollbackCliUpdate,
   verifyCliManifest,
 } from 'stitchkit/cli';
-import { publishCli } from 'stitchkit/cli/publish';
+import {
+  assertCleanCliSource,
+  cliShippingInputsChanged,
+  createCliDistributionRoutes,
+  deriveCliVersionFromShippingInputs,
+  publishCli,
+} from 'stitchkit/cli/publish';
+import { createHandler } from 'stitchkit/handler';
 import {
   assertBinary,
   assertIndependentConnections,
@@ -229,6 +236,101 @@ try {
   rollbackCliUpdate({ targetPath: binary, backupPath, expectedSha256: applied.backupSha256 });
   await assertBinary(binary, firstStamp);
   assert.deepEqual((await readdir(storageRoot)).sort(), ['1.0.0', '1.1.0', 'manifest.json']);
+
+  // Prove shipping-input versioning, clean source checks, and portable distribution routes from the packed tarball.
+  phase = 'verify shipping-input source helpers';
+  const gitRepo = join(root, 'source-repo');
+  await mkdir(join(gitRepo, 'packages', 'cli'), { recursive: true });
+  const gitEnv = {
+    PATH: process.env.PATH ?? '/usr/bin:/bin',
+    HOME: process.env.HOME ?? tmpdir(),
+    GIT_AUTHOR_NAME: 'Consumer Proof',
+    GIT_AUTHOR_EMAIL: 'proof@example.test',
+    GIT_COMMITTER_NAME: 'Consumer Proof',
+    GIT_COMMITTER_EMAIL: 'proof@example.test',
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  const runGit = (args) => execute('git', args, { cwd: gitRepo, env: gitEnv });
+  await runGit(['init', '--initial-branch=main']);
+  await writeFile(
+    join(gitRepo, 'packages', 'cli', 'package.json'),
+    JSON.stringify({ name: 'proof-cli', version: '3.2.0' }),
+  );
+  await runGit(['add', '.']);
+  await runGit(['commit', '-m', 'init']);
+  const c1 = (await runGit(['rev-parse', 'HEAD'])).stdout.trim();
+  await writeFile(join(gitRepo, 'README.md'), 'docs\n');
+  await runGit(['add', '.']);
+  await runGit(['commit', '-m', 'docs']);
+  const c2 = (await runGit(['rev-parse', 'HEAD'])).stdout.trim();
+  assert.equal(
+    await deriveCliVersionFromShippingInputs({
+      repository: gitRepo,
+      commit: c2,
+      packageJsonPath: 'packages/cli/package.json',
+      shippingPaths: ['packages/cli'],
+    }),
+    '3.2.1',
+  );
+  assert.equal(
+    await cliShippingInputsChanged({
+      repository: gitRepo,
+      previousCommit: c1,
+      nextCommit: c2,
+      shippingPaths: ['packages/cli'],
+    }),
+    false,
+  );
+  assert.equal(await assertCleanCliSource({ repository: gitRepo, expectedCommit: c2 }), c2);
+
+  phase = 'verify createCliDistributionRoutes over createHandler';
+  const distRoot = join(root, 'dist-routes');
+  const stableChannelDir = join(distRoot, 'channels', 'stable');
+  await mkdir(stableChannelDir, { recursive: true });
+  await publishCli({
+    name: 'proof-cli',
+    version: '3.2.1',
+    commit: c2,
+    storageRoot: stableChannelDir,
+    baseUrl: 'https://example.test/cli/channels/stable/',
+    targets: [{ platform: process.platform, arch: process.arch }],
+    signing,
+    trust,
+    admit: () => undefined,
+    build: () => new TextEncoder().encode('#!/bin/sh\necho proof\n'),
+  });
+  const distHandler = createHandler({
+    rawRoutes: createCliDistributionRoutes({ root: distRoot, name: 'proof-cli', trust }),
+  });
+  const manifestRes = await distHandler(
+    new Request('https://example.test/cli/channels/stable/manifest.json'),
+  );
+  assert.equal(manifestRes.status, 200);
+  assert.equal(manifestRes.headers.get('cache-control'), 'no-store');
+  const versionManifestRes = await distHandler(
+    new Request('https://example.test/cli/channels/stable/3.2.1/manifest.json'),
+  );
+  assert.equal(versionManifestRes.status, 200);
+  assert.equal(
+    versionManifestRes.headers.get('cache-control'),
+    'public, max-age=31536000, immutable',
+  );
+  const assetName = `proof-cli-${process.platform}-${process.arch}.gz`;
+  const assetRes = await distHandler(
+    new Request(`https://example.test/cli/channels/stable/3.2.1/${assetName}`),
+  );
+  assert.equal(assetRes.status, 200);
+  assert.ok((await assetRes.arrayBuffer()).byteLength > 0);
+  const installRes = await distHandler(new Request('https://example.test/cli/install.sh'));
+  assert.equal(installRes.status, 200);
+  assert.match(await installRes.text(), /binary='proof-cli'/);
+  const betaRes = await distHandler(
+    new Request('https://example.test/cli/channels/beta/manifest.json'),
+  );
+  assert.equal(betaRes.status, 503);
+  assert.equal(await betaRes.text(), 'No verified CLI build is published');
 } catch (error) {
   console.error(JSON.stringify({ phase, distribution: server.trace }));
   throw error;

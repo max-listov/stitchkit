@@ -992,9 +992,18 @@
     "writeCliCheckpoint"
   ],
   "stitchkit/cli/publish": [
+    "CleanCliSourceOptions",
+    "CliDistributionRoutesOptions",
+    "CliDistributionUnavailableEvent",
     "CliPublicationOptions",
     "CliPublicationPhase",
     "CliPublicationResult",
+    "CliShippingInputsChangedOptions",
+    "CliShippingVersionOptions",
+    "assertCleanCliSource",
+    "cliShippingInputsChanged",
+    "createCliDistributionRoutes",
+    "deriveCliVersionFromShippingInputs",
     "publishCli"
   ],
   "stitchkit/remote": ["ImplementRemoteOptions", "implementRemote"],
@@ -3482,6 +3491,7 @@
     "UnixSocketBinding",
     "WaitForDirectoryOptions",
     "WriteFileAtomicOptions",
+    "WriteFileAtomicOwner",
     "bindUnixSocket",
     "createChunkSpool",
     "createManagedFileBoundary",

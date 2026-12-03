@@ -1183,6 +1183,89 @@ identity to recover; an error does not promise rollback. Optional `signing` and
 raw digest and size; the updater checks manifest authorship when given a trust
 root.
 
+### Versioning from shipping inputs and verifying clean source
+
+When a CLI lives inside a larger repository, ordinary backend commits should not
+force a new CLI version. `stitchkit/cli/publish` provides three git-backed
+helpers (`deriveCliVersionFromShippingInputs`, `cliShippingInputsChanged`, and
+`assertCleanCliSource`) built on `runNativeCommand` with a declared-only
+environment (`GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, ignoring inherited
+`GIT_DIR` / `GIT_WORK_TREE`):
+
+```ts
+import {
+  assertCleanCliSource,
+  cliShippingInputsChanged,
+  deriveCliVersionFromShippingInputs,
+} from 'stitchkit/cli/publish'
+
+const shippingPaths = ['packages/cli', 'packages/shared', 'bun.lock']
+const head = await assertCleanCliSource({
+  repository: '/srv/myapp/source',
+  untrackedPaths: ['packages/cli', 'packages/shared', 'scripts/cli-publish*'],
+})
+const version = await deriveCliVersionFromShippingInputs({
+  repository: '/srv/myapp/source',
+  commit: head,
+  packageJsonPath: 'packages/cli/package.json',
+  shippingPaths,
+})
+const changed = await cliShippingInputsChanged({
+  repository: '/srv/myapp/source',
+  previousCommit,
+  nextCommit: head,
+  shippingPaths,
+})
+```
+
+`deriveCliVersionFromShippingInputs` reads `major.minor` from `packageJsonPath`
+at `<commit>` and counts commits touching `shippingPaths` up to `<commit>`
+(`major.minor.<count>`). Both `deriveCliVersionFromShippingInputs` and
+`cliShippingInputsChanged` accept either a git worktree root or a bare
+repository root (`realpath(--show-toplevel)` or `realpath(--absolute-git-dir)`
+matching `realpath(repository)`), while `assertCleanCliSource` requires a
+worktree root; subdirectories and non-bare `.git` directories are refused. All
+three helpers require exact 40-hex commit objects (refusing tree, blob and
+annotated-tag SHAs), full history for version counting (refusing shallow
+clones), and safe repository-relative paths without `:` magic pathspecs.
+`assertCleanCliSource` returns the verified 40-hex `HEAD` and checks tracked
+changes plus either all untracked files (`--untracked-files=normal`) or only
+untracked files matching `untrackedPaths`.
+
+### Serving a published CLI channel
+
+`createCliDistributionRoutes` returns portable `RawRoute[]` (`GET` only) that
+serve a directory published by `publishCli` under `<root>/channels/<channel>/`:
+
+```ts
+import { createCliDistributionRoutes } from 'stitchkit/cli/publish'
+import { createServer } from 'stitchkit/server'
+
+const server = createServer({
+  rawRoutes: createCliDistributionRoutes({
+    root: process.env.CLI_DISTRIBUTION_DIR,
+    name: 'myapp',
+    trust: RELEASE_TRUST_ROOT,
+    onUnavailable: (event) => logger.warn(event, 'CLI distribution unavailable'),
+  }),
+})
+```
+
+Each configured channel mounts `${basePath}/channels/<channel>/manifest.json`
+(`Cache-Control: no-store`, exact raw verified bytes) and
+`${basePath}/channels/<channel>/:version/:asset` (immutable `manifest.json` or a
+descriptor-streamed binary listed in the signed manifest with `Content-Length`
+and `Content-Disposition`). `${basePath}/install.sh` renders `renderCliInstaller`
+from the verified `installerChannel` manifest (`no-store`). Every read checks
+canonical directory containment (`realpath` + `isWithinDir`), opens regular files
+with `O_NOFOLLOW`, parses strict UTF-8 JSON without `__proto__`, verifies
+`manifest.name` and Ed25519 signature strictly (`verifyCliManifest === 'valid'`),
+and streams full asset bodies portably on both Bun and Node without `Bun.file`.
+When `root` is `undefined`, `trust.keys` is empty, or the manifest is missing,
+unsigned, tampered, oversized or has no assets, channel manifest and installer
+routes fail closed with `503 No verified CLI build is published` (`no-store`),
+and exceptions thrown by `onUnavailable` are isolated.
+
 ### Proving who built it — signing the manifest
 
 The asset digest proves the bytes that arrived are the bytes the manifest named.

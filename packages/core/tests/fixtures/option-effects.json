@@ -638,6 +638,17 @@
     },
     "idempotent": {
       "test": "idempotent replace: false performs 1 bounded retry on EEXIST -> ENOENT race and syncs directory on hit (async)"
+    },
+    "owner": {
+      "test": "writeFileAtomic owner option sets explicit uid and gid through fchown before fchmod, fsync, and publish"
+    }
+  },
+  "WriteFileAtomicOwner": {
+    "uid": {
+      "test": "WriteFileAtomicOwner uid triggers fchown when fstat uid differs even if gid matches"
+    },
+    "gid": {
+      "test": "WriteFileAtomicOwner gid triggers fchown when fstat gid differs even if uid matches"
     }
   },
   "SweepAtomicStagingOptions": {
@@ -1532,6 +1543,61 @@
       "test": "descendants: terminate-after-leader ends a detached grandchild after a successful run, leave keeps it"
     }
   },
+  "CleanCliSourceOptions": {
+    "expectedCommit": {
+      "test": "returns verified HEAD on clean tree and checks expectedCommit and servingSource"
+    },
+    "repository": {
+      "test": "returns verified HEAD on clean tree and checks expectedCommit and servingSource"
+    },
+    "servingSource": {
+      "test": "returns verified HEAD on clean tree and checks expectedCommit and servingSource"
+    },
+    "signal": {
+      "test": "validates untrackedPaths, servingSource, timeoutMs, and signal in assertCleanCliSource"
+    },
+    "timeoutMs": {
+      "test": "validates untrackedPaths, servingSource, timeoutMs, and signal in assertCleanCliSource"
+    },
+    "untrackedPaths": {
+      "test": "refuses tracked edits and respects untrackedPaths globs even when status.showUntrackedFiles=no"
+    }
+  },
+  "CliDistributionRoutesOptions": {
+    "basePath": {
+      "test": "supports custom channels, installerChannel, basePath, binaryName, and installDir"
+    },
+    "binaryName": {
+      "test": "supports custom channels, installerChannel, basePath, binaryName, and installDir"
+    },
+    "channels": {
+      "test": "supports custom channels, installerChannel, basePath, binaryName, and installDir"
+    },
+    "installDir": {
+      "test": "supports custom channels, installerChannel, basePath, binaryName, and installDir"
+    },
+    "installerChannel": {
+      "test": "supports custom channels, installerChannel, basePath, binaryName, and installDir"
+    },
+    "maxManifestBytes": {
+      "test": "fails closed with uniform 503 when root is undefined, trust is empty, or manifest is missing/unsigned/tampered/oversized/wrong-name"
+    },
+    "name": {
+      "test": "fails closed with uniform 503 when root is undefined, trust is empty, or manifest is missing/unsigned/tampered/oversized/wrong-name"
+    },
+    "onUnavailable": {
+      "test": "blocks symlink escapes, unlisted assets, bad path segments, and isolates throwing onUnavailable"
+    },
+    "root": {
+      "test": "fails closed with uniform 503 when root is undefined, trust is empty, or manifest is missing/unsigned/tampered/oversized/wrong-name"
+    },
+    "serviceName": {
+      "test": "serves verified channel manifest, immutable versioned manifest, streamed asset, and install.sh"
+    },
+    "trust": {
+      "test": "fails closed with uniform 503 when root is undefined, trust is empty, or manifest is missing/unsigned/tampered/oversized/wrong-name"
+    }
+  },
   "CliInvocationScanOptions": {
     "appGlobals": {
       "test": "all 4 profiles × all atom classes × all valid slots satisfy the absolute oracle and refusals table"
@@ -1579,6 +1645,46 @@
     },
     "trust": {
       "test": "signed publication preserves the existing signature contract and refuses wrong trust"
+    }
+  },
+  "CliShippingInputsChangedOptions": {
+    "nextCommit": {
+      "test": "reports false across unrelated commits and true when any shippingPath changes"
+    },
+    "previousCommit": {
+      "test": "reports false across unrelated commits and true when any shippingPath changes"
+    },
+    "repository": {
+      "test": "reports false across unrelated commits and true when any shippingPath changes"
+    },
+    "shippingPaths": {
+      "test": "reports false across unrelated commits and true when any shippingPath changes"
+    },
+    "signal": {
+      "test": "validates previousCommit, nextCommit, shippingPaths, timeoutMs, and signal in cliShippingInputsChanged"
+    },
+    "timeoutMs": {
+      "test": "validates previousCommit, nextCommit, shippingPaths, timeoutMs, and signal in cliShippingInputsChanged"
+    }
+  },
+  "CliShippingVersionOptions": {
+    "commit": {
+      "test": "derives major.minor from packageJsonPath at commit and patch from shippingPaths count"
+    },
+    "packageJsonPath": {
+      "test": "derives major.minor from packageJsonPath at commit and patch from shippingPaths count"
+    },
+    "repository": {
+      "test": "derives major.minor from packageJsonPath at commit and patch from shippingPaths count"
+    },
+    "shippingPaths": {
+      "test": "derives major.minor from packageJsonPath at commit and patch from shippingPaths count"
+    },
+    "signal": {
+      "test": "validates repository, commit, packageJsonPath, shippingPaths, timeoutMs, and signal"
+    },
+    "timeoutMs": {
+      "test": "validates repository, commit, packageJsonPath, shippingPaths, timeoutMs, and signal"
     }
   },
   "McpClientConnectionConfig": {

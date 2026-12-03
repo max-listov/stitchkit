@@ -163,6 +163,8 @@ export interface BoundedFileRead {
   bytes: Uint8Array;
   observation: FileObservation;
   mode: number | undefined;
+  uid?: number | undefined;
+  gid?: number | undefined;
   /** Exact nanosecond post-read stat when the open descriptor supports `{ bigint: true }`. */
   after?: NanosecondFileStats;
 }
@@ -227,6 +229,8 @@ export async function readBoundedFileFrom<S extends FileReadStat>(
         bytes,
         observation: toObservation(after),
         mode: after.mode === undefined ? undefined : Number(after.mode),
+        uid: after.uid === undefined ? undefined : Number(after.uid),
+        gid: after.gid === undefined ? undefined : Number(after.gid),
         ...(isNanosecondStats(after) && { after }),
       };
     } catch (error) {
@@ -288,8 +292,8 @@ export interface BoundedFileReadSyncOptions extends FileOpenOptions {
 /**
  * Synchronous counterpart of {@link readBoundedFile}: opens with `O_RDONLY | O_NONBLOCK`
  * (plus `O_NOFOLLOW` when `rejectSymlinks` is true), validates `fstat` regular file and
- * link/size caps (including `maxBytes === 0`), and returns bytes, observation, mode and
- * the nanosecond `fstat` taken after the read (`after`) for an exact identity.
+ * link/size caps (including `maxBytes === 0`), and returns bytes, observation, mode, uid,
+ * gid and the nanosecond `fstat` taken after the read (`after`) for an exact identity.
  */
 export function readBoundedFileSync(
   target: string,
@@ -297,7 +301,14 @@ export function readBoundedFileSync(
   options: BoundedFileReadSyncOptions = {},
   openFd: (path: string, flags: number) => number = openSync,
   snapshot: BoundedFileSnapshotSyncHooks = {},
-): { bytes: Uint8Array; observation: FileObservation; mode: number; after: BigIntStats } {
+): {
+  bytes: Uint8Array;
+  observation: FileObservation;
+  mode: number;
+  uid: number;
+  gid: number;
+  after: BigIntStats;
+} {
   const flags = openReadFlags(options);
   let fd: number;
   try {
@@ -361,7 +372,14 @@ export function readBoundedFileSync(
           }
           confirmNamedPath(after, named);
         }
-        return { bytes, observation: bigObservation(after), mode: Number(after.mode), after };
+        return {
+          bytes,
+          observation: bigObservation(after),
+          mode: Number(after.mode),
+          uid: Number(after.uid),
+          gid: Number(after.gid),
+          after,
+        };
       } catch (error) {
         if (error instanceof BoundedFileReadError && error.code === 'FILE_TOO_LARGE') {
           let current: BigIntStats | undefined;

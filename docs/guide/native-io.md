@@ -4,7 +4,7 @@ description: Native IO for Bun and Node with an explicitly chosen durability, sa
 type: guide
 status: active
 created: 2026-10-01 20:44 +07:00
-updated: 2026-10-06 19:45 +07:00
+updated: 2026-12-03 13:08 +08:00
 ---
 
 # Native IO
@@ -45,14 +45,34 @@ try {
 await writeFileAtomic('/srv/app/state.json', '{"version":2}', {
   replace: true, durability: 'directory',
 })
+// When a privileged process (e.g. root) updates a private config owned by a service user:
+await writeFileAtomic('/etc/app/node.json', '{"version":2}', {
+  mode: 0o600, owner: 'preserve',
+})
+// Or set an explicit POSIX owner on creation or replacement:
+await writeFileAtomic('/etc/app/node.json', '{"version":2}', {
+  mode: 0o600, owner: { uid: 1000, gid: 1000 },
+})
 ```
 
 The defaults are `replace: true`, `durability: 'file'` and `mode: 0o600`: file fsync and atomic
 replacement. `durability: 'none'` skips every sync. `'directory'` runs the full sequence: write all
-bytes, exact descriptor chmod, file fsync, rename (replace) or link (create), remove the staging
-link, parent directory fsync. `writeFileAtomicSync` takes the same options and runs the same order.
-Create fails with the native `EEXIST` when the target exists, is a symlink, or a concurrent writer
-won. Never turn that refusal into a replace automatically.
+bytes, optional descriptor `fchown`, exact descriptor `fchmod`, file fsync, rename (replace) or link
+(create), remove the staging link, parent directory fsync. `writeFileAtomicSync` takes the same
+options and runs the same order. Create fails with the native `EEXIST` when the target exists, is a
+symlink, or a concurrent writer won. Never turn that refusal into a replace automatically.
+
+`owner: 'preserve'` inspects an existing regular file at `target` with `lstat` (never following a
+symlink; missing or non-regular targets keep the kernel default) and cannot be combined with
+`replace: false`. `owner: { uid, gid }` validates numeric POSIX IDs (`0..4294967294`; `0xffff_ffff`
+is refused because POSIX `fchown` treats `(uid_t)-1` as a no-op). Both forms compare against the
+staged descriptor's actual `fstat(fd)` — never guessing from `process.getuid()`/`process.getgid()`
+— call `fchown` strictly before `fchmod(mode)` and `fsync`, narrow the staging creation mode to
+`mode & 0o700` while ownership is pending, remove the staging file on any error (including `EPERM`
+and `EACCES`), and rethrow the original system error untouched. With `replace: false`,
+`idempotent: true` and an explicit `owner`, an existing target satisfies the idempotent check only
+when its bytes, mode and `(uid, gid)` all match (while a staging `fchown` failure such as `EPERM`
+still fails before publication). Ownership options are refused explicitly on Windows.
 
 `AtomicFilePublicationError.published === true` tells a visible target from an unconfirmed
 acknowledgement. `phase` is `cleanup`, `directory-sync` or `directory-close`; the primary cause is

@@ -61,6 +61,7 @@ export {
   writeFileAtomic,
   writeFileAtomicSync,
 } from '../internal/atomic-file';
+export type { WriteFileAtomicOwner } from '../internal/atomic-file-owner';
 export { AtomicFilePublicationError } from '../internal/atomic-publication';
 export {
   isAtomicStagingName,

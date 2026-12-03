@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, open, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import {
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
@@ -7,6 +16,7 @@ import {
   AtomicFilePublicationError,
   withExclusiveLock,
   writeFileAtomic,
+  writeFileAtomicSync,
 } from 'stitchkit/files';
 import {
   observeProcessInstance,
@@ -93,6 +103,32 @@ try {
   const file = join(root, 'durable');
   await writeFileAtomic(file, 'bytes', { durability: 'directory', replace: false });
   await assert.rejects(writeFileAtomic(file, 'wrong', { replace: false }), { code: 'EEXIST' });
+  const selfUid = process.getuid?.();
+  const selfGid = process.getgid?.();
+  if (selfUid !== undefined && selfGid !== undefined) {
+    const owned = join(root, 'owned');
+    await writeFileAtomic(owned, 'v1', { mode: 0o600, owner: { uid: selfUid, gid: selfGid } });
+    writeFileAtomicSync(owned, 'v2', { mode: 0o640, owner: 'preserve' });
+    const ownedStat = await stat(owned);
+    assert.equal(ownedStat.uid, selfUid);
+    assert.equal(ownedStat.gid, selfGid);
+    assert.equal(ownedStat.mode & 0o777, 0o640);
+    await assert.rejects(
+      writeFileAtomic(owned, 'bad', { replace: false, owner: 'preserve' }),
+      TypeError,
+    );
+    if (selfUid !== 0) {
+      await assert.rejects(
+        writeFileAtomic(owned, 'nope', { mode: 0o600, owner: { uid: 0, gid: 0 } }),
+        { code: 'EPERM' },
+      );
+      assert.equal(await readFile(owned, 'utf8'), 'v2');
+      assert.deepEqual(
+        (await readdir(root)).filter((name) => name.startsWith('.stitchkit-')),
+        [],
+      );
+    }
+  }
   const directory = await open(root, 'r');
   const prototype = Object.getPrototypeOf(directory);
   const sync = prototype.sync;

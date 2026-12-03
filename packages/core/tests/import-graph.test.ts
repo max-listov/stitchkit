@@ -112,6 +112,7 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     'internal',
     'json-schema',
     'observability',
+    'process',
     'server',
   ],
   testing: [

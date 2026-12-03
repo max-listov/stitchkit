@@ -14,12 +14,17 @@ function die(): never {
   throw new Error('SIGKILL did not stop the process');
 }
 
+const exclusiveCreate = fs.constants.O_CREAT | fs.constants.O_EXCL;
 const realOpen = fsPromises.open;
 mock.module('node:fs/promises', () => ({
   ...fsPromises,
   open: async (...args: Parameters<typeof fsPromises.open>) => {
     const handle = await realOpen(...args);
-    if (args[1] === 'wx') handle.sync = async () => die();
+    const flags = args[1];
+    const isExclusive =
+      flags === 'wx' ||
+      (typeof flags === 'number' && (flags & exclusiveCreate) === exclusiveCreate);
+    if (isExclusive) handle.sync = async () => die();
     return handle;
   },
 }));

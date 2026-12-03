@@ -30,10 +30,10 @@
     "stitchkit/application/grammy": 13,
     "stitchkit/application/opentelemetry": 5,
     "stitchkit/cli": 98,
-    "stitchkit/cli/publish": 4,
+    "stitchkit/cli/publish": 13,
     "stitchkit/contract": 121,
     "stitchkit/declaration": 30,
-    "stitchkit/files": 66,
+    "stitchkit/files": 67,
     "stitchkit/files/packaging": 20,
     "stitchkit/spend": 34,
     "stitchkit/spend/testing": 8,
@@ -848,9 +848,18 @@
         "publishCli",
         "CliPublicationOptions",
         "CliPublicationPhase",
-        "CliPublicationResult"
+        "CliPublicationResult",
+        "deriveCliVersionFromShippingInputs",
+        "CliShippingVersionOptions",
+        "cliShippingInputsChanged",
+        "CliShippingInputsChangedOptions",
+        "assertCleanCliSource",
+        "CleanCliSourceOptions",
+        "createCliDistributionRoutes",
+        "CliDistributionRoutesOptions",
+        "CliDistributionUnavailableEvent"
       ],
-      "reason": "Exactly four opt-in bounded transactional publication names reuse the existing manifest, signatures, codec, filesystem and exclusive lock owners (ADR 0230); they live in their own evolving leaf because release infrastructure cannot hold the stable promise of stitchkit/cli (ADR 0245)."
+      "reason": "Thirteen opt-in CLI publication, shipping-input source verification, and channel distribution route names reuse the existing manifest, signature, installer, regular-file, process and server route owners (ADR 0230); they live in their own evolving leaf because release infrastructure cannot hold the stable promise of stitchkit/cli (ADR 0245)."
     },
     {
       "entrypoint": "stitchkit/telegram",

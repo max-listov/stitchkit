@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { chmod, copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  chown,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,7 +120,7 @@ export async function verifySharedUID(specifier, control = {}) {
     const entry = join(root, 'entry.mjs');
     await writeFile(
       entry,
-      `export{withExclusiveLock}from${JSON.stringify(fileURLToPath(import.meta.resolve(specifier)))};`,
+      `export{withExclusiveLock,writeFileAtomic,writeFileAtomicSync}from${JSON.stringify(fileURLToPath(import.meta.resolve(specifier)))};`,
     );
     execFileSync(
       'bun',
@@ -150,6 +161,44 @@ export async function verifySharedUID(specifier, control = {}) {
       0,
     );
     assert.deepEqual(reclaim, { code: 0, stderr: '' });
+    // Restore world-traverse on root after the gid:0 reclaim check so UID/GID 65534 can reach files.
+    await chmod(root, 0o755);
+    // Root preserves a non-root 0600 file's (uid, gid) across atomic writes and non-root gets EPERM.
+    const { writeFileAtomic, writeFileAtomicSync } = await import(bundle);
+    const config = join(root, 'service.json');
+    await writeFile(config, '{"v":1}');
+    await chown(config, 65534, 65534);
+    await chmod(config, 0o600);
+    await writeFileAtomic(config, '{"v":2}', { mode: 0o600, owner: 'preserve' });
+    const afterPreserve = await stat(config);
+    assert.equal(afterPreserve.uid, 65534);
+    assert.equal(afterPreserve.gid, 65534);
+    assert.equal(afterPreserve.mode & 0o777, 0o600);
+    const readConfig = `import{readFileSync}from'node:fs';if(readFileSync(${JSON.stringify(config)},'utf8')!=='{"v":2}')throw Error('mismatch');`;
+    assert.deepEqual(await reader(readConfig, 65534), { code: 0, stderr: '' });
+    writeFileAtomicSync(config, '{"v":3}', { mode: 0o600, owner: { uid: 65534, gid: 65534 } });
+    const afterSync = await stat(config);
+    assert.equal(afterSync.uid, 65534);
+    assert.equal(afterSync.gid, 65534);
+    assert.equal(afterSync.mode & 0o777, 0o600);
+    const epermDir = join(root, 'eperm-dir');
+    await mkdir(epermDir, { mode: 0o755 });
+    await chmod(epermDir, 0o755);
+    await chown(epermDir, 65534, 65534);
+    const epermTarget = join(epermDir, 'root.conf');
+    await writeFile(epermTarget, 'kept', { mode: 0o644 });
+    await chmod(epermTarget, 0o644);
+    await chown(epermTarget, 0, 0);
+    const epermCheck = await reader(
+      `import{writeFileAtomic}from${JSON.stringify(bundle)};try{await writeFileAtomic(${JSON.stringify(epermTarget)},'x',{mode:0o600,owner:'preserve'});process.exit(2)}catch(e){if(e?.code!=='EPERM')throw e}`,
+      65534,
+    );
+    assert.equal(epermCheck.code, 0, epermCheck.stderr);
+    assert.equal(await readFile(epermTarget, 'utf8'), 'kept');
+    assert.deepEqual(
+      (await readdir(epermDir)).filter((name) => name.startsWith('.stitchkit-')),
+      [],
+    );
   } finally {
     try {
       await holder?.stop();

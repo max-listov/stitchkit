@@ -698,6 +698,7 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'RegularFileReadOptions',
     'RegularFileRefusal',
     'WaitForDirectoryOptions',
+    'WriteFileAtomicOwner',
     'waitForDirectory',
   ],
   'stitchkit/telegram': [

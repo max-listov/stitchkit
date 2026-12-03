@@ -15,6 +15,11 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+### Added
+
+- `stitchkit/cli/publish` — add git-backed shipping-input versioning and source verification (`deriveCliVersionFromShippingInputs`, `cliShippingInputsChanged`, `assertCleanCliSource`, and options types `CliShippingVersionOptions`, `CliShippingInputsChangedOptions`, `CleanCliSourceOptions`) over declared-only `runNativeCommand` git calls (supporting both worktree and bare repository roots for version/diff queries while refusing shallow clones, subdirectories, non-bare `.git` dirs, non-commit SHAs, and git magic pathspecs, and supporting `*` globs in `untrackedPaths`), plus `createCliDistributionRoutes` (`CliDistributionRoutesOptions`, `CliDistributionUnavailableEvent`) returning portable `RawRoute[]` (`GET` only, compatible with `stitchkit/handler`, `stitchkit/server`, and `stitchkit/node`) to serve verified signed channel manifests (`no-store`), immutable versioned manifests and descriptor-streamed binary assets without `Bun.file`, and `install.sh` with uniform `503 No verified CLI build is published` fail-closed responses.
+- `stitchkit/files` — `writeFileAtomic` and `writeFileAtomicSync` accept a POSIX `owner` option (`'preserve'` or `WriteFileAtomicOwner` `{ uid, gid }`, exported from `stitchkit/files`) to preserve an existing regular file's `(uid, gid)` via `lstat` or assign an explicit owner via `fchown` strictly before `fchmod(mode)`, `fsync`, and publication. Ownership is compared against the staged descriptor's real `fstat(fd)` (never inferred from `process.getuid()`/`process.getgid()`), staging files are opened exclusively with `O_NOFOLLOW` and narrowed to `mode & 0o700` until `fchown` completes, failures (including `EPERM`/`EACCES`) remove the staging file and propagate the native system error unchanged while leaving the target untouched, `replace: false` + `idempotent: true` verifies matching `(uid, gid)` for explicit `owner`, and `owner: 'preserve'` + `replace: false`, invalid `mode`/`uid`/`gid` (including the `0xffff_ffff` `(uid_t)-1` no-op sentinel), and Windows ownership requests fail explicitly.
+
 ## [0.136.4] - 2026-12-03
 
 ### Fixed
