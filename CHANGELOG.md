@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.137.1] - 2026-12-04
+
 ### Fixed
 
 - `stitchkit/application`, `stitchkit/live` — `createWatchHub` now reuses each read's canonical JSON signature for both equality comparison and wire frame fingerprinting instead of serializing values 3–4 times per read, skips canonical serialization via `Object.is` on unchanged references and on custom `same` unchanged checks, memoizes per-revision diff frames across subscribers in one publish, and `watchDiff` skips `Object.is`-identical subtrees, primitive leaves, and array prefixes/suffixes while memoizing shared middle-slice subtrees per diff.
