@@ -93,10 +93,21 @@ export function argumentsDigest(args: Record<string, unknown>): string {
 }
 
 /**
+ * The 128-bit identity over an already-canonicalised JSON string.
+ *
+ * Callers that already hold the canonical text — such as the watch hub
+ * comparing a new reading against its previous signature — hash that text
+ * directly instead of traversing the value a second time.
+ */
+export function digestCanonicalText(canonical: string): string {
+  const lanes = mix128(canonical);
+  return lanes.map((lane) => lane.toString(16).padStart(8, '0')).join('');
+}
+
+/**
  * The same 128-bit identity over any JSON value — a schema, a set of
  * operations — for callers whose subject is not a call's arguments.
  */
 export function canonicalDigest(value: unknown): string {
-  const lanes = mix128(serializeCanonicalJson(value));
-  return lanes.map((lane) => lane.toString(16).padStart(8, '0')).join('');
+  return digestCanonicalText(serializeCanonicalJson(value));
 }

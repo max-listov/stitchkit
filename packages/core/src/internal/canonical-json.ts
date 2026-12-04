@@ -27,17 +27,25 @@ export function compareCodeUnits(left: string, right: string): number {
  * `JSON.stringify` comes back unsorted exactly for them — and the agent store's
  * hashes and archives, which predate this module, were always sorted.
  */
-function canonicalText(value: unknown): string | undefined {
+function canonicalText(value: unknown, cache?: WeakMap<object, string>): string | undefined {
   if (Array.isArray(value)) {
-    return `[${Array.from(value, (item) => canonicalText(item) ?? 'null').join(',')}]`;
+    const cached = cache?.get(value);
+    if (cached !== undefined) return cached;
+    const text = `[${Array.from(value, (item) => canonicalText(item, cache) ?? 'null').join(',')}]`;
+    cache?.set(value, text);
+    return text;
   }
   if (!isRecord(value)) return JSON.stringify(value);
+  const cached = cache?.get(value);
+  if (cached !== undefined) return cached;
   const members: string[] = [];
   for (const key of Object.keys(value).sort(compareCodeUnits)) {
-    const text = canonicalText(value[key]);
+    const text = canonicalText(value[key], cache);
     if (text !== undefined) members.push(`${JSON.stringify(key)}:${text}`);
   }
-  return `{${members.join(',')}}`;
+  const text = `{${members.join(',')}}`;
+  cache?.set(value, text);
+  return text;
 }
 
 /**
@@ -55,7 +63,15 @@ function canonicalText(value: unknown): string | undefined {
  * refuse such values validates before calling (the agent store parses with
  * `z.json()` first). A top-level `undefined` answers `'undefined'`, so the
  * result is always a string.
+ *
+ * An optional per-call `cache` memoises container objects within one traversal
+ * (for example, shared subtrees across elements of a watched array diff). Never
+ * reuse a cache across calls if callers can mutate objects between calls.
  */
-export function serializeCanonicalJson(value: unknown): string {
-  return canonicalText(value) ?? 'undefined';
+export function serializeCanonicalJson(
+  value: unknown,
+  cache?: WeakMap<object, string>,
+): string {
+  const memo = cache instanceof WeakMap ? cache : undefined;
+  return canonicalText(value, memo) ?? 'undefined';
 }

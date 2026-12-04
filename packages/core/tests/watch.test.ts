@@ -5,12 +5,17 @@
  * directions — a counter that can only ever reach one would make "two browsers,
  * one read" true of a hub that never reads at all.
  */
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { z } from 'zod';
 import { createWatchHub, type WatchSubscriber, watchKey } from '../src/application/watch-hub';
+import {
+  valueFingerprint,
+  valueFingerprintFromCanonical,
+} from '../src/application/watch-hub-source';
 import { createRealtimeClient } from '../src/browser/socket-io';
 import { AppError } from '../src/contract/errors';
 import { defineContract } from '../src/entrypoints/contract';
+import * as canonicalJson from '../src/internal/canonical-json';
 import { argumentsDigest } from '../src/internal/stable-digest';
 import { createWatchClient, watchTransport } from '../src/live/watch-client';
 import {
@@ -23,6 +28,7 @@ import {
   type WatchValueFrame,
   watchContract,
 } from '../src/live/watch-contract';
+import * as watchDelta from '../src/live/watch-delta';
 import { apply } from '../src/live/watch-delta';
 import { until } from './session-delivery-fixture';
 
@@ -464,6 +470,329 @@ describe('the hub options that change what it does', () => {
     await settle();
     expect(warnings[0]).toContain('watched read failed');
     hub.close();
+  });
+
+  test('reuses canonical signature and skips canonical serialization on Object.is and custom same', async () => {
+    const spy = spyOn(canonicalJson, 'serializeCanonicalJson');
+    const bus = topics();
+    const shared = { nested: Array.from({ length: 20 }, (_, index) => ({ index, ok: true })) };
+    const initial: Record<string, unknown> = { a: shared, b: 1 };
+    let current: Record<string, unknown> = initial;
+    const subscriber = recorder();
+    const hub = createWatchHub({
+      read: async () => current,
+      watchable: () => true,
+      invalidatedBy: () => ['notes.changed'],
+      subscribe: bus.subscribe,
+    });
+    const customBus = topics();
+    let customCurrent: { rev: number; payload: string } = { rev: 1, payload: 'first' };
+    const customSubscriber = recorder();
+    const customHub = createWatchHub({
+      read: async () => customCurrent,
+      watchable: () => true,
+      invalidatedBy: () => ['custom.changed'],
+      subscribe: customBus.subscribe,
+      same: (previous, next) =>
+        (previous as { rev: number }).rev === (next as { rev: number }).rev,
+    });
+    const forceBus = topics();
+    const sameRef = { stable: true };
+    let forceCalls = 0;
+    const forceSubscriber = recorder();
+    const forceHub = createWatchHub({
+      read: async () => sameRef,
+      watchable: () => true,
+      invalidatedBy: () => ['force.changed'],
+      subscribe: forceBus.subscribe,
+      same: () => {
+        forceCalls += 1;
+        return false;
+      },
+    });
+    try {
+      const key = watchKey(notes, {});
+      spy.mockClear();
+      hub.attach(subscriber).open(key, {});
+      await settle();
+      expect(spy.mock.calls.length).toBe(1);
+      expect(subscriber.values[0]?.fingerprint).toBe(argumentsDigest({ value: initial }));
+
+      // Same object reference skips canonical serialization entirely.
+      spy.mockClear();
+      bus.announce('notes.changed');
+      await settle();
+      expect(spy.mock.calls.length).toBe(0);
+      expect(subscriber.values).toHaveLength(1);
+
+      // New reference with different key order serializes once and suppresses publish.
+      current = { b: 1, a: shared };
+      spy.mockClear();
+      bus.announce('notes.changed');
+      await settle();
+      expect(spy.mock.calls.length).toBe(1);
+      expect(subscriber.values).toHaveLength(1);
+
+      // Changed value serializes once and reuses that signature for wire fingerprint.
+      current = { a: shared, b: 2 };
+      spy.mockClear();
+      bus.announce('notes.changed');
+      await settle();
+      expect(spy.mock.calls.length).toBe(1);
+      expect(subscriber.values).toHaveLength(2);
+      expect(subscriber.values[1]?.fingerprint).toBe(argumentsDigest({ value: current }));
+      expect(subscriber.seen.at(-1)).toEqual(current);
+
+      // Custom `same`: 1 serialization on publish (for wire fingerprint), 0 on unchanged reads.
+      const customKey = watchKey(notes, { mode: 'custom' });
+      spy.mockClear();
+      customHub.attach(customSubscriber).open(customKey, { mode: 'custom' });
+      await settle();
+      expect(spy.mock.calls.length).toBe(1);
+      expect(customSubscriber.values[0]?.fingerprint).toBe(
+        argumentsDigest({ value: customCurrent }),
+      );
+
+      customCurrent = { rev: 1, payload: 'ignored-change' };
+      spy.mockClear();
+      customBus.announce('custom.changed');
+      await settle();
+      expect(spy.mock.calls.length).toBe(0);
+      expect(customSubscriber.values).toHaveLength(1);
+
+      // Late subscriber still receives cached value synchronously via `hasValue` with 0 re-reads.
+      const lateCustom = recorder();
+      const readsBeforeLate = customHub.readCount();
+      customHub.attach(lateCustom).open(customKey, { mode: 'custom' });
+      expect(lateCustom.seen).toEqual([{ rev: 1, payload: 'first' }]);
+      await settle();
+      expect(customHub.readCount()).toBe(readsBeforeLate);
+
+      // Changed under custom `same`: 1 serialization for wire fingerprint only.
+      customCurrent = { rev: 2, payload: 'second' };
+      spy.mockClear();
+      customBus.announce('custom.changed');
+      await settle();
+      expect(spy.mock.calls.length).toBe(1);
+      expect(customSubscriber.values).toHaveLength(2);
+      expect(customSubscriber.values[1]?.fingerprint).toBe(
+        argumentsDigest({ value: customCurrent }),
+      );
+
+      // Custom `same` is never bypassed by `Object.is`.
+      const forceKey = watchKey(notes, { mode: 'force' });
+      forceHub.attach(forceSubscriber).open(forceKey, { mode: 'force' });
+      await settle();
+      expect(forceCalls).toBe(0);
+      forceBus.announce('force.changed');
+      await settle();
+      expect(forceCalls).toBe(1);
+      expect(forceSubscriber.values).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+      hub.close();
+      customHub.close();
+      forceHub.close();
+    }
+  });
+
+  test('recovers to live state on Object.is and custom same unchanged reads after a failure', async () => {
+    const spy = spyOn(canonicalJson, 'serializeCanonicalJson');
+    const bus = topics();
+    const stable = { ok: true };
+    let failNext = false;
+    const defaultSubscriber = recorder();
+    const defaultHub = createWatchHub({
+      read: async () => {
+        if (failNext) throw new Error('transient');
+        return stable;
+      },
+      watchable: () => true,
+      invalidatedBy: () => ['notes.changed'],
+      subscribe: bus.subscribe,
+      backoff: { minDelayMs: 10, maxDelayMs: 10, jitter: 0 },
+    });
+    const customBus = topics();
+    let failCustom = false;
+    const customSubscriber = recorder();
+    const customHub = createWatchHub({
+      read: async () => {
+        if (failCustom) throw new Error('transient');
+        return stable;
+      },
+      watchable: () => true,
+      invalidatedBy: () => ['custom.changed'],
+      subscribe: customBus.subscribe,
+      backoff: { minDelayMs: 10, maxDelayMs: 10, jitter: 0 },
+      same: () => true,
+    });
+    try {
+      defaultHub.attach(defaultSubscriber).open(watchKey(notes, {}), {});
+      await until(() => defaultSubscriber.states.at(-1)?.phase === 'live');
+      expect(defaultSubscriber.states.at(-1)?.phase).toBe('live');
+
+      failNext = true;
+      bus.announce('notes.changed');
+      await until(() => defaultSubscriber.states.at(-1)?.phase === 'unavailable');
+
+      failNext = false;
+      spy.mockClear();
+      await until(() => defaultSubscriber.states.at(-1)?.phase === 'live');
+      expect(spy.mock.calls.length).toBe(0);
+      expect(defaultSubscriber.values).toHaveLength(1);
+
+      customHub.attach(customSubscriber).open(watchKey(notes, { mode: 'custom' }), {
+        mode: 'custom',
+      });
+      await until(() => customSubscriber.states.at(-1)?.phase === 'live');
+      expect(customSubscriber.states.at(-1)?.phase).toBe('live');
+
+      failCustom = true;
+      customBus.announce('custom.changed');
+      await until(() => customSubscriber.states.at(-1)?.phase === 'unavailable');
+
+      failCustom = false;
+      spy.mockClear();
+      await until(() => customSubscriber.states.at(-1)?.phase === 'live');
+      expect(spy.mock.calls.length).toBe(0);
+      expect(customSubscriber.values).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+      defaultHub.close();
+      customHub.close();
+    }
+  });
+
+  test('handles undefined, string "undefined", and first-read serialization errors cleanly', async () => {
+    const nullProto = Object.create(null) as Record<string, unknown>;
+    nullProto.a = 1;
+    const edgeValues: unknown[] = [
+      undefined,
+      'undefined',
+      null,
+      -0,
+      0,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      () => 1,
+      Symbol('s'),
+      new Date(1),
+      { b: 2, a: 1, drop: undefined },
+      [undefined, null, 'undefined'],
+      nullProto,
+    ];
+    for (const candidate of edgeValues) {
+      const canonical = canonicalJson.serializeCanonicalJson(candidate);
+      expect(valueFingerprintFromCanonical(canonical)).toBe(
+        argumentsDigest({ value: candidate }),
+      );
+      expect(valueFingerprint(candidate)).toBe(argumentsDigest({ value: candidate }));
+    }
+
+    const spy = spyOn(canonicalJson, 'serializeCanonicalJson');
+    const bus = topics();
+    let current: unknown;
+    const subscriber = recorder();
+    const hub = createWatchHub({
+      read: async () => current,
+      watchable: () => true,
+      invalidatedBy: () => ['notes.changed'],
+      subscribe: bus.subscribe,
+    });
+    const brokenHub = createWatchHub({
+      read: async () => ({ bad: 1n }),
+      watchable: () => true,
+      invalidatedBy: () => [],
+      subscribe: () => () => undefined,
+      backoff: { minDelayMs: 5_000, maxDelayMs: 5_000, jitter: 0 },
+    });
+    try {
+      const key = watchKey(notes, {});
+      hub.attach(subscriber).open(key, {});
+      await settle();
+      expect(subscriber.values).toHaveLength(1);
+      expect(subscriber.values[0]?.fingerprint).toBe(argumentsDigest({ value: undefined }));
+
+      spy.mockClear();
+      bus.announce('notes.changed');
+      await settle();
+      expect(spy.mock.calls.length).toBe(0);
+      expect(subscriber.values).toHaveLength(1);
+
+      // Late subscriber receives the cached `undefined` answer without a re-read.
+      const late = recorder();
+      const readsBeforeLate = hub.readCount();
+      hub.attach(late).open(key, {});
+      expect(late.values).toHaveLength(1);
+      expect(late.seen).toEqual([undefined]);
+      await settle();
+      expect(hub.readCount()).toBe(readsBeforeLate);
+
+      // Transition from `undefined` to string `'undefined'` must publish with distinct fingerprint.
+      current = 'undefined';
+      bus.announce('notes.changed');
+      await settle();
+      expect(subscriber.values).toHaveLength(2);
+      expect(subscriber.values[1]?.fingerprint).toBe(argumentsDigest({ value: 'undefined' }));
+      expect(subscriber.values[1]?.fingerprint).not.toBe(subscriber.values[0]?.fingerprint);
+
+      // A serialization failure on the first read must not mark `hasValue = true`.
+      const brokenKey = watchKey(notes, { mode: 'broken' });
+      const firstBroken = recorder();
+      brokenHub.attach(firstBroken).open(brokenKey, { mode: 'broken' });
+      await settle();
+      expect(firstBroken.values).toHaveLength(0);
+      expect(firstBroken.states.at(-1)?.phase).toBe('unavailable');
+
+      const lateBroken = recorder();
+      brokenHub.attach(lateBroken).open(brokenKey, { mode: 'broken' });
+      expect(lateBroken.values).toHaveLength(0);
+      expect(lateBroken.states.at(-1)?.phase).toBe('unavailable');
+    } finally {
+      spy.mockRestore();
+      hub.close();
+      brokenHub.close();
+    }
+  });
+
+  test('shares one diff per held revision across multiple subscribers on publish', async () => {
+    const diffSpy = spyOn(watchDelta, 'diff');
+    const bus = topics();
+    let stamp = '2026-12-04T00:00:00.000Z';
+    const makeValue = () => ({
+      items: Array.from({ length: 120 }, (_, index) => ({
+        id: `item-${index}`,
+        body: 'x'.repeat(120),
+        stamp: index === 3 ? stamp : 'fixed',
+      })),
+    });
+    const hub = createWatchHub({
+      read: async () => makeValue(),
+      watchable: () => true,
+      invalidatedBy: () => ['notes.changed'],
+      subscribe: bus.subscribe,
+    });
+    try {
+      const key = watchKey(notes, {});
+      const subscribers = Array.from({ length: 5 }, () => recorder());
+      for (const subscriber of subscribers) hub.attach(subscriber).open(key, {});
+      await settle();
+
+      diffSpy.mockClear();
+      stamp = '2026-12-04T00:00:15.000Z';
+      bus.announce('notes.changed');
+      await settle();
+
+      expect(diffSpy.mock.calls.length).toBe(1);
+      const expected = makeValue();
+      for (const subscriber of subscribers) {
+        expect(subscriber.values.at(-1)?.kind).toBe('delta');
+        expect(subscriber.seen.at(-1)).toEqual(expected);
+      }
+    } finally {
+      diffSpy.mockRestore();
+      hub.close();
+    }
   });
 });
 

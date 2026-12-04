@@ -7,8 +7,9 @@
  * moved from the end to the middle. It was falsified before it was trusted: with
  * the array copy off by one element it fails within the first few hundred pairs.
  */
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { createWatchHub, type WatchSubscriber, watchKey } from '../src/application/watch-hub';
+import * as canonicalJson from '../src/internal/canonical-json';
 import { serializeCanonicalJson } from '../src/internal/canonical-json';
 import { argumentsDigest } from '../src/internal/stable-digest';
 import type { WatchStateFrame, WatchValueFrame } from '../src/live/watch-contract';
@@ -347,5 +348,204 @@ describe('rebuilding is exact', () => {
     expect(argumentsDigest({ value: { a: 1, b: 2 } })).toBe(
       argumentsDigest({ value: { b: 2, a: 1 } }),
     );
+  });
+
+  test('skips canonical serialization on Object.is subtrees and preserves canonical parity', () => {
+    const spy = spyOn(canonicalJson, 'serializeCanonicalJson');
+    try {
+      const requireDelta = (delta: ReturnType<typeof diff>) => {
+        if (delta === undefined) throw new Error('expected a difference');
+        return delta;
+      };
+
+      // Shared object subtree + changed primitive: O(1) Object.is skip (0 property reads, 0 serializations).
+      let guardedReads = 0;
+      const guardedShared = {
+        get deep() {
+          guardedReads += 1;
+          return [1, 2, 3];
+        },
+      };
+      spy.mockClear();
+      expect(diff(guardedShared, guardedShared)).toBeUndefined();
+      expect(guardedReads).toBe(0);
+      const objDelta = requireDelta(
+        diff({ shared: guardedShared, count: 1 }, { shared: guardedShared, count: 2 }),
+      );
+      expect(guardedReads).toBe(0);
+      expect(spy.mock.calls.length).toBe(0);
+      expect(objDelta).toEqual({ t: 'obj', set: { count: { t: 'set', v: 2 } } });
+      expect(apply({ shared: guardedShared, count: 1 }, objDelta)).toEqual({
+        shared: guardedShared,
+        count: 2,
+      });
+
+      // Key-order equivalence returns undefined with 0 canonical serializations.
+      spy.mockClear();
+      expect(diff({ a: 1, b: { y: 2, x: 1 } }, { b: { x: 1, y: 2 }, a: 1 })).toBeUndefined();
+      expect(spy.mock.calls.length).toBe(0);
+
+      // Primitives, special numbers, Dates, and omitted object properties keep canonical parity.
+      expect(diff(-0, +0)).toBeUndefined();
+      expect(diff(Number.NaN, null)).toBeUndefined();
+      expect(diff(Number.POSITIVE_INFINITY, Number.NaN)).toBeUndefined();
+      expect(diff(undefined, Symbol('s'))).toBeUndefined();
+      expect(diff(new Date(1), new Date(2))).toBeUndefined();
+      expect(diff(new Date(1), {})).toBeUndefined();
+      expect(diff({ a: 1, x: undefined }, { a: 1 })).toBeUndefined();
+      expect(diff({ a: 1 }, { a: 1, x: undefined })).toBeUndefined();
+      expect(diff({ a: 1, x: 5 }, { a: 1, x: undefined })).toEqual({ t: 'obj', drop: ['x'] });
+      expect(diff({ a: 1, x: undefined }, { a: 1, x: 5 })).toEqual({
+        t: 'obj',
+        set: { x: { t: 'set', v: 5 } },
+      });
+
+      // Prototype-safe own keys and non-enumerable properties match Object.keys / canonical JSON.
+      const prevNullProto = Object.create(null) as Record<string, unknown>;
+      Object.defineProperty(prevNullProto, '__proto__', {
+        value: 1,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+      const nextNullProto = Object.create(null) as Record<string, unknown>;
+      Object.defineProperty(nextNullProto, '__proto__', {
+        value: 2,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+      const protoDelta = requireDelta(diff(prevNullProto, nextNullProto));
+      expect(protoDelta.t).toBe('obj');
+      expect(sig(apply(prevNullProto, protoDelta))).toBe(sig(nextNullProto));
+
+      const nonEnumPrev: Record<string, unknown> = { a: 1 };
+      Object.defineProperty(nonEnumPrev, 'hidden', { value: 1, enumerable: false });
+      expect(diff(nonEnumPrev, { a: 1, hidden: 1 })).toEqual({
+        t: 'obj',
+        set: { hidden: { t: 'set', v: 1 } },
+      });
+      expect(diff({ a: 1, hidden: 1 }, nonEnumPrev)).toEqual({
+        t: 'obj',
+        drop: ['hidden'],
+      });
+
+      // Array element canonical parity: omitted elements match null, key-order-equal middle returns undefined.
+      expect(diff([undefined], [null])).toBeUndefined();
+      expect(diff([() => 1], [null])).toBeUndefined();
+      expect(diff([Symbol('x')], [null])).toBeUndefined();
+      expect(diff(new Array(1), [null])).toBeUndefined();
+      expect(diff([{ a: 1, b: 2 }], [{ b: 2, a: 1 }])).toBeUndefined();
+
+      // Array prefix/suffix fast-path: pure append and pure delete use 0 canonical serializations.
+      const items = Array.from({ length: 80 }, (_, index) => ({ id: index }));
+      spy.mockClear();
+      const appended = requireDelta(diff(items, [...items, { id: 80 }]));
+      expect(spy.mock.calls.length).toBe(0);
+      expect(appended).toEqual({
+        t: 'arr',
+        ops: [
+          { o: 'copy', from: 0, count: 80 },
+          { o: 'put', v: { id: 80 } },
+        ],
+      });
+      expect(apply(items, appended)).toEqual([...items, { id: 80 }]);
+
+      spy.mockClear();
+      const deleted = requireDelta(diff([1, 2, 1], [1, 1]));
+      expect(spy.mock.calls.length).toBe(0);
+      expect(deleted).toEqual({
+        t: 'arr',
+        ops: [
+          { o: 'copy', from: 0, count: 1 },
+          { o: 'copy', from: 2, count: 1 },
+        ],
+      });
+      expect(apply([1, 2, 1], deleted)).toEqual([1, 1]);
+
+      // Updating one middle element in an 80-item array serializes only the 2 middle elements.
+      const middleUpdated = items.map((entry, index) =>
+        index === 40 ? { id: 40, changed: true } : entry,
+      );
+      spy.mockClear();
+      const midDelta = requireDelta(diff(items, middleUpdated));
+      expect(spy.mock.calls.length).toBe(2);
+      expect(midDelta).toEqual({
+        t: 'arr',
+        ops: [
+          { o: 'copy', from: 0, count: 40 },
+          { o: 'patch', from: 40, d: { t: 'obj', set: { changed: { t: 'set', v: true } } } },
+          { o: 'copy', from: 41, count: 39 },
+        ],
+      });
+      expect(apply(items, midDelta)).toEqual(middleUpdated);
+
+      // Adjacent prefix+middle and middle+suffix copy runs merge cleanly and never overlap.
+      const swappedPrefixNeighbor = [items[0], { id: 1 }, items[2], { id: 999 }, items[3]];
+      const mergedDelta = requireDelta(diff(items.slice(0, 4), swappedPrefixNeighbor));
+      expect(mergedDelta).toEqual({
+        t: 'arr',
+        ops: [
+          { o: 'copy', from: 0, count: 3 },
+          { o: 'put', v: { id: 999 } },
+          { o: 'copy', from: 3, count: 1 },
+        ],
+      });
+      expect(apply(items.slice(0, 4), mergedDelta)).toEqual(swappedPrefixNeighbor);
+
+      const swappedSuffixNeighbor = [items[0], { id: 999 }, { id: 1 }, { id: 2 }, items[3]];
+      const suffixMergedDelta = requireDelta(diff(items.slice(0, 4), swappedSuffixNeighbor));
+      expect(suffixMergedDelta).toEqual({
+        t: 'arr',
+        ops: [
+          { o: 'copy', from: 0, count: 1 },
+          { o: 'put', v: { id: 999 } },
+          { o: 'copy', from: 1, count: 3 },
+        ],
+      });
+      expect(apply(items.slice(0, 4), suffixMergedDelta)).toEqual(swappedSuffixNeighbor);
+
+      // Shared object and array subtrees across middle-slice elements are traversed once per diff via WeakMap.
+      let objectSubtreeReads = 0;
+      const sharedElem = {
+        get tag() {
+          objectSubtreeReads += 1;
+          return 'same';
+        },
+      };
+      let arraySubtreeReads = 0;
+      const sharedList: unknown[] = [];
+      Object.defineProperty(sharedList, 0, {
+        enumerable: true,
+        get() {
+          arraySubtreeReads += 1;
+          return 'entry';
+        },
+      });
+      const sharedPrev = [
+        { wrap: sharedElem, list: sharedList, id: 1 },
+        { wrap: sharedElem, list: sharedList, id: 2 },
+      ];
+      const sharedNext = [
+        { wrap: sharedElem, list: sharedList, id: 2 },
+        { wrap: sharedElem, list: sharedList, id: 3 },
+      ];
+      const sharedDelta = requireDelta(diff(sharedPrev, sharedNext));
+      expect(objectSubtreeReads).toBe(1);
+      expect(arraySubtreeReads).toBe(1);
+      expect(apply(sharedPrev, sharedDelta)).toEqual(sharedNext);
+
+      // Non-WeakMap second arguments (e.g. an Array.map index) are safely ignored.
+      expect(Reflect.apply(serializeCanonicalJson, undefined, [{ b: 2, a: 1 }, 0])).toBe(
+        '{"a":1,"b":2}',
+      );
+
+      // Cyclic object still throws RangeError when a per-call cache is supplied.
+      const cyclic: Record<string, unknown> = {};
+      cyclic.self = cyclic;
+      expect(() => serializeCanonicalJson(cyclic, new WeakMap())).toThrow(RangeError);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

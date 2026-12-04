@@ -9,7 +9,12 @@ import { type BackoffPolicy, BackoffPolicySchema } from '../internal/backoff';
 import { serializeCanonicalJson } from '../internal/canonical-json';
 import { ABANDONED_PASS, createCoalescedTask } from '../internal/coalesced-task';
 import { assertTimerMs } from '../internal/deadline';
-import { type WatchKey, type WatchStateFrame, watchKeyString } from '../live/watch-contract';
+import {
+  type WatchKey,
+  type WatchStateFrame,
+  type WatchValueFrame,
+  watchKeyString,
+} from '../live/watch-contract';
 import type {
   AttachedWatcher,
   WatchAdmissionScope,
@@ -24,6 +29,7 @@ import {
   remember,
   type Source,
   valueFingerprint,
+  valueFingerprintFromCanonical,
 } from './watch-hub-source';
 
 const DEFAULT_BACKOFF: BackoffPolicy = { minDelayMs: 250, maxDelayMs: 30_000, jitter: 0.2 };
@@ -39,7 +45,7 @@ export class WatchHubCore {
   readonly maxWatches: number;
   readonly holdMs: number;
   readonly deltaMemoryBytes: number;
-  readonly same: NonNullable<WatchHubConfig['same']>;
+  readonly customSame?: WatchHubConfig['same'];
   reads = 0;
   closed = false;
   periodic?: ReturnType<typeof setInterval>;
@@ -68,9 +74,7 @@ export class WatchHubCore {
     }
     this.holdMs = config.holdMs ?? 0;
     this.deltaMemoryBytes = config.deltaMemoryBytes ?? 262_144;
-    this.same =
-      config.same ??
-      ((previous, next) => serializeCanonicalJson(previous) === serializeCanonicalJson(next));
+    this.customSame = config.same;
   }
 
   /**
@@ -105,8 +109,13 @@ export class WatchHubCore {
     }
   }
 
-  deliver(source: Source, subscriber: WatchSubscriber): boolean {
-    const frame = frameFor(source, subscriber);
+  deliver(
+    source: Source,
+    subscriber: WatchSubscriber,
+    frameCache?: Map<number, WatchValueFrame>,
+    cachedFull?: WatchValueFrame,
+  ): boolean {
+    const frame = frameFor(source, subscriber, frameCache, cachedFull);
     let delivered = true;
     for (const key of source.routes.get(subscriber)?.values() ?? []) {
       delivered = this.tell(key, () => subscriber.value({ ...frame, key })) && delivered;
@@ -115,8 +124,8 @@ export class WatchHubCore {
     return delivered;
   }
 
-  publish(source: Source, value: unknown, fingerprint: string): void {
-    if (source.fingerprint !== undefined) {
+  publish(source: Source, value: unknown, fingerprint: string, signature?: string): void {
+    if (source.hasValue && source.fingerprint !== undefined) {
       remember(
         source,
         this.deltaMemoryBytes,
@@ -126,9 +135,16 @@ export class WatchHubCore {
       );
     }
     source.revision += 1;
+    source.hasValue = true;
     source.value = value;
     source.fingerprint = fingerprint;
-    for (const subscriber of source.subscribers) this.deliver(source, subscriber);
+    source.signature = signature;
+    if (source.subscribers.size === 0) return;
+    const full = fullFrame(source);
+    const frameCache =
+      source.subscribers.size > 1 ? new Map<number, WatchValueFrame>() : undefined;
+    for (const subscriber of source.subscribers)
+      this.deliver(source, subscriber, frameCache, full);
   }
 
   async readSource(source: Source): Promise<typeof ABANDONED_PASS | undefined> {
@@ -155,10 +171,15 @@ export class WatchHubCore {
       return ABANDONED_PASS;
     }
     if (this.closed || this.sources.get(source.id) !== source) return;
-    const signature = serializeCanonicalJson(value);
-    const unchanged = source.signature !== undefined && this.same(source.value, value);
-    source.signature = signature;
-    if (!unchanged) this.publish(source, value, valueFingerprint(value));
+    if (this.customSame) {
+      const unchanged = source.hasValue && this.customSame(source.value, value);
+      if (!unchanged) this.publish(source, value, valueFingerprint(value));
+    } else if (!source.hasValue || !Object.is(source.value, value)) {
+      const signature = serializeCanonicalJson(value);
+      if (!source.hasValue || source.signature !== signature) {
+        this.publish(source, value, valueFingerprintFromCanonical(signature), signature);
+      }
+    }
     if (source.state.phase !== 'live')
       this.announceState(source, { key: source.key, phase: 'live' });
   }
@@ -200,6 +221,7 @@ export class WatchHubCore {
       routes: new Map(),
       unsubscribes: [],
       revision: 0,
+      hasValue: false,
       history: new Map(),
       historyBytes: 0,
       baselines: new Map(),
@@ -340,7 +362,7 @@ export class WatchHubCore {
         // behind, with no error anywhere. `open` already has a refusal channel
         // for exactly this, so it is used instead of hiding the failure.
         try {
-          if (source.signature !== undefined) {
+          if (source.hasValue) {
             const frame =
               alreadyRouted && !have ? fullFrame(source) : frameFor(source, subscriber);
             subscriber.value({ ...frame, key });
@@ -360,9 +382,7 @@ export class WatchHubCore {
         // `live` but is not.
         if (
           !source.task.running &&
-          (source.signature === undefined ||
-            source.state.phase !== 'live' ||
-            source.task.pending)
+          (!source.hasValue || source.state.phase !== 'live' || source.task.pending)
         )
           source.task.trigger();
         return { accepted: true };

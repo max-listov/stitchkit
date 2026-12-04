@@ -3,8 +3,9 @@
  * superseded ones still worth a difference, and what each subscriber holds —
  * and the frame each subscriber is sent from it.
  */
+import { serializeCanonicalJson } from '../internal/canonical-json';
 import type { CoalescedTask } from '../internal/coalesced-task';
-import { argumentsDigest } from '../internal/stable-digest';
+import { digestCanonicalText } from '../internal/stable-digest';
 import type {
   WatchHave,
   WatchKey,
@@ -29,6 +30,7 @@ export interface Source {
   readonly routes: Map<WatchSubscriber, Map<string, WatchKey>>;
   readonly unsubscribes: (() => void)[];
   revision: number;
+  hasValue: boolean;
   value?: unknown;
   signature?: string;
   fingerprint?: string;
@@ -106,9 +108,14 @@ export function fullFrame(source: Source): WatchValueFrame {
   };
 }
 
-export function frameFor(source: Source, subscriber: WatchSubscriber): WatchValueFrame {
+export function frameFor(
+  source: Source,
+  subscriber: WatchSubscriber,
+  frameCache?: Map<number, WatchValueFrame>,
+  cachedFull?: WatchValueFrame,
+): WatchValueFrame {
   const value = source.value;
-  const full = fullFrame(source);
+  const full = cachedFull ?? fullFrame(source);
   const fingerprint = full.fingerprint;
   const base = source.baselines.get(subscriber);
   if (base === undefined) return full;
@@ -118,18 +125,24 @@ export function frameFor(source: Source, subscriber: WatchSubscriber): WatchValu
   if (base === source.revision) {
     return { kind: 'unchanged', key: source.key, revision: source.revision, fingerprint };
   }
+  const memoized = frameCache?.get(base);
+  if (memoized) return memoized;
   const held = source.history.get(base);
   if (!held) return full;
   const delta = diff(held.value, value);
-  if (delta === undefined || !deltaWins(delta, value)) return full;
-  return {
-    kind: 'delta',
-    key: source.key,
-    revision: source.revision,
-    fingerprint,
-    base,
-    delta,
-  };
+  const frame: WatchValueFrame =
+    delta === undefined || !deltaWins(delta, value)
+      ? full
+      : {
+          kind: 'delta',
+          key: source.key,
+          revision: source.revision,
+          fingerprint,
+          base,
+          delta,
+        };
+  frameCache?.set(base, frame);
+  return frame;
 }
 
 /**
@@ -168,6 +181,18 @@ export function adoptBaseline(
 }
 
 /**
+ * The identity of a value from its already-computed canonical JSON text.
+ *
+ * Matches `argumentsDigest({ value })` byte for byte: `serializeCanonicalJson`
+ * yields `'undefined'` if and only if the value is omitted in an object
+ * (`undefined`, a plain function, or a symbol), whereas the string `'undefined'`
+ * serialises to `'"undefined"'`.
+ */
+export function valueFingerprintFromCanonical(canonical: string): string {
+  return digestCanonicalText(canonical === 'undefined' ? '{}' : `{"value":${canonical}}`);
+}
+
+/**
  * The identity of a value, order-independent and synchronous.
  *
  * The same digest the watch key is built from, over `{ value }` rather than over
@@ -175,5 +200,5 @@ export function adoptBaseline(
  * socket and were written twice would eventually not.
  */
 export function valueFingerprint(value: unknown): string {
-  return argumentsDigest({ value });
+  return valueFingerprintFromCanonical(serializeCanonicalJson(value));
 }

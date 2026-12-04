@@ -95,15 +95,23 @@ export const WatchArrayOpSchema: z.ZodType<WatchArrayOp> = z.lazy(() =>
   ]),
 );
 
+const hasEnumerableOwn = (record: Record<string, unknown>, key: string): boolean =>
+  Object.prototype.propertyIsEnumerable.call(record, key);
+
+function isOmittedInObject(value: unknown): boolean {
+  if (value === undefined || typeof value === 'symbol') return true;
+  if (typeof value === 'function') return JSON.stringify(value) === undefined;
+  return false;
+}
+
 /**
- * The identity of a value as one string — key order normalised.
- *
- * Used to decide whether two things are the same, never to prove they are: the
- * only consumer is the diff, and a diff that calls two equal things different
- * produces a larger message, not a wrong one.
+ * The identity of one array element as a canonical string — key order
+ * normalised, JSON-omitted elements (`undefined`, plain functions, symbols)
+ * normalised to `'null'` just as `serializeCanonicalJson([item])` does.
  */
-function signature(value: unknown): string {
-  return serializeCanonicalJson(value);
+function arrayElementSignature(value: unknown, cache: WeakMap<object, string>): string {
+  if (isOmittedInObject(value)) return 'null';
+  return serializeCanonicalJson(value, cache);
 }
 
 /**
@@ -116,32 +124,58 @@ function signature(value: unknown): string {
  * an empty object".
  */
 export function diff(previous: unknown, next: unknown): WatchDelta | undefined {
-  if (signature(previous) === signature(next)) return undefined;
-  if (isRecord(previous) && isRecord(next)) return objectDiff(previous, next);
-  if (Array.isArray(previous) && Array.isArray(next)) return arrayDiff(previous, next);
+  if (Object.is(previous, next)) return undefined;
+  return diffValue(previous, next, new WeakMap());
+}
+
+function diffValue(
+  previous: unknown,
+  next: unknown,
+  cache: WeakMap<object, string>,
+): WatchDelta | undefined {
+  if (Object.is(previous, next)) return undefined;
+  if (Array.isArray(previous) && Array.isArray(next)) return arrayDiff(previous, next, cache);
+  if (isRecord(previous) && isRecord(next)) return objectDiff(previous, next, cache);
+  if (typeof previous === 'function' || typeof next === 'function') {
+    return serializeCanonicalJson(previous, cache) === serializeCanonicalJson(next, cache)
+      ? undefined
+      : { t: 'set', v: next };
+  }
+  if (isRecord(previous) || Array.isArray(previous) || isRecord(next) || Array.isArray(next)) {
+    return { t: 'set', v: next };
+  }
+  if (previous === next || JSON.stringify(previous) === JSON.stringify(next)) {
+    return undefined;
+  }
   return { t: 'set', v: next };
 }
 
 function objectDiff(
   previous: Record<string, unknown>,
   next: Record<string, unknown>,
-): WatchDelta {
+  cache: WeakMap<object, string>,
+): WatchDelta | undefined {
   const set: Record<string, WatchDelta> = {};
   const drop: string[] = [];
   for (const key of Object.keys(next)) {
-    if (!Object.hasOwn(previous, key)) {
-      setOwnMember(set, key, { t: 'set', v: next[key] });
+    const nextValue = next[key];
+    if (isOmittedInObject(nextValue)) continue;
+    if (!hasEnumerableOwn(previous, key) || isOmittedInObject(previous[key])) {
+      setOwnMember(set, key, { t: 'set', v: nextValue });
       continue;
     }
-    const nested = diff(previous[key], next[key]);
+    const nested = diffValue(previous[key], nextValue, cache);
     if (nested !== undefined) setOwnMember(set, key, nested);
   }
   for (const key of Object.keys(previous)) {
-    if (!Object.hasOwn(next, key)) drop.push(key);
+    if (isOmittedInObject(previous[key])) continue;
+    if (!hasEnumerableOwn(next, key) || isOmittedInObject(next[key])) drop.push(key);
   }
+  const hasSet = Object.keys(set).length > 0;
+  if (!hasSet && drop.length === 0) return undefined;
   return {
     t: 'obj',
-    ...(Object.keys(set).length > 0 && { set }),
+    ...(hasSet && { set }),
     ...(drop.length > 0 && { drop }),
   };
 }
@@ -150,12 +184,14 @@ function objectDiff(
  * Arrays by runs, so a window that slid costs one op rather than N.
  *
  * The walk is greedy, and the order of its attempts is the
- * whole design. First it tries to *continue* the run it is already copying:
+ * whole design. First it strips identical prefix and suffix runs by `Object.is`
+ * without serialising them. Over the remaining middle slice, it tries to
+ * *continue* the run it is already copying:
  * that is what turns "drop k from the head, append a tail" — the shape every
  * paged and tailing list has — into one `copy` plus the new elements, and it is
  * the reason this is not a plain longest-common-subsequence, which would find
  * the same elements but not cheaply express them as runs. Second it looks the
- * element up by identity anywhere in the previous array, which is what carries a
+ * element up by identity anywhere in the previous middle slice, which is what carries a
  * reordering without resending the elements that merely moved. Only then does it
  * fall back to a difference against the element sitting at the cursor, provided
  * that value is not needed by a later exact match, and finally to sending the
@@ -168,47 +204,100 @@ function objectDiff(
  * quadratic, and the caller measures the result anyway — a worse alignment can
  * only lose the size comparison and send the value.
  */
-function arrayDiff(previous: readonly unknown[], next: readonly unknown[]): WatchDelta {
-  const previousSignatures = previous.map(signature);
-  const nextSignatures = next.map(signature);
+function arrayDiff(
+  previous: readonly unknown[],
+  next: readonly unknown[],
+  cache: WeakMap<object, string>,
+): WatchDelta | undefined {
+  const minLength = Math.min(previous.length, next.length);
+  let prefix = 0;
+  while (prefix < minLength && Object.is(previous[prefix], next[prefix])) {
+    prefix += 1;
+  }
+  if (prefix === previous.length && prefix === next.length) return undefined;
+
+  let suffix = 0;
+  const maxSuffix = minLength - prefix;
+  while (
+    suffix < maxSuffix &&
+    Object.is(previous[previous.length - 1 - suffix], next[next.length - 1 - suffix])
+  ) {
+    suffix += 1;
+  }
+
+  const prevEnd = previous.length - suffix;
+  const nextEnd = next.length - suffix;
+  const prevMidLen = prevEnd - prefix;
+  const nextMidLen = nextEnd - prefix;
+
+  const ops: WatchArrayOp[] = [];
+  const appendCopy = (from: number, count: number): void => {
+    if (count <= 0) return;
+    const last = ops.at(-1);
+    if (last?.o === 'copy' && last.from + last.count === from) {
+      ops[ops.length - 1] = { o: 'copy', from: last.from, count: last.count + count };
+      return;
+    }
+    ops.push({ o: 'copy', from, count });
+  };
+
+  appendCopy(0, prefix);
+  if (prevMidLen === 0) {
+    for (let index = prefix; index < nextEnd; index += 1)
+      ops.push({ o: 'put', v: next[index] });
+    appendCopy(prevEnd, suffix);
+    return { t: 'arr', ops };
+  }
+  if (nextMidLen === 0) {
+    appendCopy(prevEnd, suffix);
+    return { t: 'arr', ops };
+  }
+
+  const previousSignatures: string[] = [];
+  for (let index = prefix; index < prevEnd; index += 1) {
+    previousSignatures.push(arrayElementSignature(previous[index], cache));
+  }
+  const nextSignatures: string[] = [];
+  let middleEqual = prevMidLen === nextMidLen;
+  for (let index = prefix; index < nextEnd; index += 1) {
+    const sig = arrayElementSignature(next[index], cache);
+    if (middleEqual && sig !== previousSignatures[index - prefix]) middleEqual = false;
+    nextSignatures.push(sig);
+  }
+  if (middleEqual) return undefined;
+
   const remaining = new Map<string, number>();
-  for (const value of nextSignatures) remaining.set(value, (remaining.get(value) ?? 0) + 1);
+  for (const sig of nextSignatures) remaining.set(sig, (remaining.get(sig) ?? 0) + 1);
   const positions = new Map<string, number[]>();
-  previousSignatures.forEach((value, index) => {
-    const bucket = positions.get(value);
-    if (bucket) bucket.push(index);
-    else positions.set(value, [index]);
+  previousSignatures.forEach((sig, offsetIndex) => {
+    const prevIndex = prefix + offsetIndex;
+    const bucket = positions.get(sig);
+    if (bucket) bucket.push(prevIndex);
+    else positions.set(sig, [prevIndex]);
   });
   const offsets = new Map<string, number>();
   const taken = new Set<number>();
-  const ops: WatchArrayOp[] = [];
-  let cursor = 0;
+  let cursor = prefix;
 
-  const extend = (from: number): boolean => {
-    const last = ops.at(-1);
-    if (last?.o !== 'copy' || last.from + last.count !== from) return false;
-    ops[ops.length - 1] = { o: 'copy', from: last.from, count: last.count + 1 };
-    return true;
-  };
-
-  for (const [index, wanted] of nextSignatures.entries()) {
-    const element = next[index];
+  for (const [offsetIndex, wanted] of nextSignatures.entries()) {
+    const element = next[prefix + offsetIndex];
     remaining.set(wanted, (remaining.get(wanted) ?? 0) - 1);
-    // 1. Continue the run in progress.
+    // 1. Continue the run in progress within the middle slice.
     const last = ops.at(-1);
     const continuation = last?.o === 'copy' ? last.from + last.count : undefined;
     if (
       continuation !== undefined &&
-      continuation < previous.length &&
-      previousSignatures[continuation] === wanted &&
+      continuation >= prefix &&
+      continuation < prevEnd &&
+      previousSignatures[continuation - prefix] === wanted &&
       !taken.has(continuation)
     ) {
       taken.add(continuation);
-      extend(continuation);
+      appendCopy(continuation, 1);
       cursor = continuation + 1;
       continue;
     }
-    // 2. The same element somewhere else — a move, not a rewrite.
+    // 2. The same element somewhere else in the middle slice — a move, not a rewrite.
     const bucket = positions.get(wanted);
     let offset = offsets.get(wanted) ?? 0;
     let found = bucket?.[offset];
@@ -219,18 +308,18 @@ function arrayDiff(previous: readonly unknown[], next: readonly unknown[]): Watc
     offsets.set(wanted, found === undefined ? offset : offset + 1);
     if (found !== undefined) {
       taken.add(found);
-      if (!extend(found)) ops.push({ o: 'copy', from: found, count: 1 });
+      appendCopy(found, 1);
       cursor = found + 1;
       continue;
     }
-    // 3. Patch only a base that no later exact match needs.
-    const candidate = previousSignatures[cursor];
+    // 3. Patch only a middle base that no later exact match needs.
+    const candidate = cursor < prevEnd ? previousSignatures[cursor - prefix] : undefined;
     const counterpart =
       candidate !== undefined && !taken.has(cursor) && !remaining.get(candidate)
         ? cursor
         : undefined;
     const nested =
-      counterpart === undefined ? undefined : diff(previous[counterpart], element);
+      counterpart === undefined ? undefined : diffValue(previous[counterpart], element, cache);
     if (counterpart !== undefined && nested !== undefined) {
       taken.add(counterpart);
       ops.push({ o: 'patch', from: counterpart, d: nested });
@@ -240,6 +329,7 @@ function arrayDiff(previous: readonly unknown[], next: readonly unknown[]): Watc
     // 4. New.
     ops.push({ o: 'put', v: element });
   }
+  appendCopy(prevEnd, suffix);
   return { t: 'arr', ops };
 }
 
