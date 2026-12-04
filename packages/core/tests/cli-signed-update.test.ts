@@ -33,6 +33,7 @@ import {
 } from '../src/tools/cli/manifest';
 import {
   type CliTrustRoot,
+  CliTrustRootSchema,
   signCliManifest,
   verifyCliManifest,
 } from '../src/tools/cli/signature';
@@ -369,6 +370,179 @@ describe('a signature survives the schema and decides before the download', () =
         targetPath: join(scratch(), 'app'),
       }),
     ).rejects.toThrow('needs the manifest');
+  });
+
+  test('applyCliUpdate refuses empty or invalid trust roots and tampered signed asset fields before downloading', async () => {
+    const { manifestUrl, fetched } = startDistribution((url) => {
+      const manifest = manifestFor(url);
+      return {
+        ...manifest,
+        signature: signCliManifest(manifest, {
+          keyId: 'release-2026',
+          privateKey: privatePem(keys.privateKey),
+        }),
+      };
+    });
+    const check = await checkCliUpdate({
+      manifestUrl,
+      currentVersion: '1.0.0',
+      trust,
+      allowPrivateHosts: true,
+    });
+    if (check.status !== 'outdated' || !check.asset) throw new Error('expected an asset');
+    fetched.length = 0;
+
+    // Empty trust.keys preserves documented ADR 0193 unenforced update behaviour (parity with checkCliUpdate),
+    // while malformed/non-Ed25519 keys or prototype-polluting key ids fail closed before any download.
+    const unenforcedTarget = join(scratch(), 'app-unenforced');
+    const unenforcedApplied = await applyCliUpdate({
+      asset: check.asset,
+      manifest: check.manifest,
+      trust: { keys: {} },
+      targetPath: unenforcedTarget,
+      allowPrivateHosts: true,
+    });
+    expect(unenforcedApplied.path).toBe(unenforcedTarget);
+    fetched.length = 0;
+
+    const protoOnlyTrust: Record<string, string> = JSON.parse(
+      `{"__proto__":${JSON.stringify(publicKeyBase64(keys.publicKey))}}`,
+    );
+    await expect(
+      applyCliUpdate({
+        asset: check.asset,
+        manifest: check.manifest,
+        trust: { keys: protoOnlyTrust },
+        targetPath: join(scratch(), 'app'),
+        allowPrivateHosts: true,
+      }),
+    ).rejects.toThrow('trust root must contain valid Ed25519 keys');
+
+    await expect(
+      applyCliUpdate({
+        asset: check.asset,
+        manifest: check.manifest,
+        trust: { keys: { 'release-2026': 'not-a-valid-key' } },
+        targetPath: join(scratch(), 'app'),
+        allowPrivateHosts: true,
+      }),
+    ).rejects.toThrow('trust root must contain valid Ed25519 keys');
+
+    // Tampered size, compression, platform, or arch with a matching sha256 must be refused before any download.
+    await expect(
+      applyCliUpdate({
+        asset: { ...check.asset, size: check.asset.size + 1024 },
+        manifest: check.manifest,
+        trust,
+        targetPath: join(scratch(), 'app'),
+        allowPrivateHosts: true,
+      }),
+    ).rejects.toThrow('not one the signed manifest names');
+
+    await expect(
+      applyCliUpdate({
+        asset: { ...check.asset, compression: 'none' },
+        manifest: check.manifest,
+        trust,
+        targetPath: join(scratch(), 'app'),
+        allowPrivateHosts: true,
+      }),
+    ).rejects.toThrow('not one the signed manifest names');
+
+    await expect(
+      applyCliUpdate({
+        asset: {
+          ...check.asset,
+          platform: check.asset.platform === 'linux' ? 'darwin' : 'linux',
+        },
+        manifest: check.manifest,
+        trust,
+        targetPath: join(scratch(), 'app'),
+        allowPrivateHosts: true,
+      }),
+    ).rejects.toThrow('not one the signed manifest names');
+
+    await expect(
+      applyCliUpdate({
+        asset: { ...check.asset, arch: 'arm64' === check.asset.arch ? 'x64' : 'arm64' },
+        manifest: check.manifest,
+        trust,
+        targetPath: join(scratch(), 'app'),
+        allowPrivateHosts: true,
+      }),
+    ).rejects.toThrow('not one the signed manifest names');
+
+    expect(fetched).toEqual([]);
+  });
+
+  test('CliTrustRootSchema validates Ed25519 keys strictly and rejects empty, padded, prototype, RSA/EC, private PEM, surrounding junk, and non-canonical inputs', () => {
+    const pem = keys.publicKey.export({ format: 'pem', type: 'spki' }).toString();
+    const privPem = privatePem(keys.privateKey);
+    const rawB64 = publicKeyBase64(keys.publicKey);
+    const unpaddedRawB64 = rawB64.replace(/=+$/, '');
+
+    // Preserves PEM verbatim (including trailing newline) and accepts both padded and unpadded 32-byte raw base64.
+    const parsedPem = CliTrustRootSchema.parse({ keys: { 'release-2026': pem } });
+    expect(parsedPem.keys['release-2026']).toBe(pem);
+    expect(CliTrustRootSchema.safeParse({ keys: { raw: rawB64 } }).success).toBe(true);
+    expect(CliTrustRootSchema.safeParse({ keys: { unpadded: unpaddedRawB64 } }).success).toBe(
+      true,
+    );
+
+    // Non-Ed25519 SPKI PEM (EC P-256 and RSA) are refused by both schema and verifyCliManifest (without throwing).
+    const ecPem = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+      .publicKey.export({ format: 'pem', type: 'spki' })
+      .toString();
+    const rsaPem = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      .publicKey.export({ format: 'pem', type: 'spki' })
+      .toString();
+    expect(CliTrustRootSchema.safeParse({ keys: { ec: ecPem } }).success).toBe(false);
+    expect(CliTrustRootSchema.safeParse({ keys: { rsa: rsaPem } }).success).toBe(false);
+
+    // Non-canonical trailing bits in 43rd base64 char of 32-byte key (0x00*32 -> 43 'A's + '='; changing last 'A' to 'B' sets unused low bit).
+    const nonCanonical = `${'A'.repeat(42)}B=`;
+    expect(CliTrustRootSchema.safeParse({ keys: { nc: nonCanonical } }).success).toBe(false);
+
+    // Reject empty map, extra fields, blank/padded/unsafe key ids (including mixed __proto__ + valid key),
+    // private-key PEM smuggling, junk around PEM, and malformed keys.
+    const protoKeys: Record<string, string> = JSON.parse(
+      `{"__proto__":${JSON.stringify(pem)}}`,
+    );
+    const mixedProtoKeys: Record<string, string> = JSON.parse(
+      `{"__proto__":"invalid","k1":${JSON.stringify(pem)}}`,
+    );
+    for (const bad of [
+      { keys: {} },
+      { keys: { k1: pem }, extra: true },
+      { keys: { '': pem } },
+      { keys: { '   ': pem } },
+      { keys: { ' k1 ': pem } },
+      { keys: protoKeys },
+      { keys: mixedProtoKeys },
+      { keys: { constructor: pem } },
+      { keys: { prototype: pem } },
+      { keys: { k1: '' } },
+      { keys: { k1: '   ' } },
+      { keys: { k1: 'not-a-valid-key' } },
+      { keys: { k1: `${rawB64}!!!!` } },
+      { keys: { k1: privPem } },
+      { keys: { k1: `BEGIN PUBLIC KEY\n${privPem}` } },
+      { keys: { k1: `junk\n${pem}\njunk` } },
+    ]) {
+      expect(CliTrustRootSchema.safeParse(bad).success).toBe(false);
+    }
+
+    // verifyCliManifest still never throws on malformed or non-Ed25519 key material.
+    const manifest = manifestFor('https://example.invalid/a');
+    const signature = signCliManifest(manifest, {
+      keyId: 'k1',
+      privateKey: privPem,
+    });
+    expect(verifyCliManifest(manifest, signature, { keys: { k1: ecPem } })).toBe('invalid');
+    expect(verifyCliManifest(manifest, signature, { keys: { k1: rsaPem } })).toBe('invalid');
+    expect(verifyCliManifest(manifest, signature, { keys: { k1: nonCanonical } })).toBe(
+      'invalid',
+    );
   });
 });
 

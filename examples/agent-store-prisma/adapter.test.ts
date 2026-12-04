@@ -3,7 +3,10 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
 import { AgentMessageSchema, AgentRunSchema } from 'stitchkit/agent-runtime';
 import { runAgentStoreConformance } from 'stitchkit/agent-runtime/testing';
-import { withSerializedPrismaTransactions } from 'stitchkit/postgres';
+import {
+  postgresConnectionConfig,
+  withSerializedPrismaTransactions,
+} from 'stitchkit/postgres';
 import { createPrismaAgentStoreFixture } from './adapter';
 import { PrismaClient } from './generated/client';
 
@@ -478,7 +481,9 @@ describe.skipIf(!fixture)('Prisma/PostgreSQL agent store reference', () => {
     });
     try {
       serialized = new PrismaClient({
-        adapter: withSerializedPrismaTransactions(new PrismaPg({ connectionString })),
+        adapter: withSerializedPrismaTransactions(
+          new PrismaPg(postgresConnectionConfig(connectionString)),
+        ),
       });
       const runInTx = (client: PrismaClient) =>
         client.$transaction((tx) =>

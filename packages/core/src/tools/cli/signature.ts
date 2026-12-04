@@ -51,14 +51,127 @@ export type CliSignatureVerdict =
   | 'unknown-key'
   | 'invalid';
 
-/** The keys a build trusts, by id. A build with none enforces nothing. */
-export interface CliTrustRoot {
+const UNSAFE_TRUST_KEY_IDS = new Set(['__proto__', 'constructor', 'prototype']);
+const CANONICAL_RAW_ED25519_BASE64 = /^[A-Za-z0-9+/]{43}=?$/;
+const STRICT_SPKI_PUBLIC_KEY_PEM =
+  /^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/\r\n]+=*\r?\n-----END PUBLIC KEY-----$/;
+
+function publicKeyOf(material: string): KeyObject {
+  const trimmed = material.trim();
+  if (trimmed.includes('BEGIN ') || trimmed.includes('END ')) {
+    if (!STRICT_SPKI_PUBLIC_KEY_PEM.test(trimmed)) {
+      throw new Error('[stitchkit] an Ed25519 SPKI public key PEM is required');
+    }
+    const key = createPublicKey(trimmed);
+    if (key.asymmetricKeyType !== 'ed25519') {
+      throw new Error('[stitchkit] an Ed25519 public key is required');
+    }
+    return key;
+  }
+  // Raw 32-byte Ed25519 key, base64 — wrapped in the fixed SPKI prefix the
+  // algorithm's DER encoding uses, so a publisher can pin the key without
+  // carrying PEM armour through a config file.
+  if (!CANONICAL_RAW_ED25519_BASE64.test(trimmed)) {
+    throw new Error('[stitchkit] an Ed25519 public key is 32 bytes or SPKI PEM');
+  }
+  const raw = Buffer.from(trimmed, 'base64');
+  const canonical = raw.toString('base64');
+  if (raw.length !== 32 || (trimmed !== canonical && trimmed !== canonical.slice(0, -1))) {
+    throw new Error('[stitchkit] an Ed25519 public key is 32 bytes or SPKI PEM');
+  }
+  const spki = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]);
+  return createPublicKey({ key: spki, format: 'der', type: 'spki' });
+}
+
+const trustKeyIdSchema = z
+  .string()
+  .min(1, 'trust key id must not be empty')
+  .refine(
+    (id) => id === id.trim(),
+    'trust key id must not have leading or trailing whitespace',
+  )
+  .refine(
+    (id) => !UNSAFE_TRUST_KEY_IDS.has(id),
+    'trust key id must not be a prototype property',
+  );
+
+const trustPublicKeySchema = z
+  .string()
+  .min(1, 'trust public key must not be empty')
+  .refine((material) => {
+    if (material.trim().length === 0) return false;
+    try {
+      publicKeyOf(material);
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'trust public key must be an Ed25519 SPKI PEM or 32-byte base64 key');
+
+function hasOwnUnsafeTrustKeyId(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  return Object.getOwnPropertyNames(value).some((key) => UNSAFE_TRUST_KEY_IDS.has(key));
+}
+
+const trustKeysRecordSchema = z
+  .record(trustKeyIdSchema, trustPublicKeySchema)
+  .readonly()
+  .refine(
+    (keys) => Object.keys(keys).length > 0,
+    'trust.keys must contain at least one signing key',
+  );
+
+/**
+ * Schema for the keys a build trusts, by id.
+ *
+ * Requires at least one valid Ed25519 SPKI PEM or 32-byte base64 public key and rejects
+ * empty, padded, or prototype-polluting key ids.
+ */
+export const CliTrustRootSchema = z.strictObject({
   /**
    * `keyId` → public key, as SPKI PEM or base64 of the raw 32-byte Ed25519 key.
    * Compiled into the binary: a trust root fetched at runtime from the same
    * origin as the manifest proves nothing.
    */
-  keys: Readonly<Record<string, string>>;
+  keys: z
+    .unknown()
+    .refine(
+      (value) => !hasOwnUnsafeTrustKeyId(value),
+      'trust key id must not be a prototype property',
+    )
+    .pipe(trustKeysRecordSchema),
+});
+
+/** The keys a build trusts, by id. Enforce non-empty keys with {@link CliTrustRootSchema}. */
+export type CliTrustRoot = z.infer<typeof CliTrustRootSchema>;
+
+/** True when a trust key id is a prototype property name that must be refused. */
+export function isUnsafeTrustKeyId(keyId: string): boolean {
+  return UNSAFE_TRUST_KEY_IDS.has(keyId);
+}
+
+/**
+ * True when `trust` is an explicit empty `{ keys: {} }` root with no own prototype-polluting
+ * keys — the documented ADR 0193 unenforced update posture.
+ */
+export function isUnenforcedEmptyTrustRoot(trust: unknown): boolean {
+  if (typeof trust !== 'object' || trust === null) return false;
+  const keys: unknown = Reflect.get(trust, 'keys');
+  if (typeof keys !== 'object' || keys === null || Array.isArray(keys)) return false;
+  if (hasOwnUnsafeTrustKeyId(keys)) return false;
+  return Object.keys(keys).length === 0;
+}
+
+/**
+ * Return an immutable null-prototype snapshot of a trust root so caller mutation
+ * after validation cannot alter signature checks mid-operation.
+ */
+export function freezeTrustRoot(trust: CliTrustRoot): CliTrustRoot {
+  const keys: Record<string, string> = Object.create(null);
+  for (const [keyId, material] of Object.entries(trust.keys)) {
+    keys[keyId] = material;
+  }
+  return Object.freeze({ keys: Object.freeze(keys) });
 }
 
 /**
@@ -90,20 +203,6 @@ export function cliManifestSigningPayload(manifest: CliBuildManifest): string {
       sha256: asset.sha256,
     })),
   });
-}
-
-function publicKeyOf(material: string): KeyObject {
-  const trimmed = material.trim();
-  if (trimmed.includes('BEGIN PUBLIC KEY')) return createPublicKey(trimmed);
-  // Raw 32-byte Ed25519 key, base64 — wrapped in the fixed SPKI prefix the
-  // algorithm's DER encoding uses, so a publisher can pin the key without
-  // carrying PEM armour through a config file.
-  const raw = Buffer.from(trimmed, 'base64');
-  if (raw.length !== 32) {
-    throw new Error('[stitchkit] an Ed25519 public key is 32 bytes or SPKI PEM');
-  }
-  const spki = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]);
-  return createPublicKey({ key: spki, format: 'der', type: 'spki' });
 }
 
 /**

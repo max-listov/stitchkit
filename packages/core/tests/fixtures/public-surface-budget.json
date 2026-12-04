@@ -29,8 +29,8 @@
     "stitchkit/application/directory-inbox": 1,
     "stitchkit/application/grammy": 13,
     "stitchkit/application/opentelemetry": 5,
-    "stitchkit/cli": 98,
-    "stitchkit/cli/publish": 13,
+    "stitchkit/cli": 99,
+    "stitchkit/cli/publish": 16,
     "stitchkit/contract": 121,
     "stitchkit/declaration": 30,
     "stitchkit/files": 67,
@@ -78,7 +78,7 @@
     "stitchkit/device-relay": 79,
     "stitchkit/sync": 51,
     "stitchkit/sync/postgres": 25,
-    "stitchkit/postgres": 4,
+    "stitchkit/postgres": 7,
     "stitchkit/service-host": 104,
     "stitchkit/service-host/macos": 103,
     "stitchkit/service-host/work": 31
@@ -858,9 +858,12 @@
         "CleanCliSourceOptions",
         "createCliDistributionRoutes",
         "CliDistributionRoutesOptions",
-        "CliDistributionUnavailableEvent"
+        "CliDistributionUnavailableEvent",
+        "CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE",
+        "CliDistributionUnpublishedResponse",
+        "isCliDistributionUnpublishedResponse"
       ],
-      "reason": "Thirteen opt-in CLI publication, shipping-input source verification, and channel distribution route names reuse the existing manifest, signature, installer, regular-file, process and server route owners (ADR 0230); they live in their own evolving leaf because release infrastructure cannot hold the stable promise of stitchkit/cli (ADR 0245)."
+      "reason": "Sixteen opt-in CLI publication, shipping-input source verification, and channel distribution route names (including the canonical unpublished-channel response contract and body-free predicate) reuse the existing manifest, signature, installer, regular-file, process and server route owners (ADR 0230); they live in their own evolving leaf because artifact publication and HTTP serving infrastructure cannot hold the stable promise of stitchkit/cli (ADR 0245)."
     },
     {
       "entrypoint": "stitchkit/telegram",
@@ -1567,6 +1570,20 @@
       "entrypoint": "stitchkit/agent-runtime",
       "names": ["AgentModelProviderOptionValue"],
       "reason": "Export the recursive JSON-with-optional-undefined value member of AgentModelProviderOptions and AgentModelProviderToolSpec.config so check-public-types needs no allowlist bypass, z.input rejects non-JSON values, and consumer declarations emit zero elided any."
+    },
+    {
+      "entrypoint": "stitchkit/cli",
+      "names": ["CliTrustRootSchema"],
+      "reason": "Export the canonical Zod-first schema backing CliTrustRoot (I3) so publishers, updaters and consumers validate non-empty Ed25519 trust roots with one owner instead of maintaining local copies."
+    },
+    {
+      "entrypoint": "stitchkit/postgres",
+      "names": [
+        "PostgresConnectionConfig",
+        "PostgresConnectionOptions",
+        "postgresConnectionConfig"
+      ],
+      "reason": "Three peer-free PostgreSQL connection configuration names safely merge URL ?options= with enforced TimeZone=UTC, search_path and custom parameters for PrismaPg and pg.Pool without adding pg as a peer (I7, I8)."
     }
   ]
 }

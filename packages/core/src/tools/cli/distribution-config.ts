@@ -5,7 +5,12 @@
 import { isAbsolute } from 'node:path';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import { isRecord } from '../../internal/typed';
-import type { CliSignatureVerdict, CliTrustRoot } from './signature';
+import {
+  type CliSignatureVerdict,
+  type CliTrustRoot,
+  CliTrustRootSchema,
+  isUnsafeTrustKeyId,
+} from './signature';
 
 const DEFAULT_CHANNELS: readonly string[] = ['stable', 'beta'];
 const DEFAULT_BASE_PATH = '/cli';
@@ -126,14 +131,17 @@ function validateTrust(trust: unknown): CliTrustRoot {
   if (!isRecord(trust) || !isRecord(trust.keys)) {
     throw new TypeError('trust must be a CliTrustRoot with a keys map');
   }
-  const keys: Record<string, string> = {};
+  const keys: Record<string, string> = Object.create(null);
   for (const [keyId, publicKey] of Object.entries(trust.keys)) {
+    if (isUnsafeTrustKeyId(keyId)) {
+      throw new TypeError(`trust.keys contains an unsafe key id: ${keyId}`);
+    }
     if (typeof publicKey !== 'string') {
       throw new TypeError(`trust.keys.${keyId} must be a PEM or base64 public key string`);
     }
     keys[keyId] = publicKey;
   }
-  return { keys };
+  return Object.freeze({ keys: Object.freeze(keys) });
 }
 
 function validateInstallDir(value: unknown): string {
@@ -204,6 +212,63 @@ export function resolveDistributionConfig(
     serviceName: options.serviceName,
     onUnavailable: options.onUnavailable,
   };
+}
+
+export const DISTRIBUTION_STATE_HEADER = 'x-stitchkit-cli-distribution-state';
+export const UNPUBLISHED_STATE = 'unpublished';
+export const UNAVAILABLE_STATE = 'unavailable';
+export const UNPUBLISHED_BODY = 'No verified CLI build is published';
+export const UNAVAILABLE_BODY = 'CLI distribution is unavailable';
+
+/**
+ * Wire contract returned by {@link createCliDistributionRoutes} on channel manifest and installer
+ * routes when a channel has no published manifest yet (`reason: 'missing'`).
+ *
+ * Integrity, signature, path, I/O and configuration failures deliberately return a distinct `503`
+ * response without `headerValue: 'unpublished'` so external probes and gates never mistake a
+ * broken or tampered channel for an empty one.
+ */
+export interface CliDistributionUnpublishedResponse {
+  readonly status: 503;
+  readonly header: 'x-stitchkit-cli-distribution-state';
+  readonly headerValue: 'unpublished';
+  readonly body: 'No verified CLI build is published';
+}
+
+/**
+ * Canonical HTTP response contract for an unpublished (empty) CLI distribution channel.
+ */
+export const CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE: CliDistributionUnpublishedResponse =
+  Object.freeze({
+    status: 503,
+    header: DISTRIBUTION_STATE_HEADER,
+    headerValue: UNPUBLISHED_STATE,
+    body: UNPUBLISHED_BODY,
+  });
+
+/**
+ * True when an HTTP response carries the exact status and state header emitted by
+ * {@link createCliDistributionRoutes} for a genuinely empty (not yet published) CLI channel.
+ *
+ * Synchronous and body-free: never consumes `response.body`, and returns `false` for all
+ * integrity, signature, path, configuration, proxy or generic `503` responses.
+ */
+export function isCliDistributionUnpublishedResponse(response: {
+  readonly status: number;
+  readonly headers: { get(name: string): string | null };
+}): boolean {
+  return (
+    response.status === CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.status &&
+    response.headers
+      .get(CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.header)
+      ?.trim()
+      .toLowerCase() === CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.headerValue
+  );
+}
+
+/** True when `trust` passes {@link CliTrustRootSchema} (non-empty valid Ed25519 keys). */
+export function hasUsableTrustKeys(trust: CliTrustRoot): boolean {
+  return CliTrustRootSchema.safeParse(trust).success;
 }
 
 export function assetMatchesUrl(entryUrl: string, asset: string): boolean {

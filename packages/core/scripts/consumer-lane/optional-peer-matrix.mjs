@@ -768,7 +768,9 @@ console.log('sync server store: ok');`,
     fixture: 'minimal',
     installedPeers: FIXTURE_PEERS.minimal,
     target: 'bun',
-    source: `import { withSerializedPrismaTransactions } from 'stitchkit/postgres';
+    source: `import { postgresConnectionConfig, withSerializedPrismaTransactions } from 'stitchkit/postgres';
+const cfg = postgresConnectionConfig({ connectionString: 'postgres://user:password@localhost/db?options=-c%20statement_timeout=5000%20-c%20TimeZone=Asia/Tokyo&sslmode=require', max: 5 }, { searchPath: ['app', 'public'] });
+if (cfg.connectionString !== 'postgres://user:password@localhost/db?sslmode=require' || cfg.options !== '-c statement_timeout=5000 -c TimeZone=Asia/Tokyo -c search_path=app,public -c TimeZone=UTC' || cfg.max !== 5) throw new Error('unexpected postgresConnectionConfig');
 let active = 0;
 let maxActive = 0;
 const adapter = withSerializedPrismaTransactions({
@@ -809,7 +811,9 @@ console.log('postgres bun: ok');`,
     fixture: 'minimal',
     installedPeers: FIXTURE_PEERS.minimal,
     target: 'node',
-    source: `import { withSerializedPrismaTransactions } from 'stitchkit/postgres';
+    source: `import { postgresConnectionConfig, withSerializedPrismaTransactions } from 'stitchkit/postgres';
+const cfg = postgresConnectionConfig({ connectionString: 'postgres://user:password@localhost/db?options=-c%20statement_timeout=5000%20-c%20TimeZone=Asia/Tokyo&sslmode=require', max: 5 }, { searchPath: ['app', 'public'] });
+if (cfg.connectionString !== 'postgres://user:password@localhost/db?sslmode=require' || cfg.options !== '-c statement_timeout=5000 -c TimeZone=Asia/Tokyo -c search_path=app,public -c TimeZone=UTC' || cfg.max !== 5) throw new Error('unexpected postgresConnectionConfig');
 let active = 0;
 let maxActive = 0;
 const adapter = withSerializedPrismaTransactions({

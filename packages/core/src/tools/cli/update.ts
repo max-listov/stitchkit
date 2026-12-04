@@ -27,7 +27,10 @@ import { downloadCliAsset } from './resumable-download';
 import {
   type CliSignatureVerdict,
   type CliTrustRoot,
+  CliTrustRootSchema,
   cliSignatureAccepted,
+  freezeTrustRoot,
+  isUnenforcedEmptyTrustRoot,
   verifyCliManifest,
 } from './signature';
 
@@ -82,12 +85,19 @@ interface ParsedVersion {
   prerelease: string | undefined;
 }
 
+const SEMVER_PATTERN =
+  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+
 function parseVersion(value: string): ParsedVersion | undefined {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(value.trim());
+  const match = SEMVER_PATTERN.exec(value.trim());
   if (!match) return undefined;
   const numbers = [match[1], match[2], match[3]].map((part) => Number(part));
-  if (numbers.some((part) => !Number.isFinite(part))) return undefined;
-  return { numbers, prerelease: match[4] };
+  if (numbers.some((part) => !Number.isSafeInteger(part))) return undefined;
+  const prerelease = match[4];
+  if (prerelease?.split('.').some((part) => /^0\d+$/.test(part))) {
+    return undefined;
+  }
+  return { numbers, prerelease };
 }
 
 /**
@@ -236,7 +246,12 @@ export interface CliUpdateApplyConfig {
    * it downloads anything.
    */
   manifest?: CliBuildManifest;
-  /** Keys this build trusts. With `manifest`, the pair is checked before the fetch. */
+  /**
+   * Keys this build trusts. When `trust.keys` is non-empty, the trust root is validated with
+   * {@link CliTrustRootSchema}, frozen, and the manifest signature plus every signed asset field
+   * (`sha256`, `size`, `compression`, `platform`, `arch`) are verified before the fetch. An
+   * explicit empty `{ keys: {} }` retains the documented `'unenforced'` behaviour (ADR 0193).
+   */
   trust?: CliTrustRoot;
   /**
    * Keep the bytes being replaced, here, so there is something to go back to.
@@ -293,28 +308,41 @@ export async function applyCliUpdate(config: CliUpdateApplyConfig): Promise<Appl
   assertTimerMs('[stitchkit] update: timeoutMs', config.timeoutMs);
   assertTimerMs('[stitchkit] update: idleTimeoutMs', config.idleTimeoutMs);
   assertTimerMs('[stitchkit] update: verifyTimeoutMs', config.verifyTimeoutMs);
-  if (config.trust) {
+  if (config.trust !== undefined && !isUnenforcedEmptyTrustRoot(config.trust)) {
     // Before the fetch, deliberately. A signature checked after the download is
     // a signature checked after the bytes were already on the machine, and the
     // refusal it produces is a cleanup problem rather than a refusal.
+    const parsedTrust = CliTrustRootSchema.safeParse(config.trust);
+    if (!parsedTrust.success) {
+      throw new Error(
+        '[stitchkit] update: refusing to install — trust root must contain valid Ed25519 keys',
+        { cause: parsedTrust.error },
+      );
+    }
     if (!config.manifest) {
       throw new Error(
         '[stitchkit] update: a trust root needs the manifest the asset came from',
       );
     }
-    const verdict = verifyCliManifest(
-      config.manifest,
-      config.manifest.signature,
-      config.trust,
-    );
-    if (!cliSignatureAccepted(verdict)) {
+    const trust = freezeTrustRoot(parsedTrust.data);
+    const verdict = verifyCliManifest(config.manifest, config.manifest.signature, trust);
+    if (verdict !== 'valid') {
       throw new Error(
         `[stitchkit] update: refusing to install — manifest signature ${verdict}`,
       );
     }
-    if (!config.manifest.assets.some((asset) => asset.sha256 === config.asset.sha256)) {
-      // The signature covers the manifest's assets. An asset that is not one of
-      // them is outside everything that was proven, however well-formed it looks.
+    if (
+      !config.manifest.assets.some(
+        (asset) =>
+          asset.sha256 === config.asset.sha256 &&
+          asset.size === config.asset.size &&
+          asset.compression === config.asset.compression &&
+          asset.platform === config.asset.platform &&
+          asset.arch === config.asset.arch,
+      )
+    ) {
+      // The signature covers the manifest's assets (target, compression, size, digest).
+      // An asset whose signed fields disagree is outside everything that was proven.
       throw new Error('[stitchkit] update: the asset is not one the signed manifest names');
     }
   }

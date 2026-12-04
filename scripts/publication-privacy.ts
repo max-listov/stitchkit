@@ -1,8 +1,25 @@
-import { lstat, readdir, readFile, readlink, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { inspectPublicDocument } from './public-docs-hygiene';
+import {
+  isPublicationTextPath,
+  type PublicationScope,
+  type PublicationSource,
+  publicationScopeOf,
+  trackedPublicationBlobs,
+  trackedPublicationFiles,
+  trackedPublicationText,
+} from './publication-privacy-sources';
 
-export type PublicationScope = 'working-tree' | 'tracked' | 'packed';
+export {
+  isPublicationTextPath,
+  type PublicationScope,
+  type PublicationSource,
+  publicationScopeOf,
+  trackedPublicationBlobs,
+  trackedPublicationFiles,
+  trackedPublicationText,
+};
 
 export interface PublicationPrivacyFinding {
   file: string;
@@ -63,13 +80,6 @@ export const DEFAULT_PUBLICATION_CONVENTIONS: PublicationPrivacyConventions = {
   credentialPairs: ['example-user:example-password'],
   packageName: 'example-package',
 };
-
-const TEXT_FILE =
-  /\.(?:cjs|css|grit|html|js|json|jsonc|jsonl|md|mjs|ndjson|sh|ts|tsx|txt|ya?ml)$/i;
-
-export function isPublicationTextPath(file: string): boolean {
-  return TEXT_FILE.test(file) || /(?:^|\/)LICENSE(?:\.[a-z0-9]+)?$/i.test(file);
-}
 
 function literal(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -157,93 +167,6 @@ async function filesBelow(root: string): Promise<string[]> {
     else throw new Error(`Publication surface contains an unsupported entry: ${target}`);
   }
   return files;
-}
-
-/**
- * The files git actually carries, which is the only set that cannot be taken
- * back.
- *
- * The working tree answers whether a leak is about to be written and is the
- * cheapest place to catch one; the packed artifact answers whether a leak
- * ships. Neither answers whether one is already in history, and history is
- * what a commit makes permanent — for a repository whose objects are already
- * elsewhere, that is physics rather than policy.
- */
-export async function trackedPublicationFiles(
-  root: string,
-  paths: readonly string[],
-  source: PublicationSource = 'index',
-): Promise<string[]> {
-  const listed = await gitListedFiles(root, paths, source);
-  if (source === 'index') return listed;
-  return (await worktreeEntries(root, listed)).map((entry) => entry.file);
-}
-
-async function gitListedFiles(
-  root: string,
-  paths: readonly string[],
-  source: PublicationSource,
-): Promise<string[]> {
-  // The working tree is what the next `git add --all` would carry: the index,
-  // plus files nobody staged yet, minus what `.gitignore` keeps out.
-  const listing =
-    source === 'index' ? [] : ['--cached', '--others', '--exclude-standard', '--deduplicate'];
-  const child = Bun.spawn(['git', '-C', root, 'ls-files', '-z', ...listing, '--', ...paths], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    stdin: 'ignore',
-  });
-  const [exitCode, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  if (exitCode !== 0) throw new Error(`Tracked publication surface unreadable: ${stderr}`);
-  return stdout.split('\0').filter((entry) => entry.length > 0);
-}
-
-/**
- * The listed paths that are in the working tree as git would store them: a file, a symlink,
- * or a directory (a submodule). The index still lists a file deleted but not yet staged, or
- * one whose directory became a file; neither is there for `git add --all` to carry. A FIFO or
- * a socket is not something git stores, and reading one would block or fail.
- */
-async function worktreeEntries(
-  root: string,
-  listed: readonly string[],
-): Promise<{ file: string; kind: 'file' | 'symlink' | 'directory' }[]> {
-  const entries = await Promise.all(
-    listed.map(async (file) => {
-      const stats = await lstat(path.join(root, file)).catch(
-        (error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
-          throw error;
-        },
-      );
-      if (stats?.isSymbolicLink()) return { file, kind: 'symlink' as const };
-      if (stats?.isFile()) return { file, kind: 'file' as const };
-      if (stats?.isDirectory()) return { file, kind: 'directory' as const };
-      return undefined;
-    }),
-  );
-  return entries.filter((entry) => entry !== undefined);
-}
-
-/**
- * Where the scanned text comes from.
- *
- * `index` is what the next commit carries, and it is the pre-push answer (see
- * `trackedPublicationBlobs`). `worktree` is what the next `git add --all` would
- * carry — the same set `worktreeTreeHash` keys the verify memo on — so `verify`
- * reads it: a scan of the index there was green for a leak written but not yet
- * staged, and the push that followed refused it. Ignored files stay out, so
- * scratch kept out of git never reddens the gate.
- */
-export type PublicationSource = 'index' | 'worktree';
-
-/** The scope a finding from `source` is reported in. */
-export function publicationScopeOf(source: PublicationSource = 'index'): PublicationScope {
-  return source === 'worktree' ? 'working-tree' : 'tracked';
 }
 
 /**
@@ -340,135 +263,6 @@ export const STITCHKIT_CONVENTIONS: PublicationPrivacyConventions = {
   // deriving it is the point: writing it out here would publish it.
   packageName: 'stitchkit',
 };
-
-/**
- * What git actually carries for one path, read from the index rather than the
- * working tree.
- *
- * `trackedPublicationFiles` names the paths git carries, but reading those
- * paths off disk answers a different question: an uncommitted edit, a staged
- * rename or a file deleted from the working tree all make the working tree
- * disagree with what a clone would receive. The tracked scope exists precisely
- * because history is the part that cannot be taken back, so it has to read
- * history's copy.
- */
-export async function trackedPublicationText(root: string, file: string): Promise<string> {
-  const child = Bun.spawn(['git', '-C', root, 'show', `:${file}`], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    stdin: 'ignore',
-  });
-  const [exitCode, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  if (exitCode !== 0) throw new Error(`Tracked content unreadable for ${file}: ${stderr}`);
-  return stdout;
-}
-
-/**
- * Every tracked text blob, read in one `git cat-file --batch` pass.
- *
- * One process, not one per file: a per-file `git show` over a repository this
- * size is a thousand spawns and turns a gate meant to run on every check into
- * one that times out.
- *
- * By default the content comes from the INDEX, which is what the next commit will
- * carry — not from `HEAD`. Reading `HEAD` looks correct and is a hole: a leak
- * that is staged is already green, and the gate reports it one run later, after
- * the commit that made it permanent. On CI the index equals `HEAD`, so one
- * implementation answers both "is a leak about to become history" and "does
- * history already carry one". `source: 'worktree'` reads what the next
- * `git add --all` would carry instead (`PublicationSource`): unstaged edits and
- * new files, never ignored scratch.
- */
-export async function trackedPublicationBlobs(
-  root: string,
-  source: PublicationSource = 'index',
-): Promise<{ file: string; contents: string }[]> {
-  if (source === 'worktree') return worktreePublicationBlobs(root);
-  const listing = Bun.spawn(['git', '-C', root, 'ls-files', '-s', '-z'], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    stdin: 'ignore',
-  });
-  const [listExit, listOut, listErr] = await Promise.all([
-    listing.exited,
-    new Response(listing.stdout).text(),
-    new Response(listing.stderr).text(),
-  ]);
-  if (listExit !== 0) throw new Error(`Tracked index unreadable: ${listErr}`);
-
-  const wanted: { sha: string; file: string }[] = [];
-  for (const entry of listOut.split('\0')) {
-    // `<mode> <sha> <stage>\t<path>`; mode 160000 is a submodule, which carries
-    // no text of ours, and a stage above 0 is an unresolved merge conflict.
-    const match = /^(\d+) ([0-9a-f]+) 0\t(.*)$/.exec(entry);
-    if (match?.[1] === '160000') continue;
-    if (match?.[2] === undefined || match[3] === undefined) continue;
-    if (isPublicationTextPath(match[3])) wanted.push({ sha: match[2], file: match[3] });
-  }
-  if (wanted.length === 0) return [];
-
-  const batch = Bun.spawn(['git', '-C', root, 'cat-file', '--batch'], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    stdin: 'pipe',
-  });
-  // Drain stdout and stderr concurrently with stdin writes so large blob lists never deadlock the pipe.
-  const stdoutPromise = new Response(batch.stdout).arrayBuffer();
-  const stderrPromise = new Response(batch.stderr).text();
-  batch.stdin.write(`${wanted.map((entry) => entry.sha).join('\n')}\n`);
-  await batch.stdin.end();
-  const [batchExit, buffer] = await Promise.all([batch.exited, stdoutPromise, stderrPromise]);
-  const raw = new Uint8Array(buffer);
-  if (batchExit !== 0) throw new Error('Tracked blobs unreadable');
-
-  const decoder = new TextDecoder();
-  const blobs: { file: string; contents: string }[] = [];
-  let offset = 0;
-  for (const entry of wanted) {
-    // Each record is `<sha> blob <size>\n<size bytes>\n`; the size is bytes, so
-    // the payload is sliced before decoding rather than after.
-    const newline = raw.indexOf(0x0a, offset);
-    if (newline === -1) throw new Error(`Truncated cat-file output at ${entry.file}`);
-    const header = decoder.decode(raw.subarray(offset, newline));
-    const size = Number(header.split(' ')[2]);
-    if (!Number.isSafeInteger(size)) throw new Error(`Unreadable blob header: ${header}`);
-    const start = newline + 1;
-    blobs.push({
-      file: entry.file,
-      contents: decoder.decode(raw.subarray(start, start + size)),
-    });
-    offset = start + size + 1;
-  }
-  return blobs;
-}
-
-/**
- * Every working-tree text file as git would store it: a symlink is its target path, and
- * what `worktreeEntries` leaves out (a deleted file, a submodule, a FIFO) is not read.
- */
-async function worktreePublicationBlobs(
-  root: string,
-): Promise<{ file: string; contents: string }[]> {
-  const entries = await worktreeEntries(root, await gitListedFiles(root, [], 'worktree'));
-  return Promise.all(
-    entries
-      .filter((entry) => entry.kind !== 'directory' && isPublicationTextPath(entry.file))
-      .map(async (entry) => {
-        const absolute = path.join(root, entry.file);
-        return {
-          file: entry.file,
-          contents:
-            entry.kind === 'symlink'
-              ? await readlink(absolute)
-              : await readFile(absolute, 'utf8'),
-        };
-      }),
-  );
-}
 
 /** Every finding in what git carries, with the exemptions this repository grants. */
 export async function inspectTrackedPublication(input: {

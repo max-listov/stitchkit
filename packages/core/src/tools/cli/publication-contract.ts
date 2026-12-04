@@ -7,7 +7,13 @@ import {
   type CliBuildTarget,
   CliBuildTargetSchema,
 } from './manifest';
-import type { CliSigningKey, CliTrustRoot } from './signature';
+import {
+  type CliSigningKey,
+  type CliTrustRoot,
+  CliTrustRootSchema,
+  freezeTrustRoot,
+  isUnsafeTrustKeyId,
+} from './signature';
 
 const positive = z.int().positive().max(Number.MAX_SAFE_INTEGER);
 const timer = positive.max(MAX_TIMER_MS);
@@ -99,7 +105,44 @@ export type CliPublicationOptions = Omit<z.input<typeof dataSchema>, 'limits' | 
   signing?: { keyId: string; privateKey: CliSigningKey };
   trust?: CliTrustRoot;
 };
-export type PublicationData = z.infer<typeof dataSchema>;
+export interface PublicationSigningSnapshot {
+  readonly keyId: string;
+  readonly privateKey: CliSigningKey;
+}
+
+export type PublicationData = z.infer<typeof dataSchema> & {
+  readonly trust?: CliTrustRoot;
+  readonly signing?: PublicationSigningSnapshot;
+};
+
+function snapshotSigning(
+  signing: CliPublicationOptions['signing'],
+): PublicationSigningSnapshot | undefined {
+  if (signing === undefined) return undefined;
+  if (typeof signing !== 'object' || signing === null) {
+    throw new TypeError('CLI publication signing must be an object with keyId and privateKey');
+  }
+  if (
+    typeof signing.keyId !== 'string' ||
+    signing.keyId.length === 0 ||
+    signing.keyId !== signing.keyId.trim() ||
+    isUnsafeTrustKeyId(signing.keyId)
+  ) {
+    throw new TypeError(
+      'CLI publication signing.keyId must be a non-empty trimmed safe string',
+    );
+  }
+  const privateKey =
+    typeof signing.privateKey === 'string'
+      ? signing.privateKey
+      : signing.privateKey instanceof Uint8Array
+        ? new Uint8Array(signing.privateKey)
+        : undefined;
+  if (privateKey === undefined) {
+    throw new TypeError('CLI publication signing.privateKey must be a string or Uint8Array');
+  }
+  return Object.freeze({ keyId: signing.keyId, privateKey });
+}
 
 export function publicationData(options: CliPublicationOptions): PublicationData {
   const data = dataSchema.parse(options);
@@ -114,7 +157,16 @@ export function publicationData(options: CliPublicationOptions): PublicationData
     throw new TypeError('CLI publication targets must be unique');
   if (typeof options.admit !== 'function' || typeof options.build !== 'function')
     throw new TypeError('CLI publication needs build and admit callbacks');
-  return data;
+  const trust =
+    options.trust !== undefined
+      ? freezeTrustRoot(CliTrustRootSchema.parse(options.trust))
+      : undefined;
+  const signing = snapshotSigning(options.signing);
+  return {
+    ...data,
+    ...(trust !== undefined && { trust }),
+    ...(signing !== undefined && { signing }),
+  };
 }
 
 export function assetFilename(name: string, target: CliBuildTarget): string {

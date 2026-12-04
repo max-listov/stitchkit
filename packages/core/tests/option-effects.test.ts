@@ -248,6 +248,8 @@ const COVERED: Record<string, string> = {
   AnthropicProviderAccess: 'entrypoints/agent-runtime/anthropic.ts',
   AnthropicRequestPolicy: 'entrypoints/agent-runtime/anthropic.ts',
   FromAiSdkModelOptions: 'entrypoints/agent-runtime/ai-sdk.ts',
+  PostgresConnectionConfig: 'entrypoints/postgres.ts',
+  PostgresConnectionOptions: 'entrypoints/postgres.ts',
   AgentModelDriverDecorator: 'entrypoints/agent-runtime.ts',
   AgentStepToolCallBatchDecision: 'entrypoints/agent-runtime.ts',
   ScriptedModelDriverOptions: 'entrypoints/agent-runtime/testing.ts',

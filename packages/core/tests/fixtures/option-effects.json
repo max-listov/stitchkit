@@ -1580,22 +1580,22 @@
       "test": "supports custom channels, installerChannel, basePath, binaryName, and installDir"
     },
     "maxManifestBytes": {
-      "test": "fails closed with uniform 503 when root is undefined, trust is empty, or manifest is missing/unsigned/tampered/oversized/wrong-name"
+      "test": "separates unpublished 503 for missing channel from unavailable 503 for unconfigured root, empty trust, or invalid/untrusted manifest"
     },
     "name": {
-      "test": "fails closed with uniform 503 when root is undefined, trust is empty, or manifest is missing/unsigned/tampered/oversized/wrong-name"
+      "test": "separates unpublished 503 for missing channel from unavailable 503 for unconfigured root, empty trust, or invalid/untrusted manifest"
     },
     "onUnavailable": {
       "test": "blocks symlink escapes, unlisted assets, bad path segments, and isolates throwing onUnavailable"
     },
     "root": {
-      "test": "fails closed with uniform 503 when root is undefined, trust is empty, or manifest is missing/unsigned/tampered/oversized/wrong-name"
+      "test": "separates unpublished 503 for missing channel from unavailable 503 for unconfigured root, empty trust, or invalid/untrusted manifest"
     },
     "serviceName": {
       "test": "serves verified channel manifest, immutable versioned manifest, streamed asset, and install.sh"
     },
     "trust": {
-      "test": "fails closed with uniform 503 when root is undefined, trust is empty, or manifest is missing/unsigned/tampered/oversized/wrong-name"
+      "test": "separates unpublished 503 for missing channel from unavailable 503 for unconfigured root, empty trust, or invalid/untrusted manifest"
     }
   },
   "CliInvocationScanOptions": {
@@ -5804,6 +5804,25 @@
     },
     "timeoutMs": {
       "test": "bounds calls by the client timeoutMs and maxErrorBytes"
+    }
+  },
+  "PostgresConnectionConfig": {
+    "connectionString": {
+      "test": "strips options query segments surgically without rewriting unrelated parameters, Unix sockets, or percent-encoded credentials"
+    },
+    "options": {
+      "test": "builds default TimeZone=UTC config from string or plain object and preserves extra pool fields"
+    }
+  },
+  "PostgresConnectionOptions": {
+    "parameters": {
+      "test": "applies timeZone, searchPath, and parameters in order and rejects injection or reserved option names"
+    },
+    "searchPath": {
+      "test": "applies timeZone, searchPath, and parameters in order and rejects injection or reserved option names"
+    },
+    "timeZone": {
+      "test": "applies timeZone, searchPath, and parameters in order and rejects injection or reserved option names"
     }
   }
 }

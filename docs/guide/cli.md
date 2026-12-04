@@ -1101,7 +1101,7 @@ exists to distrust.
 `publishCli` is an opt-in publisher for a local application-owned distribution
 directory. It commits every target and its version manifest before atomically
 replacing the public `manifest.json`. It ships from its own evolving entrypoint,
-`stitchkit/cli/publish`: release infrastructure follows how distributions are
+`stitchkit/cli/publish`: artifact publication and HTTP serving infrastructure follows how distributions are
 published, so it is not held to the stable promise of `stitchkit/cli`
 ([ADR 0245](../decisions/0245-cli-publication-is-an-evolving-leaf.md)). The
 manifest, signatures, installer and updater it writes for stay in
@@ -1179,9 +1179,11 @@ be checked. A failure after public-pointer rename may already have published;
 `AtomicFilePublicationError.published` remains available when the atomic writer
 reports that boundary. Read the durable manifest and retry the admitted same
 identity to recover; an error does not promise rollback. Optional `signing` and
-`trust` reuse the Ed25519 contract below. The generated shell installer checks
-raw digest and size; the updater checks manifest authorship when given a trust
-root.
+`trust` reuse the Ed25519 contract below; when `trust` is passed, `publishCli`
+validates it eagerly with `CliTrustRootSchema` (requiring at least one valid Ed25519
+public key) and requires a `'valid'` manifest signature fail-closed. The generated shell
+installer checks raw digest and size; the updater checks manifest authorship when given a
+trust root.
 
 ### Versioning from shipping inputs and verifying clean source
 
@@ -1257,14 +1259,32 @@ Each configured channel mounts `${basePath}/channels/<channel>/manifest.json`
 descriptor-streamed binary listed in the signed manifest with `Content-Length`
 and `Content-Disposition`). `${basePath}/install.sh` renders `renderCliInstaller`
 from the verified `installerChannel` manifest (`no-store`). Every read checks
-canonical directory containment (`realpath` + `isWithinDir`), opens regular files
-with `O_NOFOLLOW`, parses strict UTF-8 JSON without `__proto__`, verifies
-`manifest.name` and Ed25519 signature strictly (`verifyCliManifest === 'valid'`),
-and streams full asset bodies portably on both Bun and Node without `Bun.file`.
-When `root` is `undefined`, `trust.keys` is empty, or the manifest is missing,
-unsigned, tampered, oversized or has no assets, channel manifest and installer
-routes fail closed with `503 No verified CLI build is published` (`no-store`),
-and exceptions thrown by `onUnavailable` are isolated.
+each directory segment with `lstat` plus canonical containment (`realpath` +
+`isWithinDir`), opens regular files with `O_NOFOLLOW`, parses strict UTF-8 JSON
+without `__proto__`, verifies `manifest.name` and Ed25519 signature strictly
+(`verifyCliManifest === 'valid'`), and streams full asset bodies portably on both
+Bun and Node without `Bun.file`.
+
+Channel manifest and installer routes deliberately separate a genuinely empty
+(not yet published) channel from configuration, path, integrity and signature
+faults:
+
+- When `reason` is `'missing'` (an existing `root` whose channel directory or
+  `manifest.json` has not been published yet), the route responds with the
+  exported contract `CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE` (`503`,
+  `Cache-Control: no-store`, header
+  `x-stitchkit-cli-distribution-state: unpublished`, body
+  `No verified CLI build is published`). External probes and gates identify this
+  state with the synchronous, body-free `isCliDistributionUnpublishedResponse(res)`
+  helper instead of matching prose strings.
+- For every other failure (`unconfigured-root`, missing or non-directory `root`,
+  `empty-trust-root`, `unsafe-path` including dangling or escaping symlinks,
+  `too-large`, `invalid-manifest` including empty `assets` on `install.sh`,
+  `identity-mismatch`, `untrusted-signature`, or `io-error`), the route fails
+  closed with a distinct `503` carrying
+  `x-stitchkit-cli-distribution-state: unavailable` (`CLI distribution is
+  unavailable`), for which `isCliDistributionUnpublishedResponse(res)` always
+  returns `false`. Exceptions thrown by `onUnavailable` are isolated.
 
 ### Proving who built it — signing the manifest
 

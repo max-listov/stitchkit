@@ -14,8 +14,10 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { type CliTrustRoot, signCliManifest } from '../src/entrypoints/cli';
 import {
+  CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE,
   type CliDistributionUnavailableEvent,
   createCliDistributionRoutes,
+  isCliDistributionUnpublishedResponse,
   publishCli,
 } from '../src/entrypoints/cli/publish';
 import { createHandler } from '../src/entrypoints/handler';
@@ -207,12 +209,42 @@ describe('createCliDistributionRoutes', () => {
     );
   });
 
-  test('fails closed with uniform 503 when root is undefined, trust is empty, or manifest is missing/unsigned/tampered/oversized/wrong-name', async () => {
+  test('separates unpublished 503 for missing channel from unavailable 503 for unconfigured root, empty trust, or invalid/untrusted manifest', async () => {
     const root = makeTempDir('stitchkit-cli-fail-');
     const { trust, signing } = makeSigningPair();
     const events: CliDistributionUnavailableEvent[] = [];
 
-    // 1. Unconfigured root
+    expect(Object.isFrozen(CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE)).toBe(true);
+    expect(CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE).toEqual({
+      status: 503,
+      header: 'x-stitchkit-cli-distribution-state',
+      headerValue: 'unpublished',
+      body: 'No verified CLI build is published',
+    });
+
+    const assertUnavailableFault = async (res: Response) => {
+      expect(res.status).toBe(503);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get(CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.header)).toBe(
+        'unavailable',
+      );
+      expect(isCliDistributionUnpublishedResponse(res)).toBe(false);
+      expect(res.bodyUsed).toBe(false);
+      expect(await res.text()).toBe('CLI distribution is unavailable');
+    };
+
+    const assertUnpublishedEmpty = async (res: Response) => {
+      expect(res.status).toBe(CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.status);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get(CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.header)).toBe(
+        CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.headerValue,
+      );
+      expect(isCliDistributionUnpublishedResponse(res)).toBe(true);
+      expect(res.bodyUsed).toBe(false);
+      expect(await res.text()).toBe(CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.body);
+    };
+
+    // 1. Unconfigured root -> unavailable (never unpublished)
     const unconfigured = createHandler({
       rawRoutes: createCliDistributionRoutes({
         root: undefined,
@@ -227,10 +259,7 @@ describe('createCliDistributionRoutes', () => {
       'https://example.test/cli/channels/stable/1.0.0/manifest.json',
       'https://example.test/cli/channels/stable/1.0.0/demo-cli-linux-x64.gz',
     ]) {
-      const res = await unconfigured(new Request(url));
-      expect(res.status).toBe(503);
-      expect(res.headers.get('cache-control')).toBe('no-store');
-      expect(await res.text()).toBe('No verified CLI build is published');
+      await assertUnavailableFault(await unconfigured(new Request(url)));
     }
     expect(events.map((e) => e.reason)).toEqual([
       'unconfigured-root',
@@ -239,25 +268,66 @@ describe('createCliDistributionRoutes', () => {
       'unconfigured-root',
     ]);
 
-    // 2. Empty trust root fails closed even when valid signed manifest exists on disk
-    await publishSignedChannel(root, 'stable', { signing, trust });
+    // 1b. Non-existent config.root directory is io-error (unavailable), never missing (unpublished)
     events.length = 0;
-    const emptyTrust = createHandler({
+    const missingRoot = createHandler({
       rawRoutes: createCliDistributionRoutes({
-        root,
+        root: join(root, 'does-not-exist'),
         name: 'demo-cli',
-        trust: { keys: {} },
+        trust,
         onUnavailable: (event) => events.push(event),
       }),
     });
-    const emptyTrustRes = await emptyTrust(
-      new Request('https://example.test/cli/channels/stable/manifest.json'),
+    await assertUnavailableFault(
+      await missingRoot(new Request('https://example.test/cli/channels/stable/manifest.json')),
     );
-    expect(emptyTrustRes.status).toBe(503);
-    expect(await emptyTrustRes.text()).toBe('No verified CLI build is published');
-    expect(events[0]?.reason).toBe('empty-trust-root');
+    expect(events[0]?.reason).toBe('io-error');
 
-    // 3. Wrong expected name
+    // 1c. Existing empty root (before channels/ exists) IS genuinely unpublished (missing)
+    events.length = 0;
+    const freshLive = createHandler({
+      rawRoutes: createCliDistributionRoutes({
+        root,
+        name: 'demo-cli',
+        trust,
+        onUnavailable: (event) => events.push(event),
+      }),
+    });
+    await assertUnpublishedEmpty(
+      await freshLive(new Request('https://example.test/cli/channels/stable/manifest.json')),
+    );
+    expect(events.at(-1)?.reason).toBe('missing');
+    await assertUnpublishedEmpty(
+      await freshLive(new Request('https://example.test/cli/install.sh')),
+    );
+    expect(events.at(-1)?.reason).toBe('missing');
+
+    // 2. Empty or blank trust root fails closed with unavailable even when valid signed manifest exists on disk
+    await publishSignedChannel(root, 'stable', { signing, trust });
+    const invalidTrusts: ReadonlyArray<{ keys: Record<string, string> }> = [
+      { keys: {} },
+      { keys: { release: '   ' } },
+      { keys: { ' release ': trust.keys.release ?? '' } },
+    ];
+    for (const badTrust of invalidTrusts) {
+      events.length = 0;
+      const emptyTrust = createHandler({
+        rawRoutes: createCliDistributionRoutes({
+          root,
+          name: 'demo-cli',
+          trust: badTrust,
+          onUnavailable: (event) => events.push(event),
+        }),
+      });
+      await assertUnavailableFault(
+        await emptyTrust(
+          new Request('https://example.test/cli/channels/stable/manifest.json'),
+        ),
+      );
+      expect(events[0]?.reason).toBe('empty-trust-root');
+    }
+
+    // 3. Wrong expected name -> unavailable
     events.length = 0;
     const wrongName = createHandler({
       rawRoutes: createCliDistributionRoutes({
@@ -267,13 +337,12 @@ describe('createCliDistributionRoutes', () => {
         onUnavailable: (event) => events.push(event),
       }),
     });
-    expect(
-      (await wrongName(new Request('https://example.test/cli/channels/stable/manifest.json')))
-        .status,
-    ).toBe(503);
+    await assertUnavailableFault(
+      await wrongName(new Request('https://example.test/cli/channels/stable/manifest.json')),
+    );
     expect(events[0]?.reason).toBe('identity-mismatch');
 
-    // 4. maxManifestBytes exceeded
+    // 4. maxManifestBytes exceeded -> unavailable
     events.length = 0;
     const tinyLimit = createHandler({
       rawRoutes: createCliDistributionRoutes({
@@ -284,13 +353,12 @@ describe('createCliDistributionRoutes', () => {
         onUnavailable: (event) => events.push(event),
       }),
     });
-    expect(
-      (await tinyLimit(new Request('https://example.test/cli/channels/stable/manifest.json')))
-        .status,
-    ).toBe(503);
+    await assertUnavailableFault(
+      await tinyLimit(new Request('https://example.test/cli/channels/stable/manifest.json')),
+    );
     expect(events[0]?.reason).toBe('too-large');
 
-    // 5. Missing channel manifest, tampered signature, unsigned manifest, and empty-assets manifest
+    // 5. Missing beta channel is unpublished; tampered/unsigned/empty-assets manifests are unavailable
     events.length = 0;
     const live = createHandler({
       rawRoutes: createCliDistributionRoutes({
@@ -300,43 +368,66 @@ describe('createCliDistributionRoutes', () => {
         onUnavailable: (event) => events.push(event),
       }),
     });
-    expect(
-      (await live(new Request('https://example.test/cli/channels/beta/manifest.json'))).status,
-    ).toBe(503);
+    await assertUnpublishedEmpty(
+      await live(new Request('https://example.test/cli/channels/beta/manifest.json')),
+    );
     expect(events.at(-1)?.reason).toBe('missing');
 
-    // Tamper signature in stable manifest
+    // Tamper signature in stable manifest -> unavailable
     const manifestPath = join(root, 'channels', 'stable', 'manifest.json');
     const parsed = JSON.parse(readFileSync(manifestPath, 'utf8'));
     writeFileSync(manifestPath, JSON.stringify({ ...parsed, commit: 'b'.repeat(40) }));
-    expect(
-      (await live(new Request('https://example.test/cli/channels/stable/manifest.json')))
-        .status,
-    ).toBe(503);
+    await assertUnavailableFault(
+      await live(new Request('https://example.test/cli/channels/stable/manifest.json')),
+    );
     expect(events.at(-1)?.reason).toBe('untrusted-signature');
     expect(events.at(-1)?.verdict).toBe('invalid');
+    await assertUnavailableFault(
+      await live(new Request('https://example.test/cli/install.sh')),
+    );
+    expect(events.at(-1)?.reason).toBe('untrusted-signature');
 
-    // Remove signature completely
+    // Remove signature completely -> unavailable
     const { signature: _dropped, ...unsigned } = parsed;
     writeFileSync(manifestPath, JSON.stringify(unsigned));
-    expect(
-      (await live(new Request('https://example.test/cli/channels/stable/manifest.json')))
-        .status,
-    ).toBe(503);
+    await assertUnavailableFault(
+      await live(new Request('https://example.test/cli/channels/stable/manifest.json')),
+    );
     expect(events.at(-1)?.reason).toBe('untrusted-signature');
     expect(events.at(-1)?.verdict).toBe('missing');
 
-    // Signed manifest with empty assets refuses install.sh with 503 instead of 500
+    // Signed manifest with empty assets refuses install.sh with unavailable 503 (never unpublished)
     const emptyAssetsBody = { ...unsigned, assets: [] };
     const signedEmpty = {
       ...emptyAssetsBody,
       signature: signCliManifest(emptyAssetsBody, signing),
     };
     writeFileSync(manifestPath, JSON.stringify(signedEmpty));
-    const emptyInstallerRes = await live(new Request('https://example.test/cli/install.sh'));
-    expect(emptyInstallerRes.status).toBe(503);
-    expect(await emptyInstallerRes.text()).toBe('No verified CLI build is published');
+    await assertUnavailableFault(
+      await live(new Request('https://example.test/cli/install.sh')),
+    );
     expect(events.at(-1)?.reason).toBe('invalid-manifest');
+
+    // Predicate negative controls (generic proxy 503, wrong status, unavailable state, case-insensitive header)
+    expect(
+      isCliDistributionUnpublishedResponse(
+        new Response('No verified CLI build is published', { status: 503 }),
+      ),
+    ).toBe(false);
+    expect(
+      isCliDistributionUnpublishedResponse(
+        new Response('ok', {
+          status: 200,
+          headers: { [CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.header]: 'unpublished' },
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      isCliDistributionUnpublishedResponse({
+        status: 503,
+        headers: new Headers({ 'X-StitchKit-Cli-Distribution-State': '  UNPUBLISHED ' }),
+      }),
+    ).toBe(true);
   });
 
   test('blocks symlink escapes, unlisted assets, bad path segments, and isolates throwing onUnavailable', async () => {
@@ -498,16 +589,121 @@ describe('createCliDistributionRoutes', () => {
     ).toBe(503);
     expect(events.at(-1)?.reason).toBe('invalid-manifest');
 
-    // Leaf symlink manifest.json -> unsafe-path (O_NOFOLLOW)
+    // Leaf symlink manifest.json -> unsafe-path (O_NOFOLLOW) and unavailable 503
     const outsideManifest = join(outside, 'manifest.json');
     writeFileSync(outsideManifest, backupManifest);
     rmSync(channelManifestPath);
     symlinkSync(outsideManifest, channelManifestPath);
-    expect(
-      (await handler(new Request('https://example.test/cli/channels/stable/manifest.json')))
-        .status,
-    ).toBe(503);
+    const leafLinkRes = await handler(
+      new Request('https://example.test/cli/channels/stable/manifest.json'),
+    );
+    expect(leafLinkRes.status).toBe(503);
+    expect(isCliDistributionUnpublishedResponse(leafLinkRes)).toBe(false);
     expect(events.at(-1)?.reason).toBe('unsafe-path');
+
+    // Dangling channel symlink and dangling leaf manifest symlink -> unsafe-path (never missing/unpublished)
+    rmSync(join(root, 'channels', 'beta'));
+    symlinkSync(join(outside, 'no-such-dir'), join(root, 'channels', 'beta'));
+    const danglingChannelRes = await handler(
+      new Request('https://example.test/cli/channels/beta/manifest.json'),
+    );
+    expect(danglingChannelRes.status).toBe(503);
+    expect(isCliDistributionUnpublishedResponse(danglingChannelRes)).toBe(false);
+    expect(events.at(-1)?.reason).toBe('unsafe-path');
+
+    rmSync(channelManifestPath);
+    symlinkSync(join(outside, 'no-such-manifest.json'), channelManifestPath);
+    const danglingLeafRes = await handler(
+      new Request('https://example.test/cli/channels/stable/manifest.json'),
+    );
+    expect(danglingLeafRes.status).toBe(503);
+    expect(isCliDistributionUnpublishedResponse(danglingLeafRes)).toBe(false);
+    expect(events.at(-1)?.reason).toBe('unsafe-path');
+
+    // Dangling root symlink and regular-file root -> unsafe-path (never missing/unpublished)
+    const danglingRoot = join(outside, 'dangling-root');
+    symlinkSync(join(outside, 'no-such-root'), danglingRoot);
+    const danglingRootHandler = createHandler({
+      rawRoutes: createCliDistributionRoutes({
+        root: danglingRoot,
+        name: 'demo-cli',
+        trust,
+        onUnavailable: (event) => events.push(event),
+      }),
+    });
+    const danglingRootRes = await danglingRootHandler(
+      new Request('https://example.test/cli/channels/stable/manifest.json'),
+    );
+    expect(danglingRootRes.status).toBe(503);
+    expect(isCliDistributionUnpublishedResponse(danglingRootRes)).toBe(false);
+    expect(events.at(-1)?.reason).toBe('unsafe-path');
+
+    const fileRoot = join(outside, 'file-root');
+    writeFileSync(fileRoot, 'not-a-dir');
+    const fileRootHandler = createHandler({
+      rawRoutes: createCliDistributionRoutes({
+        root: fileRoot,
+        name: 'demo-cli',
+        trust,
+        onUnavailable: (event) => events.push(event),
+      }),
+    });
+    const fileRootRes = await fileRootHandler(
+      new Request('https://example.test/cli/channels/stable/manifest.json'),
+    );
+    expect(fileRootRes.status).toBe(503);
+    expect(isCliDistributionUnpublishedResponse(fileRootRes)).toBe(false);
+    expect(events.at(-1)?.reason).toBe('unsafe-path');
+
+    // Malformed or non-Ed25519 trust key on an empty channel must fail closed as unavailable (never unpublished).
+    const emptyRoot = makeTempDir('stitchkit-cli-bad-trust-empty-');
+    const ecPem = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+      .publicKey.export({ format: 'pem', type: 'spki' })
+      .toString();
+    for (const badMaterial of ['not-a-valid-key', ecPem]) {
+      const badTrustHandler = createHandler({
+        rawRoutes: createCliDistributionRoutes({
+          root: emptyRoot,
+          name: 'demo-cli',
+          trust: { keys: { 'release-2026': badMaterial } },
+          onUnavailable: (event) => events.push(event),
+        }),
+      });
+      const res = await badTrustHandler(
+        new Request('https://example.test/cli/channels/stable/manifest.json'),
+      );
+      expect(res.status).toBe(503);
+      expect(isCliDistributionUnpublishedResponse(res)).toBe(false);
+      expect(res.headers.get(CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.header)).toBe(
+        'unavailable',
+      );
+      expect(events.at(-1)?.reason).toBe('empty-trust-root');
+    }
+
+    // Mutating caller's trust.keys after createCliDistributionRoutes construction cannot alter route verification.
+    const mutableRoot = makeTempDir('stitchkit-cli-freeze-trust-');
+    const mutablePair = makeSigningPair();
+    const mutableKeys: Record<string, string> = { ...mutablePair.trust.keys };
+    const mutableTrust = { keys: mutableKeys };
+    await publishSignedChannel(mutableRoot, 'stable', {
+      version: '1.0.0',
+      payload: new TextEncoder().encode('frozen-trust-payload'),
+      signing: mutablePair.signing,
+      trust: mutablePair.trust,
+    });
+    const frozenHandler = createHandler({
+      rawRoutes: createCliDistributionRoutes({
+        root: mutableRoot,
+        name: 'demo-cli',
+        trust: mutableTrust,
+      }),
+    });
+    delete mutableKeys['release-2026'];
+    mutableKeys.injected = 'not-a-key';
+    const frozenRes = await frozenHandler(
+      new Request('https://example.test/cli/channels/stable/manifest.json'),
+    );
+    expect(frozenRes.status).toBe(200);
   });
 
   test('handles 0-byte asset and early ReadableStream cancellation cleanly', async () => {
@@ -652,10 +848,16 @@ describe('createCliDistributionRoutes', () => {
         channels: ['../bad'],
       }),
     ).toThrow(TypeError);
+    const protoTrust: Record<string, string> = JSON.parse(
+      `{"__proto__":${JSON.stringify(trust.keys.release ?? '')}}`,
+    );
     for (const badInput of [
       { root: undefined, name: 'demo', trust: null },
       { root: undefined, name: 'demo', trust: {} },
       { root: undefined, name: 'demo', trust: { keys: { k: 123 } } },
+      { root: undefined, name: 'demo', trust: { keys: protoTrust } },
+      { root: undefined, name: 'demo', trust: { keys: { constructor: 'k' } } },
+      { root: undefined, name: 'demo', trust: { keys: { prototype: 'k' } } },
       { root: undefined, name: 'demo', trust, onUnavailable: 'not-a-fn' },
     ]) {
       expect(() => Reflect.apply(createCliDistributionRoutes, undefined, [badInput])).toThrow(

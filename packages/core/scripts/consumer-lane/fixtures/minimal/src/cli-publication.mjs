@@ -7,16 +7,20 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   applyCliUpdate,
+  CliTrustRootSchema,
   checkCliUpdate,
+  compareCliVersions,
   renderCliInstaller,
   rollbackCliUpdate,
   verifyCliManifest,
 } from 'stitchkit/cli';
 import {
   assertCleanCliSource,
+  CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE,
   cliShippingInputsChanged,
   createCliDistributionRoutes,
   deriveCliVersionFromShippingInputs,
+  isCliDistributionUnpublishedResponse,
   publishCli,
 } from 'stitchkit/cli/publish';
 import { createHandler } from 'stitchkit/handler';
@@ -329,8 +333,42 @@ try {
   const betaRes = await distHandler(
     new Request('https://example.test/cli/channels/beta/manifest.json'),
   );
-  assert.equal(betaRes.status, 503);
-  assert.equal(await betaRes.text(), 'No verified CLI build is published');
+  assert.equal(betaRes.status, CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.status);
+  assert.equal(isCliDistributionUnpublishedResponse(betaRes), true);
+  assert.equal(betaRes.bodyUsed, false);
+  assert.equal(await betaRes.text(), CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.body);
+
+  const emptyTrustHandler = createHandler({
+    rawRoutes: createCliDistributionRoutes({
+      root: distRoot,
+      name: 'proof-cli',
+      trust: { keys: {} },
+    }),
+  });
+  const faultRes = await emptyTrustHandler(
+    new Request('https://example.test/cli/channels/stable/manifest.json'),
+  );
+  assert.equal(faultRes.status, 503);
+  assert.equal(isCliDistributionUnpublishedResponse(faultRes), false);
+  assert.equal(await faultRes.text(), 'CLI distribution is unavailable');
+
+  assert.equal(CliTrustRootSchema.safeParse(trust).success, true);
+  assert.equal(CliTrustRootSchema.safeParse({ keys: {} }).success, false);
+  await assert.rejects(
+    publishCli({
+      name: 'proof-cli',
+      version: '3.2.2',
+      commit: c2,
+      storageRoot: stableChannelDir,
+      baseUrl: 'https://example.test/cli/channels/stable/',
+      targets: [{ platform: process.platform, arch: process.arch }],
+      trust: { keys: {} },
+      admit: () => undefined,
+      build: () => new Uint8Array([1]),
+    }),
+  );
+  assert.equal(compareCliVersions('1.2.0garbage', '1.2.0'), undefined);
+  assert.equal(compareCliVersions('1.2.0+build.1', '1.2.0'), 0);
 } catch (error) {
   console.error(JSON.stringify({ phase, distribution: server.trace }));
   throw error;

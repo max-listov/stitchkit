@@ -9,7 +9,7 @@
  * and streams binaries directly from an open descriptor without `Bun.file`.
  */
 
-import { realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseJsonBytes, RegularFileError, readRegularFile } from '../../files/regular-file';
 import { BoundedFileReadError, openRegularFile } from '../../internal/bounded-file-read';
@@ -18,11 +18,16 @@ import { isWithinDir } from '../../internal/within-dir';
 import type { RawRoute } from '../../server/types';
 import {
   assetMatchesUrl,
+  CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE,
   type CliDistributionRoutesOptions,
   type CliDistributionUnavailableEvent,
+  DISTRIBUTION_STATE_HEADER,
+  hasUsableTrustKeys,
   type ResolvedDistributionConfig,
   resolveDistributionConfig,
   SAFE_ASSET_SEGMENT,
+  UNAVAILABLE_BODY,
+  UNAVAILABLE_STATE,
 } from './distribution-config';
 import { renderCliInstaller } from './installer';
 import { type CliBuildManifest, CliBuildManifestSchema } from './manifest';
@@ -30,7 +35,6 @@ import { PublicationVersionSchema } from './publication-contract';
 import { type CliSignatureVerdict, verifyCliManifest } from './signature';
 
 const STREAM_CHUNK_BYTES = 64 * 1024;
-const UNAVAILABLE_BODY = 'No verified CLI build is published';
 
 type ManifestLookup =
   | {
@@ -56,11 +60,95 @@ function notifyUnavailable(
   }
 }
 
+function unpublishedResponse(): Response {
+  return new Response(CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.body, {
+    status: CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.status,
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      [CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.header]:
+        CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE.headerValue,
+    },
+  });
+}
+
 function unavailableResponse(): Response {
   return new Response(UNAVAILABLE_BODY, {
     status: 503,
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      [DISTRIBUTION_STATE_HEADER]: UNAVAILABLE_STATE,
+    },
   });
+}
+
+function channelUnavailableResponse(
+  reason: CliDistributionUnavailableEvent['reason'],
+): Response {
+  return reason === 'missing' ? unpublishedResponse() : unavailableResponse();
+}
+
+type ParentLookup =
+  | { readonly ok: true; readonly canonicalParent: string }
+  | {
+      readonly ok: false;
+      readonly reason: 'missing' | 'unsafe-path' | 'io-error';
+      readonly error?: unknown;
+    };
+
+async function resolveDistributionParent(
+  root: string,
+  parts: readonly string[],
+): Promise<ParentLookup> {
+  let canonicalRoot: string;
+  try {
+    canonicalRoot = await realpath(root);
+  } catch (error) {
+    if (errnoOf(error) === 'ENOENT') {
+      try {
+        const rootLink = await lstat(root);
+        if (rootLink.isSymbolicLink()) return { ok: false, reason: 'unsafe-path', error };
+      } catch {
+        // Missing root directory is a configuration/mount fault, never an empty channel.
+      }
+      return { ok: false, reason: 'io-error', error };
+    }
+    return { ok: false, reason: 'io-error', error };
+  }
+  try {
+    const rootStat = await lstat(canonicalRoot);
+    if (!rootStat.isDirectory()) return { ok: false, reason: 'unsafe-path' };
+  } catch (error) {
+    return { ok: false, reason: 'io-error', error };
+  }
+  let currentDir = canonicalRoot;
+  for (const segment of parts) {
+    currentDir = join(currentDir, segment);
+    try {
+      const entryStat = await lstat(currentDir);
+      if (entryStat.isSymbolicLink() || !entryStat.isDirectory()) {
+        return { ok: false, reason: 'unsafe-path' };
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        reason: errnoOf(error) === 'ENOENT' ? 'missing' : 'io-error',
+        error,
+      };
+    }
+  }
+  let canonicalParent: string;
+  try {
+    canonicalParent = await realpath(currentDir);
+  } catch (error) {
+    return { ok: false, reason: errnoOf(error) === 'ENOENT' ? 'missing' : 'io-error', error };
+  }
+  const expectedParent = join(canonicalRoot, ...parts);
+  if (!isWithinDir(canonicalRoot, canonicalParent) || canonicalParent !== expectedParent) {
+    return { ok: false, reason: 'unsafe-path' };
+  }
+  return { ok: true, canonicalParent };
 }
 
 function notFoundResponse(body: string): Response {
@@ -102,21 +190,17 @@ async function readVerifiedManifest(
     return { ok: false, reason };
   };
   if (config.root === undefined) return fail('unconfigured-root');
-  if (Object.keys(config.trust.keys).length === 0) return fail('empty-trust-root');
+  if (!hasUsableTrustKeys(config.trust)) return fail('empty-trust-root');
 
   const parts = ['channels', channel, ...(version !== undefined ? [version] : [])];
-  let canonicalRoot: string;
-  let canonicalParent: string;
-  try {
-    canonicalRoot = await realpath(config.root);
-    canonicalParent = await realpath(join(config.root, ...parts));
-  } catch (error) {
-    return fail(errnoOf(error) === 'ENOENT' ? 'missing' : 'io-error', { error });
+  const parent = await resolveDistributionParent(config.root, parts);
+  if (!parent.ok) {
+    return fail(
+      parent.reason,
+      ...(parent.error !== undefined ? [{ error: parent.error }] : []),
+    );
   }
-  const expectedParent = join(canonicalRoot, ...parts);
-  if (!isWithinDir(canonicalRoot, canonicalParent) || canonicalParent !== expectedParent) {
-    return fail('unsafe-path');
-  }
+  const { canonicalParent } = parent;
   let bytes: Uint8Array;
   try {
     bytes = await readRegularFile(join(canonicalParent, 'manifest.json'), {
@@ -227,7 +311,7 @@ function buildChannelRoutes(config: ResolvedDistributionConfig, channel: string)
       path: `${config.basePath}/channels/${channel}/manifest.json`,
       handler: async () => {
         const current = await readVerifiedManifest(config, 'manifest', channel);
-        if (!current.ok) return unavailableResponse();
+        if (!current.ok) return channelUnavailableResponse(current.reason);
         return new Response(new Uint8Array(current.bytes), {
           status: 200,
           headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -321,8 +405,10 @@ function buildChannelRoutes(config: ResolvedDistributionConfig, channel: string)
 /**
  * Create portable `RawRoute[]` handlers serving signed CLI channel manifests, immutable
  * versioned manifests and binary assets, and `install.sh` (`GET` only, full-body descriptor
- * streaming). Fails closed with `503 No verified CLI build is published` when unconfigured,
- * missing, unsigned, or untrusted.
+ * streaming). Returns {@link CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE} (`503` with
+ * `x-stitchkit-cli-distribution-state: unpublished`) only when a channel has no published
+ * manifest yet (`reason: 'missing'`); all configuration, path, integrity and signature
+ * failures fail closed with a distinct `503` (`x-stitchkit-cli-distribution-state: unavailable`).
  */
 export function createCliDistributionRoutes(
   options: CliDistributionRoutesOptions,
@@ -340,7 +426,7 @@ export function createCliDistributionRoutes(
           'installer',
           config.installerChannel,
         );
-        if (!current.ok) return unavailableResponse();
+        if (!current.ok) return channelUnavailableResponse(current.reason);
         if (current.manifest.assets.length === 0) {
           notifyUnavailable(config, {
             route: 'installer',

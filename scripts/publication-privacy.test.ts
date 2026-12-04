@@ -387,4 +387,110 @@ describe('recorded engine traffic is scanned', () => {
     expect(isPublicationTextPath('trace.ndjson')).toBe(true);
     expect(isPublicationTextPath('packages/core/tests/fixtures/picture.png')).toBe(false);
   });
+
+  test('commit scan catches leaks in a scratch-built candidate commit and annotated tags even while the real index stays clean', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stitchkit-privacy-commit-'));
+    try {
+      git(root, 'init', '--quiet');
+      git(root, 'config', 'user.email', 'gate@example.invalid');
+      git(root, 'config', 'user.name', 'gate');
+      writeFileSync(join(root, 'CHANGELOG.md'), '# Clean changelog\n');
+      git(root, 'add', 'CHANGELOG.md');
+      git(root, 'commit', '--quiet', '-m', 'base');
+      const baseSha = Bun.spawnSync(['git', '-C', root, 'rev-parse', 'HEAD'], {
+        stdout: 'pipe',
+      })
+        .stdout.toString()
+        .trim();
+
+      // Modify CHANGELOG.md and create a candidate commit via a scratch GIT_INDEX_FILE without touching the real index.
+      writeFileSync(
+        join(root, 'CHANGELOG.md'),
+        'Leaked /home/realperson/work/ and acme-chat\n',
+      );
+      const scratchIndex = join(root, '.git', 'scratch-index');
+      const env = { ...process.env, GIT_INDEX_FILE: scratchIndex };
+      const runWithScratch = (...args: string[]): string => {
+        const res = Bun.spawnSync(['git', '-C', root, ...args], {
+          env,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        });
+        if (res.exitCode !== 0) throw new Error(res.stderr.toString());
+        return res.stdout.toString().trim();
+      };
+      runWithScratch('read-tree', 'HEAD');
+      runWithScratch('add', '--all');
+      const tree = runWithScratch('write-tree');
+      const candidateSha = runWithScratch(
+        'commit-tree',
+        tree,
+        '-p',
+        baseSha,
+        '-m',
+        'candidate',
+      );
+      git(root, 'tag', '-a', 'v9.9.9', '-m', 'annotated', candidateSha);
+      const tagObjSha = Bun.spawnSync(['git', '-C', root, 'rev-parse', 'v9.9.9'], {
+        stdout: 'pipe',
+      })
+        .stdout.toString()
+        .trim();
+
+      // The real index is still blind to the candidate commit's leak.
+      expect(
+        await inspectTrackedPublication({
+          root,
+          conventions: STITCHKIT_CONVENTIONS,
+          source: 'index',
+        }),
+      ).toEqual([]);
+      expect(await inspectTrackedNames(root, ['acme-chat'], 'index')).toEqual([]);
+
+      // Scanning the pushed commit SHA (and annotated tag object SHA) catches both shapes and private names.
+      const commitFindings = await inspectTrackedPublication({
+        root,
+        conventions: STITCHKIT_CONVENTIONS,
+        source: { commit: candidateSha },
+      });
+      expect(commitFindings.map((f) => `${f.file}:${f.line} ${f.rule}`)).toEqual([
+        'CHANGELOG.md:1 non-synthetic Linux home path',
+      ]);
+      const tagFindings = await inspectTrackedPublication({
+        root,
+        conventions: STITCHKIT_CONVENTIONS,
+        source: { commit: tagObjSha },
+      });
+      expect(tagFindings.map((f) => `${f.file}:${f.line} ${f.rule}`)).toEqual([
+        'CHANGELOG.md:1 non-synthetic Linux home path',
+      ]);
+      const nameFindings = await inspectTrackedNames(root, ['acme-chat'], {
+        commit: candidateSha,
+      });
+      expect(nameFindings.map((f) => `${f.file}:${f.line} ${f.rule}`)).toEqual([
+        'CHANGELOG.md:1 name of a private project',
+      ]);
+
+      // CLI entry `check-publication-privacy.ts --commit <sha>` passes on repo HEAD,
+      // and refuses --worktree + --commit or invalid SHA arguments.
+      const repoRoot = join(import.meta.dir, '..');
+      const repoHead = Bun.spawnSync(['git', '-C', repoRoot, 'rev-parse', 'HEAD'], {
+        stdout: 'pipe',
+      })
+        .stdout.toString()
+        .trim();
+      const cli = join(import.meta.dir, 'check-publication-privacy.ts');
+      const runCli = (...args: string[]) =>
+        Bun.spawnSync(['bun', cli, ...args], {
+          cwd: repoRoot,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        });
+      expect(runCli('--commit', repoHead).exitCode).toBe(0);
+      expect(runCli('--worktree', '--commit', repoHead).exitCode).toBe(1);
+      expect(runCli('--commit', 'not-a-sha').exitCode).toBe(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

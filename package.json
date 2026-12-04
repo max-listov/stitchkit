@@ -55,7 +55,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
+    "@biomejs/biome": "^2.6.10",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@types/bun": "^1.4.5",
@@ -63,7 +63,7 @@
     "@types/pg": "^8.23.1",
     "dotenv": "^18.0.10",
     "pg": "^8.23.1",
-    "pm2": "^7.1.2",
+    "pm2": "^7.1.4",
     "prisma": "^7.10.1",
     "typescript": "^7.0.2",
     "zod": "^4.6.7"

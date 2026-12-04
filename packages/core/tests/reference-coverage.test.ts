@@ -413,7 +413,7 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'ConnectionTimeoutError',
     'McpConnectionLimits',
   ],
-  'stitchkit/cli': ['RuntimeToolDefinitionWithoutOutput'],
+  'stitchkit/cli': ['CliTrustRootSchema', 'RuntimeToolDefinitionWithoutOutput'],
   'stitchkit/primitives': ['CanonicalJsonOptions', 'canonicalJson'],
   'stitchkit/server': [
     'DevicePresenceAccountResolver',

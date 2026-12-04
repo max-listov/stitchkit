@@ -441,7 +441,37 @@ describe('update check and apply', () => {
     expect(compareCliVersions('1.2.0', '1.10.0')).toBe(-1);
     expect(compareCliVersions('1.2.0-rc.1', '1.2.0')).toBe(-1);
     expect(compareCliVersions('1.2.0', '1.2.0')).toBe(0);
-    expect(compareCliVersions('nightly', '1.2.0')).toBeUndefined();
+    expect(compareCliVersions(' v1.2.0 ', '1.2.0')).toBe(0);
+    expect(compareCliVersions('1.2.0-0', '1.2.0-1')).toBe(-1);
+    expect(compareCliVersions('1.2.0-01a', '1.2.0-01b')).toBe(-1);
+    expect(compareCliVersions('1.2.0+build.1', '1.2.0+build.2')).toBe(0);
+    expect(compareCliVersions('1.2.0+001', '1.2.0')).toBe(0);
+    expect(compareCliVersions('1.2.0-rc.1+build.7', '1.2.0-rc.1+build.9')).toBe(0);
+    expect(compareCliVersions(`${Number.MAX_SAFE_INTEGER}.0.0`, '1.0.0')).toBe(1);
+
+    // Trailing garbage, malformed prerelease/build, leading zeros, and unsafe integers are refused.
+    for (const invalid of [
+      'nightly',
+      '1.2.0garbage',
+      '1.2.0-rc.1!',
+      '1.2.0+build!',
+      '1.2.0 extra',
+      '01.2.0',
+      '1.02.0',
+      '1.2.00',
+      '1.2.0-01',
+      '1.2.0-rc.01',
+      '1.2.0-',
+      '1.2.0+',
+      '1.2.0-rc..1',
+      '1.2.0+a..b',
+      '9007199254740992.0.0',
+      '1.9007199254740992.0',
+      '1.0.9007199254740992',
+    ]) {
+      expect(compareCliVersions(invalid, '1.2.0')).toBeUndefined();
+      expect(compareCliVersions('1.2.0', invalid)).toBeUndefined();
+    }
   });
 
   test('apply verifies the decompressed digest and replaces by rename', async () => {

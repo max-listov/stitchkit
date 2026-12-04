@@ -526,6 +526,9 @@
   "stitchkit/google": {
     "GoogleOidcClient": ["createGoogleOidcClient"]
   },
+  "stitchkit/postgres": {
+    "PostgresConnectionConfig": ["postgresConnectionConfig"]
+  },
   "stitchkit/node": {
     "FetchHandler": ["createHandler"],
     "KeyedServices": ["implementRegistry"],

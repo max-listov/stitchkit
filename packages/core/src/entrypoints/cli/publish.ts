@@ -6,9 +6,9 @@
  * `cliShippingInputsChanged` and `assertCleanCliSource` derive deterministic versions from git
  * shipping-input history and verify clean source roots. `createCliDistributionRoutes` builds
  * portable `RawRoute[]` handlers serving verified channel manifests, immutable assets and the
- * shell installer. This entrypoint is release infrastructure and is not held to the stable
- * promise of `stitchkit/cli` (ADR 0245). The wire contract — the manifest, signatures,
- * installer and updater — stays in `stitchkit/cli`.
+ * shell installer. This entrypoint is artifact publication and HTTP serving infrastructure
+ * and is not held to the stable promise of `stitchkit/cli` (ADR 0245). The wire contract —
+ * the manifest, signatures, installer and updater — stays in `stitchkit/cli`.
  *
  * ```ts
  * import { createCliDistributionRoutes, deriveCliVersionFromShippingInputs, publishCli } from 'stitchkit/cli/publish';
@@ -18,9 +18,12 @@
  * ```
  */
 
-export type {
-  CliDistributionRoutesOptions,
-  CliDistributionUnavailableEvent,
+export {
+  CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE,
+  type CliDistributionRoutesOptions,
+  type CliDistributionUnavailableEvent,
+  type CliDistributionUnpublishedResponse,
+  isCliDistributionUnpublishedResponse,
 } from '../../tools/cli/distribution-config';
 export { createCliDistributionRoutes } from '../../tools/cli/distribution-routes';
 export {

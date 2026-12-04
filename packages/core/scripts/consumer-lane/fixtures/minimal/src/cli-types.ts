@@ -3,6 +3,8 @@ import {
   type CliInvocationResult,
   type CliInvokerConfig,
   type CliRunOptions,
+  type CliTrustRoot,
+  CliTrustRootSchema,
   cliInvocationResult,
   createCli,
   createCliInvoker,
@@ -163,3 +165,7 @@ const normalized: CliInvocationResult = cliInvocationResult(
 void options;
 void routed;
 void normalized;
+const trustRoot: CliTrustRoot = CliTrustRootSchema.parse({
+  keys: { release: `${'A'.repeat(43)}=` },
+});
+void trustRoot;

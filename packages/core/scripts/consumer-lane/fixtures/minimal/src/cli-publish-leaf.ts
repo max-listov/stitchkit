@@ -5,9 +5,11 @@
  */
 import {
   assertCleanCliSource,
+  CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE,
   type CleanCliSourceOptions,
   type CliDistributionRoutesOptions,
   type CliDistributionUnavailableEvent,
+  type CliDistributionUnpublishedResponse,
   type CliPublicationOptions,
   type CliPublicationPhase,
   type CliPublicationResult,
@@ -16,6 +18,7 @@ import {
   cliShippingInputsChanged,
   createCliDistributionRoutes,
   deriveCliVersionFromShippingInputs,
+  isCliDistributionUnpublishedResponse,
   publishCli,
 } from 'stitchkit/cli/publish';
 import type { RawRoute } from 'stitchkit/handler';
@@ -34,6 +37,12 @@ const unavailableEvent: CliDistributionUnavailableEvent = {
   channel: 'stable',
   reason: 'missing',
 };
+const unpublishedContract: CliDistributionUnpublishedResponse =
+  CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE;
+const unpublishedCheck: boolean = isCliDistributionUnpublishedResponse({
+  status: unpublishedContract.status,
+  headers: new Headers({ [unpublishedContract.header]: unpublishedContract.headerValue }),
+});
 void publish;
 void phase;
 void deriveVersion;
@@ -41,6 +50,7 @@ void inputsChanged;
 void cleanSource;
 void distributionRoutes;
 void unavailableEvent;
+void unpublishedCheck;
 
 // @ts-expect-error stitchkit/cli no longer exports publishCli; import it from stitchkit/cli/publish.
 export { publishCli as stablePublishCli } from 'stitchkit/cli';
@@ -50,3 +60,7 @@ export type { CliPublicationOptions as StablePublicationOptions } from 'stitchki
 export { createCliDistributionRoutes as stableRoutes } from 'stitchkit/cli';
 // @ts-expect-error stitchkit/cli does not export deriveCliVersionFromShippingInputs; import it from stitchkit/cli/publish.
 export { deriveCliVersionFromShippingInputs as stableDeriveVersion } from 'stitchkit/cli';
+// @ts-expect-error stitchkit/cli does not export CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE; import it from stitchkit/cli/publish.
+export { CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE as stableUnpublishedResponse } from 'stitchkit/cli';
+// @ts-expect-error stitchkit/cli does not export isCliDistributionUnpublishedResponse; import it from stitchkit/cli/publish.
+export { isCliDistributionUnpublishedResponse as stableIsUnpublished } from 'stitchkit/cli';

@@ -6,7 +6,10 @@ import {
   type PostgresAgentRuntimeStore,
   type PostgresAgentRuntimeStoreConfig,
 } from 'stitchkit/agent-runtime/postgres';
-import { withSerializedPrismaTransactions } from 'stitchkit/postgres';
+import {
+  postgresConnectionConfig,
+  withSerializedPrismaTransactions,
+} from 'stitchkit/postgres';
 import { Prisma, PrismaClient } from './generated/client';
 
 /**
@@ -52,7 +55,7 @@ export function createPrismaAgentStoreFixture(input: {
 }): PrismaAgentStoreFixture {
   const prisma = new PrismaClient({
     adapter: withSerializedPrismaTransactions(
-      new PrismaPg({ connectionString: input.connectionString }),
+      new PrismaPg(postgresConnectionConfig(input.connectionString)),
     ),
   });
   const prefix = input.prefix ?? 'stitchkit_agent_runtime';

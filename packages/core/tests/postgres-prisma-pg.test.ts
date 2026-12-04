@@ -2,7 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
-import { withSerializedPrismaTransactions } from '../src/entrypoints/postgres';
+import {
+  postgresConnectionConfig,
+  withSerializedPrismaTransactions,
+} from '../src/entrypoints/postgres';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -397,6 +400,113 @@ describe.skipIf(!connectionString)(
       } finally {
         watch.restore();
         await adapter?.dispose();
+      }
+    });
+  },
+);
+
+describe.skipIf(!connectionString)(
+  'postgresConnectionConfig on live PostgreSQL + PrismaPg',
+  () => {
+    test('bare PrismaPg loses TimeZone=UTC and search_path on conflicting ?options=, while postgresConnectionConfig enforces both and preserves statement_timeout', async () => {
+      if (!connectionString) return;
+      const schema = `sk_cfg_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+      const setup = await new PrismaPg({ connectionString }).connect();
+      let bareAdapter: Awaited<ReturnType<PrismaPg['connect']>> | undefined;
+      let safeAdapter: Awaited<ReturnType<PrismaPg['connect']>> | undefined;
+      try {
+        await setup.executeRaw(sqlQuery(`CREATE SCHEMA ${schema}`));
+
+        const urlWithConflictingOptions = `${connectionString}?options=${encodeURIComponent(
+          '-c statement_timeout=5000 -c TimeZone=Asia/Tokyo -c search_path=public',
+        )}`;
+
+        // Negative control: bare PrismaPg lets URL ?options= overwrite config.options.
+        bareAdapter = await new PrismaPg(
+          {
+            connectionString: urlWithConflictingOptions,
+            options: `-c search_path=${schema},public -c TimeZone=UTC`,
+          },
+          { schema },
+        ).connect();
+        const bareRow = await bareAdapter.queryRaw(
+          sqlQuery(
+            `SELECT current_setting('statement_timeout'), current_setting('TimeZone'), current_schema()`,
+          ),
+        );
+        expect(bareRow.rows[0]).toEqual(['5s', 'Asia/Tokyo', 'public']);
+
+        // Positive control: postgresConnectionConfig preserves statement_timeout and enforces searchPath + TimeZone=UTC.
+        safeAdapter = await withSerializedPrismaTransactions(
+          new PrismaPg(
+            postgresConnectionConfig(urlWithConflictingOptions, {
+              searchPath: [schema, 'public'],
+            }),
+            { schema },
+          ),
+        ).connect();
+        const safeRow = await safeAdapter.queryRaw(
+          sqlQuery(
+            `SELECT current_setting('statement_timeout'), current_setting('TimeZone'), current_setting('search_path'), current_schema()`,
+          ),
+        );
+        expect(safeRow.rows[0]?.[0]).toBe('5s');
+        expect(safeRow.rows[0]?.[1]).toBe('UTC');
+        expect(String(safeRow.rows[0]?.[2])).toContain(schema);
+        expect(safeRow.rows[0]?.[3]).toBe(schema);
+      } finally {
+        await bareAdapter?.dispose();
+        await safeAdapter?.dispose();
+        await setup
+          .executeRaw(sqlQuery(`DROP SCHEMA IF EXISTS ${schema} CASCADE`))
+          .catch(() => undefined);
+        await setup.dispose();
+      }
+    });
+
+    test('empty ?options= wipes bare PrismaPg config.options deterministically, while postgresConnectionConfig preserves parameters, timeZone: null, and pool settings', async () => {
+      if (!connectionString) return;
+      const urlWithEmptyOptions = `${connectionString}?options=`;
+      let bareAdapter: Awaited<ReturnType<PrismaPg['connect']>> | undefined;
+      let safeAdapter: Awaited<ReturnType<PrismaPg['connect']>> | undefined;
+      let nullTzAdapter: Awaited<ReturnType<PrismaPg['connect']>> | undefined;
+      try {
+        // Negative control (server-TZ-independent): empty ?options= erases config.options statement_timeout.
+        bareAdapter = await new PrismaPg({
+          connectionString: urlWithEmptyOptions,
+          options: '-c statement_timeout=4321 -c TimeZone=UTC',
+        }).connect();
+        const bareTimeout = await bareAdapter.queryRaw(
+          sqlQuery(`SELECT current_setting('statement_timeout')`),
+        );
+        expect(bareTimeout.rows[0]?.[0]).not.toBe('4321ms');
+
+        // Positive control with pool fields (max, idleTimeoutMillis) and structured parameters.
+        const poolCfg = postgresConnectionConfig(
+          { connectionString: urlWithEmptyOptions, max: 2, idleTimeoutMillis: 15_000 },
+          { parameters: { statement_timeout: '4321' } },
+        );
+        expect(poolCfg.max).toBe(2);
+        expect(poolCfg.idleTimeoutMillis).toBe(15_000);
+        safeAdapter = await withSerializedPrismaTransactions(new PrismaPg(poolCfg)).connect();
+        const safeRow = await safeAdapter.queryRaw(
+          sqlQuery(`SELECT current_setting('statement_timeout'), current_setting('TimeZone')`),
+        );
+        expect(safeRow.rows[0]).toEqual(['4321ms', 'UTC']);
+
+        // timeZone: null leaves URL TimeZone intact without appending -c TimeZone=UTC.
+        const urlWithTokyo = `${connectionString}?options=${encodeURIComponent('-c TimeZone=Asia/Tokyo')}`;
+        nullTzAdapter = await new PrismaPg(
+          postgresConnectionConfig(urlWithTokyo, { timeZone: null }),
+        ).connect();
+        const nullTzRow = await nullTzAdapter.queryRaw(
+          sqlQuery(`SELECT current_setting('TimeZone')`),
+        );
+        expect(nullTzRow.rows[0]?.[0]).toBe('Asia/Tokyo');
+      } finally {
+        await bareAdapter?.dispose();
+        await safeAdapter?.dispose();
+        await nullTzAdapter?.dispose();
       }
     });
   },

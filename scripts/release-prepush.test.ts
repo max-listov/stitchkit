@@ -1,4 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { releaseCommitsIn, uniquePushedTreeCommits } from './release-plan';
 import {
   ciAlreadyAnsweredFor,
   classifyPrePush,
@@ -300,6 +304,12 @@ test('only release tips in the remote release namespace earn the candidate prefl
   expect(candidate.releaseBranchesOnly).toBe(true);
   expect(localGateProfile(candidate, [SHA])).toBe('candidate');
   expect(localGateProfile(candidate, [])).toBe('fast');
+  const pinnedCandidate = classifyPrePush(
+    `HEAD ${SHA} refs/heads/release/9.9.0-a1b2c3d4e5f6 ${ZERO}\n`,
+  );
+  expect(pinnedCandidate.releaseBranchesOnly).toBe(true);
+  expect(localGateProfile(pinnedCandidate, [SHA])).toBe('candidate');
+  expect(localGateProfile(pinnedCandidate, [])).toBe('fast');
   const topic = classifyPrePush(`refs/heads/release/9.9.0 ${SHA} refs/heads/topic ${ZERO}\n`);
   expect(topic.releaseBranchesOnly).toBe(false);
   expect(localGateProfile(topic, [SHA])).toBe('fast');
@@ -315,4 +325,65 @@ test('only release tips in the remote release namespace earn the candidate prefl
     `HEAD ${SHA} refs/heads/release/9.9.0 ${ZERO}\nHEAD ${SHA} refs/heads/master ${ZERO}\n`,
   );
   expect(localGateProfile(landing, [SHA])).toBe('full');
+});
+
+test('atomic master + local release tag push still resolves the release commit as full profile', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'stitchkit-prepush-atomic-'));
+  const git = (...args: string[]): string => {
+    const child = Bun.spawnSync(['git', '-C', root, ...args], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    if (child.exitCode !== 0) {
+      throw new Error(`git ${args.join(' ')}: ${child.stderr.toString()}`);
+    }
+    return child.stdout.toString().trim();
+  };
+  try {
+    git('init', '--quiet', '-b', 'master');
+    git('config', 'user.email', 'gate@example.invalid');
+    git('config', 'user.name', 'gate');
+    writeFileSync(join(root, 'CHANGELOG.md'), '# Changelog\n');
+    git('add', 'CHANGELOG.md');
+    git('commit', '--quiet', '-m', 'release(train): publish core in 9.9.0');
+    const head = git('rev-parse', 'HEAD');
+    git('tag', '-a', 'v9.9.0', '-m', 'Release v9.9.0', head);
+    const tagObj = git('rev-parse', 'v9.9.0');
+
+    // Without excluding the tag being pushed, HEAD looks already tagged and falls back to fast.
+    expect(await releaseCommitsIn(root, [head])).toEqual([]);
+
+    // In an atomic master + tag push, excluding pushedTags keeps the release commit visible
+    // so localGateProfile selects 'full' and ciAlreadyAnsweredFor can authorise the push.
+    const plan = classifyPrePush(
+      `refs/heads/master ${head} refs/heads/master ${ZERO}\nrefs/tags/v9.9.0 ${tagObj} refs/tags/v9.9.0 ${ZERO}\n`,
+    );
+    const pushedTags = new Set(plan.releaseTags.map((entry) => entry.tag));
+    const found = await releaseCommitsIn(root, plan.branchHeads, pushedTags);
+    expect(found).toEqual([{ sha: head, subject: 'release(train): publish core in 9.9.0' }]);
+    expect(
+      localGateProfile(
+        plan,
+        found.map((entry) => entry.sha),
+      ),
+    ).toBe('full');
+
+    // uniquePushedTreeCommits deduplicates branch head + annotated tags sharing the same commit tree,
+    // while keeping commits with distinct trees separate.
+    expect(await uniquePushedTreeCommits(root, [head, tagObj])).toEqual([head]);
+    writeFileSync(join(root, 'CHANGELOG.md'), '# Changed changelog\n');
+    git('add', 'CHANGELOG.md');
+    git('commit', '--quiet', '-m', 'chore: change tree');
+    const secondHead = git('rev-parse', 'HEAD');
+    expect(await uniquePushedTreeCommits(root, [head, tagObj, secondHead])).toEqual([
+      head,
+      secondHead,
+    ]);
+
+    // A previously existing tag not in this push still marks the commit already tagged.
+    git('tag', 'v9.8.9', head);
+    expect(await releaseCommitsIn(root, plan.branchHeads, pushedTags)).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

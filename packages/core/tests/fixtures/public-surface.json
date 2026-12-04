@@ -941,6 +941,7 @@
     "CliStreamHooks",
     "CliSurfaceSource",
     "CliTrustRoot",
+    "CliTrustRootSchema",
     "CliUpdateApplyConfig",
     "CliUpdateCheck",
     "CliUpdateCheckConfig",
@@ -992,9 +993,11 @@
     "writeCliCheckpoint"
   ],
   "stitchkit/cli/publish": [
+    "CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE",
     "CleanCliSourceOptions",
     "CliDistributionRoutesOptions",
     "CliDistributionUnavailableEvent",
+    "CliDistributionUnpublishedResponse",
     "CliPublicationOptions",
     "CliPublicationPhase",
     "CliPublicationResult",
@@ -1004,6 +1007,7 @@
     "cliShippingInputsChanged",
     "createCliDistributionRoutes",
     "deriveCliVersionFromShippingInputs",
+    "isCliDistributionUnpublishedResponse",
     "publishCli"
   ],
   "stitchkit/remote": ["ImplementRemoteOptions", "implementRemote"],
@@ -4449,9 +4453,12 @@
     "unauthorized"
   ],
   "stitchkit/postgres": [
+    "PostgresConnectionConfig",
+    "PostgresConnectionOptions",
     "PrismaDriverAdapter",
     "PrismaDriverAdapterFactory",
     "PrismaDriverTransaction",
+    "postgresConnectionConfig",
     "withSerializedPrismaTransactions"
   ]
 }

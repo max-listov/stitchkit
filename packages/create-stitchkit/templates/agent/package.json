@@ -20,15 +20,15 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
-    "@opentui/core": "^0.9.10",
-    "@opentui/react": "^0.9.10",
+    "@opentui/core": "^0.9.13",
+    "@opentui/react": "^0.9.13",
     "react": "^19.3.1",
     "stitchkit": "link:../../../core",
     "stitchkit-tui": "link:../../../tui",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "@types/bun": "^1.4.5",
     "@types/react": "^19.3.3",
     "@typescript/native-preview": "7.0.0-dev.20260707.2",

@@ -38,7 +38,7 @@ import {
   removePublicationVersion,
   verifyPublicationVersion,
 } from './publication-storage';
-import { cliSignatureAccepted, signCliManifest, verifyCliManifest } from './signature';
+import { signCliManifest, verifyCliManifest } from './signature';
 import { compareCliVersions } from './update';
 
 export type { CliPublicationOptions, CliPublicationPhase } from './publication-contract';
@@ -53,11 +53,15 @@ const resultSchema = z.object({
  */
 export type CliPublicationResult = z.infer<typeof resultSchema>;
 
-function trustPublication(manifest: CliBuildManifest, options: CliPublicationOptions): void {
-  const verdict = verifyCliManifest(manifest, manifest.signature, options.trust);
-  if (!cliSignatureAccepted(verdict))
-    throw new Error(`CLI publication manifest signature ${verdict}`);
-  if (options.signing && !manifest.signature)
+function trustPublication(manifest: CliBuildManifest, data: PublicationData): void {
+  if (data.trust !== undefined) {
+    if (Object.keys(data.trust.keys).length === 0) {
+      throw new Error('CLI publication trust.keys must contain at least one signing key');
+    }
+    const verdict = verifyCliManifest(manifest, manifest.signature, data.trust);
+    if (verdict !== 'valid') throw new Error(`CLI publication manifest signature ${verdict}`);
+  }
+  if (data.signing && !manifest.signature)
     throw new Error('CLI publication requires a signed manifest');
 }
 
@@ -150,7 +154,7 @@ async function promote(
   signal: AbortSignal,
 ): Promise<void> {
   await admission(options, data, 'promote', signal);
-  trustPublication(record.manifest, options);
+  trustPublication(record.manifest, data);
   await unchanged(storage, prior, data, lock, signal);
   const names = await directoryNames(storage.root, data.limits.maxDirectoryEntries, signal);
   if (names.length + 1 > data.limits.maxDirectoryEntries)
@@ -220,8 +224,8 @@ async function buildVersion(
       });
     }
     const manifest = CliBuildManifestSchema.parse({ name: data.name, ...stamp, assets });
-    if (options.signing) manifest.signature = signCliManifest(manifest, options.signing);
-    trustPublication(manifest, options);
+    if (data.signing) manifest.signature = signCliManifest(manifest, data.signing);
+    trustPublication(manifest, data);
     const bytes = new TextEncoder().encode(`${JSON.stringify(manifest)}\n`);
     if (bytes.byteLength > data.limits.maxManifestBytes)
       throw new RangeError('CLI publication manifest byte cap exceeded');
@@ -298,7 +302,7 @@ async function publishLocked(
     if (!pointed || !sameManifest(prior, pointed))
       throw new Error('CLI public manifest differs from its stored version');
     assertPublicationManifest(prior, data, prior.manifest.version === data.version);
-    trustPublication(prior.manifest, options);
+    trustPublication(prior.manifest, data);
     const order = compareCliVersions(data.version, prior.manifest.version) ?? -1;
     if (order < 0 || (order === 0 && data.version !== prior.manifest.version))
       throw new Error('CLI publication downgrade or non-advancing version refused');
@@ -312,7 +316,7 @@ async function publishLocked(
   let stored = history;
   if (record) {
     assertPublicationManifest(record, data, true);
-    trustPublication(record.manifest, options);
+    trustPublication(record.manifest, data);
   } else {
     // Make room using only verified owned history. Keep the current pointer and its preceding version.
     const protect = new Set(prior ? [prior.manifest.version] : []);

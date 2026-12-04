@@ -232,6 +232,76 @@ test('signed publication preserves the existing signature contract and refuses w
   );
 });
 
+test('publishCli refuses empty or invalid trust roots, forged stored manifests, and mid-publish trust/signing mutation', async () => {
+  const f = await fixture();
+  const keys = generateKeyPairSync('ed25519');
+  const other = generateKeyPairSync('ed25519');
+  const pem = keys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const ecPem = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    .publicKey.export({ type: 'spki', format: 'pem' })
+    .toString();
+  const trust = { keys: { release: pem } };
+  const signing = {
+    keyId: 'release',
+    privateKey: keys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+  };
+
+  // Empty or invalid trust fails eagerly before any admission or build runs.
+  const invalidTrusts: ReadonlyArray<{ keys: Record<string, string> }> = [
+    { keys: {} },
+    { keys: { ' ': pem } },
+    { keys: { release: 'not-a-key' } },
+    { keys: { release: ecPem } },
+  ];
+  for (const badTrust of invalidTrusts) {
+    await expect(f.publish({ trust: badTrust })).rejects.toThrow();
+  }
+  expect(f.builds).toEqual([]);
+  expect(f.admissions).toEqual([]);
+
+  // Publish an unsigned v1.0.0, then try repeating/advancing with an explicit trust root (must fail closed).
+  await f.publish();
+  f.builds.length = 0;
+  await expect(f.publish({ trust })).rejects.toThrow('manifest signature missing');
+  await expect(f.publish({ version: '1.1.0', trust, signing })).rejects.toThrow(
+    'manifest signature missing',
+  );
+  await expect(f.publish({ trust: { keys: {} } })).rejects.toThrow();
+  expect(f.builds).toEqual([]);
+
+  // Signed publication rejects forged/wrong-key manifest and resists TOCTOU mutation of options.trust / options.signing.
+  const g = await fixture();
+  const mutableTrust: { keys: Record<string, string> } = { keys: { release: pem } };
+  const derKey = new Uint8Array(keys.privateKey.export({ type: 'pkcs8', format: 'der' }));
+  const mutableSigning = { keyId: 'release', privateKey: derKey };
+  const signedResult = await g.publish({
+    trust: mutableTrust,
+    signing: mutableSigning,
+    admit({ phase }) {
+      if (phase === 'build') {
+        delete mutableTrust.keys.release;
+        derKey.fill(0);
+      }
+    },
+  });
+  expect(signedResult.outcome).toBe('published');
+  expect(
+    verifyCliManifest(signedResult.manifest, signedResult.manifest.signature, trust),
+  ).toBe('valid');
+
+  // Publishing with signing key that does not match trust fails closed before promoting.
+  await expect(
+    g.publish({
+      version: '1.1.0',
+      trust,
+      signing: {
+        keyId: 'release',
+        privateKey: other.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+      },
+    }),
+  ).rejects.toThrow('manifest signature invalid');
+});
+
 test('symlink and hardlink assets are refused without reading or overwriting foreign bytes', async () => {
   for (const kind of ['symlink', 'hardlink']) {
     const f = await fixture();

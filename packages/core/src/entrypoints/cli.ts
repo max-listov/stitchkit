@@ -108,6 +108,7 @@ export {
   type CliSignatureVerdict,
   type CliSigningKey,
   type CliTrustRoot,
+  CliTrustRootSchema,
   cliManifestSigningPayload,
   cliSignatureAccepted,
   signCliManifest,

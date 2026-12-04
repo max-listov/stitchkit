@@ -60,10 +60,17 @@ export function decidePublishAction(
   throw new Error('version already exists on npm with a DIFFERENT tarball — refusing');
 }
 
-/** Resolve each pushed release tree to its metadata commit without losing the actual tip SHA. */
-async function releaseCommitsIn(
+/**
+ * Resolve each pushed release tree to its metadata commit without losing the actual tip SHA.
+ *
+ * Tags being pushed in the same atomic push (`pushedTags`) do not mark their commit as
+ * previously published: an atomic `master + tag` push still needs the `full` profile so
+ * `ciAlreadyAnsweredFor` can authorise the landing instead of falling back to `fast`.
+ */
+export async function releaseCommitsIn(
   root: string,
   branchHeads: readonly string[],
+  pushedTags: ReadonlySet<string> = new Set(),
 ): Promise<{ sha: string; subject: string; metadataSha?: string }[]> {
   const commits: { sha: string; subject: string; metadataSha?: string }[] = [];
   const history = firstParentHistory(root);
@@ -72,7 +79,10 @@ async function releaseCommitsIn(
       head: sha,
       history,
       isTagged: async (commit) =>
-        (await git(root, ['tag', '--contains', commit])).trim() !== '',
+        (await git(root, ['tag', '--contains', commit]))
+          .split('\n')
+          .map((tag) => tag.trim())
+          .some((tag) => tag !== '' && !pushedTags.has(tag)),
     });
     if (!release) continue;
     commits.push({
@@ -167,9 +177,29 @@ async function candidateIdentities(root: string, argument: string): Promise<stri
   return JSON.stringify({ schemaVersion: 1, sha, releases });
 }
 
+/**
+ * Deduplicate pushed commit/tag object SHAs by their resolved `^{tree}` digest so an atomic
+ * branch + multi-tag push pointing at the same commit tree runs one privacy scan instead of N.
+ */
+export async function uniquePushedTreeCommits(
+  root: string,
+  shas: readonly string[],
+): Promise<string[]> {
+  const seenTrees = new Set<string>();
+  const unique: string[] = [];
+  for (const sha of new Set(shas)) {
+    const tree = (await git(root, ['rev-parse', '--verify', `${sha}^{tree}`])).trim();
+    if (seenTrees.has(tree)) continue;
+    seenTrees.add(tree);
+    unique.push(sha);
+  }
+  return unique;
+}
+
 async function prePush(root: string): Promise<void> {
   const plan = classifyPrePush(await Bun.stdin.text());
   const history = firstParentHistory(root);
+  const pushedTags = new Set(plan.releaseTags.map((entry) => entry.tag));
   const { profile, releaseCommits } = await prePushMetadataGate(plan, {
     validateTag: async (tag, sha) => {
       await validateReleaseTag(root, tag);
@@ -181,17 +211,29 @@ async function prePush(root: string): Promise<void> {
         history,
       });
     },
-    releaseCommits: (heads) => releaseCommitsIn(root, heads),
+    releaseCommits: (heads) => releaseCommitsIn(root, heads, pushedTags),
     validateCommit: (commit) =>
       validateReleaseCommit(root, commit, {
         changedFiles: (sha) => commitFiles(root, sha),
         compareWithPublished: true,
       }).then(() => undefined),
   });
-  // Before the machinery, and never memoised: the scan reads the real index,
-  // which the memo's tree hash does not describe. A local refusal is the only
-  // refusal that keeps content out of a public repository.
-  await run(['bun', 'scripts/check-publication-privacy.ts']);
+  // Before the machinery, and never memoised: scan the exact commits/tags being pushed
+  // so scratch-built candidate commits (whose files are not in `.git/index`) and annotated
+  // tags are checked unmemoised before any byte leaves for a public repository.
+  const pushedShas = await uniquePushedTreeCommits(root, [
+    ...plan.branchHeads,
+    ...plan.releaseTags.map((entry) => entry.sha),
+  ]);
+  await run(
+    pushedShas.length > 0
+      ? [
+          'bun',
+          'scripts/check-publication-privacy.ts',
+          ...pushedShas.flatMap((sha) => ['--commit', sha]),
+        ]
+      : ['bun', 'scripts/check-publication-privacy.ts'],
+  );
   if (profile === 'candidate') {
     process.stderr.write(
       '[gate] release candidate: lockfile, lint, types and the release-metadata tests run here; full exact-SHA CI must pass every unit test and selected lane before master/tag.\n',

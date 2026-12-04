@@ -63,23 +63,61 @@ import {
 
 const root = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const args = process.argv.slice(2);
-if (args.some((arg) => arg !== '--worktree'))
-  throw new Error(`Usage: check-publication-privacy.ts [--worktree], got ${args.join(' ')}`);
-const source: PublicationSource = args.includes('--worktree') ? 'worktree' : 'index';
-const scanned = source === 'worktree' ? 'the working tree' : 'what git carries';
+let worktree = false;
+const commits: string[] = [];
+for (let index = 0; index < args.length; index += 1) {
+  const arg = args[index];
+  if (arg === '--worktree') {
+    worktree = true;
+    continue;
+  }
+  if (arg === '--commit') {
+    const value = args[index + 1];
+    if (!value || !/^[0-9a-f]{40}$/i.test(value)) {
+      throw new Error(
+        `Usage: check-publication-privacy.ts [--worktree | --commit <40-hex-sha>...], invalid --commit value: ${value ?? ''}`,
+      );
+    }
+    commits.push(value);
+    index += 1;
+    continue;
+  }
+  throw new Error(
+    `Usage: check-publication-privacy.ts [--worktree | --commit <40-hex-sha>...], got ${args.join(' ')}`,
+  );
+}
+if (worktree && commits.length > 0) {
+  throw new Error('Usage: --worktree and --commit cannot be combined');
+}
+
+const uniqueCommits = [...new Set(commits)];
+const sources: PublicationSource[] =
+  uniqueCommits.length > 0
+    ? uniqueCommits.map((commit) => ({ commit }))
+    : [worktree ? 'worktree' : 'index'];
+const scanned =
+  uniqueCommits.length > 0
+    ? `${uniqueCommits.length} pushed commit(s)`
+    : worktree
+      ? 'the working tree'
+      : 'what git carries';
 
 // Names have no shape: they come from a list this clone names and the repository never holds
 // (`publication-private-names.ts`). A clone without one says so instead of reporting them clean.
 const names = await readPrivateNames(root);
-const findings = [
-  ...(await inspectTrackedPublication({
-    root,
-    conventions: STITCHKIT_CONVENTIONS,
-    exemptions: STITCHKIT_EXEMPTIONS,
-    source,
-  })),
-  ...(names.kind === 'listed' ? await inspectTrackedNames(root, names.names, source) : []),
-];
+const findings = (
+  await Promise.all(
+    sources.map(async (source) => [
+      ...(await inspectTrackedPublication({
+        root,
+        conventions: STITCHKIT_CONVENTIONS,
+        exemptions: STITCHKIT_EXEMPTIONS,
+        source,
+      })),
+      ...(names.kind === 'listed' ? await inspectTrackedNames(root, names.names, source) : []),
+    ]),
+  )
+).flat();
 if (names.kind === 'unconfigured')
   process.stderr.write(
     `[gate] publication privacy: private project names not checked — this clone sets no ${PRIVATE_NAMES_CONFIG}\n`,

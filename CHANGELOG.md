@@ -15,6 +15,19 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+### Added
+
+- `stitchkit/postgres` — add peer-free `postgresConnectionConfig` (plus types `PostgresConnectionConfig` and `PostgresConnectionOptions`) to surgically remove `?options=` (including empty, bare, repeated, and percent-encoded `%6fptions`) from PostgreSQL connection strings (`postgres://`, `postgresql://`, `@/` and `///` empty-host Unix socket URLs, `socket:`, and raw `/path` socket strings) without rewriting unrelated query parameters or credentials, validate raw option fragments against PostgreSQL `pg_split_opts` boundaries (refusing control characters, odd trailing backslashes, standalone `--`, and trailing `-c`), and append validated `parameters`, `searchPath` (string or array), and `timeZone` (default `'UTC'`; `null` omits) last so `pg` cannot overwrite enforced session flags while preserving extra `pg.PoolConfig` fields and redacting credentials on invalid URLs.
+- `stitchkit/cli` — export `CliTrustRootSchema` (Zod-first schema backing `CliTrustRoot`) validating non-empty Ed25519 SPKI PEM or canonical 32-byte raw base64 public keys and rejecting empty, whitespace-padded, or prototype-polluting key ids.
+- `stitchkit/cli/publish` — export `CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE`, `CliDistributionUnpublishedResponse`, and the synchronous, body-free predicate `isCliDistributionUnpublishedResponse` so external probes and release gates identify a genuinely empty CLI channel (`503`, `x-stitchkit-cli-distribution-state: unpublished`, `No verified CLI build is published`) without hardcoding prose or consuming response bodies.
+
+### Fixed
+
+- `stitchkit/cli`, `stitchkit/cli/publish` — close fail-open trust verification and separate empty-channel vs fault `503` responses: `publishCli` now validates `trust` eagerly with `CliTrustRootSchema` (rejecting empty `{ keys: {} }`, padded, prototype-polluting, or non-Ed25519 keys), snapshots `trust` and `signing` against TOCTOU mutation, and requires strictly `verifyCliManifest === 'valid'` (never accepting `'unenforced'`); `applyCliUpdate` validates non-empty `trust` roots with `CliTrustRootSchema`, rejects prototype-polluting key ids even without other keys, freezes `trust`, requires strictly `verifyCliManifest === 'valid'`, and verifies that the selected asset's signed `size`, `compression`, `platform`, `arch`, and `sha256` all match an entry in the signed manifest before downloading while preserving the documented ADR 0193 `'unenforced'` behaviour for an explicit empty `{ keys: {} }`. `createCliDistributionRoutes` now validates `trust` via `CliTrustRootSchema` (rejecting malformed or non-Ed25519 keys even on an empty channel), emits `CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE` strictly for `reason: 'missing'` (classifying missing `root` as `io-error`, non-directory or dangling/escaping symlinks at `root` or any channel/version segment via step-by-step `lstat` as `unsafe-path`, and invalid/empty `trust.keys` as `empty-trust-root`), while returning a distinct fail-closed `503` (`x-stitchkit-cli-distribution-state: unavailable`, `CLI distribution is unavailable`) for all configuration, path, integrity, and signature faults, rejecting prototype-polluting key ids in `trust.keys`, and freezing `trust` at construction time.
+  **Affects:** `stitchkit/cli` applyCliUpdate, CliTrustRootSchema, verifyCliManifest; `stitchkit/cli/publish` publishCli, createCliDistributionRoutes, CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE, isCliDistributionUnpublishedResponse
+- `stitchkit/cli` — anchor `compareCliVersions` to strict O(N) SemVer 2.0.0 grammar with `$`, refusing trailing garbage (such as `'1.2.0garbage'`), leading zeros in core or numeric prerelease identifiers, malformed prerelease/build segments, and non-safe integer core numbers while supporting `+build` metadata (ignored in precedence).
+  **Affects:** `stitchkit/cli` compareCliVersions
+
 ## [0.136.7] - 2026-12-03
 
 ### Added

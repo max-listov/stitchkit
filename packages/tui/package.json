@@ -67,8 +67,8 @@
     }
   },
   "devDependencies": {
-    "@opentui/core": "^0.9.10",
-    "@opentui/react": "^0.9.10",
+    "@opentui/core": "^0.9.13",
+    "@opentui/react": "^0.9.13",
     "@types/bun": "^1.4.5",
     "@types/react": "^19.3.3",
     "react": "^19.3.1",
