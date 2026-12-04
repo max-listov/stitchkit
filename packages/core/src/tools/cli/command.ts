@@ -1,8 +1,10 @@
 import type { ZodObject, ZodType, z } from 'zod';
+import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { validateDeclaredOutput } from '../../contract/normalize';
 import { formatZodError } from '../../internal/zod-issues';
 import type { ErrorHintFn } from '../execute-hooks';
 import {
+  applyToolErrorMapping,
   type ToolFailure,
   type ToolResult,
   toolErrorFromResult,
@@ -21,6 +23,7 @@ import {
   emitPresentationFailure,
   emitResult,
 } from './format';
+import { projectCliNativeFailure } from './unix-outcome';
 import { renderCliView, stringifyGroups } from './view';
 import { assertViewColumns } from './view-columns';
 
@@ -274,7 +277,7 @@ export async function executeCliCommand(
     }
     return { ok: true, data: checked.data };
   } catch (error) {
-    return toolResultFromError(error);
+    return projectCliNativeFailure(error);
   }
 }
 
@@ -340,6 +343,7 @@ export interface NativeInProcessExecution {
   mode: 'in-process';
   errorHint?: ErrorHintFn;
   exitCodes?: ExitCodeMap;
+  errors?: ErrorCodeMapping;
 }
 
 export interface NativeInvocationOutcome {
@@ -360,24 +364,25 @@ export interface NativeInvocationOutcome {
 export function shapeCliInvocationResult(
   result: ToolResult,
   toolName: string,
-  config: { errorHint?: ErrorHintFn; exitCodes?: ExitCodeMap },
+  config: { errorHint?: ErrorHintFn; exitCodes?: ExitCodeMap; errors?: ErrorCodeMapping },
   policy?: CliResultPolicy<unknown>,
 ): NativeInvocationOutcome {
   if (!result.ok) {
-    const normalized = toolErrorFromResult(result);
+    const mapped = applyToolErrorMapping(result, config.errors);
+    const normalized = toolErrorFromResult(mapped);
     const hints: string[] = [];
-    if (result.hint) hints.push(result.hint);
-    const global = config.errorHint?.(toolName, result.code);
+    if (mapped.hint) hints.push(mapped.hint);
+    const global = config.errorHint?.(toolName, mapped.code);
     if (global) hints.push(global);
     return {
       ok: false,
-      exitCode: cliExitCode(result, config.exitCodes),
+      exitCode: cliExitCode(mapped, config.exitCodes),
       error: {
-        code: result.code,
+        code: mapped.code,
         message: normalized.message,
-        ...(result.details !== undefined && { details: result.details }),
+        ...(mapped.details !== undefined && { details: mapped.details }),
         ...(hints.length > 0 && { hint: hints.join(' ') }),
-        ...(result.retryable !== undefined && { retryable: result.retryable }),
+        ...(mapped.retryable !== undefined && { retryable: mapped.retryable }),
       },
     };
   }

@@ -3,6 +3,7 @@
  * registered at startup (the session) and what argv asked for (the route).
  */
 import type { ZodObject, z } from 'zod';
+import { assertErrorCodeMapping } from '../../contract/error-mapping';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import {
   type JsonSchemaField,
@@ -21,7 +22,7 @@ import {
   nativeCliDescriptor,
 } from './command-shape';
 import type { CliConfig } from './config';
-import { DEFAULT_EXIT_CODES, type EmitOptions } from './format';
+import type { EmitOptions } from './format';
 import type { CliIo } from './io';
 import {
   applyCliPresentationPolicy,
@@ -58,6 +59,7 @@ export function createCliSession<
   io: CliIo,
 ): CliSession<TAuth, TContext, TGlobals> {
   const lifecycle = resolveOptionalCliToolAccess('createCliSession', config);
+  assertErrorCodeMapping('createCliSession', config.errors);
   assertNoLegacyCliPolicyKeys(config);
   assertCliAuthConfig(config);
   assertPositiveSafeInteger('createCli maxDownloadBytes', config.maxDownloadBytes);
@@ -210,7 +212,7 @@ export function renderCommandSchema(
 
 /** The emit options every result path shares; only `json` and the tool name vary. */
 export function emitOptionsFor(
-  config: Pick<CliConfig, 'errorHint' | 'exitCodes'>,
+  config: Pick<CliConfig, 'errorHint' | 'exitCodes' | 'errors'>,
   json: boolean,
   toolName: string,
 ): EmitOptions {
@@ -218,6 +220,7 @@ export function emitOptionsFor(
     json,
     toolName,
     errorHint: config.errorHint,
-    exitCodes: { ...DEFAULT_EXIT_CODES, ...config.exitCodes },
+    exitCodes: config.exitCodes,
+    errors: config.errors,
   };
 }

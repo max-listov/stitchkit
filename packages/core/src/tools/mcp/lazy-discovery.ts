@@ -1,5 +1,6 @@
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import { isRecord } from '../../internal/typed';
 import type { ErrorHintFn, ToolCallHooks, ToolLifecycle } from '../execute-hooks';
@@ -135,6 +136,7 @@ export function applyMcpLazyDiscovery(input: {
   readonly catalog?: McpCatalogStamp;
   readonly coerceJsonArgs?: boolean;
   readonly errorHint?: ErrorHintFn;
+  readonly errors?: ErrorCodeMapping;
   readonly onOutputStrip?: (toolName: string, paths: string[]) => void;
 }): void {
   const { server, discovery, tools } = input;
@@ -203,6 +205,7 @@ export function applyMcpLazyDiscovery(input: {
     hooks: input.hooks,
     lifecycle: input.lifecycle,
     coerceJsonArgs: input.coerceJsonArgs,
+    errors: input.errors,
     onOutputStrip: input.onOutputStrip,
     formatResult: (result, mode, toolName) =>
       formatMcpResult(result, mode, toolName, input.errorHint),

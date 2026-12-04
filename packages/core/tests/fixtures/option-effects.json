@@ -268,7 +268,7 @@
       "test": "optional failure degrades without claiming healthy"
     },
     "retryAfterSeconds": {
-      "test": "an absent deadline is not a spent one"
+      "test": "the third integer field is a budget too"
     },
     "realtimeCloseTimeoutMs": {
       "test": "the public options keep separate graceful and forced-completion budgets"
@@ -383,7 +383,7 @@
       "test": "a repeatedly failing source keeps its attempt counter growing until a delivery"
     },
     "random": {
-      "test": "doubles to the ceiling and subtracts jitter without exceeding it"
+      "test": "a repeatedly failing source keeps its attempt counter growing until a delivery"
     }
   },
   "ProxyOriginConfig": {
@@ -403,6 +403,9 @@
     },
     "trustedOrigins": {
       "test": "a declared origin is accepted on both lanes"
+    },
+    "publicReads": {
+      "test": "publicReads admits cross-site GET and HEAD matching the predicate through hooks.onRequest without invoking onRefused"
     }
   },
   "EventBusOptions": {
@@ -844,7 +847,7 @@
       "test": "a 429 without retry_after uses the declared fallback, never a zero wait"
     },
     "tokenPauseChats": {
-      "test": "refusals from several chats at once hold every sender of the token"
+      "test": "refusals spread wider than the window stay each chat's own"
     },
     "tokenPauseWindowMs": {
       "test": "refusals spread wider than the window stay each chat's own"
@@ -1483,7 +1486,7 @@
       "test": "the command joins the caller’s group; by default it leads one of its own"
     },
     "ownerLoss": {
-      "test": "ownerLoss terminates the complete group after target initialization"
+      "test": "ownerLoss preserves command output, exit status, deadlines and caller cancellation"
     },
     "stdio": {
       "test": "the bytes go straight to the caller’s descriptors, and the result carries none"
@@ -1534,7 +1537,7 @@
       "test": "stop target 'leader' signals only the leader, ends the grace when it exits and kills the member left behind"
     },
     "cleanupTimeoutMs": {
-      "test": "command grace and cleanup options control their native budgets"
+      "test": "blocked sink abort releases wait and terminates TERM-resistant descendant without touching unrelated child"
     },
     "onLeaderSettled": {
       "test": "observed leader exit settles external scope before inherited pipe drain; no hook reaches declared deadline"
@@ -1743,7 +1746,7 @@
   },
   "NormalizeErrorOptions": {
     "logUnexpected": {
-      "test": "unknown tool errors scrub console and public output while observers keep exact raw cause"
+      "test": "a bare ZodError is the server own schema failing → INTERNAL_SERVER_ERROR"
     }
   },
   "NativePackagingOptions": {
@@ -2767,7 +2770,7 @@
       "test": "pre-validates releasesDirName/currentLinkName, refuses symlinked releasesDir or non-symlink current before mutating"
     },
     "verifyOptions": {
-      "test": "activates into releases/<key>, switches current atomically without mutating prior release, and rolls back with default verification"
+      "test": "supports concurrent activation of the same releaseKey and sanitizes dotfile/long default releaseKeys"
     }
   },
   "RollbackVersionedArtifactOptions": {
@@ -3048,7 +3051,7 @@
       "test": "verifies live PID, exe, argv (prefix), canonicalized and @abstract Unix sockets, and confirms owner AFTER checks"
     },
     "argvMatch": {
-      "test": "reports runtime-conflict on exe mismatch or argv mismatch (exact vs prefix)"
+      "test": "verifies live PID, exe, argv (prefix), canonicalized and @abstract Unix sockets, and confirms owner AFTER checks"
     },
     "expectedArgv": {
       "test": "verifies live PID, exe, argv (prefix), canonicalized and @abstract Unix sockets, and confirms owner AFTER checks"
@@ -3223,25 +3226,25 @@
       "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
     },
     "bundleVersion": {
-      "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
+      "test": "renderBundleInfoPlist renders every MacosBundleInfoPlistConfig option including boolean toggles, versions, icon, digest, and extraEntries"
     },
     "displayName": {
-      "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
+      "test": "renderBundleInfoPlist renders every MacosBundleInfoPlistConfig option including boolean toggles, versions, icon, digest, and extraEntries"
     },
     "entitlementsPath": {
       "test": "validates signingIdentity BEFORE current short-circuit, hashes entitlements/arch/identity drift, handles SWAP_FAILED and fresh-install rollback"
     },
     "entitlementsSha256": {
-      "test": "validates signingIdentity BEFORE current short-circuit, hashes entitlements/arch/identity drift, handles SWAP_FAILED and fresh-install rollback"
+      "exempt": "Derived internally by ensureSignedBundle from entitlementsPath and forwarded into computeBundleSpecDigest; callers pass entitlementsPath instead"
     },
     "executableName": {
       "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
     },
     "expectedTeamId": {
-      "test": "validates signingIdentity BEFORE current short-circuit, hashes entitlements/arch/identity drift, handles SWAP_FAILED and fresh-install rollback"
+      "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
     },
     "extraInfoPlistEntries": {
-      "test": "renderBundleInfoPlist embeds StitchkitBundleSpecDigest and computeBundleSpecDigest detects config drift"
+      "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
     },
     "force": {
       "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
@@ -3253,13 +3256,13 @@
       "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
     },
     "lsBackgroundOnly": {
-      "test": "renderBundleInfoPlist embeds StitchkitBundleSpecDigest and computeBundleSpecDigest detects config drift"
+      "test": "renderBundleInfoPlist renders every MacosBundleInfoPlistConfig option including boolean toggles, versions, icon, digest, and extraEntries"
     },
     "lsMinimumSystemVersion": {
-      "test": "renderBundleInfoPlist embeds StitchkitBundleSpecDigest and computeBundleSpecDigest detects config drift"
+      "test": "renderBundleInfoPlist renders every MacosBundleInfoPlistConfig option including boolean toggles, versions, icon, digest, and extraEntries"
     },
     "lsUIElement": {
-      "test": "renderBundleInfoPlist embeds StitchkitBundleSpecDigest and computeBundleSpecDigest detects config drift"
+      "test": "renderBundleInfoPlist renders every MacosBundleInfoPlistConfig option including boolean toggles, versions, icon, digest, and extraEntries"
     },
     "registerWithLaunchServices": {
       "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
@@ -3268,7 +3271,7 @@
       "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
     },
     "shortVersionString": {
-      "test": "installs fresh bundle, skips rebuild when current, and rebuilds on config drift or force: true"
+      "test": "renderBundleInfoPlist renders every MacosBundleInfoPlistConfig option including boolean toggles, versions, icon, digest, and extraEntries"
     },
     "signingIdentity": {
       "test": "validates signingIdentity BEFORE current short-circuit, hashes entitlements/arch/identity drift, handles SWAP_FAILED and fresh-install rollback"
@@ -3314,7 +3317,7 @@
       "test": "forgetBuildTree refuses root/system directories, canonicalizes /var <-> /private/var, and avoids sibling prefix collisions"
     },
     "bundleIdPrefix": {
-      "test": "forgetBuildTree refuses root/system directories, canonicalizes /var <-> /private/var, and avoids sibling prefix collisions"
+      "test": "forgetStaleRegistrations is fail-closed without filter, protects system roots, honors keepPaths and maxUnregistrations"
     },
     "maxDumpBytes": {
       "test": "streams lsregister -dump in arbitrary UTF-8 chunks with O(1) parser, first-wins semantics, overlong line cap, and COMMAND_LIMIT translation"
@@ -3674,7 +3677,7 @@
       "test": "non-JSON onRequest return values answer with -32603 for matching id without unhandled rejections"
     },
     "onNotification": {
-      "test": "the session keeps the agent options, title and commands it reports, and info lists the models"
+      "test": "receive and notify are ignored after close"
     },
     "onRequest": {
       "test": "non-JSON onRequest return values answer with -32603 for matching id without unhandled rejections"
@@ -4060,7 +4063,7 @@
       "test": "installSystemdTimerPair validates Unit= linkage, all (enable, start) combos, foreign refusals, and rolls back both files on failure"
     },
     "unitSearchDirs": {
-      "test": "installSystemdTimerPair validates Unit= linkage, all (enable, start) combos, foreign refusals, and rolls back both files on failure"
+      "test": "installSystemdTimerPair is idempotent, respects NeedDaemonReload, restarts active timer on schedule change, and never starts the service"
     },
     "adapter": {
       "test": "installSystemdTimerPair validates Unit= linkage, all (enable, start) combos, foreign refusals, and rolls back both files on failure"
@@ -4624,7 +4627,7 @@
       "test": "completeText retries transient failures, reports onAttemptDiscarded, and throws AgentRetryExhaustedError with accumulated usage"
     },
     "onPart": {
-      "test": "streamComplete and onPart stream reasoning, text, streaming tool results, and abort cleanly on early break"
+      "test": "caller onPart failure never duplicates tool-result, aborts sibling parallel tools, and never triggers LLM retries"
     },
     "onStepFinish": {
       "test": "completeText executes multi-step tools with prepareStep, deterministic order, and safe error redaction"
@@ -4698,7 +4701,7 @@
       "test": "completeText retries transient failures, reports onAttemptDiscarded, and throws AgentRetryExhaustedError with accumulated usage"
     },
     "onPart": {
-      "test": "streamComplete and onPart stream reasoning, text, streaming tool results, and abort cleanly on early break"
+      "test": "caller onPart failure never duplicates tool-result, aborts sibling parallel tools, and never triggers LLM retries"
     },
     "onStepFinish": {
       "test": "completeText executes multi-step tools with prepareStep, deterministic order, and safe error redaction"
@@ -4775,7 +4778,7 @@
       "test": "completeText retries transient failures, reports onAttemptDiscarded, and throws AgentRetryExhaustedError with accumulated usage"
     },
     "onPart": {
-      "test": "streamComplete and onPart stream reasoning, text, streaming tool results, and abort cleanly on early break"
+      "test": "caller onPart failure never duplicates tool-result, aborts sibling parallel tools, and never triggers LLM retries"
     },
     "onStepFinish": {
       "test": "completeText executes multi-step tools with prepareStep, deterministic order, and safe error redaction"
@@ -4863,7 +4866,7 @@
       "test": "opts failed terminal evidence in with an explicit non-success marker"
     },
     "incompleteToolTurn": {
-      "test": "omits leading assistants and unmatched tool calls with inspectable decisions"
+      "test": "a matched UNKNOWN result closes chronology without asserting effect success"
     },
     "interruptedAssistant": {
       "test": "the default marks the fragment where a bare one used to go"
@@ -5075,6 +5078,9 @@
     },
     "errorHint": {
       "test": "mountAgentTools honours extend, errorHint, coerceJsonArgs, flattenUnionInput, inputRecursionDepth, and inputNestingDepth"
+    },
+    "errors": {
+      "test": "defineErrors vocabulary, domain passthrough, unmappedCode, and redact work identically across transports"
     },
     "extend": {
       "test": "mountAgentTools honours extend, errorHint, coerceJsonArgs, flattenUnionInput, inputRecursionDepth, and inputNestingDepth"
@@ -5823,6 +5829,313 @@
     },
     "timeZone": {
       "test": "applies timeZone, searchPath, and parameters in order and rejects injection or reserved option names"
+    }
+  },
+  "ToolkitConfig": {
+    "errors": {
+      "test": "covers durability branch, inspectOnly, mountAgent, lazy tool_search, and createToolkit defaults"
+    }
+  },
+  "ReadSecretOptions": {
+    "input": {
+      "test": "TTY handles UTF-8 backspace, ANSI arrows, signal abort, maxBytes, empty input, and missing setRawMode"
+    },
+    "maxBytes": {
+      "test": "TTY handles UTF-8 backspace, ANSI arrows, signal abort, maxBytes, empty input, and missing setRawMode"
+    },
+    "output": {
+      "test": "TTY handles UTF-8 backspace, ANSI arrows, signal abort, maxBytes, empty input, and missing setRawMode"
+    },
+    "prompt": {
+      "test": "real PTY: hides typed secret from terminal output and restores ECHO/ICANON after Ctrl-C"
+    },
+    "signal": {
+      "test": "TTY handles UTF-8 backspace, ANSI arrows, signal abort, maxBytes, empty input, and missing setRawMode"
+    }
+  },
+  "ReadSecretFileOptions": {
+    "maxBytes": {
+      "test": "readSecretFile accepts 0600, refuses 0644 with chmod 600 hint, refuses symlinks, FIFOs, missing, empty, and oversized files"
+    }
+  },
+  "LocalKeyInitCommandConfig": {
+    "buildRequest": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "defaultProfileName": {
+      "test": "consent key issuance honors requestSchema & maxBodyBytes and CLI command honors path, description, defaultProfileName & timeoutMs"
+    },
+    "description": {
+      "test": "consent key issuance honors requestSchema & maxBodyBytes and CLI command honors path, description, defaultProfileName & timeoutMs"
+    },
+    "extractProfile": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "input": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "name": {
+      "test": "consent key issuance honors requestSchema & maxBodyBytes and CLI command honors path, description, defaultProfileName & timeoutMs"
+    },
+    "path": {
+      "test": "consent key issuance honors requestSchema & maxBodyBytes and CLI command honors path, description, defaultProfileName & timeoutMs"
+    },
+    "profileName": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "profileStore": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "reporterHeaders": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "socketPath": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "timeoutMs": {
+      "test": "consent key issuance honors requestSchema & maxBodyBytes and CLI command honors path, description, defaultProfileName & timeoutMs"
+    }
+  },
+  "ReportedClientOptions": {
+    "headerPrefix": {
+      "test": "enforces header limit, body limit, unsized/chunked refusal, body-less POST support, concurrency with live SSE, and server.shutdown()"
+    },
+    "headers": {
+      "test": "journal fails fast on symlink/FIFO via onError, guard honors custom now & locked stream body, and reporter honors explicit headers map"
+    },
+    "maxFieldLength": {
+      "test": "enforces header limit, body limit, unsized/chunked refusal, body-less POST support, concurrency with live SSE, and server.shutdown()"
+    }
+  },
+  "LocalControlJournalConfig": {
+    "maxFileBytes": {
+      "test": "enforces header limit, body limit, unsized/chunked refusal, body-less POST support, concurrency with live SSE, and server.shutdown()"
+    },
+    "maxPendingWrites": {
+      "test": "local control journal enforces maxPendingWrites backpressure with onError, recovers after flush, and local-control primitives are exported from stitchkit/node"
+    },
+    "onError": {
+      "test": "journal fails fast on symlink/FIFO via onError, guard honors custom now & locked stream body, and reporter honors explicit headers map"
+    },
+    "path": {
+      "test": "enforces header limit, body limit, unsized/chunked refusal, body-less POST support, concurrency with live SSE, and server.shutdown()"
+    }
+  },
+  "LocalControlGuardConfig": {
+    "journal": {
+      "test": "enforces header limit, body limit, unsized/chunked refusal, body-less POST support, concurrency with live SSE, and server.shutdown()"
+    },
+    "maxBodyBytes": {
+      "test": "enforces header limit, body limit, unsized/chunked refusal, body-less POST support, concurrency with live SSE, and server.shutdown()"
+    },
+    "maxConcurrentRequests": {
+      "test": "enforces header limit, body limit, unsized/chunked refusal, body-less POST support, concurrency with live SSE, and server.shutdown()"
+    },
+    "maxHeaderBytes": {
+      "test": "enforces header limit, body limit, unsized/chunked refusal, body-less POST support, concurrency with live SSE, and server.shutdown()"
+    },
+    "now": {
+      "test": "journal fails fast on symlink/FIFO via onError, guard honors custom now & locked stream body, and reporter honors explicit headers map"
+    },
+    "reporter": {
+      "test": "enforces header limit, body limit, unsized/chunked refusal, body-less POST support, concurrency with live SSE, and server.shutdown()"
+    }
+  },
+  "LocalConsentKeyConfig": {
+    "authorizeRequest": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "consent": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "consentTimeoutMs": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "issueKey": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "maxBodyBytes": {
+      "test": "consent key issuance honors requestSchema & maxBodyBytes and CLI command honors path, description, defaultProfileName & timeoutMs"
+    },
+    "path": {
+      "test": "consent key issuance honors requestSchema & maxBodyBytes and CLI command honors path, description, defaultProfileName & timeoutMs"
+    },
+    "reporter": {
+      "test": "approve issues once with no-store, deny -> 403, timeout -> 408 non-retryable, concurrent/other route -> 409, allowsKeyManagement refused, journal leaks no key, CLI writes 0600 profile"
+    },
+    "requestSchema": {
+      "test": "consent key issuance honors requestSchema & maxBodyBytes and CLI command honors path, description, defaultProfileName & timeoutMs"
+    }
+  },
+  "LocalHostClientsConfig": {
+    "clientIdHeader": {
+      "test": "off() unsubscribes clients connected after registration and custom clientIdHeader wires through CORS and callerFromRequest"
+    },
+    "guard": {
+      "test": "two windows identify via handshake, caller reaches socket & HTTP handlers, sendTo targets one (including ack), and onClientGone/onLastClientGone fire cleanly"
+    },
+    "labelSchema": {
+      "test": "two windows identify via handshake, caller reaches socket & HTTP handlers, sendTo targets one (including ack), and onClientGone/onLastClientGone fire cleanly"
+    },
+    "logger": {
+      "test": "two windows identify via handshake, caller reaches socket & HTTP handlers, sendTo targets one (including ack), and onClientGone/onLastClientGone fire cleanly"
+    },
+    "maxClients": {
+      "test": "validates header name & maxClients, fails closed when handshake is bypassed, and detach() does not fire gone hooks"
+    },
+    "onClientConnected": {
+      "test": "two windows identify via handshake, caller reaches socket & HTTP handlers, sendTo targets one (including ack), and onClientGone/onLastClientGone fire cleanly"
+    },
+    "onClientGone": {
+      "test": "two windows identify via handshake, caller reaches socket & HTTP handlers, sendTo targets one (including ack), and onClientGone/onLastClientGone fire cleanly"
+    },
+    "onLastClientGone": {
+      "test": "two windows identify via handshake, caller reaches socket & HTTP handlers, sendTo targets one (including ack), and onClientGone/onLastClientGone fire cleanly"
+    }
+  },
+  "WatchFanoutConfig": {
+    "deliver": {
+      "test": "two clients share one upstream open across different instances, receive full/unchanged + state, close & release close upstream once"
+    },
+    "maxHoldersPerKey": {
+      "test": "forget() announces unavailable without closing dead upstream, reopen() offers host have, and capacity/error isolation hold"
+    },
+    "maxKeys": {
+      "test": "forget() announces unavailable without closing dead upstream, reopen() offers host have, and capacity/error isolation hold"
+    },
+    "onDeliveryError": {
+      "test": "forget() announces unavailable without closing dead upstream, reopen() offers host have, and capacity/error isolation hold"
+    },
+    "onUpstreamError": {
+      "test": "forget() announces unavailable without closing dead upstream, reopen() offers host have, and capacity/error isolation hold"
+    },
+    "openTimeoutMs": {
+      "test": "openTimeoutMs validates via assertTimerMs, frees empty maxKeys slots, announces unavailable to active holders, cleans timers on cancel/success, and closes late upstream accepts"
+    },
+    "upstream": {
+      "test": "two clients share one upstream open across different instances, receive full/unchanged + state, close & release close upstream once"
+    }
+  },
+  "ToolSurfaceCheckConfig": {
+    "agentProjection": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    },
+    "cliCallable": {
+      "test": "planted failure: cliCallable catches [unavailable] command shadowing framework/global option and startup throws"
+    },
+    "deadReferences": {
+      "test": "planted failure: deadReferences catches unknown tool, zero-file glob, unused ignore, and ignore colliding with real tool"
+    },
+    "getReads": {
+      "test": "planted failure: getReads catches unaudited GET, stale entries, empty debt reason, and effect write overlap"
+    },
+    "mcpProjection": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    },
+    "mcpSurfaces": {
+      "test": "planted failure: noRefs catches recursive $ref/$defs on default and named mcpSurfaces"
+    },
+    "noRefs": {
+      "test": "planted failure: noRefs catches recursive $ref/$defs on default and named mcpSurfaces"
+    },
+    "outputJsonSchema": {
+      "test": "planted failure: outputJsonSchema catches unrepresentable z.date() in output and toolView.output"
+    },
+    "runtimeTools": {
+      "test": "all 7 checks pass on a clean surface including toolView, recursive depth, custom errors, and round-trip baseline (0644)"
+    },
+    "schemaRatchet": {
+      "test": "planted failure: schemaRatchet enforces bidirectional equality, excludes nesting-opened paths, and checks bare arrays + list_* envelopes"
+    },
+    "services": {
+      "test": "all 7 checks pass on a clean surface including toolView, recursive depth, custom errors, and round-trip baseline (0644)"
+    },
+    "transportParity": {
+      "test": "planted failure: transportParity catches diverging data and error codes across transports"
+    }
+  },
+  "ToolSurfaceGetReadsConfig": {
+    "registry": {
+      "test": "planted failure: getReads catches unaudited GET, stale entries, empty debt reason, and effect write overlap"
+    }
+  },
+  "ToolSurfaceCliCallableConfig": {
+    "config": {
+      "test": "planted failure: cliCallable catches [unavailable] command shadowing framework/global option and startup throws"
+    },
+    "globals": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    }
+  },
+  "ToolSurfaceParityConfig": {
+    "agent": {
+      "test": "planted failure: transportParity catches diverging data and error codes across transports"
+    },
+    "cases": {
+      "test": "planted failure: transportParity catches diverging data and error codes across transports"
+    },
+    "cli": {
+      "test": "planted failure: transportParity catches diverging data and error codes across transports"
+    },
+    "http": {
+      "test": "planted failure: transportParity catches diverging data and error codes across transports"
+    },
+    "mcp": {
+      "test": "planted failure: transportParity catches diverging data and error codes across transports"
+    }
+  },
+  "ToolSurfaceDeadReferencesConfig": {
+    "cwd": {
+      "test": "all 7 checks pass on a clean surface including toolView, recursive depth, custom errors, and round-trip baseline (0644)"
+    },
+    "extraKnownTools": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    },
+    "globs": {
+      "test": "planted failure: deadReferences catches unknown tool, zero-file glob, unused ignore, and ignore colliding with real tool"
+    },
+    "ignore": {
+      "test": "planted failure: deadReferences catches unknown tool, zero-file glob, unused ignore, and ignore colliding with real tool"
+    },
+    "includeDescriptions": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    },
+    "preprocess": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    },
+    "sources": {
+      "test": "planted failure: deadReferences catches unknown tool, zero-file glob, unused ignore, and ignore colliding with real tool"
+    },
+    "tokenPattern": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    }
+  },
+  "ToolSurfaceRatchetConfig": {
+    "allowUntyped": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    },
+    "baseline": {
+      "test": "planted failure: schemaRatchet enforces bidirectional equality, excludes nesting-opened paths, and checks bare arrays + list_* envelopes"
+    },
+    "isListOperation": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    },
+    "updateCommand": {
+      "test": "planted failure: schemaRatchet enforces bidirectional equality, excludes nesting-opened paths, and checks bare arrays + list_* envelopes"
+    }
+  },
+  "ToolSurfaceProjectionOptions": {
+    "extend": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    },
+    "flattenUnionInput": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    },
+    "inputNestingDepth": {
+      "test": "planted failure: schemaRatchet enforces bidirectional equality, excludes nesting-opened paths, and checks bare arrays + list_* envelopes"
+    },
+    "inputRecursionDepth": {
+      "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
     }
   }
 }

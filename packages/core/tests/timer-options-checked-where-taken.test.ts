@@ -33,7 +33,11 @@ import { defineContract } from '../src/entrypoints/contract';
 import { createDeviceRelayAgent, createDeviceRelayHub } from '../src/entrypoints/device-relay';
 import { createManagedFileBoundary } from '../src/entrypoints/files';
 import { createGeoIpResolver } from '../src/entrypoints/geo';
-import { createWatchClient, type WatchTransport } from '../src/entrypoints/live';
+import {
+  createWatchClient,
+  createWatchFanout,
+  type WatchTransport,
+} from '../src/entrypoints/live';
 import { createCacheBridge } from '../src/entrypoints/react';
 import {
   createDevicePresenceClient,
@@ -311,6 +315,24 @@ describe('an option that reached a timer unchecked is refused where it is taken'
       );
       expect(fake.requests()).toBe(0);
     }
+    let fanoutOpens = 0;
+    expectTimerRefusal(
+      () =>
+        createWatchFanout({
+          upstream: {
+            open: () => {
+              fanoutOpens += 1;
+              return { accepted: true };
+            },
+            close: () => undefined,
+          },
+          deliver: { value: () => undefined, state: () => undefined },
+          openTimeoutMs: PAST,
+        }),
+      'createWatchFanout openTimeoutMs',
+      PAST,
+    );
+    expect(fanoutOpens).toBe(0);
   });
 
   test('stitchkit/application: a watch hub hold and its retry policy', () => {

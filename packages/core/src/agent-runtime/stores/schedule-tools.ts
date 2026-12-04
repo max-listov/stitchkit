@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IanaTimeZoneSchema } from '../../contract/time-zone';
 import { bindAgentTool, defineAgentToolDescriptor } from '../agent-tool';
 import { conversationOfRun } from '../context-issue';
 import type { AgentRuntimeRunContext } from '../loop/runtime';
@@ -39,7 +40,7 @@ const SCHEDULE_EVERY_DESCRIPTOR = defineAgentToolDescriptor({
     .object({
       input: z.json(),
       everyMs: z.int().positive(),
-      timeZone: z.string().min(1),
+      timeZone: IanaTimeZoneSchema,
     })
     .strict(),
   output: ScheduledOutputSchema,

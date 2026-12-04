@@ -70,20 +70,26 @@ export interface SpooledSinkConfig {
 export interface SpooledSink {
   /**
    * Spool, then deliver. Hand this to `RequestEventSinkConfig.write`. Rejects with the
-   * store's error when the store refused a row that is on disk (`recover` offers it again),
+   * store's error when the store refused a row that is on disk (automatically retried in
+   * the background once a subsequent write succeeds, or on demand via `flush()` / `recover()`),
    * and with an error of code `SPOOL_UNSPOOLED` (the store's error as `cause`) when the row
    * is kept nowhere: the spool was at `maxPendingEntries` or `maxFileBytes` (`onSpoolError`
    * reports `SPOOL_FULL`) or could not be written, and the store refused it too.
    */
   write(event: RequestEvent): Promise<void>;
   /**
-   * Replay what a previous process left undelivered, then rewrite the file with
+   * Explicitly redeliver every undelivered row held in this process, single-flight and safe
+   * alongside live `write()` calls. Resolves only after delivery acknowledgements and any
+   * triggered compaction have been written to disk.
+   */
+  flush(): Promise<SpoolRecovery>;
+  /**
+   * Replay what a previous process left undelivered on disk, then rewrite the file with
    * whatever is still undelivered.
    *
-   * Call it once at startup, **before** the sink is wired, and await it: a
-   * replay racing live writes can only make the file larger and the order
-   * stranger. Safe to call on a path that does not exist — that is the ordinary
-   * first run, and it reports zero rather than failing.
+   * Call it once at startup, **before** the sink is wired, and await it; use `flush()` for
+   * explicit in-process redelivery alongside live writes. Safe to call on a path that does
+   * not exist — that is the ordinary first run, and it reports zero rather than failing.
    */
   recover(): Promise<SpoolRecovery>;
   /** Records spooled and not yet marked delivered, in this process. */
@@ -128,6 +134,7 @@ export function createSpooledSink(config: SpooledSinkConfig): SpooledSink {
       // Neither on disk nor in the store: the caller is told the row is kept nowhere.
       if (result.outcome === 'unspooled') throw new SpoolUnspooledError(result.storeError);
     },
+    flush: () => core.flush(),
     recover: () => core.recover(),
     pending: () => core.pending(),
   };

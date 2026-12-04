@@ -125,6 +125,10 @@ describe('telegram webhook: who may set it', () => {
     });
     expect(claim).toMatchObject({ takenFrom: 'legacy.example.test', url: refreshed.url });
     expect(moved.state.calls).toEqual(['getWebhookInfo', 'setWebhook', 'getWebhookInfo']);
+
+    const dropped = botApi(await telegramWebhookUrl(BASE, SECRET));
+    await claimTelegramWebhook({ ...dropped.config, dropPendingUpdates: true });
+    expect(dropped.state.set).toMatchObject({ drop_pending_updates: true });
   });
 
   test('a setWebhook Telegram did not keep is not a claim', async () => {

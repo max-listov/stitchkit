@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { canonicalizeIanaTimeZone, IanaTimeZoneSchema } from '../contract/time-zone';
 
 const ColumnBase = {
   /** The property of a row this column reads. */
@@ -8,14 +9,10 @@ const ColumnBase = {
   width: z.number().positive().max(255).optional(),
 };
 
-const TimeZoneSchema = z.string().refine((zone) => {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-}, 'expected an IANA time zone');
+const TimeZoneSchema = IanaTimeZoneSchema.refine(
+  (zone) => canonicalizeIanaTimeZone(zone) !== null,
+  'expected an IANA time zone',
+);
 
 export const XlsxColumnSchema = z.discriminatedUnion('type', [
   z.object({ ...ColumnBase, type: z.literal('text') }),

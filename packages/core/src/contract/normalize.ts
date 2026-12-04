@@ -1,4 +1,5 @@
 import type { ZodType, z } from 'zod';
+import { omitUndefinedProperties } from '../internal/json-stringify';
 import { isRecord } from '../internal/typed';
 import { formatZodError, zodIssues } from '../internal/zod-issues';
 import { AppError } from './errors';
@@ -125,28 +126,49 @@ export function normalizeError(err: unknown, options: NormalizeErrorOptions = {}
  * Arrays are walked by index; a `.loose()` / `.catchall()` schema keeps its
  * extras, so it reports nothing.
  */
-function strippedPaths(before: unknown, after: unknown, prefix: string): string[] {
+function strippedPaths(
+  before: unknown,
+  after: unknown,
+  prefix: string,
+  ancestors: Set<object> = new Set(),
+): string[] {
+  if (before === after) return [];
   if (Array.isArray(before)) {
-    if (!Array.isArray(after)) return [];
-    return before.flatMap((item, i) => strippedPaths(item, after[i], `${prefix}[${i}]`));
-  }
-  if (!isRecord(before) || !isRecord(after)) return [];
-  const paths: string[] = [];
-  for (const [key, value] of Object.entries(before)) {
-    const path = prefix ? `${prefix}.${key}` : key;
-    if (!(key in after)) {
-      paths.push(path);
-      continue;
+    if (!Array.isArray(after) || ancestors.has(before)) return [];
+    ancestors.add(before);
+    try {
+      return before.flatMap((item, i) =>
+        strippedPaths(item, after[i], `${prefix}[${i}]`, ancestors),
+      );
+    } finally {
+      ancestors.delete(before);
     }
-    paths.push(...strippedPaths(value, after[key], path));
   }
-  return paths;
+  if (!isRecord(before) || !isRecord(after) || ancestors.has(before)) return [];
+  ancestors.add(before);
+  try {
+    const paths: string[] = [];
+    for (const [key, value] of Object.entries(before)) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      if (!(key in after)) {
+        paths.push(path);
+        continue;
+      }
+      paths.push(...strippedPaths(value, after[key], path, ancestors));
+    }
+    return paths;
+  } finally {
+    ancestors.delete(before);
+  }
 }
 
 /**
- * Validate a handler's return value against the contract `output` schema. A
- * mismatch is a **server** fault (the handler broke its own contract) — shared
- * by the HTTP and tool transports so both report it identically.
+ * Validate a handler's return value against the contract `output` schema in its
+ * JSON wire form (omitting `undefined`-valued plain-object properties while
+ * keeping non-JSON values such as functions, `NaN` and array-element `undefined`
+ * so the schema still refuses them at their field paths). A mismatch is a
+ * **server** fault (the handler broke its own contract) — shared by the HTTP and
+ * tool transports so both report it identically.
  *
  * `onStripped` is the migration diagnostic: a handler returning more than its
  * contract declares has the extra fields **deleted**, correctly but invisibly —
@@ -158,15 +180,17 @@ export function validateHandlerOutput(
   data: unknown,
   onStripped?: (paths: string[]) => void,
 ): { ok: true; data: unknown } | { ok: false; message: string; error?: z.ZodError } {
-  const parsed = schema.safeParse(data);
+  const wire = omitUndefinedProperties(data);
+  const parsed = schema.safeParse(wire);
   if (parsed.success) {
+    const normalized = omitUndefinedProperties(parsed.data);
     // The diff runs ONLY when a diagnostic is attached — with the flag off there
     // is no walk and no cost on the response path. → ADR 0037.
     if (onStripped) {
-      const paths = strippedPaths(data, parsed.data, '');
+      const paths = strippedPaths(wire, normalized, '');
       if (paths.length > 0) onStripped(paths);
     }
-    return { ok: true, data: parsed.data };
+    return { ok: true, data: normalized };
   }
   return {
     ok: false,

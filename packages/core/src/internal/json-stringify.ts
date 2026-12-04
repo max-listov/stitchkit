@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { setOwnMember } from './own-member';
 
 /** A JSON value as `JSON.stringify` writes it and `z.json()` reads it back. */
 export type JsonValue = z.infer<ReturnType<typeof z.json>>;
@@ -148,4 +149,180 @@ export function recordedJson(value: unknown): JsonValue {
   return projected.ok
     ? projected.value
     : { unrecordable: describeJsonRefusal(projected.refusal) };
+}
+
+type WireContainerKind = 'none' | 'array' | 'plain' | 'null-proto';
+
+function classifyWireContainer(value: unknown): WireContainerKind {
+  if (value === null || typeof value !== 'object') return 'none';
+  try {
+    const proto: unknown = Object.getPrototypeOf(value);
+    if (Array.isArray(value)) return proto === Array.prototype ? 'array' : 'none';
+    if (proto === Object.prototype) return 'plain';
+    if (proto === null) return 'null-proto';
+    return 'none';
+  } catch {
+    return 'none';
+  }
+}
+
+function safeOwnKeys(target: object): string[] | undefined {
+  try {
+    return Object.keys(target);
+  } catch {
+    return undefined;
+  }
+}
+
+function safeOwnDescriptor(target: object, key: string): PropertyDescriptor | undefined {
+  try {
+    return Object.getOwnPropertyDescriptor(target, key);
+  } catch {
+    return undefined;
+  }
+}
+
+function safeArrayLength(target: unknown[]): number | undefined {
+  try {
+    const desc = Object.getOwnPropertyDescriptor(target, 'length');
+    if (!desc || !('value' in desc)) return undefined;
+    const length: unknown = desc.value;
+    return typeof length === 'number' && Number.isInteger(length) && length >= 0
+      ? length
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isArrayIndexKey(key: string, length: number): boolean {
+  if (!/^(?:0|[1-9][0-9]*)$/.test(key)) return false;
+  return Number(key) < length;
+}
+
+function hasUndefinedPlainProperty(root: unknown): boolean {
+  if (classifyWireContainer(root) === 'none') return false;
+  const visited = new Set<object>();
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    const kind = classifyWireContainer(current);
+    if (kind === 'none' || typeof current !== 'object' || current === null) continue;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    if (kind === 'array') {
+      if (!Array.isArray(current)) continue;
+      const length = safeArrayLength(current);
+      const keys = safeOwnKeys(current);
+      if (length === undefined || keys === undefined) continue;
+      for (const key of keys) {
+        if (!isArrayIndexKey(key, length)) continue;
+        const desc = safeOwnDescriptor(current, key);
+        if (!desc || !('value' in desc)) continue;
+        const item: unknown = desc.value;
+        if (item !== null && typeof item === 'object') stack.push(item);
+      }
+      continue;
+    }
+    const keys = safeOwnKeys(current);
+    if (!keys) continue;
+    for (const key of keys) {
+      const desc = safeOwnDescriptor(current, key);
+      if (!desc?.enumerable || !('value' in desc)) continue;
+      const entry: unknown = desc.value;
+      if (entry === undefined) return true;
+      if (entry !== null && typeof entry === 'object') stack.push(entry);
+    }
+  }
+  return false;
+}
+
+type PendingWireClone =
+  | {
+      readonly kind: 'array';
+      readonly source: unknown[];
+      readonly target: unknown[];
+      readonly keys: string[];
+      readonly length: number;
+    }
+  | {
+      readonly kind: 'object';
+      readonly source: object;
+      readonly target: Record<string, unknown>;
+      readonly keys: string[];
+    };
+
+/**
+ * Omit own enumerable data properties whose value is `undefined` from plain objects,
+ * matching what `JSON.stringify` drops on the wire while leaving non-JSON values
+ * (`function`, `NaN`, `Infinity`, `Symbol`, `BigInt`, array-element `undefined`, class
+ * instances such as `Date`, and accessor properties) untouched so contract validation
+ * still reports them at their exact field paths and non-JSON contracts stay intact.
+ *
+ * Uses a two-phase iterative walk: when no reachable plain object holds an `undefined`
+ * property, the input is returned untouched with zero cloning; otherwise cycles and
+ * shared references are preserved in `O(V + E)` without recursing on the JS call stack.
+ */
+export function omitUndefinedProperties(value: unknown): unknown {
+  if (!hasUndefinedPlainProperty(value)) return value;
+  const clones = new Map<object, object>();
+  const pending: PendingWireClone[] = [];
+
+  const register = (node: unknown): unknown => {
+    const kind = classifyWireContainer(node);
+    if (kind === 'none' || typeof node !== 'object' || node === null) return node;
+    const existing = clones.get(node);
+    if (existing !== undefined) return existing;
+    if (kind === 'array') {
+      if (!Array.isArray(node)) return node;
+      const length = safeArrayLength(node);
+      const keys = safeOwnKeys(node);
+      if (length === undefined || keys === undefined) return node;
+      const copy: unknown[] = new Array(length);
+      clones.set(node, copy);
+      pending.push({ kind: 'array', source: node, target: copy, keys, length });
+      return copy;
+    }
+    const keys = safeOwnKeys(node);
+    if (keys === undefined) return node;
+    const copy: Record<string, unknown> = kind === 'null-proto' ? Object.create(null) : {};
+    clones.set(node, copy);
+    pending.push({ kind: 'object', source: node, target: copy, keys });
+    return copy;
+  };
+
+  const root = register(value);
+  while (pending.length > 0) {
+    const frame = pending.pop();
+    if (!frame) break;
+    if (frame.kind === 'array') {
+      for (const key of frame.keys) {
+        if (!isArrayIndexKey(key, frame.length)) continue;
+        const desc = safeOwnDescriptor(frame.source, key);
+        if (!desc) continue;
+        if ('value' in desc) {
+          Object.defineProperty(frame.target, key, {
+            value: register(desc.value),
+            enumerable: desc.enumerable ?? true,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          Object.defineProperty(frame.target, key, desc);
+        }
+      }
+      continue;
+    }
+    for (const key of frame.keys) {
+      const desc = safeOwnDescriptor(frame.source, key);
+      if (!desc?.enumerable) continue;
+      if ('value' in desc) {
+        if (desc.value === undefined) continue;
+        setOwnMember(frame.target, key, register(desc.value));
+      } else {
+        Object.defineProperty(frame.target, key, desc);
+      }
+    }
+  }
+  return root;
 }

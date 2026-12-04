@@ -258,6 +258,51 @@ has not moved. That needs the key to still exist on the server — set `holdMs`
 past your reconnect delay, or the last detach releases the source and the page
 pays the whole value once.
 
+### Relaying watches to multiple local windows (`createWatchFanout`)
+
+When one local desktop host holds a single upstream watch socket to the cloud and
+serves several local windows, forwarding raw `WATCH_OPEN` and `WATCH_CLOSE` frames
+breaks twice: a second window opening an already-held key receives `{ accepted: true }`
+with no value frame, and one window closing a key drops it for every other window.
+
+`createWatchFanout` (`stitchkit/live`) multiplexes one shared upstream subscription per
+`(service, action, digest)` across any number of downstream clients while preserving
+each client's own `WatchKey.instance`, maintaining a verified host copy (`applyWatchDelta`
++ fingerprint check), translating upstream revision resets onto a monotonic downstream
+counter so windows stay live across a cloud restart, and resyncing upstream if a delta
+base mismatches without corrupting the host copy:
+
+```ts
+import {
+  createWatchFanout,
+  WATCH_CLOSE,
+  WATCH_OPEN,
+  WATCH_STATE,
+  WATCH_VALUE,
+} from 'stitchkit/live'
+
+const fanout = createWatchFanout<string>({
+  upstream: {
+    open: (input) => cloudSocket.request(WATCH_OPEN, input, { timeoutMs: 10_000 }),
+    close: (key) => cloudSocket.emit(WATCH_CLOSE, { key }),
+  },
+  deliver: {
+    value: (client, frame) => hostClients.sendTo(client, WATCH_VALUE, frame),
+    state: (client, frame) => hostClients.sendTo(client, WATCH_STATE, frame),
+  },
+})
+
+// Wire downstream open/close/disconnect and upstream frames/reconnect:
+hostClients.on(WATCH_OPEN, async (caller, input, ack) => ack(await fanout.open(caller.client, input)))
+hostClients.on(WATCH_CLOSE, (caller, payload) => fanout.close(caller.client, payload.key))
+cloudSocket.on(WATCH_VALUE, (frame) => fanout.value(frame))
+cloudSocket.on(WATCH_STATE, (frame) => fanout.state(frame))
+cloudSocket.onConnectionChange((connected) => {
+  if (!connected) fanout.forget('upstream disconnected')
+  else void fanout.reopen()
+})
+```
+
 ### Large answers cross as differences
 
 A frame carries the value, a **difference** to a revision this subscriber already
@@ -404,6 +449,41 @@ createTrustFence({
 Same entry format as `trustedHosts`, compared against the `Origin`'s authority.
 Declaring one does not widen anything else: an undeclared origin is still
 refused, and `trustedHosts` still decides which authority the server answers on.
+
+### Cross-site public read routes (`publicReads`)
+
+Some HTTP routes are meant to be opened from any site — signed download URLs,
+public avatars, or read-only shared resources whose capability token travels in
+the URL or a header. Rather than stripping `Origin` and `Sec-Fetch-Site` in a
+manual wrapper around `fence.check`, declare a synchronous predicate on the
+fence:
+
+```ts
+createTrustFence({
+  trustedHosts: ['app.example'],
+  publicReads: (request) => {
+    const { pathname } = new URL(request.url);
+    return pathname.startsWith('/api/public/');
+  },
+});
+```
+
+When `publicReads(request)` returns strictly `true`, `cross-site` and
+`origin-mismatch` are skipped — under strict fail-closed boundaries:
+
+- **`Host` is always enforced first:** `missing-host` and `untrusted-host` are
+  never bypassed, so DNS rebinding remains refused.
+- **HTTP safe reads only:** evaluated only on the HTTP lane for exact `GET` and
+  `HEAD` requests with no `Upgrade` header. `POST`, `PUT`, `PATCH`, `DELETE`,
+  `OPTIONS`, raw WebSocket `Upgrade` handshakes, and the entire Socket.IO lane
+  (`allowRequest` / `'socket'`) ignore `publicReads` and never call it.
+- **Fail-closed on error:** if the predicate throws or returns anything other
+  than `true` (including a `Promise`), the request falls through to the normal
+  bare 403 refusal and logs an error via `logger.error` (or `console.error`).
+- **Not CORS:** `publicReads` only admits `GET`/`HEAD` past the trust fence; it
+  does not add `Access-Control-Allow-Origin` headers or exempt `OPTIONS`
+  preflights. Configure `cors` alongside the fence when cross-site browser code
+  reads the response or sends custom headers.
 
 It is worth knowing what the `Origin` check is for, because it is not what most
 people assume. It is **not** the DNS-rebinding defence — that attack is

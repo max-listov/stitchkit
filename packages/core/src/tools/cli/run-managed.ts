@@ -1,13 +1,17 @@
 import type { ZodObject } from 'zod';
 import { inspectOnlyError, isInspectOnlyLifecycle } from '../access';
-import { type ToolResult, toolResultFromError } from '../execute-result';
+import {
+  applyToolErrorMapping,
+  type ToolResult,
+  toolResultFromError,
+} from '../execute-result';
 import type { MountableTool } from '../mount';
 import { isRepeatableRead } from '../read-operation';
 import type { parseCliArgs } from './args';
 import { CliArgumentError } from './argument-error';
 import { emitCliViewOrResult } from './command';
 import { DEFAULT_DOWNLOAD_MAX_BYTES, saveResultMedia } from './download';
-import { cliExitCode, DEFAULT_EXIT_CODES, emitResult } from './format';
+import { cliExitCode, emitResult } from './format';
 import { filterCommands, renderCommandHelp, renderTopHelp } from './help';
 import { buildManagedSurface, type ManagedSurface } from './managed-surface';
 import { cliResultPolicy, cliWaitConfig } from './policy';
@@ -81,8 +85,12 @@ function respondTopLevelHelp<
       `no command matches "${filter}" (${[...managed.help.values()].filter((entry) => entry.unavailableReason === undefined).length} available)\n` +
         (managed.resolved ? '' : `Managed commands are unavailable: ${managed.reason}\n`),
     );
-    const codes = { ...DEFAULT_EXIT_CODES, ...config.exitCodes };
-    exit(codes.NOT_FOUND ?? 4);
+    exit(
+      cliExitCode(
+        applyToolErrorMapping({ ok: false, code: 'NOT_FOUND' }, config.errors),
+        config.exitCodes,
+      ),
+    );
     return;
   }
   stdout(
@@ -118,7 +126,12 @@ async function runManagedCommand<
       `Unknown command "${command}". Run "${config.name} --help" for the command list.\n`,
     );
     // The exit table `createCliInvoker` answers an unknown name with: one code for one fact.
-    return exit(cliExitCode(unknownCliCommand(command), config.exitCodes));
+    return exit(
+      cliExitCode(
+        applyToolErrorMapping(unknownCliCommand(command), config.errors),
+        config.exitCodes,
+      ),
+    );
   }
   if (route.helpRequested) {
     stdout(renderCommandHelp(config.name, command, descriptor, applicationOptions));

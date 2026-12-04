@@ -8,6 +8,7 @@
  * classifies a read exactly as a CLI built over the contract does.
  */
 import { z } from 'zod';
+import { isReadOnlyOperation } from '../contract/operation-read';
 import type { EndpointToolAnnotations } from '../contract/tool-options';
 import type { OperationIdentity } from '../server/types';
 
@@ -15,19 +16,11 @@ type Operation = Pick<OperationIdentity, 'method' | 'effect' | 'annotations'>;
 
 /**
  * Whether calling the operation again returns its answer without a new effect.
- *
- * Precedence:
- * 1. An explicit `annotations.readOnlyHint` decides in either direction.
- * 2. `effect === 'write'` returns `false` (blocking fallback to `GET`).
- * 3. `effect === 'read'` returns `true` unless `annotations.destructiveHint === true`.
- * 4. Without `effect`, `GET` is the fallback read unless `destructiveHint === true`.
+ * Delegates to the single canonical {@link isReadOnlyOperation} rule shared
+ * with HTTP client replay and surface gates (ADR 0345).
  */
 export function isRepeatableRead(operation: Operation): boolean {
-  const declared = operation.annotations;
-  if (declared?.readOnlyHint !== undefined) return declared.readOnlyHint;
-  if (operation.effect === 'write') return false;
-  if (operation.effect === 'read') return declared?.destructiveHint !== true;
-  return operation.method === 'GET' && declared?.destructiveHint !== true;
+  return isReadOnlyOperation(operation);
 }
 
 /**
@@ -39,7 +32,7 @@ export function publishedToolAnnotations(
   operation: Operation,
 ): EndpointToolAnnotations | undefined {
   const declared = operation.annotations;
-  if (declared?.readOnlyHint !== undefined || !isRepeatableRead(operation)) return declared;
+  if (declared?.readOnlyHint !== undefined || !isReadOnlyOperation(operation)) return declared;
   return { ...declared, readOnlyHint: true };
 }
 

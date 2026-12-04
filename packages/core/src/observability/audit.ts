@@ -4,6 +4,7 @@
  * Both are normalised into `RequestEvent` without nested fetch wrappers.
  */
 
+import { canonicalErrorCodeFor, canonicalErrorFor } from '../contract/error-mapping';
 import { recordedErrorMessage } from '../contract/normalize';
 import type { RuntimeContext } from '../contract/runtime-context';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
@@ -195,13 +196,22 @@ export function createDimensionsProjector<
   });
 }
 
-/** Pull a human-readable message out of a failed `ToolResult`. */
+/** Pull the raw human-readable message out of a failed `ToolResult`, bypassing wire redaction. */
 function toolErrorMessage(result: Extract<ToolResult, { ok: false }>): string | undefined {
+  const canonical = canonicalErrorFor(result);
+  if (canonical !== undefined) return canonical.message;
   const { details, hint } = result;
   if (isRecord(details) && typeof details.message === 'string') {
     return details.message;
   }
   return hint;
+}
+
+/** Pull the raw pre-redaction detail payload out of a failed `ToolResult` for server-side audit. */
+function toolErrorDetail(result: Extract<ToolResult, { ok: false }>): unknown {
+  const canonical = canonicalErrorFor(result);
+  if (canonical !== undefined) return canonical.details ?? { message: canonical.message };
+  return result.details;
 }
 
 /**
@@ -212,7 +222,11 @@ function auditErrorMessage(
   result: Extract<ToolResult, { ok: false }>,
   thrown: unknown,
 ): string | undefined {
-  return recordedErrorMessage(result.code, toolErrorMessage(result), thrown);
+  return recordedErrorMessage(
+    canonicalErrorCodeFor(result, result.code),
+    toolErrorMessage(result),
+    thrown,
+  );
 }
 
 /** A context field is only useful when it is actually a string. */
@@ -374,6 +388,7 @@ export function createObservability(config: ObservabilityConfig): Observability 
               : { resultSize: null, responseBytes: 0 };
             const mcp = context.source === 'mcp' ? readMcpContext(context.mcp) : undefined;
             const toolPhase = mcp?.outcome === 'input_required' ? 'input-round' : 'operation';
+            const rawDetail = result.ok ? undefined : toolErrorDetail(result);
             toolManager?.submit(() => ({
               source: context.source,
               kind: 'request' as const,
@@ -396,10 +411,9 @@ export function createObservability(config: ObservabilityConfig): Observability 
               durationMs,
               errorCode: result.ok ? undefined : result.code,
               errorMessage: result.ok ? undefined : auditErrorMessage(result, error),
-              ...(!result.ok &&
-                result.details !== undefined && {
-                  errorDetail: sanitizePayload(result.details, toolConfig.sanitize),
-                }),
+              ...(rawDetail !== undefined && {
+                errorDetail: sanitizePayload(rawDetail, toolConfig.sanitize),
+              }),
               payload: sanitizePayload(args, toolConfig.sanitize),
               resultSize: measure.resultSize,
               responseBytes: measure.responseBytes,

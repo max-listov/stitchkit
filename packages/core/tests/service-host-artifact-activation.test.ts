@@ -124,10 +124,11 @@ describe('service-host versioned activation and rollback', () => {
       'ACTIVATION_FAILED',
     );
 
-    // Rollback verifies target even when verifyOptions is omitted
+    // Rollback verifies target and honors verifyOptions
     const rolled = await rollbackVersionedArtifact({
       rootDir: installRoot,
       previousTarget: act2.previousTarget ?? '',
+      verifyOptions: { maxFiles: 100 },
     });
     expect(rolled.restoredTarget).toBe('releases/v1.0.0');
     expect(readlinkSync(act2.currentLinkPath)).toBe('releases/v1.0.0');

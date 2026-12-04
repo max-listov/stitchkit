@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { raceAbort } from '../internal/abort-race';
+import { omitUndefinedProperties } from '../internal/json-stringify';
 import type { EndpointStreamDescriptor } from './define';
 import { AppError } from './errors';
 
@@ -35,7 +36,7 @@ function checkContractStreamItem(
   descriptor: EndpointStreamDescriptor,
   value: unknown,
 ): ContractStreamItem {
-  const parsed = descriptor.item.safeParse(value);
+  const parsed = descriptor.item.safeParse(omitUndefinedProperties(value));
   if (!parsed.success) {
     console.error('[stitchkit] contract stream item failed validation:', parsed.error);
     throw new AppError('STREAM_ITEM_INVALID', {
@@ -43,9 +44,10 @@ function checkContractStreamItem(
       status: 500,
     });
   }
+  const item = omitUndefinedProperties(parsed.data);
   return {
-    item: parsed.data,
-    terminal: descriptor.terminal?.safeParse(parsed.data).success ?? false,
+    item,
+    terminal: descriptor.terminal?.safeParse(item).success ?? false,
   };
 }
 

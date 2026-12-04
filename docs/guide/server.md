@@ -309,6 +309,32 @@ The registry is intentionally flat: every key must point to one concrete
 `defineContract()` result. Composed namespace arrays are mounted explicitly with
 `implement()` because they do not have a one-key-to-one-handler-map boundary.
 
+### Splitting a large service surface by domain family
+
+When an application grows past a handful of services, keep `surface.ts` thin by
+assembling each domain family in its own module as a plain function returning
+`readonly ServiceDef[]`:
+
+```ts
+// surface-documents.ts
+export function documentServices(deps: AppDeps): readonly ServiceDef[] {
+  return [implement(documentsContract, documentHandlers(deps)), implement(templatesContract, templateHandlers(deps))]
+}
+
+// surface.ts
+export function appServices(deps: AppDeps): ServiceDef[] {
+  return [
+    ...documentServices(deps),
+    ...workspaceServices(deps),
+    ...mediaServices(deps),
+  ]
+}
+```
+
+Pair this with `defineEndpoints` and `composeEndpoints` from `stitchkit/contract` when a
+single contract spans multiple files, so parallel changes stay isolated per domain module
+without a single monolithic surface file.
+
 ## `createServer`
 
 `createServer(config)` builds the router and starts `Bun.serve()`. It returns a
@@ -902,40 +928,111 @@ the same guard for `serveNode`.
 A call in flight when the host restarts never gets an answer. The typed client sends it again only
 when that is safe — see [calls that never got an answer](./client.md#calls-that-never-got-an-answer).
 
-### Adding a unix-socket channel for local CLI and agents
+### Tracking multiple windows (`createLocalHostClients`)
 
-To expose the same contract handlers to a local CLI or agent without a TCP port or bearer secret,
-start a **second** `createServer` sharing the base configuration (`services`, `scopePrefixes`, audit
-hooks) alongside the guarded loopback TCP server, and coordinate both with one composite
-`ShutdownTarget` passed to `bindProcessSignals`:
+When a desktop app opens several windows against one local host, each window owns its own
+subscriptions, audio/screen sessions, and targeted notifications. Pair `createLocalHostGuard`
+with `createLocalHostClients` (`stitchkit/server` and `stitchkit/node`):
 
 ```ts
-import { bindProcessSignals, createLocalHostGuard, createServer } from 'stitchkit/server'
+import {
+  bindRealtimeServer,
+  createLocalHostClients,
+  createLocalHostGuard,
+  createServer,
+  createSocketIOServer,
+} from 'stitchkit/server'
+import { z } from 'zod'
 
-const base = { services, scopePrefixes }
+const guard = createLocalHostGuard({ secret, origins: ['tauri://localhost'] })
+const clientSetup = createLocalHostClients({
+  guard,
+  labelSchema: z.object({ windowId: z.string().min(1) }),
+  onClientGone: (caller) => fanout.release(caller.client),
+  onLastClientGone: () => pauseBackgroundWork(),
+})
 
-const tcp = createServer({
-  ...base,
-  hostname: '127.0.0.1',
-  port: 0,
-  socket,
-  cors: guard.cors,
-  hooks: {
-    onRequest: (request) => guard.onRequest(request),
-    authorize: (ctx, endpoint) => authorizeWindowRequest(ctx, endpoint),
+const socket = await createSocketIOServer({
+  allowRequest: guard.allowRequest,
+  handshake: clientSetup.handshake, // validates secret + labelSchema together
+  cors: clientSetup.cors,           // allows x-stitchkit-client alongside default headers
+})
+const realtime = bindRealtimeServer(contract, socket)
+const hostClients = clientSetup.attach(realtime)
+
+hostClients.on('claimCall', (caller, input, ack) => {
+  ack({ owner: caller.label.windowId })
+})
+hostClients.sendTo(targetClientId, 'incomingCall', { id })
+```
+
+Each window reads its connection id from `realtimeClient.id` (`stitchkit` / `stitchkit/realtime`)
+and passes it in the `x-stitchkit-client` header on HTTP requests so HTTP handlers can resolve
+`hostClients.callerFromRequest(request)` against the live socket registry. `onClientGone` runs on
+every individual window disconnect; `onLastClientGone` runs only when the final window disconnects.
+
+### Adding a unix-socket control channel for local CLI and agents
+
+Expose local state inspection and consent-gated key issuance to a local CLI or agent over a
+dedicated `0600` Unix domain socket alongside the guarded loopback TCP server, wrapped with
+`createLocalControlGuard`, `createLocalControlJournal`, and `createLocalConsentKeyIssuance`
+(→ ADR 0346):
+
+```ts
+import {
+  bindProcessSignals,
+  createLocalConsentKeyIssuance,
+  createLocalControlGuard,
+  createLocalControlJournal,
+  createServer,
+  extractReportedClient,
+  respondJson,
+} from 'stitchkit/server'
+
+const journal = createLocalControlJournal({
+  path: journalPath, // created 0600, rotates to <path>.1 after 1 MiB
+})
+
+const controlGuard = createLocalControlGuard({
+  maxHeaderBytes: 8 * 1024, // 431 HEADERS_TOO_LARGE (Bun parser native cap is ~16 KiB)
+  maxBodyBytes: 2 * 1024 * 1024, // 413 REQUEST_TOO_LARGE; Transfer-Encoding or unsized body -> 400
+  maxConcurrentRequests: 16, // 503 CONTROL_API_BUSY (open SSE/NDJSON streams count)
+  reporter: { headerPrefix: 'x-app-' }, // always tagged verified: false
+  journal,
+})
+
+const keyIssuance = createLocalConsentKeyIssuance({
+  path: '/v1/init-key',
+  reporter: { headerPrefix: 'x-app-' },
+  authorizeRequest: async ({ request }) => {
+    const role = lookupRole(request.role)
+    return {
+      callerCanManageKeys: currentDesktopSession.canManageKeys,
+      allowsKeyManagement: role.allowsKeyManagement, // true -> 403 ROLE_NOT_ALLOWED before consent
+      summary: `Issue "${request.role}" key`,
+    }
   },
+  consent: (question, { signal }) => showNativeConsentDialog(question, signal),
+  issueKey: ({ request }) => createScopedProgramKey(currentDesktopSession, request),
 })
 
 // Opt-in: omit this server when the user disables local control.
 const unix = createServer({
-  ...base,
+  services: [],
   unix: { path: socketPath, mode: 0o600 },
-  hooks: {
-    // Filesystem permissions are the credential; scoped endpoints receive the local owner identity.
-    authorize: (ctx) => {
-      ctx.user = localSessionOwner
+  wrapFetch: (next) => controlGuard.wrapFetch(keyIssuance.guardWhileConsentPending(next)),
+  rawRoutes: [
+    keyIssuance.route,
+    {
+      method: 'GET',
+      path: '/v1/status',
+      handler: (req) =>
+        respondJson({
+          ok: true,
+          client: extractReportedClient(req, { headerPrefix: 'x-app-' }),
+        }),
     },
-  },
+  ],
 })
 
 bindProcessSignals({
@@ -945,19 +1042,37 @@ bindProcessSignals({
 
 Trust boundary and operational rules for the unix channel:
 
-- **The trust boundary is the OS user, not a specific client binary.** Bun does not expose `SO_PEERCRED` /
-  `LOCAL_PEERCRED` peer credentials on `Bun.serve` requests, so any process running as the same OS user
-  can connect to the socket. Any custom client header (for example `X-Client-Name`, sent via
-  `HttpClientConfig.headers`) is **audit metadata only** and can be spoofed by any same-user process.
-  The client side (`createUnixClientTransport`) verifies the socket directory and socket owner (`uid`)
-  before connecting, guarding against talking to another user's or symlinked socket.
+- **Do not silently delegate the signed-in human's session to the Unix socket.** The socket proves
+  only that the peer runs as the same OS user. Use the Unix channel to read local state and to issue
+  a scoped program key with explicit human approval via `createLocalConsentKeyIssuance` (with the
+  CLI counterpart `defineLocalKeyInitCommand` in `stitchkit/cli`), then send mutations over HTTPS
+  under that scoped key. If an application intentionally chooses to delegate a human session over a
+  Unix socket anyway, every edit made by a local agent or script is indistinguishable from the human
+  owner's own edits (same permissions, same author attribution).
+- **No OS-verified peer credentials on `Bun.serve({ unix })` (→ ADR 0347).** On Bun 1.4.5,
+  `server.requestIP(request)` returns `null` for Unix domain sockets and exposes neither the socket
+  file descriptor nor `SO_PEERCRED` / `LOCAL_PEERCRED` / `LOCAL_PEERPID`. StitchKit intentionally
+  does not replace `Bun.serve` with a custom HTTP/1.1 server or FFI proxy over undocumented
+  `Bun.listen` internals. Every identity parsed by `extractReportedClient` carries `verified: false`
+  and must be presented in UIs and call journals as self-reported ("reported, not verified") until
+  Bun exposes native Unix peer credentials. Applications that need kernel-verified caller PID and
+  executable path today should terminate the Unix socket in their native desktop shell (Rust/Swift
+  via `LOCAL_PEERPID` + `proc_pidpath` or `SO_PEERCRED` + `/proc/<pid>/exe`) and pass verified
+  metadata over a private internal channel.
+- **Request limits and call journal.** `createLocalControlGuard` enforces `maxHeaderBytes` (default
+  8 KiB; Bun's native parser caps raw headers at ~16 KiB so larger values cannot raise Bun's native
+  ceiling), explicit `Content-Length` up to `maxBodyBytes` (default 2 MiB; refuses
+  `Transfer-Encoding` and unsized bodies while accepting body-less requests such as body-less `POST`
+  from `createUnixClientTransport`), and `maxConcurrentRequests` (default 16, holding slots while
+  `text/event-stream` / `application/x-ndjson` responses stay open without cloning `Request` or
+  breaking `server.shutdown()`). `createLocalControlJournal` writes metadata-only `0600` JSONL
+  (`url.pathname` only — never query strings, request bodies, `Authorization`, or `2xx` responses)
+  with serialized rotation to `<path>.1`.
 - **Opt-in by configuration.** No socket file is created unless the application explicitly configures
   `createServer({ unix })`.
-- **Narrowing the surface.** Passing the same `services` array gives local CLI and agents everything
-  the window can do. If sensitive operations (such as payments or destructive deletes) must stay
-  window-only, pass a narrowed `services` subset to the unix server instead.
 - **Streaming events over the socket.** Socket.IO does not mount on a unix listener; expose live
-  events to local CLI/agent consumers through contract `stream` endpoints (NDJSON/SSE).
+  events to local CLI/agent consumers through `sseRoute` / `ndjsonRoute` or contract `stream`
+  endpoints.
 - **Bind order.** Because `bindUnixSocket` adjusts `process.umask` during bind, create the unix
   server before spawning `Worker` threads.
 - **macOS boundaries.** Under macOS App Sandbox, place the socket inside the app's App Group

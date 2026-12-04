@@ -7,6 +7,7 @@ import {
   type McpServer,
   originValidationResponse,
 } from '@modelcontextprotocol/server';
+import { assertErrorCodeMapping } from '../../contract/error-mapping';
 import { raceAbort } from '../../internal/abort-race';
 import { jsonResponse } from '../../internal/json-response';
 import {
@@ -175,6 +176,7 @@ export function createMcpHandler<
   const TSurfaces extends McpSurfaceRegistry = McpSurfaceRegistry,
 >(config: McpHandlerConfig<TAuth, TSurfaces>): McpHttpHandler {
   resolveToolAccess('createMcpHandler', config);
+  assertErrorCodeMapping('createMcpHandler', config.errors);
   if ('discovery' in config && config.discovery !== undefined) {
     throw new TypeError(
       '[stitchkit] createMcpHandler: lazy tool discovery requires a stateful MCP session; use createStdioMcpServer, buildMcpServer, or mountMcp instead',

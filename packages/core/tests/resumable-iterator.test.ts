@@ -122,6 +122,25 @@ describe('resumableIterator', () => {
       'Error: open failed 2',
       'Error: open failed 3',
     ]);
+
+    // Custom `random` source controls jitter deterministically through resumableIterator.
+    const jitteredDelays: number[] = [];
+    let jitterOpens = 0;
+    for await (const _item of resumableIterator<number, number>({
+      retry: { minDelayMs: 20, maxDelayMs: 20, jitter: 0.5 },
+      random: () => 1,
+      open() {
+        jitterOpens += 1;
+        if (jitterOpens === 1) throw new Error('jitter fail');
+        return fromArray([1]);
+      },
+      advance: (item) => item,
+      isTerminal: () => true,
+      onAttempt: (attempt) => jitteredDelays.push(attempt.delayMs),
+    })) {
+      // consume
+    }
+    expect(jitteredDelays).toEqual([10]);
   });
 
   test('an aborted signal ends iteration promptly, mid-wait', async () => {

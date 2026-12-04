@@ -889,3 +889,126 @@ console.log(JSON.stringify(out));
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+describe('unified isReadOnlyOperation rule on typed HTTP client replay', () => {
+  const readRuleContract = defineContract(
+    { prefix: 'rule' },
+    {
+      getNonReadHint: {
+        method: 'GET',
+        path: '/non-read-hint',
+        desc: 'GET declaring readOnlyHint false without effect',
+        expose: ['HTTP', 'MCP'],
+        output: z.object({ ok: z.boolean() }),
+        tool: { annotations: { readOnlyHint: false } },
+      },
+      getDestructive: {
+        method: 'GET',
+        path: '/destructive',
+        desc: 'GET declaring destructiveHint true',
+        expose: ['HTTP', 'MCP'],
+        output: z.object({ ok: z.boolean() }),
+        tool: { annotations: { destructiveHint: true } },
+      },
+      postEffectRead: {
+        method: 'POST',
+        path: '/post-effect-read',
+        desc: 'POST declaring effect read',
+        effect: 'read',
+        expose: ['HTTP', 'MCP'],
+        input: z.object({ q: z.string() }),
+        output: z.object({ ok: z.boolean() }),
+      },
+      postReadOnlyHint: {
+        method: 'POST',
+        path: '/post-readonly-hint',
+        desc: 'POST declaring readOnlyHint true',
+        expose: ['HTTP', 'MCP'],
+        input: z.object({ q: z.string() }),
+        output: z.object({ ok: z.boolean() }),
+        tool: { annotations: { readOnlyHint: true } },
+      },
+      postEffectReadNoReplay: {
+        method: 'POST',
+        path: '/post-effect-read-no-replay',
+        desc: 'POST read opting out of replay',
+        effect: 'read',
+        idempotent: false,
+        expose: ['HTTP', 'MCP'],
+        input: z.object({ q: z.string() }),
+        output: z.object({ ok: z.boolean() }),
+      },
+      plainGet: {
+        method: 'GET',
+        path: '/plain-get',
+        desc: 'Plain GET',
+        output: z.object({ ok: z.boolean() }),
+      },
+    },
+  );
+
+  test.each(['fetch', 'ky'] as const)(
+    '%s client sends GET with readOnlyHint: false or destructiveHint: true once on network failure and replays POST reads unless idempotent: false',
+    async (kind) => {
+      const counts = new Map<string, number>();
+      const failingFetch = async (input: string | URL | Request): Promise<Response> => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        const path = new URL(url).pathname;
+        counts.set(path, (counts.get(path) ?? 0) + 1);
+        throw new TypeError('fetch failed');
+      };
+      const client =
+        kind === 'fetch'
+          ? createClient(readRuleContract, {
+              baseUrl: 'http://127.0.0.1:9',
+              fetch: failingFetch,
+              retry: { limit: 2 },
+            })
+          : createClient(
+              readRuleContract,
+              createHttpClient({
+                baseUrl: 'http://127.0.0.1:9',
+                fetch: failingFetch,
+                retry: { limit: 2 },
+              }),
+            );
+
+      await expect(client.getNonReadHint()).rejects.toThrow();
+      await expect(client.getDestructive()).rejects.toThrow();
+      await expect(client.postEffectRead({ q: 'a' })).rejects.toThrow();
+      await expect(client.postReadOnlyHint({ q: 'b' })).rejects.toThrow();
+      await expect(client.postEffectReadNoReplay({ q: 'c' })).rejects.toThrow();
+
+      expect(counts.get('/rule/non-read-hint')).toBe(1);
+      expect(counts.get('/rule/destructive')).toBe(1);
+      expect(counts.get('/rule/post-effect-read')).toBe(3);
+      expect(counts.get('/rule/post-readonly-hint')).toBe(3);
+      expect(counts.get('/rule/post-effect-read-no-replay')).toBe(1);
+
+      if (kind === 'ky') {
+        const noGetRetryCounts = new Map<string, number>();
+        const noGetClient = createClient(
+          readRuleContract,
+          createHttpClient({
+            baseUrl: 'http://127.0.0.1:9',
+            fetch: async (input) => {
+              const url =
+                typeof input === 'string'
+                  ? input
+                  : input instanceof URL
+                    ? input.href
+                    : input.url;
+              const path = new URL(url).pathname;
+              noGetRetryCounts.set(path, (noGetRetryCounts.get(path) ?? 0) + 1);
+              throw new TypeError('fetch failed');
+            },
+            retry: { limit: 2, methods: [] },
+          }),
+        );
+        await expect(noGetClient.plainGet()).rejects.toThrow();
+        expect(noGetRetryCounts.get('/rule/plain-get')).toBe(1);
+      }
+    },
+  );
+});

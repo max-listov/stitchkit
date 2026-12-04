@@ -680,20 +680,25 @@ upload.
 A connection that drops after the request left and before an answer came — a host process that
 restarted, a reset loopback socket — leaves the caller not knowing whether the call ran. A response
 of any status is an answer and is never repeated. A network failure is repeated only when sending the
-call twice is safe, and the endpoint says when that is:
+call twice is safe, using explicit `idempotent` first and then the single canonical
+`isReadOnlyOperation` rule shared with MCP `readOnlyHint` and CLI refused views
+([MCP & agents → `readOnlyHint`](./mcp-and-agents.md#saying-which-tools-only-read--readonlyhint)):
 
 | endpoint | repeated after a network failure |
 | --- | --- |
-| `idempotent: true` | yes, whatever the method |
-| `GET` / `HEAD`, `idempotent` unset | yes |
-| `idempotent: false` | never, even a `GET` |
-| `effect: 'write'`, `idempotent` unset | never, even a `GET` |
-| any other method, `idempotent` unset | never |
+| `idempotent: true` | yes, whatever the method or `effect` |
+| `idempotent: false` | never, even a `GET` or `effect: 'read'` |
+| `effect: 'write'` (with `idempotent` unset) | never, even a `GET` / `HEAD` |
+| `tool.annotations.readOnlyHint: false` or `destructiveHint: true` (with `idempotent` unset) | never, even a `GET` / `HEAD` |
+| `effect: 'read'` or `tool.annotations.readOnlyHint: true` (with `idempotent` unset) | yes, even on `POST` |
+| `GET` / `HEAD` (with `idempotent`, `effect` and hints unset) | yes |
+| any other method (with `idempotent`, `effect` and hints unset) | never |
 
 Both clients read the rule from the endpoint itself: the bare `createClient(contract, { baseUrl })`
 repeats up to `retry.limit` times (default 2) with a short doubling pause, and a client on
-`createHttpClient` passes the endpoint's `idempotent` — or `false` for a declared write — to its own
-transport retry. A call that is not
+`createHttpClient` passes the resolved replay flag (`true` / `false`) to its own transport retry
+while leaving ordinary unflagged `GET`/`HEAD` and non-`GET`/`HEAD` endpoints to respect
+`createHttpClient({ retry: { methods } })`. A call that is not
 repeated fails with the network error, and its outcome is unknown: the server may have run it.
 Declare `idempotent: true` on a write that is safe twice — a `PUT` of a whole value, a delete, a
 write keyed by an idempotency key — and it survives a restart of the server it talks to.

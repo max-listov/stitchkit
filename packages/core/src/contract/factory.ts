@@ -122,6 +122,20 @@ export type ScopedDefineContract<TScope extends string> = <
   endpoints: T,
 ) => ScopedContractDef<T, TContractScope>;
 
+/** Define a standalone endpoint fragment checked against `TScope` and known endpoint keys. */
+export type ScopedDefineEndpoints<TScope extends string> = <
+  const T extends Record<string, FactoryScopedEndpoint<TScope>>,
+>(
+  endpoints: T & {
+    readonly [K in keyof NoInfer<T>]: {
+      readonly [P in Exclude<
+        keyof NoInfer<T>[K],
+        EndpointDef extends infer U ? (U extends unknown ? keyof U : never) : never
+      >]: never;
+    };
+  },
+) => T;
+
 /** Scoped authoring with every omitted exposure materialized from the factory default. */
 export type ConfiguredScopedDefineContract<
   TScope extends string,
@@ -159,6 +173,8 @@ export function createContractFactory<TScope extends string>(...args: []) {
     };
   };
 
+  const defineScopedEndpoints: ScopedDefineEndpoints<TScope> = (endpoints) => endpoints;
+
   // Keys outside the configuration schema are `never`, so a misspelled or extra
   // key fails to compile as it fails at run time. Written inline: a named helper
   // type in this public signature would be a public name.
@@ -175,6 +191,7 @@ export function createContractFactory<TScope extends string>(...args: []) {
     },
   ): {
     defineContract: ConfiguredScopedDefineContract<TScope, Config['toolExposure']['default']>;
+    defineEndpoints: ScopedDefineEndpoints<TScope>;
   } {
     const defaults = ContractFactoryConfigSchema.parse(config).toolExposure.default;
     const httpDefaults = Object.freeze(defaults.filter((transport) => transport === 'HTTP'));
@@ -195,8 +212,8 @@ export function createContractFactory<TScope extends string>(...args: []) {
       );
       return scoped(meta, materialized);
     };
-    return { defineContract: configured };
+    return { defineContract: configured, defineEndpoints: defineScopedEndpoints };
   }
 
-  return { defineContract: scoped, configure };
+  return { defineContract: scoped, defineEndpoints: defineScopedEndpoints, configure };
 }

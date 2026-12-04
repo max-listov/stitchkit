@@ -70,7 +70,13 @@ test('credentials follow each call context and never another mount', async () =>
   await call(definitions, { context: { principal: 'A' } });
   await call(definitions, { context: { principal: 'B' } });
   const second = await mountConnections([
-    defineOpenApiConnection({ name: 'same', baseUrl: url.href, spec, token: () => 'C' }),
+    defineOpenApiConnection({
+      name: 'same',
+      baseUrl: url.href,
+      instanceKey: 'mount-c',
+      spec,
+      token: () => 'C',
+    }),
   ]);
   await call(second);
   expect(seen).toEqual(['Bearer A', 'Bearer B', 'Bearer C']);

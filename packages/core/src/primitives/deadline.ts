@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { canonicalizeIanaTimeZone } from '../contract/time-zone';
 
 const DAY_MS = 86_400_000;
 
@@ -100,16 +101,20 @@ export function defineDeadlinePolicy<
     readonly overdue: TOverdue;
   };
 }) {
-  new Intl.DateTimeFormat('en', { timeZone: config.timeZone }).format(new Date(0));
+  const canonicalTimeZone = canonicalizeIanaTimeZone(config.timeZone);
+  if (canonicalTimeZone === null) {
+    throw new RangeError(`Invalid IANA timeZone: ${config.timeZone}`);
+  }
   if (!Number.isSafeInteger(config.warningDays) || config.warningDays < 0) {
     throw new RangeError('warningDays must be a non-negative safe integer');
   }
+  const definition = { ...config, timeZone: canonicalTimeZone };
   const addDays = (value: Date, days: number): Date =>
     config.boundary === 'calendar-day'
-      ? addCalendarDays(value, days, config.timeZone)
+      ? addCalendarDays(value, days, canonicalTimeZone)
       : new Date(value.getTime() + days * DAY_MS);
   return Object.freeze({
-    definition: config,
+    definition,
     evaluate(input: {
       readonly anchorAt: Date;
       readonly durationDays: number;
@@ -121,7 +126,8 @@ export function defineDeadlinePolicy<
       const dueAt = addDays(input.anchorAt, input.durationDays);
       const remainingDays =
         config.boundary === 'calendar-day'
-          ? calendarDayKey(dueAt, config.timeZone) - calendarDayKey(input.now, config.timeZone)
+          ? calendarDayKey(dueAt, canonicalTimeZone) -
+            calendarDayKey(input.now, canonicalTimeZone)
           : Math.ceil((dueAt.getTime() - input.now.getTime()) / DAY_MS);
       const category =
         remainingDays < 0

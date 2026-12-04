@@ -1,10 +1,16 @@
 import type { ToolTransport, TransportSource } from '../contract/define';
+import { assertErrorCodeMapping, type ErrorCodeMapping } from '../contract/error-mapping';
 import { AppError } from '../contract/errors';
 import { isRecord } from '../internal/typed';
 import type { ServiceDef } from '../server/types';
 import { resolveToolAccess, type ToolAccess } from './access';
 import type { ToolCallContext, ToolCallHooks } from './execute-hooks';
-import { type ToolResult, toolErrorFromResult } from './execute-result';
+import {
+  applyToolErrorMapping,
+  type ToolResult,
+  toolErrorFromResult,
+  toolResultFromError,
+} from './execute-result';
 import { collectTools, createToolRunner, type MountableTool, type ToolExtend } from './mount';
 import { assertUniqueToolName } from './names';
 
@@ -36,6 +42,8 @@ export interface ToolInvokerConfig {
    * surface's. → ADR 0196.
    */
   toolSurface?: boolean;
+  /** Shared error-code vocabulary or map applied to every failure from this invoker. */
+  errors?: ErrorCodeMapping;
 }
 
 /** Runtime state for one in-process invocation; never retained by the registry. */
@@ -72,6 +80,7 @@ export function createToolInvoker(
   config: ToolInvokerConfig,
 ): ToolInvoker {
   const lifecycle = resolveToolAccess('createToolInvoker', config);
+  assertErrorCodeMapping('createToolInvoker', config.errors);
   const serviceList = Array.isArray(services) ? services : [services];
   const tools = new Map<string, MountableTool>();
 
@@ -91,7 +100,7 @@ export function createToolInvoker(
   const operation = (name: string): MountableTool => {
     const tool = tools.get(name);
     if (tool) return tool;
-    throw new AppError('UNKNOWN_OPERATION', {
+    const unknown = new AppError('UNKNOWN_OPERATION', {
       message: `Unknown tool: ${name}`,
       status: 404,
       details: {
@@ -99,6 +108,9 @@ export function createToolInvoker(
         available: names,
       },
     });
+    throw config.errors
+      ? toolErrorFromResult(applyToolErrorMapping(toolResultFromError(unknown), config.errors))
+      : unknown;
   };
 
   const run = (
@@ -120,6 +132,7 @@ export function createToolInvoker(
       coerceJsonArgs: config.coerceJsonArgs,
       onOutputStrip: options.onOutputStrip,
       toolSurface: config.toolSurface ?? false,
+      errors: config.errors,
     });
     return runTool(operation(name), args);
   };

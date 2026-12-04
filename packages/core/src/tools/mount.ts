@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import type { Transport, TransportSource } from '../contract/define';
+import { assertErrorCodeMapping, type ErrorCodeMapping } from '../contract/error-mapping';
 import { isRetryableStatus } from '../contract/errors';
 import type { ServiceDef } from '../server/types';
 import {
@@ -168,6 +169,8 @@ export interface ToolRunnerConfig {
    * it is not a model and gets the full answer, as HTTP does. → ADR 0196.
    */
   toolSurface?: boolean;
+  /** Shared error-code vocabulary or map applied to every failure produced by this runner. */
+  errors?: ErrorCodeMapping;
 }
 
 /**
@@ -182,6 +185,7 @@ export function createToolRunner(
   context?: Record<string, unknown>,
   call?: Pick<ToolExecutionOptions, 'finalizeOutput'>,
 ) => Promise<ToolResult> {
+  assertErrorCodeMapping('createToolRunner', config.errors);
   const extension: ToolArgumentExtension | undefined = config.extend
     ? {
         schema: z.object(config.extend.schema),
@@ -211,6 +215,7 @@ export function createToolRunner(
         extension: tool.shouldExtend ? extension : undefined,
         toolSurface: config.toolSurface ?? false,
         finalizeOutput: call?.finalizeOutput,
+        errors: config.errors,
       },
     );
   };

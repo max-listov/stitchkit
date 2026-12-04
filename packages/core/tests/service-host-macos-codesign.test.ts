@@ -198,8 +198,10 @@ describe('service-host/macos codesign verification and signing', () => {
   });
 
   test('verifySignedBundle accepts full Developer ID chain and refuses ad-hoc, missing team, broken chain, wrong identifier, or missing runtime', async () => {
+    const seenTimeouts: Array<number | undefined> = [];
     const makeRunner = (dvvvStderr: string, verifyExit = 0): MacosCommandRunner => ({
-      async runCommand(exe, args) {
+      async runCommand(exe, args, opts) {
+        seenTimeouts.push(opts?.timeoutMs);
         expect(exe).toBe(CODESIGN_PATH);
         if (args[0] === '--verify') {
           return {
@@ -216,11 +218,13 @@ describe('service-host/macos codesign verification and signing', () => {
       bundlePath: '/Users/example-user/Applications/Example.app',
       expectedBundleId: 'com.example.daemon',
       expectedTeamId: 'A1B2C3D4E5',
+      timeoutMs: 12_345,
       runner: makeRunner(VALID_CODESIGN_STDERR),
     });
     expect(verified.cdHash).toBe(VALID_CDHASH);
     expect(verified.teamIdentifier).toBe('A1B2C3D4E5');
     expect(verified.hasHardenedRuntime).toBe(true);
+    expect(seenTimeouts.every((t) => t === 12_345)).toBe(true);
 
     const adhocStderr = VALID_CODESIGN_STDERR.replace(
       'Signature size=9024',

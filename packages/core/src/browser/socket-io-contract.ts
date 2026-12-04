@@ -153,6 +153,8 @@ export interface SocketIOClient<
   disconnect(): void;
   /** True while the underlying socket is connected. */
   readonly connected: boolean;
+  /** Socket.IO connection id while connected, or `undefined` while disconnected. */
+  readonly id: string | undefined;
   /**
    * Subscribe to a server → client event. Returns an unsubscribe. The handler
    * is durable — it is re-attached onto every socket the client builds, so it

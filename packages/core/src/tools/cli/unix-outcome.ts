@@ -1,3 +1,4 @@
+import { ApiError } from '../../browser/api-error';
 import {
   UNIX_CLIENT_DELIVERY_STATES,
   UNIX_CLIENT_TRANSPORT_ERROR_CODES,
@@ -5,7 +6,8 @@ import {
   type UnixClientDeliveryState,
   type UnixClientTransportErrorCode,
 } from '../../internal/unix-client-error';
-import { type ToolFailure, toolCauseFromResult } from '../execute-result';
+import { type ToolFailure, toolCauseFromResult, toolResultFromError } from '../execute-result';
+import { projectRemoteError } from '../internal/remote-error';
 
 const MAX_CAUSE_DEPTH = 16;
 
@@ -20,11 +22,14 @@ interface FoundUnixError {
   readonly socketPath?: string;
 }
 
-function ownString(value: object, key: string): string | undefined {
+function ownValue(value: object, key: string): unknown {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
-  return descriptor && 'value' in descriptor && typeof descriptor.value === 'string'
-    ? descriptor.value
-    : undefined;
+  return descriptor && 'value' in descriptor ? descriptor.value : undefined;
+}
+
+function ownString(value: object, key: string): string | undefined {
+  const found = ownValue(value, key);
+  return typeof found === 'string' ? found : undefined;
 }
 
 function isUnixErrorCode(value: string | undefined): value is UnixClientTransportErrorCode {
@@ -50,22 +55,23 @@ function findUnixTransportError(root: unknown): FoundUnixError | undefined {
       const code = ownString(current, 'code');
       const delivery = ownString(current, 'delivery');
       if (isUnixErrorCode(code) && isUnixDeliveryState(delivery)) {
-        const inner = current.cause;
+        const inner = ownValue(current, 'cause');
         const causeCode =
           typeof inner === 'object' && inner !== null ? ownString(inner, 'code') : undefined;
         const causePath =
           typeof inner === 'object' && inner !== null ? ownString(inner, 'path') : undefined;
         const socketPath = ownString(current, 'socketPath') ?? causePath;
+        const message = ownString(current, 'message') ?? '';
         return {
           code,
           delivery,
-          message: current.message,
+          message,
           ...(causeCode !== undefined && { causeCode }),
           ...(socketPath !== undefined && { socketPath }),
         };
       }
     }
-    current = 'cause' in current ? Reflect.get(current, 'cause') : undefined;
+    current = ownValue(current, 'cause');
   }
   return undefined;
 }
@@ -144,4 +150,14 @@ export function projectCliUnixFailure(result: ToolFailure): ToolFailure {
     },
     retryable: false,
   };
+}
+
+/**
+ * Project a thrown error from a native CLI command or auth resolution: preserve
+ * `ApiError` status/code envelopes (like `implementRemote`) and classify any
+ * `UnixClientTransportError` cause into its explicit delivery outcome (exit 9/10).
+ */
+export function projectCliNativeFailure(error: unknown): ToolFailure {
+  const projected = ApiError.is(error) ? projectRemoteError(error) : error;
+  return projectCliUnixFailure(toolResultFromError(projected));
 }

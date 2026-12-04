@@ -366,6 +366,12 @@ const audit = createSpooledSink({
 const { replayed, failed } = await audit.recover();
 
 createObservability({ request: { write: audit.write, filter: auditChanges } });
+
+// After a transient outage in the same process, the next successful `write`
+// triggers a single-flight background redelivery pass automatically; call
+// `await audit.flush()` to explicitly drain undelivered rows alongside live
+// writes (for example on a timer or graceful shutdown).
+await audit.flush();
 ```
 
 The guarantee is **at least once**. A crash between the store accepting a row and

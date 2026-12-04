@@ -345,3 +345,363 @@ describe('isLoopbackAddress — for the auth rule, not for the fence', () => {
     expect(isLoopbackAddress('')).toBe(false);
   });
 });
+
+describe('cross-site public read routes (publicReads)', () => {
+  const publicContract = defineContract(
+    { prefix: 'api' },
+    {
+      download: { method: 'GET', path: '/storage/:id', desc: 'Read signed file' },
+      mutatePublic: {
+        method: 'POST',
+        path: '/storage/:id',
+        desc: 'Write under storage prefix',
+      },
+      privateRead: { method: 'GET', path: '/private/:id', desc: 'Private read' },
+    },
+  );
+
+  function fencedPublicHandler(
+    publicReads: (req: Request) => boolean,
+    extra: {
+      readonly onRefused?: (refusal: { reason: string; lane: string }) => void;
+      readonly logger?: {
+        debug: () => void;
+        info: () => void;
+        warn: (message: string, fields?: unknown) => void;
+        error: (message: string, fields?: unknown) => void;
+      };
+    } = {},
+  ) {
+    let handled = 0;
+    const fence = createTrustFence({
+      trustedHosts: ['app.example'],
+      publicReads,
+      ...extra,
+    });
+    const handler = createHandler({
+      services: [
+        implement(publicContract, {
+          download: () => {
+            handled += 1;
+          },
+          mutatePublic: () => {
+            handled += 1;
+          },
+          privateRead: () => {
+            handled += 1;
+          },
+        }),
+      ],
+      hooks: fence.hooks,
+    });
+    return { fence, handler, handled: () => handled };
+  }
+
+  function storagePath(req: Request): boolean {
+    return new URL(req.url).pathname.startsWith('/api/storage/');
+  }
+
+  test('publicReads admits cross-site GET and HEAD matching the predicate through hooks.onRequest without invoking onRefused', async () => {
+    const refused: string[] = [];
+    const { fence, handler, handled } = fencedPublicHandler(storagePath, {
+      onRefused: (r) => refused.push(`${r.lane}:${r.reason}`),
+    });
+
+    const getCrossSite = new Request('http://app.example/api/storage/abc', {
+      method: 'GET',
+      headers: {
+        host: 'app.example',
+        origin: 'https://other.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(getCrossSite, 'http')).toBeUndefined();
+    const res = await handler(getCrossSite);
+    expect(res.status).toBe(204);
+    expect(handled()).toBe(1);
+
+    const headCrossSite = new Request('http://app.example/api/storage/abc', {
+      method: 'HEAD',
+      headers: {
+        host: 'app.example',
+        origin: 'https://other.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(headCrossSite, 'http')).toBeUndefined();
+
+    // Sandboxed iframe / cross-origin redirect: cross-site + Origin: null
+    const opaqueOrigin = new Request('http://app.example/api/storage/abc', {
+      method: 'GET',
+      headers: {
+        host: 'app.example',
+        origin: 'null',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(opaqueOrigin, 'http')).toBeUndefined();
+
+    // Foreign Origin without Sec-Fetch-Site: cross-site (origin-mismatch path)
+    const foreignOriginOnly = new Request('http://app.example/api/storage/abc', {
+      method: 'GET',
+      headers: {
+        host: 'app.example',
+        origin: 'https://other.example',
+      },
+    });
+    expect(fence.check(foreignOriginOnly, 'http')).toBeUndefined();
+
+    // Unrelated Upgrade-Insecure-Requests header must not block publicReads
+    const upgradeInsecure = new Request('http://app.example/api/storage/abc', {
+      method: 'GET',
+      headers: {
+        host: 'app.example',
+        origin: 'https://other.example',
+        'sec-fetch-site': 'cross-site',
+        'upgrade-insecure-requests': '1',
+      },
+    });
+    expect(fence.check(upgradeInsecure, 'http')).toBeUndefined();
+    expect(refused).toEqual([]);
+  });
+
+  test('publicReads refuses unsafe methods, OPTIONS, and HTTP Upgrade requests even on matching paths', async () => {
+    let calls = 0;
+    const { fence, handler, handled } = fencedPublicHandler((req) => {
+      calls += 1;
+      return storagePath(req);
+    });
+
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+      const req = new Request('http://app.example/api/storage/abc', {
+        method,
+        headers: {
+          host: 'app.example',
+          origin: 'https://other.example',
+          'sec-fetch-site': 'cross-site',
+        },
+      });
+      expect(fence.check(req, 'http')?.reason).toBe('cross-site');
+    }
+
+    const postRes = await handler(
+      new Request('http://app.example/api/storage/abc', {
+        method: 'POST',
+        headers: {
+          host: 'app.example',
+          origin: 'https://other.example',
+          'sec-fetch-site': 'cross-site',
+        },
+      }),
+    );
+    expect(postRes.status).toBe(403);
+    expect(handled()).toBe(0);
+
+    // Raw WebSocket upgrade over GET must never bypass the fence (CSWSH)
+    const wsCrossSite = new Request('http://app.example/api/storage/abc', {
+      method: 'GET',
+      headers: {
+        host: 'app.example',
+        origin: 'https://other.example',
+        'sec-fetch-site': 'cross-site',
+        upgrade: 'websocket',
+      },
+    });
+    expect(fence.check(wsCrossSite, 'http')?.reason).toBe('cross-site');
+    expect((await handler(wsCrossSite)).status).toBe(403);
+
+    const wsOriginMismatch = new Request('http://app.example/api/storage/abc', {
+      method: 'GET',
+      headers: {
+        host: 'app.example',
+        origin: 'https://other.example',
+        upgrade: 'websocket',
+      },
+    });
+    expect(fence.check(wsOriginMismatch, 'http')?.reason).toBe('origin-mismatch');
+    expect(handled()).toBe(0);
+    // Predicate was never invoked for unsafe methods, OPTIONS, or Upgrade requests
+    expect(calls).toBe(0);
+  });
+
+  test('publicReads never bypasses missing-host, untrusted-host, non-matching paths, or the socket lane', async () => {
+    let calls = 0;
+    const refused: string[] = [];
+    const { fence, handler, handled } = fencedPublicHandler(
+      (req) => {
+        calls += 1;
+        return storagePath(req);
+      },
+      { onRefused: (r) => refused.push(`${r.lane}:${r.reason}`) },
+    );
+
+    // 1. Untrusted Host: refused before predicate runs
+    const badHost = new Request('http://app.example/api/storage/abc', {
+      headers: {
+        host: 'evil.example',
+        origin: 'https://other.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(badHost, 'http')?.reason).toBe('untrusted-host');
+    expect((await handler(badHost)).status).toBe(403);
+
+    // 2. Missing Host: refused before predicate runs
+    const missingHost = new Request('http://app.example/api/storage/abc', {
+      headers: {
+        origin: 'https://other.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(missingHost, 'http')?.reason).toBe('missing-host');
+
+    // 3. Socket lane ignores publicReads completely
+    const socketReq = new Request('http://app.example/api/storage/abc', {
+      headers: {
+        host: 'app.example',
+        origin: 'https://other.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(socketReq, 'socket')?.reason).toBe('cross-site');
+    expect(await fence.allowRequest(socketReq)).toBe(false);
+
+    // 4. Same-origin GET does not invoke publicReads (zero fast-path overhead)
+    const sameOrigin = new Request('http://app.example/api/storage/abc', {
+      headers: {
+        host: 'app.example',
+        origin: 'http://app.example',
+        'sec-fetch-site': 'same-origin',
+      },
+    });
+    expect(fence.check(sameOrigin, 'http')).toBeUndefined();
+    expect(calls).toBe(0);
+
+    // 5. Non-matching path IS checked and refused as cross-site / origin-mismatch
+    const privateCrossSite = new Request('http://app.example/api/private/secret', {
+      headers: {
+        host: 'app.example',
+        origin: 'https://other.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(privateCrossSite, 'http')?.reason).toBe('cross-site');
+    expect((await handler(privateCrossSite)).status).toBe(403);
+
+    const privateOpaque = new Request('http://app.example/api/private/secret', {
+      headers: {
+        host: 'app.example',
+        origin: 'null',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(privateOpaque, 'http')?.reason).toBe('cross-site');
+
+    const privateOriginMismatch = new Request('http://app.example/api/private/secret', {
+      headers: {
+        host: 'app.example',
+        origin: 'https://other.example',
+      },
+    });
+    expect(fence.check(privateOriginMismatch, 'http')?.reason).toBe('origin-mismatch');
+
+    expect(handled()).toBe(0);
+    expect(calls).toBe(4);
+    expect(refused).toContain('http:untrusted-host');
+    expect(refused).toContain('http:missing-host');
+    expect(refused).toContain('socket:cross-site');
+    expect(refused).toContain('http:cross-site');
+    expect(refused).toContain('http:origin-mismatch');
+  });
+
+  test('publicReads validates its type at startup and fails closed on throws, non-booleans, and thenables', async () => {
+    expect(() =>
+      createTrustFence({
+        trustedHosts: ['app.example'],
+        // @ts-expect-error — runtime guard for untyped callers
+        publicReads: '/api/storage/',
+      }),
+    ).toThrow(TypeError);
+
+    const errors: string[] = [];
+    const refused: string[] = [];
+    const { fence, handler, handled } = fencedPublicHandler(
+      () => {
+        throw new Error('malformed path');
+      },
+      {
+        onRefused: (r) => refused.push(r.reason),
+        logger: {
+          debug: () => undefined,
+          info: () => undefined,
+          warn: () => undefined,
+          error: (message) => void errors.push(message),
+        },
+      },
+    );
+
+    const crossSiteReq = new Request('http://app.example/api/storage/abc', {
+      headers: {
+        host: 'app.example',
+        origin: 'https://other.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(crossSiteReq, 'http')?.reason).toBe('cross-site');
+    const res = await handler(crossSiteReq);
+    // Must stay bare 403 (never 500) to preserve the probe-oracle invariant
+    expect(res.status).toBe(403);
+    expect(handled()).toBe(0);
+    expect(refused).toEqual(['cross-site', 'cross-site']);
+    expect(errors.length).toBeGreaterThanOrEqual(2);
+
+    // Even if logger.error itself throws, the fence still fails closed to 403
+    const throwingLoggerFence = createTrustFence({
+      trustedHosts: ['app.example'],
+      publicReads: () => {
+        throw new Error('predicate boom');
+      },
+      logger: {
+        debug: () => undefined,
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => {
+          throw new Error('logger boom');
+        },
+      },
+    });
+    expect(throwingLoggerFence.check(crossSiteReq, 'http')?.reason).toBe('cross-site');
+
+    // Non-boolean returns (including null/undefined) and thenables (including callable thenables)
+    // must fail closed AND report an error through logger.error.
+    const callableThenable = Object.assign(() => true, {
+      then: () => undefined,
+    });
+    for (const badReturn of [
+      null,
+      undefined,
+      'yes',
+      1,
+      {},
+      callableThenable,
+      Promise.resolve(true),
+      Promise.reject(new Error('async boom')),
+    ]) {
+      const badErrors: string[] = [];
+      const badFence = createTrustFence({
+        trustedHosts: ['app.example'],
+        publicReads: (() => badReturn) as unknown as (req: Request) => boolean,
+        logger: {
+          debug: () => undefined,
+          info: () => undefined,
+          warn: () => undefined,
+          error: (msg) => void badErrors.push(msg),
+        },
+      });
+      expect(badFence.check(crossSiteReq, 'http')?.reason).toBe('cross-site');
+      expect(badErrors.length).toBe(1);
+    }
+    // Flush microtasks so any unattached rejection from Promise.reject would surface
+    await Promise.resolve();
+  });
+});

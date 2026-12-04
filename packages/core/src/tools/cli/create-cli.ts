@@ -20,6 +20,7 @@
  * `bin` entry in its own `package.json`.
  */
 import type { ZodObject } from 'zod';
+import { assertErrorCodeMapping } from '../../contract/error-mapping';
 import type { ServiceDef } from '../../server/types';
 import { resolveOptionalCliToolAccess } from '../access';
 import type { RuntimeToolDefinition } from '../runtime-tool-declaration';
@@ -76,6 +77,7 @@ export async function createCli<
   config: CliConfig<TAuth, TContext, TGlobals, TServices, TRuntime, TCommands>,
 ): Promise<void> {
   resolveOptionalCliToolAccess('createCli', config);
+  assertErrorCodeMapping('createCli', config.errors);
   assertNoLegacyCliPolicyKeys(config);
   const io = createCliIo(config);
   const argv = config.argv ?? process.argv.slice(2);

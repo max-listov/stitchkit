@@ -104,6 +104,12 @@ describe('createUnixClientTransport', () => {
     expect(tcpRequests).toBe(0);
     await transport.close();
     expect(transport.closed).toBeTrue();
+
+    const noRedirects = createUnixClientTransport({ socketPath, maxRedirects: 0 });
+    await expect(
+      noRedirects.fetch(`http://127.0.0.1:${address.port}/redirect`),
+    ).rejects.toThrow(/redirect limit 0 exceeded/i);
+    await noRedirects.close();
   });
 
   test('composes with createHttpClient and preserves received HTTP failures', async () => {

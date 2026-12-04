@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { canonicalizeIanaTimeZone, type IanaTimeZone } from '../../contract/time-zone';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import type { AgentCompanionHost } from './companion-host';
 import { type AgentSchedule, AgentScheduleSchema } from './schedule-contract';
@@ -39,12 +40,13 @@ export function newSchedule(request: ScheduleRequest, observedAt: Date): AgentSc
   if (request.everyMs !== undefined && !request.timeZone) {
     throw new TypeError('Repeating schedules require an explicit timeZone');
   }
-  if (request.timeZone) {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: request.timeZone }).format(new Date(0));
-    } catch {
+  let canonicalTimeZone: IanaTimeZone | undefined;
+  if (request.timeZone !== undefined) {
+    const resolved = canonicalizeIanaTimeZone(request.timeZone);
+    if (resolved === null) {
       throw new TypeError(`Unknown schedule timeZone: ${request.timeZone}`);
     }
+    canonicalTimeZone = resolved;
   }
   const kind =
     request.at !== undefined ? 'at' : request.afterMs !== undefined ? 'after' : 'every';
@@ -60,7 +62,7 @@ export function newSchedule(request: ScheduleRequest, observedAt: Date): AgentSc
     kind,
     nextAt,
     ...(intervalMs !== undefined && { intervalMs }),
-    ...(request.timeZone && { timeZone: request.timeZone }),
+    ...(canonicalTimeZone !== undefined && { timeZone: canonicalTimeZone }),
     input: z.json().parse(request.input),
     state: 'scheduled',
     occurrence: 0,

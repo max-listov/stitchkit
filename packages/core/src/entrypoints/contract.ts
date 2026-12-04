@@ -37,6 +37,7 @@ export {
   type Transport,
   type TransportSource,
 } from '../contract/define';
+export type { ErrorCodeMapping } from '../contract/error-mapping';
 export {
   AppError,
   badRequest,
@@ -78,6 +79,7 @@ export {
   type FactoryScopedEndpoint,
   type ScopedContractDef,
   type ScopedDefineContract,
+  type ScopedDefineEndpoints,
 } from '../contract/factory';
 export {
   type ManagedFilePath,
@@ -90,6 +92,7 @@ export {
   ContractFingerprintSchema,
   contractFingerprint,
 } from '../contract/fingerprint';
+export { composeEndpoints, defineEndpoints } from '../contract/fragments';
 export { contractIdentityContract } from '../contract/identity';
 export {
   contractOperationEffects,
@@ -97,6 +100,10 @@ export {
   OperationEffectSchema,
   requireContractOperationEffects,
 } from '../contract/operation-effect';
+export {
+  isReadOnlyOperation,
+  type OperationReadClassification,
+} from '../contract/operation-read';
 export type {
   DeclaredRefusal,
   DescribedRefusal,
@@ -123,6 +130,12 @@ export {
   ContractStreamFrameSchema,
   DEFAULT_CONTRACT_STREAM_FRAME_BYTES,
 } from '../contract/stream';
+export {
+  canonicalizeIanaTimeZone,
+  DEFAULT_TIME_ZONE,
+  type IanaTimeZone,
+  IanaTimeZoneSchema,
+} from '../contract/time-zone';
 export type {
   EndpointMcpInputRequired,
   EndpointMcpPolicy,

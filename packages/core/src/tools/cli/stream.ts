@@ -13,12 +13,15 @@
  * mounts these under whatever it calls them, exactly like its own commands.
  */
 import { z } from 'zod';
+import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { safeJsonParse } from '../../internal/safe-json';
 import { isRecord } from '../../internal/typed';
+import { applyToolErrorMapping, toolErrorFromResult } from '../execute-result';
 import { stringifyJsonSafe } from '../internal/json-projection';
 import { readCliCheckpoint, writeCliCheckpoint } from './checkpoint';
 import { defineCliCommand } from './command';
 import type { CliInvocationResult, CliInvoker } from './invoke';
+import { cliInvokerErrorMapping } from './runner';
 
 /** One line's answer: the id it came with, plus what running it produced. */
 export interface CliStreamAnswer extends CliInvocationResult {
@@ -94,12 +97,13 @@ export async function* readStdinLines(
 
 function parseLine(
   line: string,
+  errors: ErrorCodeMapping | undefined,
 ): { ok: true; value: z.output<typeof LineSchema> } | { ok: false; answer: CliStreamAnswer } {
   let parsed: unknown;
   try {
     parsed = safeJsonParse(line);
   } catch {
-    return { ok: false, answer: malformed('the line is not JSON') };
+    return { ok: false, answer: malformed('the line is not JSON', errors) };
   }
   const result = LineSchema.safeParse(parsed);
   if (!result.success) {
@@ -107,7 +111,7 @@ function parseLine(
     return {
       ok: false,
       answer: {
-        ...malformed('the line needs `id` and `command`'),
+        ...malformed('the line needs `id` and `command`', errors),
         ...(id !== undefined && { id }),
       },
     };
@@ -115,16 +119,27 @@ function parseLine(
   return { ok: true, value: result.data };
 }
 
-function malformed(message: string): CliStreamAnswer {
+function streamFailureAnswer(
+  id: string,
+  code: 'BAD_REQUEST' | 'CONFLICT',
+  message: string,
+  errors: ErrorCodeMapping | undefined,
+): CliStreamAnswer {
+  const mapped = applyToolErrorMapping({ ok: false, code, details: { message } }, errors);
+  const normalized = toolErrorFromResult(mapped);
   return {
-    // A line too broken to carry an id still gets an answer, because a stream
-    // that goes silent on one line is a stream whose consumer cannot tell which
-    // request it lost.
-    id: '',
+    id,
     ok: false,
     exitCode: 2,
-    error: { code: 'BAD_REQUEST', message },
+    error: { code: mapped.code, message: normalized.message },
   };
+}
+
+function malformed(message: string, errors: ErrorCodeMapping | undefined): CliStreamAnswer {
+  // A line too broken to carry an id still gets an answer, because a stream
+  // that goes silent on one line is a stream whose consumer cannot tell which
+  // request it lost.
+  return streamFailureAnswer('', 'BAD_REQUEST', message, errors);
 }
 
 /**
@@ -140,9 +155,10 @@ export async function runCliStream(
   onAnswer: (answer: CliStreamAnswer) => void,
   hooks: CliStreamHooks = {},
 ): Promise<void> {
+  const errors = cliInvokerErrorMapping(invoker);
   for await (const line of lines) {
     if (line.trim() === '') continue;
-    const parsed = parseLine(line);
+    const parsed = parseLine(line, errors);
     if (!parsed.ok) {
       onAnswer(parsed.answer);
       continue;
@@ -221,6 +237,7 @@ export function defineCliBatchCommand(config: CliBatchCommandConfig) {
     handler: async (context) => {
       const invoker =
         typeof config.invoker === 'function' ? await config.invoker() : config.invoker;
+      const errors = cliInvokerErrorMapping(invoker);
       const path =
         context.input.checkpoint ?? config.checkpointPath ?? '.stitchkit-batch.json';
       const checkpoint = readCliCheckpoint(path);
@@ -241,32 +258,24 @@ export function defineCliBatchCommand(config: CliBatchCommandConfig) {
             const recorded = checkpoint.entries[id];
             if (!recorded) return undefined;
             if (recorded.digest !== digest) {
-              return {
+              return streamFailureAnswer(
                 id,
-                ok: false,
-                exitCode: 2,
-                error: {
-                  code: 'CONFLICT',
-                  message:
-                    'this id was already run with different content — change the id or start a new checkpoint',
-                },
-              };
+                'CONFLICT',
+                'this id was already run with different content — change the id or start a new checkpoint',
+                errors,
+              );
             }
             const replay = RecordedAnswerSchema.safeParse(recorded.answer);
             if (!replay.success) {
               // The digest matches, so the operation ran: running it again
               // repeats its effect, and replaying the damaged record answers
               // with neither `ok` nor `exitCode`.
-              return {
+              return streamFailureAnswer(
                 id,
-                ok: false,
-                exitCode: 2,
-                error: {
-                  code: 'CONFLICT',
-                  message:
-                    'this id is recorded as done but its recorded answer is unreadable — change the id or start a new checkpoint',
-                },
-              };
+                'CONFLICT',
+                'this id is recorded as done but its recorded answer is unreadable — change the id or start a new checkpoint',
+                errors,
+              );
             }
             return { ...replay.data, id, replayed: true };
           },

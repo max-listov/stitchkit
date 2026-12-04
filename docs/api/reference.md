@@ -210,6 +210,9 @@ from the root `stitchkit`.
 | Export | Kind | Summary |
 |--------|------|---------|
 | `defineContract` | function | declare a contract — [guide](../guide/contracts.md#definecontract) |
+| `defineEndpoints` / `composeEndpoints` / `ScopedDefineEndpoints` | functions / _type_ | split a large contract across files with declaration-site excess-property/scope checks and compile-time + runtime duplicate operation refusal — [guide](../guide/contracts.md) |
+| `DEFAULT_TIME_ZONE` / `IanaTimeZoneSchema` / `IanaTimeZone` / `canonicalizeIanaTimeZone` | const / schema / _type_ / function | browser- and server-safe IANA time zone schema (`'UTC'` default, rejecting bare offsets like `'+08:00'`) and runtime `Intl` canonicalizer |
+| `isReadOnlyOperation` / `OperationReadClassification` | function / _type_ | canonical read-only predicate shared by HTTP client replay, MCP `readOnlyHint` publication, CLI refused-view withholding, and tool surface gates — [ADR 0345](../decisions/0345-one-read-rule-across-client-replay-and-tool-surfaces.md) |
 | `ConfiguredScopedDefineContract` | _type_ | scoped authoring parameterized by the exact default transport tuple; explicit endpoint exposure replaces it |
 | `ConfiguredToolExposureEndpoints` | _type_ | endpoint map with materialized exposure; a second generic selects defaults (HTTP when omitted), preserving explicit, optional and conditional overrides |
 | `createContractFactory` | function | a `defineContract` whose scope — on the contract **and** on any endpoint override — is required and held to your union, retaining each concrete literal — [guide](../guide/contracts.md#scope) |
@@ -269,16 +272,16 @@ from the root `stitchkit`.
 | `MultipartDescriptor` | _type_ | file fields, cardinality, delivery and request/text limits |
 | `MultipartFilePolicy` | _type_ | required/multiple, per-file bytes/count and declared MIME policy |
 | `MultipartBufferedFiles` | _type_ | `File` map inferred from a multipart descriptor |
-| `EndpointToolAnnotations` | _type_ | MCP behavioural hints on an endpoint (`readOnlyHint` / `destructiveHint` / `title`); omitted `readOnlyHint` derives `true` when `effect: 'read'` (or `GET` without `effect: 'write'`) and `destructiveHint !== true` |
+| `EndpointToolAnnotations` | _type_ | MCP behavioural hints on an endpoint (`readOnlyHint` / `destructiveHint` / `title`); omitted `readOnlyHint` derives `true` when `effect: 'read'` (or `GET` / `HEAD` without `effect: 'write'`) and `destructiveHint !== true` |
 | `EndpointUiMeta` | _type_ | MCP Apps widget metadata on an endpoint |
 | `EndpointMcpInputRequired` | _type_ | typed MCP multi-round input request (`key`, message and Zod object schema) |
 | `EndpointMcpPolicy` | _type_ | MCP-only endpoint policy containing `inputRequired` |
 
 ### Errors
 
-| `ErrorVocabularyCode` / `ErrorVocabularyMapping` / `VocabularyCodeMap` | _type_ | application-code union, partial/exhaustive framework mapping input and resolved wire map returned by `defineErrors` |
 | Export | Kind | Summary |
 |--------|------|---------|
+| `ErrorVocabularyCode` / `ErrorVocabularyMapping` / `VocabularyCodeMap` / `ErrorCodeMapping` | _type_ | application-code union, partial/exhaustive framework mapping input, resolved wire map returned by `defineErrors`, and transport-neutral error-code mapping shared across HTTP, MCP, AGENT, CLI, and `createToolkit` |
 | `AppError` | class | the framework error — `code` / `status` / `details` / `hint` |
 | `ErrorEnvelope` | _type_ | the JSON shape of an error response, preserving optional declared boolean `error.retryable` without changing HTTP retry policy |
 | `notFound` | function | throw `404 NOT_FOUND` — [guide](../guide/auth-and-errors.md#throwing-errors) |
@@ -341,6 +344,8 @@ realtime contract from `stitchkit`, and the server halves live in `stitchkit/app
 | `watchContract` | const | the four-event realtime contract a watched read travels on |
 | `WATCH_OPEN` / `WATCH_CLOSE` / `WATCH_VALUE` / `WATCH_STATE` | const | the event names of that contract |
 | `WatchKey` / `WatchKeySchema` / `watchKeyString` | type / schema / function | `(service, action, arguments digest)` — the identity both ends compute the same way |
+| `WatchOpenInput` / `WatchAccepted` | _types_ | Zod-inferred payload (`{ key, args, have? }`) and acknowledgement (`{ accepted, reason? }`) for `WATCH_OPEN` |
+| `createWatchFanout` / `WatchFanout` / `WatchFanoutConfig` / `WatchFanoutUpstream` / `WatchFanoutDelivery` | function / _types_ | multi-client watch relay sharing one upstream subscription per `(service, action, digest)` across local windows while preserving per-client `WatchKey.instance`, host copy verification, monotonic downstream revisions across cloud restarts, resync on bad deltas, and `forget` / `reopen` — [guide](../guide/live.md#relaying-watches-to-multiple-local-windows-createwatchfanout) |
 | `WatchValueFrame` / `WatchValueSchema` / `WatchStateFrame` / `WatchStateSchema` | _types_ | one answer — `full`, `delta` or `unchanged`, with its monotonic revision and fingerprint — and a phase from `LiveStatePhase` with the read's own code and message |
 | `WatchHave` / `WatchHaveSchema` | type / schema | what a reconnecting subscriber already holds, offered on `open`: a revision and the fingerprint that proves it |
 | `WatchDelta` / `WatchDeltaSchema` / `WatchArrayOp` / `WatchArrayOpSchema` | _types_ / schemas | a structural difference over parsed JSON — objects by changed and dropped key, arrays by runs copied from the previous value |
@@ -428,6 +433,11 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `createServer` | function | build the router and start `Bun.serve` — [guide](../guide/server.md#createserver) |
 | `createHandler` | function | the router as a bare `(req) => Response` — [guide](../guide/server.md#createserver) |
 | `createLocalHostGuard` / `LocalHostGuard` / `LocalHostGuardConfig` / `LocalHostRefusal` | function / _types_ | a host that serves only its own machine's windows: loopback `Host`, allowed `Origin`, a constant-time Bearer secret — as `hooks.onRequest` and as Socket.IO `allowRequest` and `handshake`, with `cors` for the same origins (`undefined` when `origins` is empty for native-only hosts) — [guide](../guide/server.md#a-host-beside-its-own-window) |
+| `createLocalHostClients` / `DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER` / `HostClient` / `LocalHostClientData` / `LocalHostClients` / `LocalHostClientsConfig` / `LocalHostClientsSetup` | function / const / _types_ | per-window identity (`labelSchema` + `guard` handshake), targeted `sendTo(client, ...)`, HTTP `callerFromRequest(req)`, `clients()`, `onClientGone` / `onLastClientGone`, and CORS header extension for multi-window local hosts — [guide](../guide/server.md#tracking-multiple-windows-createlocalhostclients) |
+| `extractReportedClient` / `ReportedClient` / `ReportedClientField` / `ReportedClientOptions` | function / _types_ | extract sanitized caller-supplied attribution headers tagged `verified: false` for local control sockets — [ADR 0346](../decisions/0346-local-control-socket-trust-model-and-consent-key-issuance.md), [ADR 0347](../decisions/0347-unix-socket-peer-credentials-boundary.md) |
+| `createLocalControlJournal` / `LocalControlJournal` / `LocalControlJournalConfig` / `LocalControlJournalEntry` / `LocalControlJournalEntrySchema` | function / _types_ / schema | append-only `0600` metadata-only JSONL call journal with serialized `.1` rotation and bounded `maxPendingWrites` backpressure queue for local control sockets |
+| `createLocalControlGuard` / `LocalControlGuard` / `LocalControlGuardConfig` | function / _types_ | wrap local control socket `fetch` with `maxHeaderBytes` (`431 HEADERS_TOO_LARGE`), explicit `Content-Length` / `maxBodyBytes` (`413 REQUEST_TOO_LARGE` / `400 BAD_REQUEST`), `maxConcurrentRequests` (`503 CONTROL_API_BUSY` holding slots for live streams), and journal recording |
+| `createLocalConsentKeyIssuance` / `LocalConsentAuthorization` / `LocalConsentDecision` / `LocalConsentKeyConfig` / `LocalConsentKeyIssuance` / `LocalConsentKeyRequest` / `LocalConsentKeyRequestSchema` / `LocalConsentQuestion` | function / _types_ / schema | fail-closed native-consent program key issuance route (`ROLE_NOT_ALLOWED`, `KEYS_MANAGE_REQUIRED`, `INIT_DENIED`, `INIT_TIMEOUT` non-retryable, `CONSENT_PENDING`, `no-store`) plus `guardWhileConsentPending` |
 | `implement` | function | bind a contract to typed handlers — [guide](../guide/server.md#implement) |
 | `withContractIdentity` | function | the given services plus the one answering `contractIdentityContract` with their fingerprint — the list to mount — [guide](../guide/client.md#which-contract-does-the-server-speak) |
 | `createImplement` | function | fix the handler context type once |
@@ -502,7 +512,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `createAuthHook` | function | one scope gate for HTTP `authorize` and tool `beforeHandle` — [guide](../guide/auth-and-errors.md#createauthhook) |
 | `composeAuthHooks` | function | route multiple canonical auth domains by owned scope and atomically commit their typed contributions |
 | `createErrorHook` | function | an async-capable, endpoint-aware `onError` hook from a `defineErrors` vocabulary or a code map, plus an envelope renderer — [guide](../guide/auth-and-errors.md#createerrorhook) |
-| `ErrorHookBase` / `ErrorHookMapping` | _type_ | common hook fields and the vocabulary-or-map branch accepted by `createErrorHook` |
+| `ErrorHookBase` / `ErrorCodeMapping` | _type_ | common hook fields and the transport-neutral vocabulary-or-map branch accepted by `createErrorHook` |
 | `ErrorHookConfig` | _type_ | async observer/renderer config with partial `codeMap` and optional typed `unmappedCode` fallback |
 | `ResolvedError` | _type_ | the normalised error handed to `createErrorHook`'s `render` |
 | `createBearerResolver` | function | a bearer-token identity resolver |
@@ -659,7 +669,7 @@ lane never reaches the hooks on either runtime.
 |--------|------|---------|
 | `createTrustFence` | function | `hooks` for the HTTP lane and `allowRequest` for the Socket.IO lane; a bare 403 that never says which rule refused |
 | `isLoopbackAddress` | function | whether an address is this machine — for the auth rule a privileged operation belongs in, not for the fence |
-| `TrustFence` / `TrustFenceConfig` / `TrustRefusal` / `TrustRefusalReason` / `TrustLane` | _types_ | the two admission points, the declared authorities, and why and where a request was refused |
+| `TrustFence` / `TrustFenceConfig` / `TrustRefusal` / `TrustRefusalReason` / `TrustLane` | _types_ | the two admission points, the declared authorities (`trustedHosts`, `trustedOrigins`, and optional HTTP `GET`/`HEAD`-only `publicReads`), and why and where a request was refused |
 | `RouteGroupHooks` | _type_ | a route group's hooks — `LifecycleHooks` without `onRequest`, which runs before the group is known |
 
 ---
@@ -1990,7 +2000,7 @@ audit event. See the [Observability guide](../guide/observability.md).
 |--------|------|---------|
 | `createObservability` | function | configure framework-owned request completion and canonical tool event sinks — [guide](../guide/observability.md#createobservability) |
 | `auditChanges` | function | the sink `filter` most projects write themselves — drops `GET`/`HEAD`/`OPTIONS`, keeps `401`/`403` whatever the verb, keeps an unrecognised verb |
-| `createSpooledSink` / `SpooledSink` / `SpooledSinkConfig` / `SpoolRecovery` | function / _types_ | spool the row to an append-only file before the store and replay what a previous process left undelivered — at least once, keyed on `spanId`; `recover()` reads the file line by line, and a debt over `maxFileBytes` goes to `<path>.<ms>.overflow`, named by `SpoolRecovery.quarantined` and reported as `SPOOL_QUARANTINED`, so new records still spool; a file that cannot be read sets `unread: true` and reports `SPOOL_UNREADABLE` with its `cause`, never `{ replayed: 0, failed: 0 }`; a row past `maxPendingEntries` or `maxFileBytes` that the store also refuses rejects `write` with `SPOOL_UNSPOOLED` (store error as `cause`) and `onSpoolError` reports `SPOOL_FULL` (ADR 0323) |
+| `createSpooledSink` / `SpooledSink` / `SpooledSinkConfig` / `SpoolRecovery` | function / _types_ | spool the row to an append-only file before the store, replay what a previous process left undelivered (`recover()`), and redeliver spooled rows in the same process via bounded single-flight auto-drain once the store accepts a write again plus explicit `flush(): Promise<SpoolRecovery>` — at least once, keyed on `spanId`; `recover()` reads the file line by line, and a debt over `maxFileBytes` goes to `<path>.<ms>.overflow`, named by `SpoolRecovery.quarantined` and reported as `SPOOL_QUARANTINED`, so new records still spool; a file that cannot be read sets `unread: true` and reports `SPOOL_UNREADABLE` with its `cause`, never `{ replayed: 0, failed: 0 }`; a row past `maxPendingEntries` or `maxFileBytes` that the store also refuses rejects `write` with `SPOOL_UNSPOOLED` (store error as `cause`) and `onSpoolError` reports `SPOOL_FULL` (ADR 0323) |
 | `createDimensionsProjector` / `DimensionsProjector` / `DimensionsProjectorConfig` / `ProjectedDimensions` | function / _type_ | typed request/result/error attribution projected into the existing request context |
 | `DimensionCollision` / `SetRequestDimensionsOptions` | _type_ | explicit overwrite, preserve or error policy for dimension keys |
 | `createBoundedLogger` | function | decorate a `StitchLogger` with request context, shared sanitisation, redaction and total bounds |
@@ -2400,8 +2410,8 @@ Server-only. One context-typed tool set for MCP servers, peer-free `mountAgentTo
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `createToolkit` | function | context-typed tool mounts (`mountMcp`, `mountAgentTools`, `buildMcpServer`, `createMcpHandler`, `createStdioMcpServer`, `createCli`) — [guide](../guide/cli.md#typed-context) |
-| `Toolkit` | _type_ | the context-pinned tool surface from `createToolkit` (including both `mountAgentTools(services, config)` and single-argument `mountAgentTools(config)`; no AI SDK `mountAgent`) |
+| `createToolkit` | function | context-typed tool mounts (`mountMcp`, `mountAgentTools`, `buildMcpServer`, `createMcpHandler`, `createStdioMcpServer`, `createCli`) with optional shared `ToolkitConfig` defaults (`errors`) — [guide](../guide/cli.md#typed-context) |
+| `Toolkit` / `ToolkitConfig` | _types_ | the context-pinned tool surface from `createToolkit` and its optional default `{ errors? }` config |
 
 ## `stitchkit/tools/connections`
 
@@ -2507,6 +2517,9 @@ handler pipeline without opening a TCP port.
 | `McpSchemaValidationConfig` / `IncompatibleSchemaPolicy` | _type_ | canonical MCP schema-preparation policy used by real mounts and manifests |
 | `SurfaceRealtimeSchemaPairSchema` | schema | input/output digest pair for args or acknowledgements |
 | `SurfaceSchemaDigestsSchema` | schema | params/input/output/multipart digest object |
+| `checkToolSurface` / `assertToolSurface` / `computeToolSurfaceRatchet` / `writeToolSurfaceBaseline` / `formatToolSurfaceReport` / `ToolSurfaceError` | functions / class | peer-free unified tool-surface gate covering `getReads`, `cliCallable`, `noRefs`, `outputJsonSchema`, `transportParity`, `deadReferences`, and bidirectional `schemaRatchet` with atomic `0644` baseline writing — [guide](../guide/testing-and-deployment.md#tool-surface-gates-checktoolsurface) |
+| `TOOL_SURFACE_CHECK_NAMES` / `ToolSurfaceCheckName` / `ToolSurfaceCheckNameSchema` / `ToolSurfaceFinding` / `ToolSurfaceFindingSchema` / `ToolSurfaceGetReadsRegistry` / `ToolSurfaceGetReadsRegistrySchema` / `ToolSurfaceRatchetBaseline` / `ToolSurfaceRatchetBaselineSchema` | const / schemas / _types_ | closed check vocabulary, structured finding, GET-reads registry, and ratchet baseline schemas for `checkToolSurface` |
+| `ToolSurfaceCheckConfig` / `ToolSurfaceCheckOutcome` / `ToolSurfaceCheckReport` / `ToolSurfaceGetReadsConfig` / `ToolSurfaceCliCallableConfig` / `ToolSurfaceCliConfig` / `ToolSurfaceProjectionOptions` / `ToolSurfaceMcpSurface` / `ToolSurfaceDeadReferencesConfig` / `ToolSurfaceParityConfig` / `ToolSurfaceParityCase` / `ToolSurfaceParityTransport` / `ToolSurfaceHttpParityTarget` / `ToolSurfaceMcpParityTarget` / `ToolSurfaceAgentParityTarget` / `ToolSurfaceCliParityTarget` / `ToolSurfaceRatchetConfig` / `ToolSurfaceRatchetSnapshot` | _types_ | configuration, report, transport parity targets, and ratchet snapshot types for `checkToolSurface` |
 
 ---
 
@@ -2566,7 +2579,7 @@ Peer-free, server-only spend accounting for paid model APIs (→ [guide](../guid
 | `SpendGatewayError` | class | `code`: `unknown-provider`, `origin-mismatch`, `no-attribution`, `intent-unrecorded`, `refused` (`admit` said no; recorded as a `refused` attempt) — every one refused before anything was sent |
 | `runWithSpendAttribution` / `getSpendAttribution` | function | the attribution of every gateway call in a call chain (AsyncLocalStorage); nested calls refine, `labels` merge |
 | `openAiCompatibleUsage` / `SpendFactsReader` | const / _type_ | reads `id`, `model` and `usage` (tokens, reasoning, cache, OpenRouter's `cost`) from a JSON body or the stream's events |
-| `createSpooledSpendStore` / `SpooledSpendStore` / `SpooledSpendStoreConfig` | function / _types_ | a ledger that survives its database: on disk first (`0o600`, bounded), delivered after; `recover()` replays in order, an attempt before its receipts — a receipt whose attempt is undelivered waits on disk with it, in the live path too; a record neither spooled nor stored refuses the call; `pendingCosts` and `openAttempts` pass through |
+| `createSpooledSpendStore` / `SpooledSpendStore` / `SpooledSpendStoreConfig` | function / _types_ | a ledger that survives its database: on disk first (`0o600`, bounded), delivered after; `recover()` replays in order, an attempt before its receipts — a receipt whose attempt is undelivered waits on disk with it, in the live path too; once the store accepts a subsequent write, bounded single-flight in-process auto-drain and explicit `flush(): Promise<SpoolRecovery>` redeliver spooled rows in order without restarting; a record neither spooled nor stored refuses the call; `pendingCosts` and `openAttempts` pass through |
 | `mergeSpendReceipt` | function | the monotone merge a ledger applies: a higher rank adds what it knows, equal ranks resolve by `at` (a factual cost breaks exact-timestamp ties), a closed outcome never returns to `pending`, a reported cost is never erased, a non-factual rank-3 reconciler receipt neither pollutes a factual cost with `failureCode`/`failureMessage` nor leaves those fields behind once a factual price arrives (while rank 1–2 transport failure codes stay intact), and an `orphaned` close never replaces a real one (a real one replaces it) |
 | `reconcilePendingSpend` / `SpendReconciler` / `ReconcilePendingSpendOptions` / `SpendReconcileResult` | function / _types_ | one pass over attempts whose cost is `pending`: each gateway's reconciler answers, rank-3 receipts are settled; optional `maxPendingAgeMs` (positive safe integer validated upfront) settles attempts whose reconciler still returns `undefined` at or past that age since `record.receipt.at` (or `record.attempt.startedAt`) as `costStatus: 'unknown'` with `failureCode: 'price-never-reported'` (while reconciler throws and gateways without a reconciler stay `pending`); `onError` sees a reconciler that threw or returned invalid facts, an invalid record timestamp, or a receipt-merge failure (while broken `now()` clocks and `store.settle` failures still reject) |
 | `closeOrphanedSpend` | function | closes attempts left open longer than `olderThanMs` as `orphaned` with an `unknown` cost |
@@ -3067,6 +3080,7 @@ const prisma = new PrismaClient({ adapter });
 | `PrismaDriverAdapterFactory` | _type_ | minimal structural Prisma SQL driver adapter factory (`provider`, `adapterName`, `connect`, optional `connectToShadowDb`) accepted by `withSerializedPrismaTransactions` |
 | `PrismaDriverAdapter` | _type_ | minimal structural connected Prisma SQL driver adapter (`startTransaction`) |
 | `PrismaDriverTransaction` | _type_ | minimal structural interactive transaction handle (`queryRaw`, `executeRaw`, `commit`, `rollback` and optional savepoints) |
+| `runRollbackTransaction` / `InteractiveTransactionClient` / `PlannedRollback` / `TransactionRollback` / `RollbackTransactionResult` | function / _types_ | peer-free planned-rollback interactive transaction helper (`return rollback(value)`) for dry-run and stop-on-first-failure flows without swallowing real database errors |
 
 ---
 
@@ -3208,6 +3222,11 @@ runtime-agnostic pieces of `stitchkit/server` and the error helpers.
 | `serveNode` | function | build the router and start a Node HTTP server (via `srvx`) |
 | `createHandler` | function | the router as a bare `(req) => Response` (same as `/server`) |
 | `createLocalHostGuard` / `LocalHostGuard` / `LocalHostGuardConfig` / `LocalHostRefusal` | function / _types_ | the local-host guard for `serveNode` (same as `/server`) |
+| `createLocalHostClients` / `DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER` / `HostClient` / `LocalHostClientData` / `LocalHostClients` / `LocalHostClientsConfig` / `LocalHostClientsSetup` | function / const / _types_ | multi-window local-host client identity, `sendTo`, `callerFromRequest`, and departure hooks for `serveNode` (same as `/server`) |
+| `extractReportedClient` / `ReportedClient` / `ReportedClientField` / `ReportedClientOptions` | function / _types_ | extract sanitized caller-supplied attribution headers tagged `verified: false` for local control sockets (same as `/server`) |
+| `createLocalControlJournal` / `LocalControlJournal` / `LocalControlJournalConfig` / `LocalControlJournalEntry` / `LocalControlJournalEntrySchema` | function / _types_ / schema | append-only `0600` metadata-only JSONL call journal with serialized `.1` rotation and bounded `maxPendingWrites` backpressure queue (same as `/server`) |
+| `createLocalControlGuard` / `LocalControlGuard` / `LocalControlGuardConfig` | function / _types_ | local control-socket fetch guard with header, body, concurrency, and journal limits (same as `/server`) |
+| `createLocalConsentKeyIssuance` / `LocalConsentAuthorization` / `LocalConsentDecision` / `LocalConsentKeyConfig` / `LocalConsentKeyIssuance` / `LocalConsentKeyRequest` / `LocalConsentKeyRequestSchema` / `LocalConsentQuestion` | function / _types_ / schema | fail-closed native-consent program key issuance route plus `guardWhileConsentPending` (same as `/server`) |
 | `createSocketIOServer` | function | the typed Node Socket.IO server (`io` + `attach`; no Bun engine declarations) |
 | `createUnixClientTransport` | function | the same fail-closed Bun/Node Unix client adapter exported by `stitchkit/server` (including optional `expectedOwnerUid`) |
 | `implement` / `createImplement` / `createScopedImplement` / `createScopedImplementRegistry` / `createMultipartStream` | function | bind a contract to typed handlers, optionally typed per endpoint scope (same as `/server`) |
@@ -3243,6 +3262,8 @@ SDK nor the `ai` peer.
 | `CliArgumentError` | class | the refusal `parseCliArgs` and the view flags raise; a CLI reports it and exits `2` |
 | `renderCliView` | function | compute an aggregate over a result (`--count-by`, `--sum`, `--top`, `--table`) — [guide](../guide/cli.md#aggregate-views) |
 | `createCliProfileStore` | function | named `0600` credential profiles resolved by name, with the never-substitute rule built in — [guide](../guide/cli.md#named-profiles) |
+| `readSecret` / `readSecretFile` / `ReadSecretOptions` / `ReadSecretFileOptions` / `SecretInputStream` | functions / _types_ | read a secret from a TTY in raw mode without echo (restoring terminal mode in `finally`) or piped stdin, or from a `0600` regular file via `O_NOFOLLOW | O_NONBLOCK` — [guide](../guide/cli.md#native-binary-commands) |
+| `defineLocalKeyInitCommand` / `LocalKeyInitCommandConfig` / `LocalKeyInitOutput` / `LocalKeyInitOutputSchema` | function / _types_ / schema | native CLI command requesting a consent-gated local program key over a `0600` Unix control socket without retries and saving it to a `0600` profile without printing the secret |
 | `CliProfileError` | class | an `AppError` refusing a named profile that is missing, unreadable or shared between users |
 | `renderCliInstaller` | function | generate the one-line installer from a build manifest, with the URL and digest substituted — [guide](../guide/cli.md#distribution-and-self-update) |
 | `checkCliUpdate` | function | bounded, interval-limited, never-throwing check for a newer published build |
@@ -3570,7 +3591,7 @@ Portable Fetch handler and `postMessage` bridge host without Node built-ins; usa
 |--------|------|---------|
 | `createHandler` | function | build a Fetch `(req) => Promise<Response>` contract router without Node built-ins |
 | `implement` / `createImplement` | function | bind typed contract handlers (`ImplementOptions`, `MissingHandlerPolicy`) |
-| `createErrorHook` | function | build a composable error hook (`ErrorHookBase`, `ErrorHookConfig`, `ErrorHookMapping`, `ResolvedError`) |
+| `createErrorHook` | function | build a composable error hook (`ErrorHookBase`, `ErrorHookConfig`, `ErrorCodeMapping`, `ResolvedError`) |
 | `serveBridge` | function | serve a `FetchHandler` over a string-only `postMessage` bridge port with origin trust, optional constant-time secret, `maxFrameBytes` before `JSON.parse` and `maxInFlight` |
 | `BridgeHostConfig` / `BridgeHostHandle` / `BridgeHostPort` / `BridgeHostStats` / `BridgeInboundMessage` | _types_ | configuration, handle, port, diagnostic counters and inbound container message for `serveBridge` |
 | `AppError` / `badRequest` / `unauthorized` / `forbidden` / `notFound` / `conflict` / `rateLimited` / `isStitchErrorCode` / `STITCH_ERROR_STATUS` / `StitchErrorCode` | class / function / const / _type_ | shared error vocabulary re-exported for portable handlers |

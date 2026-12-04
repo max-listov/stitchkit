@@ -44,6 +44,9 @@ export function createRealtimeClientWithPeer<
     get connected() {
       return bound.connected;
     },
+    get id() {
+      return bound.id;
+    },
     connect: transport.connect,
     disconnect: transport.disconnect,
   };
@@ -199,6 +202,9 @@ function createSocketIOClientInternal<
   return {
     get connected() {
       return socket?.connected ?? false;
+    },
+    get id() {
+      return socket?.connected ? socket.id : undefined;
     },
 
     connect() {

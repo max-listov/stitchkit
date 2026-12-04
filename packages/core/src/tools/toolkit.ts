@@ -20,6 +20,7 @@
  */
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { ZodObject } from 'zod';
+import { assertErrorCodeMapping, type ErrorCodeMapping } from '../contract/error-mapping';
 import type { ServiceDef } from '../server/types';
 import { type AgentMountConfig, type AgentToolSet, mountAgentTools } from './agent-tools';
 import type { CliCommandDefinition } from './cli/command';
@@ -53,6 +54,12 @@ type WithAuthContext<C, TAuth, TContext extends Record<string, unknown>> = C ext
       context?: (auth: TAuth) => TContext;
     }
   : never;
+
+/** Shared defaults applied across every surface created through a `Toolkit`. */
+export interface ToolkitConfig {
+  /** Shared error-code vocabulary or map applied by default to MCP, agent tools, and CLI. */
+  errors?: ErrorCodeMapping;
+}
 
 /** The context-pinned tool surface returned by `createToolkit`. */
 export interface Toolkit<TContext extends Record<string, unknown>> {
@@ -95,10 +102,15 @@ function isMountConfig<TContext extends Record<string, unknown>>(
 
 /**
  * Fix the tool-handler context type once. `const tools =
- * createToolkit<AppContext>()` — then `tools.createCli`, `tools.mountMcp`, … all
- * type-check their injected `context` against `AppContext`.
+ * createToolkit<AppContext>({ errors })` — then `tools.createCli`,
+ * `tools.mountMcp`, … all type-check their injected `context` against
+ * `AppContext` and share default tool policies such as `errors`.
  */
-export function createToolkit<TContext extends Record<string, unknown>>(): Toolkit<TContext> {
+export function createToolkit<TContext extends Record<string, unknown>>(
+  defaults?: ToolkitConfig,
+): Toolkit<TContext> {
+  assertErrorCodeMapping('createToolkit', defaults?.errors);
+  const defaultErrors = defaults?.errors;
   function forwardMountAgentTools(
     config: WithStaticContext<AgentMountConfig, TContext>,
   ): AgentToolSet;
@@ -117,21 +129,58 @@ export function createToolkit<TContext extends Record<string, unknown>>(): Toolk
       if (!isMountConfig(servicesOrConfig)) {
         throw new TypeError('mountAgentTools requires an AgentMountConfig');
       }
-      return mountAgentTools(servicesOrConfig);
+      return mountAgentTools(
+        defaultErrors !== undefined && servicesOrConfig.errors === undefined
+          ? { ...servicesOrConfig, errors: defaultErrors }
+          : servicesOrConfig,
+      );
     }
     if (isMountConfig(servicesOrConfig)) {
       throw new TypeError(
         'mountAgentTools received config as the first argument alongside a second argument',
       );
     }
-    return mountAgentTools(servicesOrConfig, config);
+    return mountAgentTools(
+      servicesOrConfig,
+      defaultErrors !== undefined && config.errors === undefined
+        ? { ...config, errors: defaultErrors }
+        : config,
+    );
   }
   return {
-    mountMcp: (server, services, config) => mountMcp(server, services, config),
+    mountMcp: (server, services, config) =>
+      mountMcp(
+        server,
+        services,
+        defaultErrors !== undefined && config.errors === undefined
+          ? { ...config, errors: defaultErrors }
+          : config,
+      ),
     mountAgentTools: forwardMountAgentTools,
-    buildMcpServer: (config, auth) => buildMcpServer(config, auth),
-    createMcpHandler: (config) => createMcpHandler(config),
-    createStdioMcpServer: (config) => createStdioMcpServer(config),
-    createCli: (config) => createCli(config),
+    buildMcpServer: (config, auth) =>
+      buildMcpServer(
+        defaultErrors !== undefined && config.errors === undefined
+          ? { ...config, errors: defaultErrors }
+          : config,
+        auth,
+      ),
+    createMcpHandler: (config) =>
+      createMcpHandler(
+        defaultErrors !== undefined && config.errors === undefined
+          ? { ...config, errors: defaultErrors }
+          : config,
+      ),
+    createStdioMcpServer: (config) =>
+      createStdioMcpServer(
+        defaultErrors !== undefined && config.errors === undefined
+          ? { ...config, errors: defaultErrors }
+          : config,
+      ),
+    createCli: (config) =>
+      createCli(
+        defaultErrors !== undefined && config.errors === undefined
+          ? { ...config, errors: defaultErrors }
+          : config,
+      ),
   };
 }

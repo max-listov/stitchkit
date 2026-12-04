@@ -1,5 +1,9 @@
 import type { ZodObject, z } from 'zod';
-import { type ToolResult, toolErrorFromResult, toolResultFromError } from '../execute-result';
+import {
+  applyToolErrorMapping,
+  type ToolResult,
+  toolErrorFromResult,
+} from '../execute-result';
 import type { MountableTool } from '../mount';
 import { commandShapeIssue } from './command-shape';
 import { buildCliSurface } from './invoke';
@@ -7,6 +11,7 @@ import type { CliCommandPresentation } from './policy';
 import { resolveCliIdentity } from './runner';
 import type { CliSession } from './session';
 import type { CliStreamOperation } from './stream-surface';
+import { projectCliNativeFailure } from './unix-outcome';
 
 /**
  * The managed surface, or the reason there isn't one.
@@ -50,7 +55,7 @@ export async function buildManagedSurface<
     try {
       auth = await resolveIdentity();
     } catch (error) {
-      const failure = toolResultFromError(error);
+      const failure = applyToolErrorMapping(projectCliNativeFailure(error), config.errors);
       const normalized = toolErrorFromResult(failure);
       return {
         resolved: false,

@@ -10,6 +10,13 @@ export {
   postgresConnectionConfig,
 } from '../postgres/connection-config';
 export {
+  type InteractiveTransactionClient,
+  type PlannedRollback,
+  type RollbackTransactionResult,
+  runRollbackTransaction,
+  type TransactionRollback,
+} from '../postgres/rollback-transaction';
+export {
   type PrismaDriverAdapter,
   type PrismaDriverAdapterFactory,
   type PrismaDriverTransaction,

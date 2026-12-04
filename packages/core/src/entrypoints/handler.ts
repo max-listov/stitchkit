@@ -26,9 +26,9 @@ export {
 export { createHandler } from '../server/create';
 export {
   createErrorHook,
+  type ErrorCodeMapping,
   type ErrorHookBase,
   type ErrorHookConfig,
-  type ErrorHookMapping,
   type ResolvedError,
 } from '../server/error-hook';
 export {

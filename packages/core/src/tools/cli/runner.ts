@@ -4,11 +4,27 @@
  * `createToolRunner` bridge.
  */
 import type { ZodObject, z } from 'zod';
+import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import type { ToolLifecycle } from '../execute-hooks';
-import type { ToolResult } from '../execute-result';
+import { applyToolErrorMapping, type ToolResult } from '../execute-result';
 import { createToolRunner } from '../mount';
-import type { CliInvokerConfig } from './invoke';
+import type { CliInvoker, CliInvokerConfig } from './invoke';
 import { projectCliUnixFailure } from './unix-outcome';
+
+const cliInvokerErrors = new WeakMap<CliInvoker, ErrorCodeMapping>();
+
+/** Register an invoker's error mapping for framing failures in `runCliStream` / `defineCliBatchCommand`. */
+export function registerCliInvokerErrors(
+  invoker: CliInvoker,
+  errors: ErrorCodeMapping | undefined,
+): void {
+  if (errors !== undefined) cliInvokerErrors.set(invoker, errors);
+}
+
+/** Internal lookup used by `runCliStream` / `defineCliBatchCommand` to map framing failures. */
+export function cliInvokerErrorMapping(invoker: CliInvoker): ErrorCodeMapping | undefined {
+  return cliInvokerErrors.get(invoker);
+}
 
 /** Refuse configuring both `auth` and `resolveAuth` at startup. */
 export function assertCliAuthConfig<
@@ -57,7 +73,7 @@ export function createCliToolRunner<
 >(
   config: Pick<
     CliInvokerConfig<TAuth, TContext, TGlobals>,
-    'context' | 'signal' | 'hooks' | 'coerceJsonArgs'
+    'context' | 'signal' | 'hooks' | 'coerceJsonArgs' | 'errors'
   >,
   lifecycle: ToolLifecycle,
   auth: Awaited<TAuth> | undefined,
@@ -70,6 +86,7 @@ export function createCliToolRunner<
     hooks: config.hooks,
     lifecycle,
     coerceJsonArgs: config.coerceJsonArgs,
+    errors: config.errors,
   });
   return async (
     tool: Parameters<typeof run>[0],
@@ -78,6 +95,7 @@ export function createCliToolRunner<
     call?: Parameters<typeof run>[3],
   ): Promise<ToolResult> => {
     const result = await run(tool, rawArgs, context, call);
-    return result.ok ? result : projectCliUnixFailure(result);
+    if (result.ok) return result;
+    return applyToolErrorMapping(projectCliUnixFailure(result), config.errors);
   };
 }

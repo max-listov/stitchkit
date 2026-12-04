@@ -91,7 +91,7 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   react: ['browser', 'contract', 'internal', 'live', 'realtime'],
   application: ['contract', 'internal', 'live', 'observability', 'server'],
   geo: ['application', 'internal'],
-  xlsx: ['primitives'],
+  xlsx: ['contract', 'primitives'],
   tracking: ['browser', 'contract', 'internal'],
   server: [
     'browser',

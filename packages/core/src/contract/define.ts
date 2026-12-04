@@ -4,6 +4,7 @@ import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { resolveRouteParamsSchema } from '../internal/route-pattern';
 import type { MultipartDescriptor } from './client-types';
 import {
+  assertContractToolOptions,
   assertHeadEndpoint,
   assertMultipartEndpoint,
   assertNoUngroupedToolOptions,
@@ -12,14 +13,12 @@ import {
   assertResponseMetaEndpoint,
   assertSafelistedBodyEndpoint,
   assertStreamingResponseEndpoint,
-  assertToolDepthOptions,
 } from './define-validation';
 import { assertEndpointExposure } from './endpoint-capabilities';
 import { assertEndpointEffect, type OperationEffect } from './operation-effect';
 import { assertEndpointRefusals, type RefusalDeclaration } from './operation-refusals';
 import type { EndpointToolOptions } from './tool-options';
-import { assertToolView } from './tool-view';
-import { TOOL_TRANSPORTS, type Transport } from './transports';
+import type { Transport } from './transports';
 
 export type { PathParams } from '../internal/route-pattern';
 export {
@@ -455,44 +454,7 @@ export function defineContract(
     if (ep.safelistedBody) assertSafelistedBodyEndpoint(meta.prefix, key, ep);
     if ('responseMeta' in ep) assertResponseMetaEndpoint(meta.prefix, key, ep);
     assertNoUngroupedToolOptions(meta.prefix, key, ep);
-    const tool = 'tool' in ep ? ep.tool : undefined;
-    if (tool === undefined) continue;
-    if (typeof tool !== 'object' || tool === null) {
-      throw new Error(`Contract "${meta.prefix}": endpoint "${key}" tool must be an object`);
-    }
-    const transports = new Set(
-      ep.expose
-        ? ep.expose.filter((t) => t !== 'HTTP')
-        : (['MCP', 'AGENT'] satisfies Transport[]),
-    );
-    // Tool options mean something only on a tool transport. The types do not
-    // see every case: a factory default materializes an omitted `expose` after
-    // they have spoken, and a contract assembled at runtime never met them.
-    if (transports.size === 0) {
-      throw new Error(
-        `Contract "${meta.prefix}": endpoint "${key}" sets tool options but is not exposed on any tool transport (${TOOL_TRANSPORTS.join(' / ')}) — add a tool transport to expose or the factory default`,
-      );
-    }
-    if (tool.view !== undefined) assertToolView(meta.prefix, key, ep);
-    assertToolDepthOptions(`Contract "${meta.prefix}": endpoint "${key}" tool`, tool);
-
-    if (!tool.name) continue;
-    const existing = toolTransports.get(tool.name);
-    if (existing) {
-      // Merge into the existing entry — a third endpoint reusing the toolName
-      // must be checked against the union of every prior transport, not just
-      // the most recent one.
-      for (const t of transports) {
-        if (existing.transports.has(t)) {
-          throw new Error(
-            `Contract "${meta.prefix}": duplicate tool name "${tool.name}" on transport "${t}" (endpoints: "${existing.key}" and "${key}")`,
-          );
-        }
-        existing.transports.add(t);
-      }
-    } else {
-      toolTransports.set(tool.name, { key, transports });
-    }
+    assertContractToolOptions(meta.prefix, key, ep, toolTransports);
   }
 
   return { meta, endpoints: materializedEndpoints };

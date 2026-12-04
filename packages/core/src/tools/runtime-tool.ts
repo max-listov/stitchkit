@@ -2,6 +2,7 @@ import type { ZodObject, ZodType, z } from 'zod';
 import type { AgentToolModelOutput } from '../agent-parts/model';
 import type { HttpMethod } from '../contract/define';
 import { type OperationEffect, OperationEffectSchema } from '../contract/operation-effect';
+import { assertOperationReadConsistency } from '../contract/operation-read';
 import type { EndpointMcpPolicy } from '../contract/tool-options';
 import { isRecord } from '../internal/typed';
 import type { OperationIdentity } from '../server/types';
@@ -143,6 +144,12 @@ export function defineRuntimeTool<
 export function defineRuntimeTool(definition: RuntimeToolDefinition): RuntimeToolDefinition {
   assertNoLegacyTransports(definition, `Runtime tool "${definition.name}"`);
   assertRuntimeToolEffect(definition.name, definition.identity.effect);
+  assertOperationReadConsistency(
+    `Runtime tool "${definition.name}"`,
+    definition.identity.effect,
+    definition.annotations,
+    'annotations',
+  );
   if (definition.expose?.length === 0) {
     throw new Error(`Runtime tool "${definition.name}" must expose at least one transport`);
   }
@@ -246,6 +253,12 @@ export function agentPresenterOf(
 
 function runtimeToolIdentity(definition: RuntimeToolDefinition): OperationIdentity {
   assertRuntimeToolEffect(definition.name, definition.identity.effect);
+  assertOperationReadConsistency(
+    `Runtime tool "${definition.name}"`,
+    definition.identity.effect,
+    definition.annotations,
+    'annotations',
+  );
   return {
     method: definition.identity.method,
     desc: definition.description,

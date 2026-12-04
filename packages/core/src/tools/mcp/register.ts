@@ -5,6 +5,7 @@ import {
   type RegisteredTool,
 } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { AppError } from '../../contract/errors';
 import type { EndpointToolAnnotations, EndpointUiMeta } from '../../contract/tool-options';
 import { isRecord } from '../../internal/typed';
@@ -12,7 +13,11 @@ import { toJsonSchema } from '../../json-schema/json-schema';
 import { inspectOnlyError } from '../access';
 import type { ToolExecutionOptions } from '../execute';
 import type { ToolCallContext, ToolCallHooks, ToolLifecycle } from '../execute-hooks';
-import { type ToolResult, toolResultFromError } from '../execute-result';
+import {
+  applyToolErrorMapping,
+  type ToolResult,
+  toolResultFromError,
+} from '../execute-result';
 import { observed } from '../internal/observe-hook';
 import type { MountableTool } from '../mount';
 import { publishedToolAnnotations } from '../read-operation';
@@ -54,6 +59,7 @@ export interface McpToolRegistrationConfig {
   hooks?: ToolCallHooks;
   lifecycle?: ToolLifecycle;
   context?: Record<string, unknown>;
+  errors?: ErrorCodeMapping;
 }
 
 /**
@@ -133,7 +139,13 @@ export function registerMcpTool(
       stampToolResult(
         await runInMcpRequestContext(mcpContext, name, async () => {
           const inspectErr = inspectOnlyError(config.lifecycle);
-          if (inspectErr) return format(toolResultFromError(inspectErr), 'none', name);
+          if (inspectErr) {
+            return format(
+              applyToolErrorMapping(toolResultFromError(inspectErr), config.errors),
+              'none',
+              name,
+            );
+          }
           const args = isRecord(rawArgs) ? rawArgs : {};
           const startedAt = Date.now();
           try {
@@ -144,7 +156,12 @@ export function registerMcpTool(
               policy: mountable.method.mcp,
               runtime: config.multiRoundRuntime,
               runTool: config.runTool,
-              formatFailure: (result) => format(result, 'none', name),
+              formatFailure: (result) =>
+                format(
+                  result.ok ? result : applyToolErrorMapping(result, config.errors),
+                  'none',
+                  name,
+                ),
             });
             if (round.kind === 'response') return round.response;
             const { present } = presentation;
@@ -199,7 +216,7 @@ export function registerMcpTool(
               ...transportContext(mcpContext, name),
               source: 'mcp',
             };
-            const result = toolResultFromError(err);
+            const result = applyToolErrorMapping(toolResultFromError(err), config.errors);
             await observed('onToolError', () =>
               config.hooks?.onToolError?.({
                 toolName: name,

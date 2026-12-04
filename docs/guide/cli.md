@@ -150,16 +150,25 @@ Login, self-update, diagnostics, integration setup and shell completion belong
 to the executable, not to HTTP/MCP/Agent. Define them with `defineCliCommand`:
 
 ```ts
-import { createCli, defineCliCommand } from 'stitchkit/cli'
+import { createCli, defineCliCommand, readSecret, readSecretFile } from 'stitchkit/cli'
 import { z } from 'zod'
 
 const login = defineCliCommand({
   name: 'login',
   description: 'Store credentials for later managed commands',
-  input: z.object({ token: z.string() }),
+  input: z.object({
+    keyFile: z.string().optional().describe('Read token from a 0600 file instead of prompting'),
+  }),
   output: z.object({ configured: z.boolean() }),
   handler: async ({ input }) => {
-    await saveToken(input.token)
+    // Never accept tokens as CLI arguments (--token): arguments end up in shell
+    // history and process listings (`ps`). `readSecret` disables TTY echo and
+    // restores terminal mode in `finally`, or reads piped stdin; `readSecretFile`
+    // refuses symlinks, FIFOs, and any file readable by group or others (`chmod 600`).
+    const token = input.keyFile
+      ? readSecretFile(input.keyFile)
+      : await readSecret({ prompt: 'API token: ' })
+    await saveToken(token)
     return { configured: true }
   },
 })
@@ -173,6 +182,12 @@ await createCli({
   access: { open: 'remote' },
 })
 ```
+
+For local daemons that issue a scoped program key only after interactive operator
+consent over a `0600` Unix control socket, `defineLocalKeyInitCommand` pairs with
+`createLocalConsentKeyIssuance` from `stitchkit/server`: it requests a key over the
+local socket without retries, waits for the operator prompt, and writes the returned
+key directly to the local profile file (`0600`) without printing the secret.
 
 Native commands receive only typed `input`, parsed global `options` and the
 configured stdout/stderr writers. They reuse help, argv/stdin parsing,
@@ -926,14 +941,16 @@ and `details.resultOnStdout` states which case occurred:
 | has an effect | the complete original result in the normal JSON format (`--json` still selects compact output) | reading stdout — never by repeating the mutation |
 | only reads | nothing | repeating the command with a corrected view |
 
-A managed command only reads by the same four-step rule used for `readOnlyHint`:
-an explicit `annotations.readOnlyHint` decides in either direction; otherwise
-`effect: 'write'` marks a non-read (even on `GET`); otherwise `effect: 'read'`
-marks a read unless `destructiveHint: true`; otherwise `GET` is the fallback read
-unless `destructiveHint: true`. `readOnlyHint: false`, `effect: 'write'` without
-`readOnlyHint`, or `destructiveHint: true` without `readOnlyHint` keeps the result
-on stdout. A native `defineCliCommand` declares none of those facts, so a failed
-`present` always keeps the validated result on stdout.
+A managed command only reads by the single canonical `isReadOnlyOperation` rule
+shared with MCP `readOnlyHint` and HTTP client network-failure replay
+([MCP & agents → `readOnlyHint`](./mcp-and-agents.md#saying-which-tools-only-read--readonlyhint),
+[Client → calls that never got an answer](./client.md#calls-that-never-got-an-answer)):
+`effect: 'write'` or `destructiveHint: true` is never a read; otherwise an
+explicit `annotations.readOnlyHint` decides in either direction; otherwise
+`effect: 'read'` is a read; otherwise `GET`/`HEAD` defaults to a read.
+`readOnlyHint: false`, `effect: 'write'`, or `destructiveHint: true` keeps the
+result on stdout. A native `defineCliCommand` declares none of those facts, so a
+failed `present` always keeps the validated result on stdout.
 
 A CLI that mounts a server's tools through `defineMcpClientConnection` never sees the
 method or contract `effect` — every MCP call is a `POST` — so it reads the `readOnlyHint`

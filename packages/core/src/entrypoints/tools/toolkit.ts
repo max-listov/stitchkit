@@ -7,4 +7,4 @@
  * declarations. Callers that need a Vercel AI SDK `ToolSet` use `mountAgent`
  * from `stitchkit/tools/agent`. → ADR 0284, ADR 0338.
  */
-export { createToolkit, type Toolkit } from '../../tools/toolkit';
+export { createToolkit, type Toolkit, type ToolkitConfig } from '../../tools/toolkit';

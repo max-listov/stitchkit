@@ -5,7 +5,9 @@ import type {
   AgentModelProviderOptions,
   AgentToolModelOutput,
 } from '../agent-parts/model';
+import { assertErrorCodeMapping, type ErrorCodeMapping } from '../contract/error-mapping';
 import type { McpReportProgress } from '../contract/runtime-context';
+import { omitUndefinedProperties } from '../internal/json-stringify';
 import { isAsyncIterable, isRecord } from '../internal/typed';
 import { toJsonSchema } from '../json-schema/json-schema';
 import type { ServiceDef } from '../server/types';
@@ -14,7 +16,11 @@ import { AgentToolError } from './agent-tool-error';
 import type { ToolDurability, ToolDurabilityFactory } from './durability-port';
 import { isToolExecutionControlError } from './execute';
 import type { ErrorHintFn, ToolCallHooks } from './execute-hooks';
-import { toolCauseFromResult, toolResultFromError } from './execute-result';
+import {
+  applyToolErrorMapping,
+  toolCauseFromResult,
+  toolResultFromError,
+} from './execute-result';
 import { createToolRunner, formatToolError, type ToolExtend } from './mount';
 import type { AgentToolRegistry } from './registry';
 import { agentPresenterOf } from './runtime-tool';
@@ -55,6 +61,8 @@ export interface AgentMountConfig {
   inputNestingDepth?: number;
   /** Global error hint injected into every failed tool result. */
   errorHint?: ErrorHintFn;
+  /** Shared error-code vocabulary or map applied to every failed agent tool call. */
+  errors?: ErrorCodeMapping;
   /** Framework-managed pathless operations mounted beside contract tools. */
   runtimeTools?: readonly RuntimeToolDefinition[];
   /**
@@ -162,12 +170,12 @@ export interface DefineAgentToolConfig<
 
 const SELF_VALIDATED_NON_ITERABLE_EXECUTORS = new WeakSet<NonNullable<AgentTool['execute']>>();
 
-function validateToolOutput<TOutput>(schema: ZodType<TOutput>, value: unknown): TOutput {
-  const parsed = schema.safeParse(value);
+function validateToolOutput(schema: ZodType, value: unknown): unknown {
+  const parsed = schema.safeParse(omitUndefinedProperties(value));
   if (!parsed.success) {
     throw new Error('Tool output failed schema validation', { cause: parsed.error });
   }
-  return parsed.data;
+  return omitUndefinedProperties(parsed.data);
 }
 
 /**
@@ -303,6 +311,7 @@ export function buildAgentTools(
   callerName: 'mountAgentTools' | 'mountAgent',
 ): AgentToolSet {
   const lifecycle = resolveToolAccess(callerName, config);
+  assertErrorCodeMapping(callerName, config.errors);
   const serviceList = Array.isArray(services) ? services : [services];
   if (config.registry && config.runtimeTools) {
     throw new Error(`${callerName} accepts either runtimeTools or a registry, not both`);
@@ -318,6 +327,7 @@ export function buildAgentTools(
     lifecycle,
     coerceJsonArgs: config.coerceJsonArgs,
     onOutputStrip: config.onOutputStrip,
+    errors: config.errors,
   });
 
   for (const entry of collectToolSurface({
@@ -339,7 +349,7 @@ export function buildAgentTools(
     const execute = async (rawArgs: unknown, call: AgentToolCall): Promise<unknown> => {
       const inspectErr = inspectOnlyError(lifecycle);
       if (inspectErr) {
-        const result = toolResultFromError(inspectErr);
+        const result = applyToolErrorMapping(toolResultFromError(inspectErr), config.errors);
         throw new AgentToolError(
           formatToolError(result, mountable.name, config.errorHint),
           toolCauseFromResult(result),
@@ -370,12 +380,14 @@ export function buildAgentTools(
             lifecycle,
             coerceJsonArgs: config.coerceJsonArgs,
             onOutputStrip: config.onOutputStrip,
+            errors: config.errors,
           })
         : runTool;
       const result = await executeTool(mountable, args, callContext).catch((err: unknown) => {
         if (isToolExecutionControlError(err)) throw err;
+        const failure = applyToolErrorMapping(toolResultFromError(err), config.errors);
         throw new AgentToolError(
-          formatToolError(toolResultFromError(err), mountable.name, config.errorHint),
+          formatToolError(failure, mountable.name, config.errorHint),
           err,
         );
       });
@@ -403,8 +415,8 @@ export function buildAgentTools(
         outputSchema: output,
         execute,
         toModelOutput: async ({ output: rawOutput }) => {
-          const parsed = output.safeParse(rawOutput);
-          if (parsed.success) return presenter(parsed.data);
+          const parsed = output.safeParse(omitUndefinedProperties(rawOutput));
+          if (parsed.success) return presenter(omitUndefinedProperties(parsed.data));
           if (localVerdict(output, parsed.error) === null) return presenter(rawOutput);
           return { type: 'text', value: JSON.stringify(rawOutput) };
         },

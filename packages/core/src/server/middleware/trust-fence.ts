@@ -109,6 +109,26 @@ export interface TrustFenceConfig {
    * check.
    */
   readonly trustedOrigins?: readonly string[];
+  /**
+   * Optional predicate marking safe public read routes that may be requested
+   * cross-site on the HTTP lane without triggering `cross-site` or
+   * `origin-mismatch` refusals.
+   *
+   * Applied strictly **after** `trustedHosts` (`missing-host` /
+   * `untrusted-host` are never bypassed), **only** on `lane === 'http'`,
+   * **only** for exact `'GET'` or `'HEAD'` requests with no `Upgrade` header,
+   * and **only** when the request would otherwise be refused for `cross-site`
+   * or `origin-mismatch`. The Socket.IO lane (`allowRequest` / `'socket'`),
+   * WebSocket upgrades, `OPTIONS`, and every state-changing method never call
+   * or honour this predicate.
+   *
+   * Must be synchronous and return strictly `true` to admit; any thrown error,
+   * non-boolean value, or thenable fails closed to the normal 403 refusal and
+   * logs an error via `logger.error` (or `console.error`). Note that this only
+   * admits safe reads past the trust fence — it does not add CORS headers or
+   * exempt `OPTIONS` preflights.
+   */
+  readonly publicReads?: (request: Request) => boolean;
   /** Called on every refusal, before the 403 is written. */
   readonly onRefused?: (refusal: TrustRefusal) => void;
   /** Refusals are logged at `warn` when a logger is supplied. */
@@ -231,6 +251,69 @@ export function createTrustFence(config: TrustFenceConfig): TrustFence {
     }
     trustedOrigins.push(authority);
   }
+  if (config.publicReads !== undefined && typeof config.publicReads !== 'function') {
+    throw new TypeError(
+      '[stitchkit] trust fence: `publicReads` must be a function `(request: Request) => boolean`.',
+    );
+  }
+  const publicReads = config.publicReads;
+
+  function reportPredicateError(message: string, error: unknown): void {
+    try {
+      if (config.logger) {
+        config.logger.error(message, error === undefined ? undefined : { error });
+      } else {
+        console.error(message, ...(error === undefined ? [] : [error]));
+      }
+    } catch {
+      // A failing diagnostic sink must never bypass or break the fence.
+    }
+  }
+
+  function isPublicRead(request: Request, lane: TrustLane): boolean {
+    if (
+      publicReads === undefined ||
+      lane !== 'http' ||
+      (request.method !== 'GET' && request.method !== 'HEAD') ||
+      request.headers.get('upgrade') !== null
+    ) {
+      return false;
+    }
+    try {
+      const result: unknown = publicReads(request);
+      if (result === true) return true;
+      if (result === false) return false;
+      if (
+        (typeof result === 'object' || typeof result === 'function') &&
+        result !== null &&
+        'then' in result &&
+        typeof result.then === 'function'
+      ) {
+        Promise.resolve(result).catch((error) => {
+          reportPredicateError(
+            '[stitchkit] trust fence: async `publicReads` predicate rejected',
+            error,
+          );
+        });
+        reportPredicateError(
+          '[stitchkit] trust fence: `publicReads` must be synchronous and return a boolean; got a thenable and failed closed',
+          undefined,
+        );
+      } else {
+        reportPredicateError(
+          `[stitchkit] trust fence: \`publicReads\` must return a boolean; got ${typeof result} and failed closed`,
+          undefined,
+        );
+      }
+      return false;
+    } catch (error) {
+      reportPredicateError(
+        '[stitchkit] trust fence: `publicReads` predicate threw; failing closed',
+        error,
+      );
+      return false;
+    }
+  }
 
   function refuse(refusal: TrustRefusal): TrustRefusal {
     config.onRefused?.(refusal);
@@ -269,6 +352,7 @@ export function createTrustFence(config: TrustFenceConfig): TrustFence {
       return refuse({ reason: 'untrusted-host', lane, host, origin, site });
     }
     if (site === 'cross-site') {
+      if (isPublicRead(request, lane)) return undefined;
       return refuse({ reason: 'cross-site', lane, host, origin, site });
     }
     // `Origin: null` is a sandboxed or opaque origin. It states no authority, so
@@ -295,6 +379,7 @@ export function createTrustFence(config: TrustFenceConfig): TrustFence {
         );
       const agrees = sameAuthority || declared;
       if (!agrees) {
+        if (isPublicRead(request, lane)) return undefined;
         return refuse({ reason: 'origin-mismatch', lane, host, origin, site });
       }
     }

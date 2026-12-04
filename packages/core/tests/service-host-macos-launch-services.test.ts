@@ -205,8 +205,10 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
 
   test('forgetStaleRegistrations is fail-closed without filter, protects system roots, honors keepPaths and maxUnregistrations', async () => {
     const unregisteredPaths: string[] = [];
+    const seenTimeouts: Array<number | undefined> = [];
     const runner: MacosCommandRunner = {
-      async runCommand(_exe, args) {
+      async runCommand(_exe, args, opts) {
+        seenTimeouts.push(opts?.timeoutMs);
         if (args[0] === '-dump') return { exitCode: 0, stdout: SAMPLE_DUMP, stderr: '' };
         if (args[0] === '-u') {
           unregisteredPaths.push(args[1] ?? '');
@@ -228,17 +230,32 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
     const result = await forgetStaleRegistrations({
       bundleId: 'com.example.daemon',
       keepPaths: ['/Users/example-user/Applications/Example.app'],
+      timeoutMs: 7_500,
       pathExists: async (p) => existing.has(p),
       realpathFn: async (p) => p,
       runner,
     });
 
     expect(result.unregistered).toEqual(['/Users/example-user/old-build/Example.app']);
+    expect(seenTimeouts.every((t) => t === 7_500)).toBe(true);
     expect(result.skippedProtected).toEqual([
       '/Applications/Example.app',
       '/System/Library/CoreServices/Finder.app',
     ]);
     expect(unregisteredPaths).toEqual(['/Users/example-user/old-build/Example.app']);
+
+    // removeExistingOutsideKeep: true unregisters existing paths outside keepPaths
+    const removedExisting = await forgetStaleRegistrations({
+      bundleId: 'com.example.daemon',
+      keepPaths: ['/Users/example-user/Applications/Example.app'],
+      removeExistingOutsideKeep: true,
+      pathExists: async () => true,
+      realpathFn: async (p) => p,
+      runner,
+    });
+    expect(removedExisting.unregistered).toEqual([
+      '/Users/example-user/old-build/Example.app',
+    ]);
 
     // Enforce maxUnregistrations BEFORE mutating
     unregisteredPaths.length = 0;
@@ -256,8 +273,10 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
 
   test('forgetBuildTree refuses root/system directories, canonicalizes /var <-> /private/var, and avoids sibling prefix collisions', async () => {
     const unregisteredPaths: string[] = [];
+    const seenTimeouts: Array<number | undefined> = [];
     const runner: MacosCommandRunner = {
-      async runCommand(_exe, args) {
+      async runCommand(_exe, args, opts) {
+        seenTimeouts.push(opts?.timeoutMs);
         if (args[0] === '-dump') return { exitCode: 0, stdout: SAMPLE_DUMP, stderr: '' };
         if (args[0] === '-u') {
           unregisteredPaths.push(args[1] ?? '');
@@ -312,6 +331,7 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
 
     const res = await forgetBuildTree({
       buildDir: '/var/folders/aa/build-dir',
+      timeoutMs: 6_500,
       runner,
       realpathFn: async (p) => p,
     });

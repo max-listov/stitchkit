@@ -1,6 +1,7 @@
 import { type ZodObject, type ZodType, z } from 'zod';
 import type { HttpMethod, ToolTransport } from '../../contract/define';
 import { isHttpOnlyEndpoint } from '../../contract/endpoint-capabilities';
+import type { OperationEffect } from '../../contract/operation-effect';
 import type {
   EndpointMcpPolicy,
   EndpointToolAnnotations,
@@ -23,6 +24,7 @@ export interface SurfaceRuntimeToolDefinition {
     serviceName: string;
     action: string;
     method: HttpMethod;
+    effect?: OperationEffect;
     scope?: string;
     meta?: Record<string, unknown>;
   };

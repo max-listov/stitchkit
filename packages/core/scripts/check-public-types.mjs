@@ -128,6 +128,16 @@ const ACCEPTED = {
     'inference helper — canonical schema registry is derived from config schemas',
   CanonicalAsyncOperationInputFor:
     'inference helper — canonical input adapters are derived from configured capabilities',
+  AssertUniqueFragments:
+    'inference helper — composeEndpoints computes duplicate-key refusal across the fragment tuple',
+  ComposedFragments:
+    'inference helper — composeEndpoints computes the merged endpoint record from the fragment tuple',
+  CommittedValue:
+    'inference helper — runRollbackTransaction derives the committed value type from the callback return',
+  RolledBackValue:
+    'inference helper — runRollbackTransaction derives the rolled-back value type from the callback return',
+  ToolInputProjection:
+    'structural base — shared tool input-projection fields extended by exported ToolSurfaceProjectionOptions',
 
   // Members of an exported union. Narrow `EndpointDef` with its discriminant
   // (`expose`, `rawResponse`, `rawBody`, `responseMeta`), not by naming the member.

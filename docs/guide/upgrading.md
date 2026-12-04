@@ -1,5 +1,64 @@
 # Upgrading stitchkit
 
+## Unreleased migration: unified-read-rule-and-error-vocabulary
+
+### contradictory-read-annotations
+
+**Who must act:** applications declaring contract endpoints (`defineContract`) or runtime tools (`defineRuntimeTool`) that combine `effect` with a contradicting `tool.annotations.readOnlyHint` or `tool.annotations.destructiveHint`.
+
+One canonical `isReadOnlyOperation` rule now drives HTTP client network-failure replay, MCP `readOnlyHint` publication, CLI refused-view withholding, and tool surface gates (ADR 0345). Direct contradictions (`effect: 'read'` with `readOnlyHint: false` or `destructiveHint: true`, and `effect: 'write'` with `readOnlyHint: true`) are now refused at declaration time instead of disagreeing across transports:
+
+```ts
+// Before — diverged between HTTP client replay and MCP annotations
+run: {
+  method: 'GET', path: '/run', desc: 'Mutating operation',
+  effect: 'write',
+  tool: { annotations: { readOnlyHint: true } },
+}
+
+// After — declare the true effect without contradicting annotations
+run: {
+  method: 'GET', path: '/run', desc: 'Mutating operation',
+  effect: 'write',
+}
+```
+
+A `GET` endpoint declaring `tool: { annotations: { readOnlyHint: false } }` without `effect` stays valid and now disables HTTP client replay as well as MCP `readOnlyHint`. Conversely, a non-`GET`/`HEAD` endpoint (such as a `POST` search) declaring `effect: 'read'` or `tool: { annotations: { readOnlyHint: true } }` (without `destructiveHint: true`) now auto-replays on transport failure unless the endpoint sets `idempotent: false`.
+
+### error-code-mapping-type
+
+**Who must act:** applications importing the TypeScript type `ErrorHookMapping` directly from `stitchkit/server` or `stitchkit/handler`.
+
+`ErrorHookMapping` is now the transport-neutral `ErrorCodeMapping` exported from `stitchkit/contract` (and re-exported from `stitchkit`, `stitchkit/server`, and `stitchkit/handler`) so the same mapping type can be passed to `createErrorHook`, MCP mounts, agent tool mounts, `createToolInvoker`, `createCli`, `createCliInvoker`, and `createToolkit`:
+
+```ts
+// Before
+import type { ErrorHookMapping } from 'stitchkit/server'
+
+// After
+import type { ErrorCodeMapping } from 'stitchkit/contract'
+```
+
+Runtime calls to `createErrorHook({ vocabulary, render })` and `createErrorHook({ codeMap, unmappedCode, render })` keep their existing shape and also accept optional `redact` to mask internal wire messages and strip details/hints on HTTP and tool transports alike.
+
+### local-control-error-codes
+
+**Who must act:** applications maintaining an exhaustive `Record<StitchErrorCode, …>` map (`satisfies Record<StitchErrorCode, …>` or `defineErrors(..., { exhaustive: true })`).
+
+Eight framework error codes were added to `STITCH_ERROR_STATUS` / `StitchErrorCode` for local control-socket limits and native-consent key issuance (ADR 0346): `HEADERS_TOO_LARGE` (431), `REQUEST_TOO_LARGE` (413), `CONTROL_API_BUSY` (503), `ROLE_NOT_ALLOWED` (403), `KEYS_MANAGE_REQUIRED` (403), `INIT_DENIED` (403), `INIT_TIMEOUT` (408), and `CONSENT_PENDING` (409). Add them to exhaustive maps, or use a partial `ErrorCodeMapping` with `unmappedCode`:
+
+```ts
+// Add the 8 new framework codes to exhaustive Record<StitchErrorCode, ...> maps:
+HEADERS_TOO_LARGE: 'bad_request',
+REQUEST_TOO_LARGE: 'bad_request',
+CONTROL_API_BUSY: 'unavailable',
+ROLE_NOT_ALLOWED: 'forbidden',
+KEYS_MANAGE_REQUIRED: 'forbidden',
+INIT_DENIED: 'forbidden',
+INIT_TIMEOUT: 'timeout',
+CONSENT_PENDING: 'conflict',
+```
+
 ## Released migration: 0.136.0
 
 ### trusted-proxy-chain

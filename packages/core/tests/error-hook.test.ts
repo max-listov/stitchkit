@@ -62,6 +62,14 @@ const onError = createErrorHook({
     OPERATION_BUSY: 'unavailable',
     OPERATION_RESPONSE_TOO_LARGE: 'internal',
     OPERATION_PROCESS_FAILED: 'internal',
+    HEADERS_TOO_LARGE: 'bad_request',
+    REQUEST_TOO_LARGE: 'bad_request',
+    CONTROL_API_BUSY: 'unavailable',
+    ROLE_NOT_ALLOWED: 'forbidden',
+    KEYS_MANAGE_REQUIRED: 'forbidden',
+    INIT_DENIED: 'forbidden',
+    INIT_TIMEOUT: 'timeout',
+    CONSENT_PENDING: 'conflict',
     INTERNAL_SERVER_ERROR: 'internal',
     // `satisfies Record<StitchErrorCode, …>` HERE on purpose: this fixture is
     // the one place that should notice a new framework code, so adding one

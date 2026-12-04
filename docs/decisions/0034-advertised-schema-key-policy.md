@@ -10,7 +10,7 @@ updated: 2026-08-03
 
 # ADR 0034 — The advertised tool schema carries each object's key policy
 
-**Relations:** Superseded by [ADR 0050](0050-executable-tool-surface-conformance.md) — its
+**Relations:** Superseded by [ADR 0050](0050-presentation-schema-is-not-a-parser.md) — its
 executable-advertised-schema premise no longer holds. Originally accepted, superseding the
 "advertised-only" premise of [ADR 0031](0031-deep-union-flatten.md) and
 [ADR 0033](0033-sound-flatten-collisions.md) (specifically 0033's *Alternatives → hard-reject

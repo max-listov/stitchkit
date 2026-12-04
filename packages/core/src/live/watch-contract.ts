@@ -65,6 +65,8 @@ export type WatchHave = z.infer<typeof WatchHaveSchema>;
 export const WatchOpenSchema = z
   .object({ key: WatchKeySchema, args: z.unknown(), have: WatchHaveSchema.optional() })
   .readonly();
+/** Parsed payload for opening a watched read (`WATCH_OPEN`). */
+export type WatchOpenInput = z.infer<typeof WatchOpenSchema>;
 
 export const WatchAcceptedSchema = z
   .object({
@@ -74,6 +76,8 @@ export const WatchAcceptedSchema = z
   })
   .strict()
   .readonly();
+/** Parsed acknowledgement for opening a watched read (`WATCH_OPEN`). */
+export type WatchAccepted = z.infer<typeof WatchAcceptedSchema>;
 
 /**
  * A new answer, said in one of three ways.

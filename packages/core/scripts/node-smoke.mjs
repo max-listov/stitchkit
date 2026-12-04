@@ -788,6 +788,7 @@ assert.equal(signalResult.pendingRequests, 0);
 assert.equal(signalResult.pendingWebSockets, 0);
 assert.equal(signalResult.signalCount, 1);
 console.log('serveNode real SIGTERM shutdown: OK');
-
+const { runToolSurfaceNodeSmoke } = await import('./node-tool-surface-smoke.mjs');
+await runToolSurfaceNodeSmoke();
 console.log('\n✅ Node smoke passed — stitchkit runs on Node (HTTP + Socket.IO).');
 process.exit(0);

@@ -26,13 +26,18 @@ import { observeRealtimeRequestPhase, realtimeRequestTraces } from './socket-io-
 export type RealtimeClientTransport = Pick<
   SocketIOClient<SocketEventMap, SocketEventMap>,
   'connected' | 'on' | 'emit' | 'emitWithAck' | 'onConnectionChange'
->;
+> & {
+  /** Optional connection id exposed by transports that assign one while connected. */
+  readonly id?: string | undefined;
+};
 
 export interface BoundRealtimeClient<
   TServerToClient extends RealtimeEventRegistry,
   TClientToServer extends RealtimeEventRegistry,
 > extends ValidatedRealtimeSocket<TServerToClient, TClientToServer> {
   readonly connected: boolean;
+  /** Underlying transport connection id while connected, or `undefined` while disconnected. */
+  readonly id: string | undefined;
   request<TEvent extends RealtimeAcknowledgedEvent<TClientToServer>>(
     event: TEvent,
     ...args: [
@@ -147,6 +152,9 @@ export function bindRealtimeClient<
     ...events,
     get connected() {
       return transport.connected;
+    },
+    get id() {
+      return transport.connected ? transport.id : undefined;
     },
     request,
     onConnectionChange: (listener) => transport.onConnectionChange(listener),

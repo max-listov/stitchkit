@@ -679,4 +679,68 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       await harness.stop();
     }
   }, 15_000);
+
+  test('(i) listDevices and getDevice read without ending leases or invoking onDeviceStateChange', async () => {
+    let skew = 0;
+    const transitions: DeviceRelayState['status'][] = [];
+    const broker = createMemoryRelayBroker();
+    const harness = await startSocketRelayHarness({
+      broker,
+      leaseTtlMs: 30_000,
+      leaseSweepIntervalMs: 600_000,
+      now: () => Date.now() + skew,
+      onDeviceStateChange: (state) => {
+        transitions.push(state.status);
+      },
+    });
+    const transport = createSocketIOClient({
+      url: `http://localhost:${harness.port}`,
+      auth: { token: 'alice-mac-token' },
+      transports: ['websocket'],
+    });
+    const agent = createDeviceRelayAgent({
+      transport,
+      deviceId: 'mac-alice',
+      capabilities: ['rpc'],
+      heartbeatIntervalMs: 29_000,
+      allowRpc: [{ pathPrefix: '/' }],
+      fetch: async () => new Response('ok'),
+    });
+    try {
+      transport.connect();
+      await eventually(() => transitions.includes('online'), 5_000);
+      expect(transitions).toEqual(['online']);
+
+      // Live lease reads return `online`.
+      const liveDevice = await harness.hub.getDevice('alice', 'mac-alice');
+      expect(liveDevice?.status).toBe('online');
+      const liveList = await harness.hub.listDevices('alice');
+      expect(liveList.map((d) => d.status)).toEqual(['online']);
+
+      // Advance clock past lease TTL: read operations must project `offline`/`lease-expired`
+      // without mutating broker state or firing `onDeviceStateChange`.
+      skew = 60_000;
+      const expiredList = await harness.hub.listDevices('alice');
+      expect(expiredList).toHaveLength(1);
+      expect(expiredList[0]?.status).toBe('offline');
+      expect(expiredList[0]?.offlineReason).toBe('lease-expired');
+
+      const expiredDevice = await harness.hub.getDevice('alice', 'mac-alice');
+      expect(expiredDevice?.status).toBe('offline');
+      expect(expiredDevice?.offlineReason).toBe('lease-expired');
+
+      expect(transitions).toEqual(['online']);
+      expect((await broker.lookupDevice('mac-alice'))?.status).toBe('online');
+
+      // Explicit sweep still ends the lease, updates broker state, and notifies observers.
+      await harness.hub.sweepExpiredLeases();
+      expect(transitions).toEqual(['online', 'offline']);
+      expect((await broker.lookupDevice('mac-alice'))?.status).toBe('offline');
+      expect((await broker.lookupDevice('mac-alice'))?.offlineReason).toBe('lease-expired');
+    } finally {
+      agent.close();
+      transport.disconnect();
+      await harness.stop();
+    }
+  }, 15_000);
 });

@@ -10,7 +10,7 @@ updated: 2026-11-28
 
 # ADR 0336: The agent runtime owns its step loop behind one model port and three native providers
 
-**Relations:** Amends [ADR 0098](0098-optional-agent-application-runtime.md) (the model-call execution boundary and tool projection inside the runtime) and [ADR 0206](0206-model-invocations-share-provider-evidence.md) (audited model invocations decorate `AgentModelDriver` and stream completions directly instead of wrapping an AI SDK `LanguageModel` with `wrapLanguageModel` and `generateText`). Applies [ADR 0008](0008-thin-wrappers.md), [ADR 0109](0109-provenance-aware-usage.md), [ADR 0122](0122-optional-peer-surfaces-are-proven-from-artifacts.md), [ADR 0197](0197-the-agent-runtime-is-a-product-behind-a-one-way-boundary.md) and [ADR 0199](0199-one-owner-per-name-and-one-way-per-job.md). Serves **I5**, **I6**, **I7**, **I8**, **I9**, **I10**, **I13**, **I15**.
+**Relations:** Amends [ADR 0098](0098-optional-agent-application-runtime.md) (the model-call execution boundary and tool projection inside the runtime) and [ADR 0206](0206-model-invocations-share-provider-evidence.md) (audited model invocations decorate `AgentModelDriver` and stream completions directly instead of wrapping an AI SDK `LanguageModel` with `wrapLanguageModel` and `generateText`). Applies [ADR 0008](0008-thin-wrappers.md), [ADR 0109](0109-a-spend-figure-never-claims-a-provenance-it-does-not-have.md), [ADR 0122](0122-optional-peer-surfaces-are-proven-from-artifacts.md), [ADR 0197](0197-the-agent-runtime-is-a-product-behind-a-one-way-boundary.md) and [ADR 0199](0199-one-owner-per-name-and-one-way-per-job.md). Serves **I5**, **I6**, **I7**, **I8**, **I9**, **I10**, **I13**, **I15**.
 
 ## Context
 

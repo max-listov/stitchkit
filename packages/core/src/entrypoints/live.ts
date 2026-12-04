@@ -42,10 +42,12 @@ export {
   WATCH_OPEN,
   WATCH_STATE,
   WATCH_VALUE,
+  type WatchAccepted,
   type WatchHave,
   WatchHaveSchema,
   type WatchKey,
   WatchKeySchema,
+  type WatchOpenInput,
   type WatchStateFrame,
   WatchStateSchema,
   type WatchValueFrame,
@@ -62,3 +64,10 @@ export {
   type WatchDelta,
   WatchDeltaSchema,
 } from '../live/watch-delta';
+export {
+  createWatchFanout,
+  type WatchFanout,
+  type WatchFanoutConfig,
+  type WatchFanoutDelivery,
+  type WatchFanoutUpstream,
+} from '../live/watch-fanout';

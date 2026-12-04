@@ -597,6 +597,7 @@ describe('the client shares one subscription', () => {
 
   test('a refusal reaches the subscriber in the words the server used', async () => {
     const handlers = new Map<string, (payload: never) => void>();
+    const refused: Array<{ key: unknown; reason: string }> = [];
     const watch = createWatchClient(contract, {
       transport: {
         on(event: string, handler: (payload: never) => void) {
@@ -609,12 +610,17 @@ describe('the client shares one subscription', () => {
         },
         onConnectionChange: () => () => undefined,
       },
+      onRefused: (key, reason) => {
+        refused.push({ key, reason });
+      },
     });
     const states: WatchStateFrame[] = [];
     watch.list({}).subscribe({ value: () => undefined, state: (s) => states.push(s) });
     await settle();
     expect(states.at(-1)?.phase).toBe('unavailable');
     expect(states.at(-1)?.message).toBe('notes.list is not watchable');
+    expect(refused).toHaveLength(1);
+    expect(refused[0]?.reason).toBe('notes.list is not watchable');
   });
 
   test('a drop tells the subscriber, and the next connection re-opens the key', async () => {

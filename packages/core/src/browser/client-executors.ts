@@ -8,6 +8,8 @@
 import { z } from 'zod';
 import type { ClientRequestOptions } from '../contract/client-types';
 import type { EndpointDef } from '../contract/define';
+import { isReadOnlyOperation } from '../contract/operation-read';
+import type { EndpointToolAnnotations } from '../contract/tool-options';
 import { linkAbortSignals } from '../internal/abort-race';
 import { type BackoffPolicy, backoffDelay } from '../internal/backoff';
 import { assertTimerMs } from '../internal/deadline';
@@ -59,24 +61,52 @@ function withTimeout(
   };
 }
 
+function endpointAnnotations(endpoint: EndpointDef): EndpointToolAnnotations | undefined {
+  return 'tool' in endpoint ? endpoint.tool?.annotations : undefined;
+}
+
 /**
- * What the contract itself says about sending a call again: its `idempotent`,
- * else `false` for a declared `effect: 'write'` — a write is not repeated
- * because its method is `GET`. `undefined` leaves the decision to the method.
+ * What the contract itself says about sending a call again: explicit
+ * `idempotent` wins; otherwise the single canonical {@link isReadOnlyOperation}
+ * rule decides so `readOnlyHint: false`, `destructiveHint: true` and
+ * `effect: 'write'` all disable retry on `GET`/`HEAD`, while a non-`GET`/`HEAD`
+ * read (`effect: 'read'` or `readOnlyHint: true`) enables replay unless opted
+ * out. Ordinary `GET`/`HEAD` reads and ordinary unflagged non-`GET`/`HEAD`
+ * mutations return `undefined` so `createHttpClient({ retry: { methods } })`
+ * keeps its configured method policy.
  */
 function declaredReplay(endpoint: EndpointDef): boolean | undefined {
   if (endpoint.idempotent !== undefined) return endpoint.idempotent;
-  if (endpoint.effect === 'write') return false;
+  const annotations = endpointAnnotations(endpoint);
+  const readOnly = isReadOnlyOperation({
+    method: endpoint.method,
+    effect: endpoint.effect,
+    annotations,
+  });
+  const isGetOrHead = endpoint.method === 'GET' || endpoint.method === 'HEAD';
+  if (readOnly) return isGetOrHead ? undefined : true;
+  if (
+    isGetOrHead ||
+    endpoint.effect === 'write' ||
+    annotations?.readOnlyHint === false ||
+    annotations?.destructiveHint === true
+  ) {
+    return false;
+  }
   return undefined;
 }
 
 /**
- * Whether a call that never got an answer may be sent again: an endpoint that
- * says so, or a `GET`/`HEAD` that says nothing. `idempotent: false` or a
- * declared `effect: 'write'` is the endpoint refusing it, whatever its method.
+ * Whether a call that never got an answer may be sent again: explicit
+ * `idempotent` wins, otherwise the canonical {@link isReadOnlyOperation} rule.
  */
 export function replaysAfterNetworkFailure(endpoint: EndpointDef): boolean {
-  return declaredReplay(endpoint) ?? (endpoint.method === 'GET' || endpoint.method === 'HEAD');
+  if (endpoint.idempotent !== undefined) return endpoint.idempotent;
+  return isReadOnlyOperation({
+    method: endpoint.method,
+    effect: endpoint.effect,
+    annotations: endpointAnnotations(endpoint),
+  });
 }
 
 /** `ClientConfig.retry.limit`: how many more sends, a non-negative integer. Default 2. */

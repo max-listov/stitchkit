@@ -4,8 +4,9 @@ description: The MCP server publishes readOnlyHint for a GET that declared none,
 type: decision
 status: accepted
 amends: ["0286"]
+amendedBy: ["0345"]
 created: 2026-11-10 14:31 +07:00
-updated: 2026-11-10 14:31 +07:00
+updated: 2026-12-04 20:22 +08:00
 ---
 
 # ADR 0287 — A read says it reads on every tool surface
@@ -33,7 +34,9 @@ Whether an operation only reads is one rule with one owner, read by every surfac
 
 - The operation only reads when it declares `readOnlyHint: true`, or declares no `readOnlyHint`,
   its method is `GET` and it does not declare `destructiveHint: true`. This amends 0286: a `GET`
-  that calls itself destructive is not a read.
+  that calls itself destructive is not a read. (amended by ADR 0345: unified into `isReadOnlyOperation`
+  with `effect` taking precedence over conflicting hints, covering `HEAD` and HTTP client replay,
+  and refusing direct `effect` ↔ `annotations` contradictions at declaration time)
 - The MCP server publishes the declared annotations and states `readOnlyHint: true` for a read
   that declared none. Publication happens at the single registration point, so contract tools,
   runtime tools and multi-round tools cannot differ. The catalog digest hashes what is

@@ -4,6 +4,7 @@ import {
   type RequestStateCodec,
   type ServerOptions,
 } from '@modelcontextprotocol/server';
+import { assertErrorCodeMapping, type ErrorCodeMapping } from '../../contract/error-mapping';
 import { isRecord } from '../../internal/typed';
 import type { ServiceDef, StitchLogger } from '../../server/types';
 import { resolveToolAccess, type ToolAccess } from '../access';
@@ -67,6 +68,8 @@ export interface McpMountConfig {
   inputNestingDepth?: number;
   /** Global error hint injected into every failed tool result. */
   errorHint?: ErrorHintFn;
+  /** Shared error-code vocabulary or map applied to every failed MCP tool call. */
+  errors?: ErrorCodeMapping;
   /** Report output keys the contract schema removed — → ADR 0037. */
   onOutputStrip?: (toolName: string, paths: string[]) => void;
   /** Opt-in lazy tool discovery hiding non-initial contract tools behind a built-in search tool. */
@@ -109,6 +112,7 @@ export function mountMcp(
   config: McpMountConfig,
 ): void {
   resolveToolAccess('mountMcp', config);
+  assertErrorCodeMapping('mountMcp', config.errors);
   const prepared = prepareMcpSurface(services, {
     extend: config.extend,
     flattenUnionInput: config.flattenUnionInput,
@@ -130,6 +134,7 @@ export function mountPreparedMcp(
   config: PreparedMcpMountConfig,
 ): void {
   const lifecycle = resolveToolAccess('mountPreparedMcp', config);
+  assertErrorCodeMapping('mountPreparedMcp', config.errors);
   const validatedDiscovery =
     config.discovery !== undefined
       ? validateMcpLazyDiscovery(
@@ -150,6 +155,7 @@ export function mountPreparedMcp(
     lifecycle,
     coerceJsonArgs: config.coerceJsonArgs,
     onOutputStrip: config.onOutputStrip,
+    errors: config.errors,
   });
 
   const registeredTools: ManagedLazyMcpTool[] = [];
@@ -172,6 +178,7 @@ export function mountPreparedMcp(
         hooks: config.hooks,
         lifecycle,
         context: config.context,
+        errors: config.errors,
       },
     );
     registeredTools.push({ name, description: method.desc, registered });
@@ -188,6 +195,7 @@ export function mountPreparedMcp(
       catalog,
       coerceJsonArgs: config.coerceJsonArgs,
       errorHint: config.errorHint,
+      errors: config.errors,
       onOutputStrip: config.onOutputStrip,
     });
   }
@@ -260,6 +268,8 @@ export interface McpServerSharedConfig<TAuth> {
   inputNestingDepth?: number;
   /** Global error hint injected into every failed tool result. */
   errorHint?: ErrorHintFn;
+  /** Shared error-code vocabulary or map applied to every failed MCP tool call. */
+  errors?: ErrorCodeMapping;
   /** Report output keys the contract schema removed — → ADR 0037. */
   onOutputStrip?: (toolName: string, paths: string[]) => void;
   /** Opt-in lazy tool discovery hiding non-initial contract tools behind a built-in search tool. */
@@ -318,6 +328,7 @@ export function buildMcpServer(config: unknown, auth?: unknown): McpServer {
   if (!isMcpServerBuildConfig(config)) {
     throw new TypeError('[stitchkit] buildMcpServer requires a valid config object');
   }
+  assertErrorCodeMapping('buildMcpServer', config.errors);
   let surface: McpSurfaceDefinition;
   if (config.surfaces) {
     const key = config.selectSurface(auth);
@@ -372,6 +383,7 @@ export function buildMcpServerFromPrepared<TAuth>(
   prepared: PreparedMcpServerSurface,
 ): McpServer {
   const lifecycle = resolveToolAccess('buildMcpServerFromPrepared', config);
+  assertErrorCodeMapping('buildMcpServerFromPrepared', config.errors);
   let roundCodec: RequestStateCodec<McpRoundState> | undefined;
   if (config.multiRound) {
     const principal = config.multiRound.state.principal(auth);
@@ -416,6 +428,7 @@ export function buildMcpServerFromPrepared<TAuth>(
     inputRecursionDepth: config.inputRecursionDepth,
     inputNestingDepth: config.inputNestingDepth,
     errorHint: config.errorHint,
+    errors: config.errors,
     onOutputStrip: config.onOutputStrip,
     discovery: config.discovery,
     reservedToolNames: prepared.runtimeTools.map((entry) => entry.definition.name),
@@ -432,6 +445,7 @@ export function buildMcpServerFromPrepared<TAuth>(
     hooks: config.hooks,
     lifecycle,
     coerceJsonArgs: config.coerceJsonArgs,
+    errors: config.errors,
     onOutputStrip: config.onOutputStrip,
     formatResult: (result, mode, toolName) =>
       formatMcpResult(result, mode, toolName, config.errorHint),

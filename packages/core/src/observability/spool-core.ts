@@ -21,6 +21,7 @@
  */
 import { writeFileAtomic } from '../internal/atomic-file';
 import { errnoOf } from '../internal/errno';
+import { createSpoolDrainCoordinator } from './spool-drain';
 import {
   appendSpoolLine,
   moveSpoolAside,
@@ -143,6 +144,7 @@ export class SpoolQuarantineError extends Error {
 
 export interface SpoolCore<T> {
   write(record: T): Promise<SpoolWriteResult>;
+  flush(): Promise<SpoolRecovery>;
   recover(): Promise<SpoolRecovery>;
   pending(): number;
 }
@@ -324,84 +326,75 @@ export function createSpoolCore<T>(config: SpoolCoreConfig<T>): SpoolCore<T> {
     });
   }
 
-  /**
-   * Deliver the undelivered records of `group` written before `key`, in order. A
-   * new record of a group retries the ones ahead of it, so a database that came
-   * back takes the attempt and then its receipt without waiting for a restart.
-   */
-  async function drainAhead(group: string, key: string): Promise<boolean> {
-    for (const [earlierKey, earlier] of [...undelivered]) {
-      if (earlierKey === key) return true;
-      if (groupOf?.(earlier) !== group) continue;
-      try {
-        await config.write(earlier);
-      } catch {
-        return false;
-      }
-      if (undelivered.has(earlierKey)) await acknowledge(earlierKey);
-    }
-    return true;
-  }
+  const drain = createSpoolDrainCoordinator({
+    config,
+    undelivered,
+    acknowledge,
+    awaitDisk: () => serialise(() => Promise.resolve()),
+  });
 
   return {
-    async write(record) {
+    write(record) {
       const key = config.key(record);
-      const group = groupOf?.(record);
-      // Registered before the first await: a write of the same group arriving
-      // meanwhile already sees this one ahead of it.
-      const room = undelivered.size < maxPending;
-      if (room) undelivered.set(key, record);
-      else
-        config.onSpoolError?.({ error: new SpoolBoundError('entries', maxPending), record });
-      let spooled = false;
-      if (room) {
-        try {
-          const encoded = config.encode(record);
-          spooled = await serialise(() => append({ k: key, e: encoded }, record));
-        } finally {
-          if (!spooled) undelivered.delete(key);
+      return drain.trackLiveWrite(key, async () => {
+        const group = groupOf?.(record);
+        // Registered before the first await: a write of the same group arriving
+        // meanwhile already sees this one ahead of it.
+        const room = undelivered.size < maxPending;
+        if (room) undelivered.set(key, record);
+        else
+          config.onSpoolError?.({ error: new SpoolBoundError('entries', maxPending), record });
+        let spooled = false;
+        if (room) {
+          try {
+            const encoded = config.encode(record);
+            spooled = await serialise(() => append({ k: key, e: encoded }, record));
+          } finally {
+            if (!spooled) undelivered.delete(key);
+          }
         }
-      }
-      if (group !== undefined && !(await drainAhead(group, key)))
-        return undeliveredResult(spooled, heldBack);
-      // Outside the append chain: a slow store must not hold up the next record's line.
-      try {
-        await config.write(record);
-      } catch (storeError) {
-        return undeliveredResult(spooled, storeError);
-      }
-      if (spooled) await acknowledge(key);
-      return { outcome: 'delivered' };
+        if (group !== undefined && !(await drain.drainAhead(group, key)))
+          return undeliveredResult(spooled, heldBack);
+        // Outside the append chain: a slow store must not hold up the next record's line.
+        const outcome = await drain.deliverDirect(key, record, spooled);
+        if (!outcome.ok) return undeliveredResult(spooled, outcome.storeError);
+        if (undelivered.size > 0) drain.scheduleAutoDrain();
+        return { outcome: 'delivered' };
+      });
     },
 
-    async recover() {
-      let scanned: SpoolScanResult<T>;
-      try {
-        scanned = await scan(true);
-      } catch (error) {
-        if (errnoOf(error) === 'ENOENT') return { replayed: 0, failed: 0 };
-        config.onSpoolError?.({ error: new SpoolUnreadableError(config.path, error) });
-        return { replayed: 0, failed: 0, unread: true };
-      }
-      if (!scanned.within) {
-        // Not one record is offered from a file this large: it goes aside whole, and the
-        // spool starts a file that new records fit.
-        const quarantined = await serialise(async () =>
-          quarantine(await moveSpoolAside(config.path), scanned.reason),
+    flush: () => drain.flush(),
+
+    recover() {
+      return drain.runRecovery(async () => {
+        let scanned: SpoolScanResult<T>;
+        try {
+          scanned = await scan(true);
+        } catch (error) {
+          if (errnoOf(error) === 'ENOENT') return { replayed: 0, failed: 0 };
+          config.onSpoolError?.({ error: new SpoolUnreadableError(config.path, error) });
+          return { replayed: 0, failed: 0, unread: true };
+        }
+        if (!scanned.within) {
+          // Not one record is offered from a file this large: it goes aside whole, and the
+          // spool starts a file that new records fit.
+          const quarantined = await serialise(async () =>
+            quarantine(await moveSpoolAside(config.path), scanned.reason),
+          );
+          return { replayed: 0, failed: 0, quarantined };
+        }
+        const pending = owedRecordsOf(scanned.scan);
+        const replayed = pending.size;
+        const recovered = await replayOwed(pending, config, (key) =>
+          serialise(() => append({ a: key }).then(() => undefined)),
         );
-        return { replayed: 0, failed: 0, quarantined };
-      }
-      const pending = owedRecordsOf(scanned.scan);
-      const replayed = pending.size;
-      const recovered = await replayOwed(pending, config, (key) =>
-        serialise(() => append({ a: key }).then(() => undefined)),
-      );
-      keepAfterRecover(undelivered, pending, recovered);
-      delivered = 0;
-      const quarantined = await serialise(() => compact(true));
-      if (quarantined === undefined) return { replayed, failed: pending.size };
-      for (const key of pending.keys()) undelivered.delete(key);
-      return { replayed, failed: pending.size, quarantined };
+        keepAfterRecover(undelivered, pending, recovered);
+        delivered = 0;
+        const quarantined = await serialise(() => compact(true));
+        if (quarantined === undefined) return { replayed, failed: pending.size };
+        for (const key of pending.keys()) undelivered.delete(key);
+        return { replayed, failed: pending.size, quarantined };
+      });
     },
 
     pending: () => undelivered.size,

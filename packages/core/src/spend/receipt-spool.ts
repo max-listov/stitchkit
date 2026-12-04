@@ -29,12 +29,17 @@ export interface SpooledSpendStoreConfig {
   onSpoolError?: (failure: { error: unknown }) => void;
 }
 
-/** A ledger whose writes reach disk before the database, with `recover` for what an earlier process left. */
+/** A ledger whose writes reach disk before the database, with `flush` in-process and `recover` across restarts. */
 export interface SpooledSpendStore extends SpendLedgerStore {
   /**
-   * Replay what an earlier process left undelivered, in the order it was written —
-   * an attempt before its receipts — stopping at the first refusal. Call once at
-   * startup, before the gateway is used.
+   * Redeliver undelivered attempts and receipts in this process, preserving per-attempt
+   * order and single-flight concurrency alongside live `begin()` / `settle()` calls.
+   */
+  flush(): Promise<SpoolRecovery>;
+  /**
+   * Replay what an earlier process left undelivered on disk, in the order it was written —
+   * an attempt before its receipts — stopping a group at its first refusal. Call once at
+   * startup, before the gateway is used; use `flush()` for explicit in-process redelivery.
    */
   recover(): Promise<SpoolRecovery>;
   pending(): number;
@@ -90,6 +95,7 @@ export function createSpooledSpendStore(config: SpooledSpendStoreConfig): Spoole
       openAttempts: (input: { startedBefore: string; limit: number }) =>
         config.store.openAttempts?.(input) ?? Promise.resolve([]),
     }),
+    flush: () => spool.flush(),
     recover: () => spool.recover(),
     pending: () => spool.pending(),
   };

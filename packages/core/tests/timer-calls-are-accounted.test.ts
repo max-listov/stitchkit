@@ -181,6 +181,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   },
   'internal/with-exclusive-lock.ts': { calls: 1, delays: 'a capped retry pause' },
   'live/watch-client.ts': { calls: 1, delays: `holdMs: ${RULE}` },
+  'live/watch-fanout-frame.ts': { calls: 1, delays: `openTimeoutMs: ${RULE}` },
   'observability/bounded-sink.ts': { calls: 1, delays: `drain timeoutMs: ${RULE}` },
   'observability/event-loop-delay.ts': {
     calls: 4,

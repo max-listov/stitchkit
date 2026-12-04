@@ -23,10 +23,15 @@
  * success.
  */
 import { describe, expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from '@typescript/typescript6';
 import { z } from 'zod';
+import {
+  checkOptionReferencesInSource,
+  indexSuiteTests,
+  testReferencesOption,
+} from './support/option-effect-ast';
 
 const SRC = `${import.meta.dir}/../src`;
 const TESTS = import.meta.dir;
@@ -282,6 +287,23 @@ const COVERED: Record<string, string> = {
   OpenRouterEmbeddingsInput: 'entrypoints/agent-runtime/openrouter.ts',
   OpenRouterRerankInput: 'entrypoints/agent-runtime/openrouter.ts',
   OpenRouterClientOptions: 'entrypoints/agent-runtime/openrouter.ts',
+  ToolkitConfig: 'entrypoints/tools/toolkit.ts',
+  ReadSecretOptions: 'entrypoints/cli.ts',
+  ReadSecretFileOptions: 'entrypoints/cli.ts',
+  LocalKeyInitCommandConfig: 'entrypoints/cli.ts',
+  ReportedClientOptions: 'entrypoints/server.ts',
+  LocalControlJournalConfig: 'entrypoints/server.ts',
+  LocalControlGuardConfig: 'entrypoints/server.ts',
+  LocalConsentKeyConfig: 'entrypoints/server.ts',
+  LocalHostClientsConfig: 'entrypoints/server.ts',
+  WatchFanoutConfig: 'entrypoints/live.ts',
+  ToolSurfaceCheckConfig: 'entrypoints/testing.ts',
+  ToolSurfaceGetReadsConfig: 'entrypoints/testing.ts',
+  ToolSurfaceCliCallableConfig: 'entrypoints/testing.ts',
+  ToolSurfaceParityConfig: 'entrypoints/testing.ts',
+  ToolSurfaceDeadReferencesConfig: 'entrypoints/testing.ts',
+  ToolSurfaceRatchetConfig: 'entrypoints/testing.ts',
+  ToolSurfaceProjectionOptions: 'entrypoints/testing.ts',
 };
 
 const EntrySchema = z.union([
@@ -323,73 +345,58 @@ function membersOf(typeName: string, file: string): string[] {
     .sort();
 }
 
-/** Collect titles declared via `test.each(...)('…', fn)` using the TypeScript AST. */
-function collectTestEachNames(path: string, source: string, names: Set<string>): void {
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false);
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isCallExpression(node.expression) &&
-      ts.isPropertyAccessExpression(node.expression.expression) &&
-      node.expression.expression.name.text === 'each'
-    ) {
-      const target = node.expression.expression.expression;
-      const isActiveTestEach =
-        (ts.isIdentifier(target) && target.text === 'test') ||
-        (ts.isPropertyAccessExpression(target) &&
-          ts.isIdentifier(target.expression) &&
-          target.expression.text === 'test' &&
-          target.name.text !== 'skip' &&
-          target.name.text !== 'todo');
-      const firstArg = node.arguments[0];
-      if (
-        isActiveTestEach &&
-        firstArg &&
-        (ts.isStringLiteral(firstArg) || ts.isNoSubstitutionTemplateLiteral(firstArg)) &&
-        firstArg.text.length > 0
-      ) {
-        names.add(firstArg.text);
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
-}
-
-/** Every `test('…')` and `test.each(…)('…')` name defined anywhere in this suite. */
-function definedTestNames(): Set<string> {
-  const names = new Set<string>();
-  const walk = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name !== 'fixtures' && entry.name !== 'node_modules') walk(path);
-        continue;
-      }
-      if (!entry.name.endsWith('.test.ts')) continue;
-      const source = readFileSync(path, 'utf8');
-      for (const match of source.matchAll(
-        /\btest(?:\.\w+)?\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g,
-      )) {
-        if (match[2]) names.add(match[2]);
-      }
-      if (source.includes('.each(')) collectTestEachNames(path, source, names);
-    }
-  };
-  walk(TESTS);
-  return names;
-}
-
 describe('a declared option is load-bearing', () => {
   const registry = RegistrySchema.parse(JSON.parse(readFileSync(REGISTRY, 'utf8')));
-  const defined = definedTestNames();
+  const suiteIndex = indexSuiteTests(TESTS);
 
-  test('the registry can find the tests it names', () => {
+  test('the registry can find the tests it names and refuses tests that omit the option (negative control)', () => {
     // Proves the walker works before anything is judged by it: a registry that
     // named nothing findable would otherwise look exactly like a clean sweep.
-    expect(defined.size).toBeGreaterThan(500);
-    expect(defined.has('the registry can find the tests it names')).toBe(true);
-    expect(defined.has('finds %s')).toBe(true);
+    expect(suiteIndex.titles.size).toBeGreaterThan(500);
+    expect(
+      suiteIndex.titles.has(
+        'the registry can find the tests it names and refuses tests that omit the option (negative control)',
+      ),
+    ).toBe(true);
+    expect(suiteIndex.titles.has('finds %s')).toBe(true);
+
+    const synthetic = `
+      const makeCfg = () => ({ helperOpt: 1 });
+      test('exercises direct and helper options', () => {
+        run({ directOpt: true, ...makeCfg() });
+      });
+      test('mentions ghostOpt only in title', () => {
+        run({ unrelated: 1 });
+      });
+      test('another test in same file uses siblingOpt', () => {
+        run({ siblingOpt: 42 });
+      });
+      test('does not use siblingOpt', () => {
+        run({ other: 2 });
+      });
+    `;
+    expect(
+      checkOptionReferencesInSource(
+        synthetic,
+        'exercises direct and helper options',
+        'directOpt',
+      ),
+    ).toBe(true);
+    expect(
+      checkOptionReferencesInSource(
+        synthetic,
+        'exercises direct and helper options',
+        'helperOpt',
+      ),
+    ).toBe(true);
+    // Negative control 1: mentioning the option name only in the test title fails.
+    expect(
+      checkOptionReferencesInSource(synthetic, 'mentions ghostOpt only in title', 'ghostOpt'),
+    ).toBe(false);
+    // Negative control 2: option referenced only in a sibling test in the same file fails.
+    expect(
+      checkOptionReferencesInSource(synthetic, 'does not use siblingOpt', 'siblingOpt'),
+    ).toBe(false);
   });
 
   for (const [typeName, file] of Object.entries(COVERED)) {
@@ -406,14 +413,22 @@ describe('a declared option is load-bearing', () => {
       ).toEqual([]);
     });
 
-    test(`every test ${typeName} names is a real test`, () => {
+    test(`every test ${typeName} names is a real test referencing the option`, () => {
       const entries = registry[typeName] ?? {};
-      const missing = Object.entries(entries)
-        .filter(([, entry]) => 'test' in entry && !defined.has(entry.test))
-        .map(
-          ([option, entry]) => `${typeName}.${option} → ${'test' in entry ? entry.test : ''}`,
-        );
+      const missing: string[] = [];
+      const unreferenced: string[] = [];
+      for (const [option, entry] of Object.entries(entries)) {
+        if (!('test' in entry)) continue;
+        if (!suiteIndex.titles.has(entry.test)) {
+          missing.push(`${typeName}.${option} → ${entry.test}`);
+          continue;
+        }
+        if (!testReferencesOption(suiteIndex, entry.test, option)) {
+          unreferenced.push(`${typeName}.${option} → ${entry.test}`);
+        }
+      }
       expect(missing).toEqual([]);
+      expect(unreferenced).toEqual([]);
     });
   }
 

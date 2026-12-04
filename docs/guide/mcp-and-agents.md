@@ -317,28 +317,37 @@ that ([CLI → commands discovered from a running server](./cli.md#commands-disc
 ### Saying which tools only read — `readOnlyHint`
 
 A host reads a tool's `annotations` to group tools and to choose permission
-defaults, and a CLI mounted over this surface reads them to decide what a
-refused view may withhold ([CLI → views](./cli.md#aggregate-views)). The server publishes the
-annotations the tool declared, and states `readOnlyHint: true` for a read that
-declared none:
+defaults, a CLI mounted over this surface reads them to decide what a
+refused view may withhold ([CLI → views](./cli.md#aggregate-views)), and the
+typed HTTP client reads the same `isReadOnlyOperation` rule to decide automatic
+network-failure replay ([Client → calls that never got an answer](./client.md#calls-that-never-got-an-answer)).
+The server publishes the annotations the tool declared, and states
+`readOnlyHint: true` for a read that declared none:
 
-| The tool | Published `readOnlyHint` |
-|---|---|
-| declares `readOnlyHint`, either way | as declared |
-| `effect: 'write'` with no `readOnlyHint` (even on `GET`) | none |
-| `effect: 'read'` with no `readOnlyHint` and `destructiveHint !== true` (even on non-`GET`) | `true` |
-| `GET` with no `readOnlyHint`, no `effect: 'write'`, and `destructiveHint !== true` | `true` |
-| any other method, or `destructiveHint: true` with no `readOnlyHint` | none |
+| The tool | `isReadOnlyOperation` | Published `readOnlyHint` |
+|---|---|---|
+| `effect: 'write'` (even on `GET` / `HEAD`) | `false` | none (unless `readOnlyHint: false` declared) |
+| `destructiveHint: true` | `false` | none (unless `readOnlyHint: false` declared) |
+| explicit `readOnlyHint: false` (without `effect: 'read'`) | `false` | `false` |
+| explicit `readOnlyHint: true` (without `effect: 'write'` or `destructiveHint: true`) | `true` | `true` |
+| `effect: 'read'` (even on `POST`) | `true` | `true` |
+| `GET` / `HEAD` with no `effect`, no `readOnlyHint`, and `destructiveHint !== true` | `true` | `true` |
+| any other method with no `effect` and no `readOnlyHint` | `false` | none |
 
-A runtime tool follows the same rule by its `identity.effect` and `identity.method`. A raw SDK
-registration (`mountWait`, `mountViewFile` and the like) publishes only what it
-passes. The catalog digest hashes the published annotations, so it moves once
-when a server starts publishing the derived hint.
+Direct contradictions — `effect: 'read'` with `readOnlyHint: false` or
+`destructiveHint: true`, and `effect: 'write'` with `readOnlyHint: true` — are
+refused at declaration time (`defineContract`, `defineRuntimeTool`, and runtime
+mount). A runtime tool follows the same rule by its `identity.effect` and
+`identity.method`. A raw SDK registration (`mountWait`, `mountViewFile` and the
+like) publishes only what it passes. The catalog digest hashes the published
+annotations, so it moves once when a server starts publishing the derived hint.
 
 > **A `GET` with a write effect must say so.** Hosts may run a tool that publishes
-> `readOnlyHint: true` without asking. An endpoint that changes something on
-> `GET` — marks as seen, rotates a token — declares `effect: 'write'` or
-> `tool: { annotations: { readOnlyHint: false } }`.
+> `readOnlyHint: true` without asking, and HTTP clients replay unflagged `GET`
+> calls after network failures. Declare `effect: 'write'` (the canonical way) so
+> both MCP and client replay treat the endpoint as a write; declaring
+> `tool: { annotations: { readOnlyHint: false } }` without `effect` also opts out
+> of both `readOnlyHint` and client replay.
 
 A client connection (`defineMcpClientConnection`) carries the hints a server
 published onto the tools it mounts, field by field: a hint of the wrong type is

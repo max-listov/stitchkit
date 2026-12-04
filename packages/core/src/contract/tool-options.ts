@@ -27,7 +27,7 @@ export interface EndpointToolAnnotations {
   title?: string;
   /** Tool does not mutate state — hosts may auto-allow and group as read-only. */
   readOnlyHint?: boolean;
-  /** Tool may perform destructive updates (ignored when `readOnlyHint` is true). */
+  /** Tool may perform destructive updates (takes precedence over `readOnlyHint` and cannot be combined with `effect: 'read'`, ADR 0345). */
   destructiveHint?: boolean;
   /** Repeated calls with the same args have no additional effect. */
   idempotentHint?: boolean;

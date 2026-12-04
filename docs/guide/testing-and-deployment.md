@@ -149,6 +149,43 @@ policy; named surfaces select tools, while `extend.filter` decides which
 selected operations receive extra fields. CLI selection is deliberately plain,
 and Agent owns its own reachable presentation shaping.
 
+### Tool surface gates (`checkToolSurface`)
+
+Beyond snapshot parity, `stitchkit/testing` ships one peer-free primitive —
+`checkToolSurface` / `assertToolSurface` — covering all seven recurring
+surface-hygiene gates without duplicating scripts per app:
+
+- `getReads` — every `GET` operation lives in exactly one bucket: audited `reads`,
+  contract `effect: 'write'`, or a reasoned debt (`readOnlyHint: false` without `effect`).
+- `cliCallable` — boots the CLI configuration and builds its managed surface,
+  refusing startup faults or `[unavailable]` commands (such as fields shadowing framework or global flags).
+- `noRefs` — checks advertised MCP (default or named `mcpSurfaces`) and AGENT input schemas for
+  zero `$ref`, `$defs`, or `definitions` (unroll recursion with `tool.inputRecursionDepth`).
+- `outputJsonSchema` — validates that every operation's `output` and `toolView.output`
+  converts cleanly to JSON Schema (refusing unrepresentable schemas such as `z.date()`).
+- `transportParity` — calls the same contract operation across configured HTTP, MCP, AGENT, and CLI
+  targets and verifies identical wire JSON (projecting HTTP through `toolView`), identical mapped error
+  codes (`ErrorCodeMapping`), and identical application error messages.
+- `deadReferences` — scans portable file globs (`node:fs/promises`), in-memory sources, and endpoint
+  descriptions for tool-name tokens, refusing 0 matched files and unused or tool-colliding `ignore` entries.
+- `schemaRatchet` — enforces strict bidirectional equality against a baseline JSON (`writeToolSurfaceBaseline`,
+  mode `0644`) for `agentSchemaBytes`, untyped input properties (excluding `inputNestingDepth`-opened paths),
+  and bare-array / `list_*` envelope violations, with an explicit `updateCommand` hint on drift.
+
+```ts
+import { assertToolSurface } from 'stitchkit/testing'
+
+await assertToolSurface({
+  services,
+  runtimeTools,
+  getReads: { registry: getReadsRegistry },
+  cliCallable: { config: cliConfig },
+  transportParity: { http: { handler }, mcp: { handler: mcpHandler }, agent: { invoker: agentInvoker }, cli: { invoker: cliInvoker }, cases },
+  deadReferences: { cwd: process.cwd(), globs: ['src/prompts/**/*.md'], ignore: {} },
+  schemaRatchet: { baseline: { path: 'tests/tool-surface-ratchet.json' }, updateCommand: 'bun scripts/update-ratchet.ts' },
+})
+```
+
 The kit never starts a server, discovers Socket.IO topology remotely, invents
 credentials or synthesises invalid Zod values. Fixtures and observations come
 from the application. The realtime driver creates a rejection channel per

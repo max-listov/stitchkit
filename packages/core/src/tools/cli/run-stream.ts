@@ -1,11 +1,17 @@
 import type { ZodObject } from 'zod';
+import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { AppError } from '../../contract/errors';
 import {
   contractStreamLifetimeExceeded,
   readContractStreamItems,
 } from '../../contract/stream';
 import { isAsyncIterable } from '../../internal/typed';
-import { type ToolFailure, type ToolResult, toolResultFromError } from '../execute-result';
+import {
+  applyToolErrorMapping,
+  type ToolFailure,
+  type ToolResult,
+  toolResultFromError,
+} from '../execute-result';
 import { stringifyJsonSafe } from '../internal/json-projection';
 import { formatToolError } from '../mount';
 import type { CliRunOptions } from './args';
@@ -85,7 +91,8 @@ export async function runStreamCommand<
       stream,
       abort,
       () => cancelled,
-      (item) => session.io.stdoutWhileOpen(streamLine(command, item, policy, options)),
+      (item) =>
+        session.io.stdoutWhileOpen(streamLine(command, item, policy, options, config.errors)),
     );
   }
   config.signal?.removeEventListener('abort', cancel);
@@ -93,7 +100,12 @@ export async function runStreamCommand<
   // The application cancelled the invocation: nothing failed and nothing is
   // printed; the exit code is the one a cancelled call earns everywhere else.
   if (outcome === 'cancelled' || cancelled) {
-    return exit(cliExitCode({ ok: false, code: 'REQUEST_ABORTED' }, config.exitCodes));
+    return exit(
+      cliExitCode(
+        applyToolErrorMapping({ ok: false, code: 'REQUEST_ABORTED' }, config.errors),
+        config.exitCodes,
+      ),
+    );
   }
   return exit(
     emitResult(outcome, { stdout, stderr }, emitOptionsFor(config, options.json, command)),
@@ -106,6 +118,7 @@ function streamLine(
   item: unknown,
   policy: CliResultPolicy<unknown> | undefined,
   options: Readonly<CliRunOptions>,
+  errors?: ErrorCodeMapping,
 ): string {
   if (policy?.present === undefined) return `${stringifyJsonSafe(item)}\n`;
   let line: unknown;
@@ -116,7 +129,10 @@ function streamLine(
     throw new AppError('CLI_PRESENTATION_FAILED', {
       message: 'A stream item was produced, but its presentation failed.',
       status: 500,
-      details: { command, cause: formatToolError(toolResultFromError(error)) },
+      details: {
+        command,
+        cause: formatToolError(applyToolErrorMapping(toolResultFromError(error), errors)),
+      },
     });
   }
   return line;

@@ -22,11 +22,15 @@ import {
   createBoundedAdmission,
   createDecisionPipeline,
 } from '../src/entrypoints/application';
+import { createCliProfileStore, defineLocalKeyInitCommand } from '../src/entrypoints/cli';
 import { defineContract } from '../src/entrypoints/contract';
 import { createManagedFileBoundary, waitForDirectory } from '../src/entrypoints/files';
 import { createGoogleOidcClient, GoogleOidcError } from '../src/entrypoints/google';
 import { defineEvents } from '../src/entrypoints/live';
-import { ShutdownOptionsSchema } from '../src/entrypoints/server';
+import {
+  createLocalConsentKeyIssuance,
+  ShutdownOptionsSchema,
+} from '../src/entrypoints/server';
 import { createTelegramBotTransport } from '../src/entrypoints/telegram';
 import { runManagedResourceConformance } from '../src/entrypoints/testing';
 import {
@@ -238,6 +242,41 @@ describe('a timer option past the timer ceiling is refused where it is taken', (
       expect(ShutdownOptionsSchema.safeParse({ [option]: PAST }).success).toBe(false);
       expect(ShutdownOptionsSchema.safeParse({ [option]: PAST - 1 }).success).toBe(true);
     }
+  });
+
+  test('stitchkit/server and stitchkit/cli: local consent key issuance and init command deadlines', () => {
+    expectTimerRefusal(
+      () =>
+        createLocalConsentKeyIssuance({
+          consentTimeoutMs: PAST,
+          authorizeRequest: () => ({
+            callerCanManageKeys: true,
+            allowsKeyManagement: false,
+            summary: 'test',
+          }),
+          consent: async (): Promise<'approve'> => 'approve',
+          issueKey: () => ({ key: 'secret' }),
+        }),
+      'createLocalConsentKeyIssuance consentTimeoutMs',
+      PAST,
+    );
+    const profileStore = createCliProfileStore({
+      directory: '/tmp/profiles',
+      schema: z.object({ key: z.string() }),
+    });
+    expectTimerRefusal(
+      () =>
+        defineLocalKeyInitCommand({
+          input: z.object({}),
+          socketPath: '/tmp/test.sock',
+          profileStore,
+          buildRequest: () => ({}),
+          extractProfile: () => ({ key: 'secret' }),
+          timeoutMs: PAST,
+        }),
+      'defineLocalKeyInitCommand timeoutMs',
+      PAST,
+    );
   });
 
   test('stitchkit/google: a token exchange timeout is a misconfiguration, caused by the timer rule', () => {

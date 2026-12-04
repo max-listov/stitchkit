@@ -553,22 +553,22 @@ describe('ToolGate.beforeHandle and runtimeToolIdentity carry effect across tool
 });
 
 describe('isRepeatableRead and publishedToolAnnotations honor effect priority', () => {
-  test('priority: explicit readOnlyHint > effect write > effect read (unless destructiveHint) > GET fallback', () => {
-    // 1. Explicit readOnlyHint overrides effect and destructiveHint in both directions
+  test('priority: effect write / destructiveHint > explicit readOnlyHint > effect read > GET/HEAD fallback', () => {
+    // 1. effect === 'write' and destructiveHint === true never read (even when a foreign tool also sets readOnlyHint: true)
     expect(
       isRepeatableRead({
         method: 'POST',
         effect: 'write',
         annotations: { readOnlyHint: true },
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       isRepeatableRead({
         method: 'GET',
         effect: 'write',
         annotations: { readOnlyHint: true, destructiveHint: true },
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       isRepeatableRead({
         method: 'POST',
@@ -584,8 +584,9 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
       }),
     ).toBe(false);
 
-    // 2. effect === 'write' returns false and blocks fallback to GET
+    // 2. effect === 'write' returns false and blocks fallback to GET/HEAD
     expect(isRepeatableRead({ method: 'GET', effect: 'write' })).toBe(false);
+    expect(isRepeatableRead({ method: 'HEAD', effect: 'write' })).toBe(false);
     expect(
       isRepeatableRead({
         method: 'GET',
@@ -595,7 +596,21 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
     ).toBe(false);
     expect(isRepeatableRead({ method: 'POST', effect: 'write' })).toBe(false);
 
-    // 3. effect === 'read' returns destructiveHint !== true (including POST)
+    // 3. Explicit readOnlyHint without contradiction decides in either direction
+    expect(
+      isRepeatableRead({
+        method: 'GET',
+        annotations: { readOnlyHint: false },
+      }),
+    ).toBe(false);
+    expect(
+      isRepeatableRead({
+        method: 'POST',
+        annotations: { readOnlyHint: true },
+      }),
+    ).toBe(true);
+
+    // 4. effect === 'read' returns destructiveHint !== true (including POST)
     expect(isRepeatableRead({ method: 'POST', effect: 'read' })).toBe(true);
     expect(
       isRepeatableRead({
@@ -619,8 +634,9 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
       }),
     ).toBe(false);
 
-    // 4. Fallback when effect is omitted: GET && destructiveHint !== true
+    // 5. Fallback when effect is omitted: GET/HEAD && destructiveHint !== true
     expect(isRepeatableRead({ method: 'GET' })).toBe(true);
+    expect(isRepeatableRead({ method: 'HEAD' })).toBe(true);
     expect(isRepeatableRead({ method: 'GET', annotations: { destructiveHint: true } })).toBe(
       false,
     );
@@ -649,17 +665,93 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
     expect(
       publishedToolAnnotations({
         method: 'GET',
-        effect: 'write',
-        annotations: { readOnlyHint: true },
-      }),
-    ).toEqual({ readOnlyHint: true });
-    expect(
-      publishedToolAnnotations({
-        method: 'POST',
-        effect: 'read',
         annotations: { readOnlyHint: false },
       }),
     ).toEqual({ readOnlyHint: false });
+    expect(
+      publishedToolAnnotations({
+        method: 'POST',
+        annotations: { readOnlyHint: true },
+      }),
+    ).toEqual({ readOnlyHint: true });
+  });
+
+  test('defineContract and defineRuntimeTool refuse direct contradictions between effect and tool annotations', () => {
+    expect(() =>
+      defineContract(
+        { prefix: 'bad', scope: 'public' },
+        {
+          readFalse: {
+            method: 'POST',
+            path: '/read-false',
+            desc: 'Contradictory read',
+            effect: 'read',
+            expose: ['MCP'],
+            tool: { annotations: { readOnlyHint: false } },
+          },
+        },
+      ),
+    ).toThrow(/contradicts itself.*effect "read".*readOnlyHint: false/);
+
+    expect(() =>
+      defineContract(
+        { prefix: 'bad', scope: 'public' },
+        {
+          writeTrue: {
+            method: 'GET',
+            path: '/write-true',
+            desc: 'Contradictory write',
+            effect: 'write',
+            expose: ['MCP'],
+            tool: { annotations: { readOnlyHint: true } },
+          },
+        },
+      ),
+    ).toThrow(/contradicts itself.*effect "write".*readOnlyHint: true/);
+
+    expect(() =>
+      defineContract(
+        { prefix: 'bad', scope: 'public' },
+        {
+          readDestructive: {
+            method: 'POST',
+            path: '/read-destructive',
+            desc: 'Contradictory destructive read',
+            effect: 'read',
+            expose: ['MCP'],
+            tool: { annotations: { destructiveHint: true } },
+          },
+        },
+      ),
+    ).toThrow(/contradicts itself.*effect "read".*destructiveHint: true/);
+
+    expect(() =>
+      defineRuntimeTool({
+        name: 'bad_rt_write_true',
+        description: 'Contradictory runtime tool',
+        identity: { serviceName: 'bad', action: 'writeTrue', method: 'GET', effect: 'write' },
+        annotations: { readOnlyHint: true },
+        expose: ['MCP'],
+        input: z.object({}),
+        handler: () => undefined,
+      }),
+    ).toThrow(/contradicts itself.*effect "write".*readOnlyHint: true/);
+
+    // GET + readOnlyHint: false without effect remains valid (tracks non-read GET debt cleanly).
+    expect(() =>
+      defineContract(
+        { prefix: 'ok', scope: 'public' },
+        {
+          mutatingGet: {
+            method: 'GET',
+            path: '/mutating',
+            desc: 'Mutating GET without effect',
+            expose: ['HTTP', 'MCP'],
+            tool: { annotations: { readOnlyHint: false } },
+          },
+        },
+      ),
+    ).not.toThrow();
   });
 
   test('MCP tools/list, catalog stamp, and CLI refused-view honor effect across contract and runtime tools', async () => {
@@ -681,23 +773,21 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
           output: OpenItemList,
           tool: { name: 'fx_post_read' },
         },
-        postReadDestructive: {
-          method: 'POST',
-          path: '/post-read-destructive',
-          desc: 'POST read marked destructive',
-          effect: 'read',
+        getDestructive: {
+          method: 'GET',
+          path: '/get-destructive',
+          desc: 'GET marked destructive',
           expose: ['MCP', 'CLI'],
           output: OpenItemList,
-          tool: { name: 'fx_post_read_destructive', annotations: { destructiveHint: true } },
+          tool: { name: 'fx_get_destructive', annotations: { destructiveHint: true } },
         },
-        postReadExplicitFalse: {
-          method: 'POST',
-          path: '/post-read-false',
-          desc: 'POST read with explicit readOnlyHint false',
-          effect: 'read',
+        getExplicitFalse: {
+          method: 'GET',
+          path: '/get-false',
+          desc: 'GET with explicit readOnlyHint false',
           expose: ['MCP', 'CLI'],
           output: OpenItemList,
-          tool: { name: 'fx_post_read_false', annotations: { readOnlyHint: false } },
+          tool: { name: 'fx_get_false', annotations: { readOnlyHint: false } },
         },
         getWrite: {
           method: 'GET',
@@ -708,24 +798,23 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
           output: OpenItemList,
           tool: { name: 'fx_get_write' },
         },
-        getWriteExplicitTrue: {
-          method: 'GET',
-          path: '/get-write-true',
-          desc: 'GET write with explicit readOnlyHint true',
-          effect: 'write',
+        postExplicitTrue: {
+          method: 'POST',
+          path: '/post-true',
+          desc: 'POST with explicit readOnlyHint true',
           expose: ['MCP', 'CLI'],
           output: OpenItemList,
-          tool: { name: 'fx_get_write_true', annotations: { readOnlyHint: true } },
+          tool: { name: 'fx_post_true', annotations: { readOnlyHint: true } },
         },
       },
     );
 
     const service = implement(contract, {
       postRead: answer,
-      postReadDestructive: answer,
-      postReadExplicitFalse: answer,
+      getDestructive: answer,
+      getExplicitFalse: answer,
       getWrite: answer,
-      getWriteExplicitTrue: answer,
+      postExplicitTrue: answer,
     });
 
     const rtPostRead = defineRuntimeTool({
@@ -763,10 +852,10 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
     const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations]));
 
     expect(byName.fx_post_read).toEqual({ readOnlyHint: true });
-    expect(byName.fx_post_read_destructive).toEqual({ destructiveHint: true });
-    expect(byName.fx_post_read_false).toEqual({ readOnlyHint: false });
+    expect(byName.fx_get_destructive).toEqual({ destructiveHint: true });
+    expect(byName.fx_get_false).toEqual({ readOnlyHint: false });
     expect(byName.fx_get_write).toBeUndefined();
-    expect(byName.fx_get_write_true).toEqual({ readOnlyHint: true });
+    expect(byName.fx_post_true).toEqual({ readOnlyHint: true });
     expect(byName.fx_rt_post_read).toEqual({ readOnlyHint: true });
     expect(byName.fx_rt_get_write).toBeUndefined();
 
@@ -797,7 +886,7 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
     // Verify CLI refused-view withholds stdout for repeatable reads and keeps stdout for non-reads
     const surface = { services: [service], runtimeTools: [rtPostRead, rtGetWrite] };
 
-    for (const readCommand of ['fx_post_read', 'fx_get_write_true', 'fx_rt_post_read']) {
+    for (const readCommand of ['fx_post_read', 'fx_post_true', 'fx_rt_post_read']) {
       const before = executedCount;
       const res = await runCliSurface(surface, [readCommand, '--table', 'id,nosuchcolumn']);
       expect(executedCount).toBe(before + 1);
@@ -807,8 +896,8 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
     }
 
     for (const nonReadCommand of [
-      'fx_post_read_destructive',
-      'fx_post_read_false',
+      'fx_get_destructive',
+      'fx_get_false',
       'fx_get_write',
       'fx_rt_get_write',
     ]) {

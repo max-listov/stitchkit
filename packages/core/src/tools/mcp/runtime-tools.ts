@@ -1,4 +1,5 @@
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
+import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { isRecord } from '../../internal/typed';
 import type { ToolCallHooks, ToolLifecycle } from '../execute-hooks';
 import type { ToolResult } from '../execute-result';
@@ -13,6 +14,7 @@ interface NativeMcpRuntimeConfig {
   hooks?: ToolCallHooks;
   lifecycle: ToolLifecycle;
   coerceJsonArgs?: boolean;
+  errors?: ErrorCodeMapping;
   onOutputStrip?: (toolName: string, paths: string[]) => void;
   multiRoundRuntime?: McpRoundRuntime;
   /** The catalog this surface advertises, stamped onto listings and results. */
@@ -53,6 +55,7 @@ export function mountPreparedRuntimeMcp(
     lifecycle: config.lifecycle,
     coerceJsonArgs: config.coerceJsonArgs,
     onOutputStrip: config.onOutputStrip,
+    errors: config.errors,
   });
   for (const { definition, descriptor } of tools) {
     const { present: presenters } = definition;
@@ -75,6 +78,7 @@ export function mountPreparedRuntimeMcp(
         hooks: config.hooks,
         lifecycle: config.lifecycle,
         context: config.context,
+        errors: config.errors,
       },
     );
   }

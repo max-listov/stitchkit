@@ -5,7 +5,10 @@ import {
 } from '../internal/positive-integer';
 import { isUnsafeKey } from '../internal/safe-json';
 import type { EndpointDef } from './define';
+import { assertOperationReadConsistency } from './operation-read';
 import type { EndpointToolOptions } from './tool-options';
+import { assertToolView } from './tool-view';
+import { TOOL_TRANSPORTS, type Transport } from './transports';
 
 /** Multipart is one declarative HTTP-only request boundary. */
 export function assertMultipartEndpoint(prefix: string, key: string, ep: EndpointDef): void {
@@ -248,4 +251,50 @@ export function assertResponseMetaEndpoint(
   }
   if (ep.rawResponse) throw new Error(`${where} cannot also be a rawResponse endpoint`);
   assertNoToolOptions(where, ep);
+}
+
+/** Validate an endpoint's `tool` group and enforce unique tool names per transport. */
+export function assertContractToolOptions(
+  prefix: string,
+  key: string,
+  ep: EndpointDef,
+  toolTransports: Map<string, { key: string; transports: Set<Transport> }>,
+): void {
+  const tool = 'tool' in ep ? ep.tool : undefined;
+  if (tool === undefined) return;
+  if (typeof tool !== 'object' || tool === null) {
+    throw new Error(`Contract "${prefix}": endpoint "${key}" tool must be an object`);
+  }
+  assertOperationReadConsistency(
+    `Contract "${prefix}": endpoint "${key}"`,
+    ep.effect,
+    tool.annotations,
+  );
+  const transports = new Set(
+    ep.expose
+      ? ep.expose.filter((t) => t !== 'HTTP')
+      : (['MCP', 'AGENT'] satisfies Transport[]),
+  );
+  if (transports.size === 0) {
+    throw new Error(
+      `Contract "${prefix}": endpoint "${key}" sets tool options but is not exposed on any tool transport (${TOOL_TRANSPORTS.join(' / ')}) — add a tool transport to expose or the factory default`,
+    );
+  }
+  if (tool.view !== undefined) assertToolView(prefix, key, ep);
+  assertToolDepthOptions(`Contract "${prefix}": endpoint "${key}" tool`, tool);
+
+  if (!tool.name) return;
+  const existing = toolTransports.get(tool.name);
+  if (existing) {
+    for (const t of transports) {
+      if (existing.transports.has(t)) {
+        throw new Error(
+          `Contract "${prefix}": duplicate tool name "${tool.name}" on transport "${t}" (endpoints: "${existing.key}" and "${key}")`,
+        );
+      }
+      existing.transports.add(t);
+    }
+  } else {
+    toolTransports.set(tool.name, { key, transports });
+  }
 }

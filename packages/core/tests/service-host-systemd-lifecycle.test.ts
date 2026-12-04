@@ -104,6 +104,7 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
       unitPath,
       expectedContent: content,
       scope: 'system',
+      unitSearchDirs: ['/etc/systemd/system'],
       adapter: okCase.adapter,
     });
     expect(resOk.ok).toBe(true);
@@ -295,6 +296,7 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
         enable: true,
         startupTimeoutMs: 400,
         pollIntervalMs: 100,
+        unitSearchDirs: ['/home/example-user/.config/systemd/user'],
         adapter: timeoutCase.adapter,
       }),
     ).rejects.toMatchObject({ code: 'START_TIMEOUT', rolledBack: true });

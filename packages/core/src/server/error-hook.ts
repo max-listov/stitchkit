@@ -38,10 +38,16 @@
  * ```
  */
 
-import { isStitchErrorCode, type StitchErrorCode } from '../contract/errors';
+import {
+  assertErrorCodeMapping,
+  type ErrorCodeMapping,
+  resolveWireError,
+} from '../contract/error-mapping';
 import { normalizeError } from '../contract/normalize';
 import type { RuntimeContext } from '../contract/runtime-context';
 import type { LifecycleHooks, MethodDef } from './types';
+
+export type { ErrorCodeMapping };
 
 /** The normalised error handed to `render` — code already remapped. */
 export interface ResolvedError {
@@ -74,40 +80,9 @@ export interface ErrorHookBase {
   ) => unknown | Promise<unknown>;
 }
 
-/** Mapping strategy translating framework error codes to public wire error codes. */
-export type ErrorHookMapping<TWireCode extends string> =
-  | {
-      /** A vocabulary returned by `defineErrors`; its generated map is canonical. */
-      vocabulary: { readonly codeMap: Partial<Record<StitchErrorCode, TWireCode>> };
-      codeMap?: never;
-      unmappedCode?: never;
-    }
-  | {
-      vocabulary?: never;
-      /**
-       * Remap stitchkit's own error codes to your public wire codes.
-       *
-       * **Partial on purpose.** It once said "Exhaustive — `satisfies
-       * Record<StitchErrorCode, …>` makes a new framework code a compile error
-       * here", which stopped being true in 0.56.1 and kept shipping in the `.d.ts`
-       * for a consumer to read on hover. The set grows in ordinary releases, so an
-       * exhaustive map would break every consumer on an additive one; a code you
-       * leave out falls through to `unmappedCode`. → ADR 0105
-       *
-       * Codes you threw yourself (not stitchkit's) pass through as-is.
-       */
-      codeMap?: Partial<Record<StitchErrorCode, TWireCode>>;
-      /**
-       * Wire code for every unmapped stitchkit code, or a resolver for grouping
-       * them. Explicit `codeMap` entries win. Project-owned codes never use this
-       * fallback and continue to pass through unchanged.
-       */
-      unmappedCode?: TWireCode | ((code: StitchErrorCode) => TWireCode);
-    };
-
 /** Configuration options for `createErrorHook`. */
 export type ErrorHookConfig<TWireCode extends string = string> = ErrorHookBase &
-  ErrorHookMapping<TWireCode>;
+  ErrorCodeMapping<TWireCode>;
 
 /** Build an `onError` hook from a code map + envelope renderer. */
 export function createErrorHook<TWireCode extends string = string>(
@@ -115,40 +90,20 @@ export function createErrorHook<TWireCode extends string = string>(
 ): NonNullable<LifecycleHooks['onError']> {
   // The type already makes these exclusive; the runtime says so for a caller
   // outside the type system, instead of silently preferring one map.
-  if (
-    config.vocabulary &&
-    (config.codeMap !== undefined || config.unmappedCode !== undefined)
-  ) {
-    throw new Error(
-      '[stitchkit] createErrorHook: `vocabulary` carries the wire map — it cannot be combined with `codeMap` or `unmappedCode`',
-    );
-  }
+  assertErrorCodeMapping('createErrorHook', config);
   return async (ctx, error, endpoint) => {
     // Normalise first — the same classification the framework default uses:
     // an `AppError` (invalid contract input is one, `VALIDATION_ERROR` 400)
     // keeps its code / status / details, anything else — a `ZodError` thrown
     // by handler code included — becomes a generic 500 with no message leak.
     const appErr = normalizeError(error);
-    // A map need not be exhaustive: the framework grows `StitchErrorCode` in
-    // ordinary releases. The optional fallback handles only that narrowed
-    // framework vocabulary; project codes preserve their existing passthrough.
-    const stitchCode = isStitchErrorCode(appErr.code) ? appErr.code : undefined;
-    const vocabularyMap = config.vocabulary?.codeMap;
-    const configuredMap = vocabularyMap ?? config.codeMap;
-    const mapped = stitchCode === undefined ? undefined : configuredMap?.[stitchCode];
-    const fallback =
-      mapped === undefined && stitchCode !== undefined
-        ? typeof config.unmappedCode === 'function'
-          ? config.unmappedCode(stitchCode)
-          : config.unmappedCode
-        : undefined;
-    const code = mapped ?? fallback ?? appErr.code;
+    const resolved = resolveWireError(appErr, config);
     const info: ResolvedError = {
-      code,
-      status: appErr.status,
-      message: appErr.message,
-      details: appErr.details,
-      hint: appErr.hint,
+      code: resolved.code,
+      status: resolved.status,
+      message: resolved.message,
+      details: resolved.details,
+      hint: resolved.hint,
     };
     await config.onError?.(error, info, ctx, endpoint);
     const body = await config.render(info, ctx, endpoint);

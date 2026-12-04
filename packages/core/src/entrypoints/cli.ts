@@ -81,6 +81,12 @@ export {
   renderCliInstaller,
 } from '../tools/cli/installer';
 export {
+  defineLocalKeyInitCommand,
+  type LocalKeyInitCommandConfig,
+  type LocalKeyInitOutput,
+  LocalKeyInitOutputSchema,
+} from '../tools/cli/local-key-command';
+export {
   assertCliPublishable,
   type CliBuildAsset,
   CliBuildAssetSchema,
@@ -102,6 +108,13 @@ export {
   createCliProfileStore,
   type ResolvedCliProfile,
 } from '../tools/cli/profile';
+export {
+  type ReadSecretFileOptions,
+  type ReadSecretOptions,
+  readSecret,
+  readSecretFile,
+  type SecretInputStream,
+} from '../tools/cli/secret';
 export {
   type CliBuildSignature,
   CliBuildSignatureSchema,

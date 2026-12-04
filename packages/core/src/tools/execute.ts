@@ -1,5 +1,6 @@
 import type { ZodType, z } from 'zod';
 import type { EndpointStreamDescriptor, TransportSource } from '../contract/define';
+import type { ErrorCodeMapping } from '../contract/error-mapping';
 import type { RuntimeContext } from '../contract/runtime-context';
 import type { EndpointToolView } from '../contract/tool-view';
 import { isRecord } from '../internal/typed';
@@ -9,7 +10,7 @@ import { inspectOnlyError } from './access';
 import { parseToolCallArguments } from './execute-args';
 import { invokeToolHandler, resolveToolExtension } from './execute-handler';
 import type { ToolCallContext, ToolCallHooks, ToolLifecycle } from './execute-hooks';
-import { type ToolResult, toolResultFromError } from './execute-result';
+import { applyToolErrorMapping, type ToolResult, toolResultFromError } from './execute-result';
 import { observed } from './internal/observe-hook';
 
 export type ToolExecutionControlReason = 'stale_run' | 'run_interrupted';
@@ -92,6 +93,8 @@ export interface ToolExecutionOptions {
   finalizeOutput?: (data: unknown) => unknown | Promise<unknown>;
   /** Answer as the tool surface: apply the endpoint's `toolView`. → ADR 0196. */
   toolSurface?: boolean;
+  /** Optional error code vocabulary / map applied to every failure before hooks and wire output. */
+  errors?: ErrorCodeMapping;
 }
 
 export async function executeToolMethod(
@@ -100,7 +103,9 @@ export async function executeToolMethod(
   options: ToolExecutionOptions = {},
 ): Promise<ToolResult> {
   const inspectErr = inspectOnlyError(options.lifecycle);
-  if (inspectErr) return toolResultFromError(inspectErr);
+  if (inspectErr) {
+    return applyToolErrorMapping(toolResultFromError(inspectErr), options.errors);
+  }
   const { toolName, context } = call;
   // Each call gets its own request context, forked from the ambient one.
   //
@@ -172,6 +177,7 @@ async function runToolMethod(
     extension,
     finalizeOutput,
     toolSurface = false,
+    errors,
   }: ToolExecutionOptions,
 ): Promise<ToolResult> {
   const startedAt = Date.now();
@@ -185,11 +191,12 @@ async function runToolMethod(
   // threw and this is why" from "the call failed a check" — the latter never had
   // a raw value to lose.
   const finish = async (result: ToolResult, thrown?: unknown): Promise<ToolResult> => {
+    const mapped = result.ok ? result : applyToolErrorMapping(result, errors);
     await observed('afterToolCall', () =>
       hooks?.afterToolCall?.({
         toolName,
         args: rawArgs,
-        result,
+        result: mapped,
         durationMs: Date.now() - startedAt,
         context: hookContext,
         endpoint: method,
@@ -198,7 +205,7 @@ async function runToolMethod(
           rewrittenArgs !== undefined && { effectiveArgs: rewrittenArgs }),
       }),
     );
-    return result;
+    return mapped;
   };
 
   let beforeRan = false;

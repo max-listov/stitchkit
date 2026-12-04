@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IanaTimeZoneSchema } from '../../contract/time-zone';
 import { SqlIntegerSchema } from './sql-rows';
 
 export const AgentScheduleSchema = z
@@ -8,7 +9,7 @@ export const AgentScheduleSchema = z
     kind: z.enum(['at', 'after', 'every']),
     nextAt: z.iso.datetime({ offset: true }),
     intervalMs: z.int().positive().optional(),
-    timeZone: z.string().min(1).optional(),
+    timeZone: IanaTimeZoneSchema.optional(),
     input: z.json(),
     state: z.enum(['scheduled', 'cancelled', 'completed', 'failed']),
     occurrence: z.int().nonnegative(),

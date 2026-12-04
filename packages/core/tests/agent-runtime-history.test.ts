@@ -315,6 +315,10 @@ describe('agent history projection', () => {
       { messageId: 'user-tool', action: 'projected', reason: 'projected' },
       { messageId: 'assistant-tool', action: 'omitted', reason: 'incomplete-tool-turn' },
     ]);
+
+    await expect(
+      projectAgentHistoryDetailed([leading, user], { leadingAssistant: 'error' }),
+    ).rejects.toThrow();
   });
 });
 

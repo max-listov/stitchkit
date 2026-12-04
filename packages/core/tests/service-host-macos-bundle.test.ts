@@ -273,6 +273,22 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
               stderr: codesignDvvvStderr('com.example.daemon', currentHash),
             };
           }
+          if (exe === '/usr/bin/sips') {
+            const outPath = args[args.indexOf('--out') + 1] ?? '';
+            await writeFile(
+              outPath,
+              new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+            );
+            return { exitCode: 0, stdout: '', stderr: '' };
+          }
+          if (exe === '/usr/bin/iconutil') {
+            const outPath = args[args.indexOf('-o') + 1] ?? '';
+            const icns = new Uint8Array(16);
+            icns.set([0x69, 0x63, 0x6e, 0x73], 0);
+            new DataView(icns.buffer).setUint32(4, 16, false);
+            await writeFile(outPath, icns);
+            return { exitCode: 0, stdout: '', stderr: '' };
+          }
           return { exitCode: 1, stdout: '', stderr: `unexpected ${exe} ${args.join(' ')}` };
         },
       };
@@ -334,15 +350,35 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
       expect(compileCount).toBe(2);
       expect(swapCount).toBe(1);
 
-      // 4. force: true rebuilds even with unchanged spec
+      // 4. force: true rebuilds even with unchanged spec; registerWithLaunchServices: false skips registration;
+      //    requireHardenedRuntime, expectedTeamId, icon, and extraInfoPlistEntries flow into the built bundle.
+      const regCountBefore = registered.length;
       const fourth = await ensureSignedBundle({
         ...baseOpts,
         launcher: { targetExecutable: '/Users/example-user/bin/daemon', fixedArgs: ['--v2'] },
         force: true,
+        registerWithLaunchServices: false,
+        requireHardenedRuntime: true,
+        expectedTeamId: 'A1B2C3D4E5',
+        icon: {
+          kind: 'png',
+          bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+          applySquircleFrame: false,
+        },
+        extraInfoPlistEntries: { CustomBuildTag: 'r4' },
       });
       expect(fourth.state).toBe('installed');
       expect(compileCount).toBe(3);
       expect(swapCount).toBe(2);
+      expect(registered).toHaveLength(regCountBefore);
+      const plistAfterFourth = await readFile(
+        join(bundlePath, 'Contents', 'Info.plist'),
+        'utf8',
+      );
+      expect(plistAfterFourth).toContain('<key>CustomBuildTag</key>\n    <string>r4</string>');
+      expect(plistAfterFourth).toContain(
+        '<key>CFBundleIconFile</key>\n    <string>AppIcon</string>',
+      );
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

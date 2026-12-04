@@ -590,7 +590,9 @@ core never models them (ADR 0002). But stitchkit itself emits a set of its own:
 `OPERATION_PROCESS_FAILED`, `STREAM_ITEM_INVALID`, `STREAM_FRAME_TOO_LARGE`,
 `STREAM_TERMINAL_MISSING`, `STREAM_LIFETIME_EXCEEDED`,
 `GRAMMY_WEBHOOK_NOT_ACCEPTING`, `SANDBOX_UNAVAILABLE`, `SANDBOX_INSUFFICIENT`,
-`SPILL_REFERENCE_UNKNOWN`, `INTERNAL_SERVER_ERROR` — a set that grows in
+`SPILL_REFERENCE_UNKNOWN`, `HEADERS_TOO_LARGE`, `REQUEST_TOO_LARGE`,
+`CONTROL_API_BUSY`, `ROLE_NOT_ALLOWED`, `KEYS_MANAGE_REQUIRED`, `INIT_DENIED`,
+`INIT_TIMEOUT`, `CONSENT_PENDING`, `INTERNAL_SERVER_ERROR` — a set that grows in
 ordinary releases, each addition named in the changelog. They are
 published as **`STITCH_ERROR_STATUS`** (the `code → status` map) and
 **`StitchErrorCode`** (its `keyof`), with **`isStitchErrorCode()`** (→ ADR 0026).
@@ -665,6 +667,34 @@ An explicit per-code `map` wins over a status fallback. With
 `exhaustive: true`, `map` must be a complete `Record<StitchErrorCode, AppCode>`
 at compile time. Transport boundaries identify errors with `AppError.is`, not
 `instanceof`, so two bundled copies still agree.
+
+Pass the same `ErrorCodeMapping` (`{ vocabulary }`, `{ codeMap, unmappedCode? }`, and
+optional `redact` to replace public messages and drop details/hints for internal wire codes)
+to every surface so HTTP, MCP, agent tools, and CLI emit one error vocabulary:
+
+```ts
+import type { ErrorCodeMapping } from 'stitchkit/contract'
+import { createErrorHook } from 'stitchkit/server'
+import { createToolkit } from 'stitchkit/tools/toolkit'
+
+const errors: ErrorCodeMapping = {
+  vocabulary,
+  redact: { INTERNAL_ERROR: 'Internal server error' },
+}
+
+const onError = createErrorHook({
+  ...errors,
+  render: (info) => ({ ok: false, error: { code: info.code, message: info.message } }),
+})
+const tools = createToolkit<AppContext>({ errors })
+// tools.createMcpHandler(...), tools.mountAgentTools(...), tools.createCli(...)
+// all inherit `errors` automatically (or pass `errors` directly on any mount or invoker).
+```
+
+CLI keeps its default exit codes (`DEFAULT_EXIT_CODES`, e.g. exit `4` for `NOT_FOUND` even
+when mapped to `not_found`) unless you override the wire code in `exitCodes`, and server-side
+audit logs keep the raw thrown message behind internal errors even when `redact` masks the
+wire payload.
 
 ## Domain errors — `defineErrors`
 

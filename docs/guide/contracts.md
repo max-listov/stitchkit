@@ -64,7 +64,7 @@ export const users = defineContract({ prefix: 'users' }, {
 | `multipart` | no | typed file fields, cardinality, delivery and upload policy — see [below](#file-uploads) |
 | `maxJsonBodyBytes` | no | per-route JSON body ceiling; overrides the server default |
 | `timeout` | no | per-endpoint client timeout in ms, for slow endpoints |
-| `idempotent` | no | safe to call twice with the same input (like `PUT`/`DELETE`); the typed client repeats a call that got no answer only when it is set, or for a `GET`/`HEAD` without `idempotent: false` or `effect: 'write'` — see [Client](./client.md#calls-that-never-got-an-answer); a retrying transport reads it too — see [Realtime](./realtime.md#bring-your-own-transport) |
+| `idempotent` | no | safe to call twice with the same input (like `PUT`/`DELETE`); explicit `idempotent` wins for network-failure replay, otherwise `isReadOnlyOperation` decides (so `effect: 'write'`, `tool.annotations.readOnlyHint: false` and `destructiveHint: true` disable replay on `GET`/`HEAD`, while `effect: 'read'` and `readOnlyHint: true` enable it on `POST`) — see [Client](./client.md#calls-that-never-got-an-answer) and [MCP & agents](./mcp-and-agents.md#saying-which-tools-only-read--readonlyhint); a retrying transport reads it too — see [Realtime](./realtime.md#bring-your-own-transport) |
 | `meta` | no | opaque app metadata — read in hooks / on tool mounts, never in OpenAPI ([below](#endpoint-metadata-meta)) |
 | `rawResponse` | no | the handler returns the `Response` itself — a download, a file, an SSE stream. HTTP-only, never a tool, no `output`. See [Raw-response endpoints](./server.md#raw-response-endpoints) |
 | `rawBody` | no | retain original JSON text for a signed HTTP webhook. See [Signed JSON webhooks](./server.md#signed-json-webhooks) |
@@ -190,11 +190,50 @@ possible effective exposures rather than claiming an unfiltered default tuple.
 The same holds for an endpoint whose own type is broad, with or without a factory:
 a value annotated as `EndpointDef` or `FactoryScopedEndpoint<Scope>` carries
 `expose?: readonly Transport[]`, which may hold no HTTP, so it has no client method
-or URL. A helper that builds endpoints keeps their literal type with a const generic:
+or URL. To split a large contract across multiple files while keeping literal types,
+use `defineEndpoints` (or the factory's scoped `defineEndpoints`) in each fragment
+module and combine them with `composeEndpoints`:
 
 ```ts
-const endpoint = <const Endpoint extends FactoryScopedEndpoint<AppScope>>(value: Endpoint) => value
+// contracts/documents-query.ts
+import { defineEndpoints } from 'stitchkit/contract' // or appFactory.defineEndpoints
+
+export const documentQueryEndpoints = defineEndpoints({
+  search: { method: 'GET', path: '/search', desc: 'Search documents', output: SearchResult },
+})
+
+// contracts/documents.ts
+import { composeEndpoints } from 'stitchkit/contract'
+import { documentQueryEndpoints } from './documents-query'
+
+export const documents = defineContract(
+  { prefix: 'documents', scope: 'member' },
+  composeEndpoints(
+    defineEndpoints({ get: { method: 'GET', path: '/:id', desc: 'Read a document', output: Doc } }),
+    documentQueryEndpoints,
+  ),
+)
 ```
+
+`defineEndpoints` catches misspelled or unknown endpoint fields (and unknown scopes on a
+factory's `defineEndpoints`) right in the fragment file, and `composeEndpoints` refuses
+duplicate operation names both at compile time and at runtime instead of silently
+overwriting an earlier fragment.
+
+### IANA time zones (`IanaTimeZoneSchema` and `canonicalizeIanaTimeZone`)
+
+`stitchkit/contract` (and `stitchkit`) exports `DEFAULT_TIME_ZONE` (`'UTC'`),
+`IanaTimeZoneSchema`, `IanaTimeZone`, and `canonicalizeIanaTimeZone` so contracts and
+servers do not mix form validation with runtime `tzdata` existence checks:
+
+- Use `IanaTimeZoneSchema` in contract schemas and offline storage: it validates IANA
+  syntax (up to 64 characters, 1–3 slash-separated segments, rejecting bare UTC offsets
+  such as `'+08:00'`) without calling `Intl`, so clients with older `tzdata` never fail
+  reading stored or served records.
+- Call `canonicalizeIanaTimeZone(value)` on the server before storing or scheduling: it
+  checks `IanaTimeZoneSchema` first and then resolves canonical casing through `Intl`
+  (`'asia/kuala_lumpur'` → `'Asia/Kuala_Lumpur'`), returning `null` for unknown zones
+  such as `'Mars/Olympus'` or bare offsets.
 
 For a curated tool surface use `toolExposure: { default: ['HTTP'] }`, then name
 tool transports only on endpoints that intentionally join them. An empty default

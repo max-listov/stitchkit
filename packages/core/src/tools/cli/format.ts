@@ -12,8 +12,14 @@
  * still parsing a success.
  */
 
+import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import type { ErrorHintFn } from '../execute-hooks';
-import type { ToolFailure, ToolResult } from '../execute-result';
+import {
+  applyToolErrorMapping,
+  canonicalToolErrorCode,
+  type ToolFailure,
+  type ToolResult,
+} from '../execute-result';
 import { stringifyJsonSafe } from '../internal/json-projection';
 import { formatToolError } from '../mount';
 
@@ -70,13 +76,9 @@ export interface EmitOptions {
   toolName: string;
   errorHint?: ErrorHintFn;
   exitCodes?: ExitCodeMap;
+  errors?: ErrorCodeMapping;
 }
 
-/**
- * Write a result to the right stream and return the exit code. Success → JSON
- * on stdout (pretty by default, compact with `--json`), exit `0`. Failure → the
- * error JSON on stderr, exit per the code map (unknown code → `1`).
- */
 /**
  * The exit code a result earns, without writing anything.
  *
@@ -88,16 +90,28 @@ export interface EmitOptions {
  */
 export function cliExitCode(result: ToolResult, exitCodes?: ExitCodeMap): number {
   if (result.ok) return 0;
-  // Merged, not replaced: an application declaring one extra code must not
-  // silently lose the defaults for every other one — and `createCli` has always
-  // merged at its call sites, so an unmerged map here is the two paths
-  // disagreeing about the same failure.
-  const codes = { ...DEFAULT_EXIT_CODES, ...exitCodes };
-  // `hasOwn`, because a code is a free string that can arrive from a remote
-  // service. `constructor` or `toString` would otherwise read a function off
-  // the prototype and return it as the exit code — which `JSON.stringify` then
-  // drops from a stream answer, and `process.exit` receives instead of a number.
-  return Object.hasOwn(codes, result.code) ? (codes[result.code] ?? 1) : 1;
+  // Precedence: explicit override on wire code → explicit override on canonical
+  // framework code → framework default on wire code → framework default on
+  // canonical code → 1. Using `hasOwn` throughout ensures arbitrary remote codes
+  // (`constructor`, `toString`) can never read off `Object.prototype`.
+  const canonical = canonicalToolErrorCode(result);
+  if (exitCodes !== undefined && Object.hasOwn(exitCodes, result.code)) {
+    return exitCodes[result.code] ?? 1;
+  }
+  if (
+    exitCodes !== undefined &&
+    canonical !== result.code &&
+    Object.hasOwn(exitCodes, canonical)
+  ) {
+    return exitCodes[canonical] ?? 1;
+  }
+  if (Object.hasOwn(DEFAULT_EXIT_CODES, result.code)) {
+    return DEFAULT_EXIT_CODES[result.code] ?? 1;
+  }
+  if (canonical !== result.code && Object.hasOwn(DEFAULT_EXIT_CODES, canonical)) {
+    return DEFAULT_EXIT_CODES[canonical] ?? 1;
+  }
+  return 1;
 }
 
 export function emitResult(
@@ -113,10 +127,11 @@ export function emitResult(
     writers.stdout(`${text}\n`);
     return 0;
   }
-  const error = formatToolError(result, opts.toolName, opts.errorHint);
+  const mapped = applyToolErrorMapping(result, opts.errors);
+  const error = formatToolError(mapped, opts.toolName, opts.errorHint);
   const text = opts.json ? JSON.stringify(error) : JSON.stringify(error, null, 2);
   writers.stderr(`${text}\n`);
-  return cliExitCode(result, opts.exitCodes);
+  return cliExitCode(mapped, opts.exitCodes);
 }
 
 function presentationFailureHint(repeatable: boolean, printed: boolean): string {
@@ -145,6 +160,7 @@ export function emitPresentationFailure(
   // A success without a payload prints nothing either way.
   const printed = !opts.repeatable && result.data !== undefined;
   if (printed) emitResult(result, writers, opts);
+  const mappedCause = applyToolErrorMapping(failure, opts.errors);
   return emitResult(
     {
       ok: false,
@@ -155,12 +171,17 @@ export function emitPresentationFailure(
         command: opts.toolName,
         operationSucceeded: true,
         resultOnStdout: printed,
-        cause: formatToolError(failure),
+        cause: formatToolError(mappedCause),
       },
       hint: presentationFailureHint(opts.repeatable, printed),
     },
     writers,
     // A domain error hint may suggest retrying the operation; no operation failed here.
-    { json: opts.json, toolName: opts.toolName, exitCodes: opts.exitCodes },
+    {
+      json: opts.json,
+      toolName: opts.toolName,
+      exitCodes: opts.exitCodes,
+      errors: opts.errors,
+    },
   );
 }

@@ -29,6 +29,9 @@ export const UNIX_CLIENT_DELIVERY_STATES = [
 /** How far a failed request got before the Unix client transport failed. */
 export type UnixClientDeliveryState = (typeof UNIX_CLIENT_DELIVERY_STATES)[number];
 
+/** Cross-chunk brand for `UnixClientTransportError`, mirroring `AppError` and `ApiError`. */
+const UNIX_CLIENT_TRANSPORT_ERROR_BRAND = Symbol.for('stitchkit.UnixClientTransportError');
+
 export class UnixClientTransportError extends Error {
   public readonly socketPath?: string;
 
@@ -41,6 +44,22 @@ export class UnixClientTransportError extends Error {
     super(message, options);
     this.name = UNIX_CLIENT_TRANSPORT_ERROR_NAME;
     if (options?.socketPath !== undefined) this.socketPath = options.socketPath;
+    // Non-enumerable own brand — invisible to JSON / spread, survives bundler chunk splits.
+    Object.defineProperty(this, UNIX_CLIENT_TRANSPORT_ERROR_BRAND, { value: true });
+  }
+
+  /** Cross-chunk/realm predicate that rejects prototype-delegated fakes (`Object.create`). */
+  static is(error: unknown): error is UnixClientTransportError {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      Object.hasOwn(error, UNIX_CLIENT_TRANSPORT_ERROR_BRAND)
+    );
+  }
+
+  /** Brand-backed `instanceof` so separate bundle chunks recognize each other's instances. */
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return UnixClientTransportError.is(value);
   }
 }
 

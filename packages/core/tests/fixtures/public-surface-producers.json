@@ -52,6 +52,7 @@
   "stitchkit/live": {
     "EventsDeclaration": ["defineEvents"],
     "TypedWatchClient": ["createWatchClient"],
+    "WatchFanout": ["createWatchFanout"],
     "WatchTransport": ["watchTransport"]
   },
   "stitchkit/react": {
@@ -62,8 +63,8 @@
     "NavZone": ["useNavZone"]
   },
   "stitchkit/react/keyboard/testing": {
-    "KeyboardTestBed": ["createKeyboardTestBed"],
     "KeyLayerStack": ["createKeyLayerStack"],
+    "KeyboardTestBed": ["createKeyboardTestBed"],
     "NavZoneController": ["createNavZone"]
   },
   "stitchkit/tools": {
@@ -79,7 +80,6 @@
     "MountableTool": ["collectTools"],
     "NonPortableFormat": ["findNonPortableFormats"],
     "RuntimeAsyncOperation": ["defineAsyncOperation"],
-    "RuntimeToolDefinitionWithoutOutput": ["createRuntimeToolFactory", "defineRuntimeTool"],
     "RuntimeToolDefinitionWithOutput": [
       "createRuntimeToolFactory",
       "defineDownloadTool",
@@ -88,6 +88,7 @@
       "defineViewFileTool",
       "defineWaitTool"
     ],
+    "RuntimeToolDefinitionWithoutOutput": ["createRuntimeToolFactory", "defineRuntimeTool"],
     "RuntimeToolFactory": ["createRuntimeToolFactory"],
     "ToolCallHooks": ["createToolLogger"],
     "ToolCatalogEntry": ["describeToolCatalog"],
@@ -123,12 +124,12 @@
     "AppliedCliUpdate": ["applyCliUpdate"],
     "CliArgvRoute": ["routeCliArgv"],
     "CliCheckpoint": ["readCliCheckpoint"],
+    "CliCommandDefinitionWithOutput": ["defineCliCommand", "defineLocalKeyInitCommand"],
     "CliCommandDefinitionWithoutOutput": [
       "defineCliBatchCommand",
       "defineCliCommand",
       "defineCliStreamCommand"
     ],
-    "CliCommandDefinitionWithOutput": ["defineCliCommand"],
     "CliGlobalOptionsParse": ["extractCliGlobalOptions"],
     "CliInvocationResult": ["cliInvocationResult"],
     "CliInvocationScan": ["scanCliInvocation"],
@@ -176,6 +177,10 @@
     "JwtPayload": ["verifyJwt"],
     "KeyedServices": ["implementRegistry"],
     "LifecycleHooks": ["composeLifecycleHooks"],
+    "LocalConsentKeyIssuance": ["createLocalConsentKeyIssuance"],
+    "LocalControlGuard": ["createLocalControlGuard"],
+    "LocalControlJournal": ["createLocalControlJournal"],
+    "LocalHostClientsSetup": ["createLocalHostClients"],
     "LocalHostGuard": ["createLocalHostGuard"],
     "ManagedServerHandle": ["createServer"],
     "MultipartResult": ["parseMultipart"],
@@ -183,6 +188,7 @@
     "ProcessSignalsBinding": ["bindProcessSignals"],
     "RawRoute": ["ndjsonRoute", "openApiRoute", "sseRoute", "staticRoute", "streamingRoute"],
     "RealtimeServer": ["bindRealtimeServer"],
+    "ReportedClient": ["extractReportedClient"],
     "RequestIngress": ["defineRequestIngress"],
     "ScopedAuthHook": ["composeAuthHooks", "createAuthHook"],
     "ServiceDef": ["implement", "implementRegistry", "withContractIdentity"],
@@ -265,13 +271,13 @@
     "AgentCodingToolDefinition": ["createAgentCodingTools"]
   },
   "stitchkit/agent-runtime/browser": {
-    "AgentController": ["createAgentController"],
     "AgentControlView": [
       "createAgentControlView",
       "reduceAgentControlDelivery",
       "reduceAgentControlEvent",
       "reduceAgentControlSnapshot"
     ],
+    "AgentController": ["createAgentController"],
     "AgentRuntimeCursorAdvance": ["advanceAgentRuntimeEventCursor"]
   },
   "stitchkit/agent-runtime/realtime": {
@@ -377,7 +383,9 @@
   "stitchkit/testing": {
     "ManualClock": ["createManualClock"],
     "SurfaceProbe": ["defineRealtimeProbe"],
-    "SurfaceProbeDriver": ["createRealtimeProbeDriver"]
+    "SurfaceProbeDriver": ["createRealtimeProbeDriver"],
+    "ToolSurfaceCheckReport": ["assertToolSurface", "checkToolSurface"],
+    "ToolSurfaceRatchetSnapshot": ["computeToolSurfaceRatchet"]
   },
   "stitchkit/process": {
     "NativeCommandStream": ["streamNativeCommand"],
@@ -411,8 +419,8 @@
     "LaunchdHostAdapter": ["createDefaultLaunchdHostAdapter"],
     "LaunchdJobInspection": ["inspectLaunchdJob", "parseLaunchctlPrint"],
     "LaunchdReloadResult": ["reloadLaunchdJob"],
-    "ProcessIdentityAdapter": ["createDefaultProcessIdentityAdapter"],
     "ProcNetUnixSocket": ["parseProcNetUnixListeningSockets"],
+    "ProcessIdentityAdapter": ["createDefaultProcessIdentityAdapter"],
     "RollbackArtifactResult": ["rollbackVersionedArtifact"],
     "SupervisedProcessVerification": ["verifySupervisedProcess"],
     "SystemdApplyResult": ["installAndStartSystemdUnit", "reloadSystemdUnit"],
@@ -523,20 +531,26 @@
   "stitchkit/sync/postgres": {
     "SyncServerStore": ["createSyncServerStore", "memorySyncStore", "postgresSyncStore"]
   },
+  "stitchkit/postgres": {
+    "PostgresConnectionConfig": ["postgresConnectionConfig"],
+    "RollbackTransactionResult": ["runRollbackTransaction"]
+  },
   "stitchkit/google": {
     "GoogleOidcClient": ["createGoogleOidcClient"]
-  },
-  "stitchkit/postgres": {
-    "PostgresConnectionConfig": ["postgresConnectionConfig"]
   },
   "stitchkit/node": {
     "FetchHandler": ["createHandler"],
     "KeyedServices": ["implementRegistry"],
+    "LocalConsentKeyIssuance": ["createLocalConsentKeyIssuance"],
+    "LocalControlGuard": ["createLocalControlGuard"],
+    "LocalControlJournal": ["createLocalControlJournal"],
+    "LocalHostClientsSetup": ["createLocalHostClients"],
     "LocalHostGuard": ["createLocalHostGuard"],
     "ManagedServerHandle": ["serveNode"],
     "NodeServerHandle": ["serveNode"],
     "ProcessSignalsBinding": ["bindProcessSignals"],
     "RealtimeServer": ["bindRealtimeServer"],
+    "ReportedClient": ["extractReportedClient"],
     "RequestIngress": ["defineRequestIngress"],
     "ServiceDef": ["implement", "implementRegistry"],
     "UnixClientTransport": ["createUnixClientTransport"]

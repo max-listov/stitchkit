@@ -1,4 +1,5 @@
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { assertErrorCodeMapping } from '../../contract/error-mapping';
 import { resolveToolAccess } from '../access';
 import type { McpLegacyPolicy } from './handler';
 import { buildMcpServer, type McpServerBuildConfig } from './mount';
@@ -36,6 +37,7 @@ export async function createStdioMcpServer<TAuth>(
   config: StdioMcpServerConfig<TAuth>,
 ): Promise<McpStdioHandle> {
   resolveToolAccess('createStdioMcpServer', config);
+  assertErrorCodeMapping('createStdioMcpServer', config.errors);
   const auth = await config.auth;
   return serveStdio(() => buildMcpServer(config, auth), {
     legacy: config.legacy ?? 'serve',

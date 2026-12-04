@@ -223,7 +223,21 @@ function validateHubLimits<TIdentity>(config: DeviceRelayHubConfig<TIdentity>) {
   };
 }
 
-/** Create a backend User Device Relay hub over existing StitchKit realtime connections. */
+function projectDeviceFreshness(
+  record: DeviceRelayState,
+  currentNow: number,
+): DeviceRelayState {
+  if (record.status === 'online' && currentNow >= record.leaseExpiresAt) {
+    return {
+      ...record,
+      status: 'offline',
+      offlineReason: 'lease-expired',
+    };
+  }
+  return record;
+}
+
+/** Create a server-side device-relay hub bridging outbound device agents with HTTP/stream callers. */
 export function createDeviceRelayHub<TIdentity = unknown>(
   config: DeviceRelayHubConfig<TIdentity>,
 ): DeviceRelayHub<TIdentity> {
@@ -345,14 +359,14 @@ export function createDeviceRelayHub<TIdentity = unknown>(
     },
     attachConnection: (connection) => attachDeviceConnection(runtime, connection),
     async getDevice(accountId, deviceId) {
-      await sweepExpiredLeases();
       const record = await broker.lookupDevice(deviceId);
       if (!record || record.accountId !== accountId) return undefined;
-      return record;
+      return projectDeviceFreshness(record, now());
     },
     async listDevices(accountId) {
-      await sweepExpiredLeases();
-      return broker.listDevicesByAccount(accountId);
+      const records = await broker.listDevicesByAccount(accountId);
+      const currentNow = now();
+      return records.map((record) => projectDeviceFreshness(record, currentNow));
     },
     createRelayFetch: (options) => buildRelayFetch(dispatch, options),
     openRelayStream: (options) => openRelayStreamOnHub(dispatch, options),

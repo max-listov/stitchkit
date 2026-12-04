@@ -110,12 +110,13 @@ one learned. Ranks: 1 the gateway's transport view, 2 the response's reported
 usage, 3 a reconciler's answer.
 
 `createSpooledSpendStore({ store, path })` puts every attempt and receipt on disk
-before the database is offered it. With the database down, calls go on and
-`recover()` at the next start delivers what was spooled, in order — an attempt
-always before its receipts, in the live path too: a receipt whose attempt the
-database has not taken waits on disk with it. Delivery of what was spooled happens
-at `recover()`, not in the background. Only a record that could be neither spooled
-nor stored refuses the call.
+before the database is offered it. With the database down, calls go on; when the
+database accepts a later write in the same process, a single-flight background pass
+redelivers pending records in group order (an attempt always before its receipts,
+in the live path too: a receipt whose attempt the database has not taken waits on
+disk with it). Call `await store.flush()` to explicitly redeliver in-process alongside
+live writes, and `await store.recover()` once at startup for what a previous process
+left on disk. Only a record that could be neither spooled nor stored refuses the call.
 
 ## Afterwards
 

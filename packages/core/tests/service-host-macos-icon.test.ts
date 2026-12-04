@@ -108,11 +108,13 @@ describe('service-host/macos Apple squircle icon generation', () => {
     try {
       const outputPath = join(dir, 'AppIcon.icns');
       const sipsCalls: Array<readonly string[]> = [];
+      const observedTimeouts: Array<number | undefined> = [];
       let iconutilCalled = false;
       let rasterizedSvg = '';
 
       const runner: MacosCommandRunner = {
-        async runCommand(exe, args) {
+        async runCommand(exe, args, opts) {
+          observedTimeouts.push(opts?.timeoutMs);
           if (exe === SIPS_PATH) {
             sipsCalls.push(args);
             const outIdx = args.indexOf('--out');
@@ -138,6 +140,7 @@ describe('service-host/macos Apple squircle icon generation', () => {
           backgroundColor: '#111827',
         },
         outputPath,
+        timeoutMs: 9_876,
         runner,
         async rasterizeSvg(svg, sizePx, outPngPath) {
           expect(sizePx).toBe(1024);
@@ -148,6 +151,7 @@ describe('service-host/macos Apple squircle icon generation', () => {
 
       expect(rasterizedSvg).toContain('clipPath id="apple-squircle"');
       expect(sipsCalls).toHaveLength(10);
+      expect(observedTimeouts.every((t) => t === 9_876)).toBe(true);
       expect(iconutilCalled).toBe(true);
       expect(result.byteLength).toBe(16);
       expect(Array.from(await readFile(outputPath))).toEqual(

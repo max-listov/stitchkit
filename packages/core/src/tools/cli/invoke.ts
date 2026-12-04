@@ -31,6 +31,7 @@
  * leaking into a caller's stream of answers.
  */
 import type { ZodObject, z } from 'zod';
+import { assertErrorCodeMapping, type ErrorCodeMapping } from '../../contract/error-mapping';
 import type { ServiceDef, StitchLogger } from '../../server/types';
 import {
   inspectOnlyError,
@@ -63,7 +64,12 @@ import {
   cliPassthroughField,
   cliResultPolicy,
 } from './policy';
-import { assertCliAuthConfig, createCliToolRunner, resolveCliIdentity } from './runner';
+import {
+  assertCliAuthConfig,
+  createCliToolRunner,
+  registerCliInvokerErrors,
+  resolveCliIdentity,
+} from './runner';
 import { type CliStreamOperation, collectCliStreams } from './stream-surface';
 import { unknownCliCommand } from './unavailable';
 
@@ -138,6 +144,8 @@ interface CliInvokerBaseConfig<
   coerceJsonArgs?: boolean;
   /** Global error hint appended to every failed command's error. */
   errorHint?: ErrorHintFn;
+  /** Shared error-code vocabulary or map applied to every failed CLI command. */
+  errors?: ErrorCodeMapping;
   /** Override exit codes per `ToolResult.code`, merged over the defaults. */
   exitCodes?: ExitCodeMap;
 }
@@ -240,7 +248,7 @@ export interface CliInvoker {
 export function cliInvocationResult(
   result: ToolResult,
   toolName: string,
-  config: { errorHint?: ErrorHintFn; exitCodes?: ExitCodeMap },
+  config: { errorHint?: ErrorHintFn; exitCodes?: ExitCodeMap; errors?: ErrorCodeMapping },
 ): CliInvocationResult {
   return shapeCliInvocationResult(result, toolName, config);
 }
@@ -264,6 +272,7 @@ export async function createCliInvoker<
   globals?: Record<string, unknown>,
 ): Promise<CliInvoker> {
   const lifecycle = resolveOptionalCliToolAccess('createCliInvoker', config);
+  assertErrorCodeMapping('createCliInvoker', config.errors);
   assertNoLegacyCliPolicyKeys(config);
   assertCliAuthConfig(config);
   const typedGlobals = parseCliGlobalValues(config.globalOptions, globals);
@@ -304,7 +313,7 @@ export async function createCliInvoker<
   const runTool = isInspectOnlyLifecycle(lifecycle)
     ? undefined
     : createCliToolRunner(config, lifecycle, auth, typedGlobals);
-  return {
+  const invoker: CliInvoker = {
     commands: [
       ...[...natives].map(([name, definition]) => ({
         name,
@@ -332,6 +341,7 @@ export async function createCliInvoker<
             mode: 'in-process',
             errorHint: config.errorHint,
             exitCodes: config.exitCodes,
+            errors: config.errors,
           },
         );
       }
@@ -364,6 +374,8 @@ export async function createCliInvoker<
       );
     },
   };
+  registerCliInvokerErrors(invoker, config.errors);
+  return invoker;
 }
 
 /**

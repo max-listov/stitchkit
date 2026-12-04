@@ -55,9 +55,9 @@ export {
 } from '../server/device-presence';
 export {
   createErrorHook,
+  type ErrorCodeMapping,
   type ErrorHookBase,
   type ErrorHookConfig,
-  type ErrorHookMapping,
   type ResolvedError,
 } from '../server/error-hook';
 export {
@@ -101,11 +101,48 @@ export {
 } from '../server/implement-registry';
 export { composeLifecycleHooks } from '../server/lifecycle';
 export {
+  createLocalConsentKeyIssuance,
+  type LocalConsentAuthorization,
+  type LocalConsentDecision,
+  type LocalConsentKeyConfig,
+  type LocalConsentKeyIssuance,
+  type LocalConsentKeyRequest,
+  LocalConsentKeyRequestSchema,
+  type LocalConsentQuestion,
+} from '../server/local-consent-key';
+export {
+  createLocalControlGuard,
+  type LocalControlGuard,
+  type LocalControlGuardConfig,
+} from '../server/local-control';
+export {
+  createLocalControlJournal,
+  type LocalControlJournal,
+  type LocalControlJournalConfig,
+  type LocalControlJournalEntry,
+  LocalControlJournalEntrySchema,
+} from '../server/local-control-journal';
+export {
+  extractReportedClient,
+  type ReportedClient,
+  type ReportedClientField,
+  type ReportedClientOptions,
+} from '../server/local-control-reporter';
+export {
   createLocalHostGuard,
   type LocalHostGuard,
   type LocalHostGuardConfig,
   type LocalHostRefusal,
 } from '../server/local-host';
+export {
+  createLocalHostClients,
+  DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER,
+  type HostClient,
+  type LocalHostClientData,
+  type LocalHostClients,
+  type LocalHostClientsConfig,
+  type LocalHostClientsSetup,
+} from '../server/local-host-clients';
 export type { LogFormat } from '../server/logger';
 export {
   type AuthHook,
