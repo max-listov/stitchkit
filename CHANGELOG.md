@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.136.8] - 2026-12-04
+
 ### Added
 
 - `stitchkit/postgres` — add peer-free `postgresConnectionConfig` (plus types `PostgresConnectionConfig` and `PostgresConnectionOptions`) to surgically remove `?options=` (including empty, bare, repeated, and percent-encoded `%6fptions`) from PostgreSQL connection strings (`postgres://`, `postgresql://`, `@/` and `///` empty-host Unix socket URLs, `socket:`, and raw `/path` socket strings) without rewriting unrelated query parameters or credentials, validate raw option fragments against PostgreSQL `pg_split_opts` boundaries (refusing control characters, odd trailing backslashes, standalone `--`, and trailing `-c`), and append validated `parameters`, `searchPath` (string or array), and `timeZone` (default `'UTC'`; `null` omits) last so `pg` cannot overwrite enforced session flags while preserving extra `pg.PoolConfig` fields and redacting credentials on invalid URLs.
