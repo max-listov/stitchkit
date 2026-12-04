@@ -61,6 +61,19 @@ the first scaffolder release with a migration channel of its own.
 
 ---
 
+## Unreleased migration: serialized-pg-adapter
+
+**With stitchkit 0.136.8.** Recommended for application-template projects adopting `stitchkit@^0.136.8` to serialize interactive Prisma 7 transactions on one `pg.Client` and keep `TimeZone=UTC` safe against `?options=` in `DATABASE_URL`.
+
+1. Update the root `package.json` catalog to `"stitchkit": "^0.136.8"` and run `bun install`.
+2. In `packages/backend/src/lib/db.ts`, import `postgresConnectionConfig` and `withSerializedPrismaTransactions` from `stitchkit/postgres` and wrap the adapter:
+   ```ts
+   const adapter = withSerializedPrismaTransactions(
+     new PrismaPg(postgresConnectionConfig(env.DATABASE_URL)),
+   );
+   ```
+3. Verify with `bun run check` and `bun run test`.
+
 ## Released migration: 0.9.0
 
 ### native-agent-runtime
