@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-04
+
 ### Changed
 
 - The starter catalog moves to `stitchkit@^0.136.8` and its lockfile resolves the published 0.136.8; `packages/backend/src/lib/db.ts` now wraps `PrismaPg` with `withSerializedPrismaTransactions(new PrismaPg(postgresConnectionConfig(env.DATABASE_URL)))` from `stitchkit/postgres` so interactive Prisma 7 transactions serialize statements on one `pg.Client` and enforce `TimeZone=UTC` safely even when `DATABASE_URL` carries `?options=`. Existing projects may adopt the same edit ([`UPGRADING.md`](./UPGRADING.md#serialized-pg-adapter)).

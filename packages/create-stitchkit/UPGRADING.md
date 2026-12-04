@@ -61,7 +61,9 @@ the first scaffolder release with a migration channel of its own.
 
 ---
 
-## Unreleased migration: serialized-pg-adapter
+## Released migration: 0.9.4
+
+### serialized-pg-adapter
 
 **With stitchkit 0.136.8.** Recommended for application-template projects adopting `stitchkit@^0.136.8` to serialize interactive Prisma 7 transactions on one `pg.Client` and keep `TimeZone=UTC` safe against `?options=` in `DATABASE_URL`.
 

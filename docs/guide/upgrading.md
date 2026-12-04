@@ -1,6 +1,6 @@
 # Upgrading stitchkit
 
-## Unreleased migration: unified-read-rule-and-error-vocabulary
+## Released migration: 0.137.0
 
 ### contradictory-read-annotations
 

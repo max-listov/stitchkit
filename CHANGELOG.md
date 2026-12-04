@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.137.0] - 2026-12-04
+
 ### ⚠️ Breaking changes
 
 **Who must act:** projects that keep an exhaustive `Record<StitchErrorCode, …>` map, import the `ErrorHookMapping` type directly, or declare an endpoint/runtime tool combining a contradicting `effect` with `tool.annotations.readOnlyHint` / `destructiveHint` ([migration guide](./docs/guide/upgrading.md)).
