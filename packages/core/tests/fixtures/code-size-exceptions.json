@@ -19,10 +19,6 @@
       "maxLines": 510,
       "reason": "A consumer fixture that exercises streaming subscriptions end to end; ten lines over the limit."
     },
-    "packages/core/scripts/consumer-lane/run.mjs": {
-      "maxLines": 799,
-      "reason": "The consumer-lane runner: pack, install, type-check and execute every fixture; it should split into pack, install and run steps."
-    },
     "packages/core/scripts/node-smoke.mjs": {
       "maxLines": 795,
       "reason": "The Node smoke lane: one script that loads every built entrypoint under Node; it should split by entrypoint family."

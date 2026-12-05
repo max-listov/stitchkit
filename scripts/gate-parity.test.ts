@@ -377,7 +377,9 @@ describe('CI evidence parity', () => {
 
   test('Linux UID refusal has an explicit privileged installed-package proof', () => {
     const { jobs } = WorkflowSchema.parse(Bun.YAML.parse(CI));
-    const proof = jobs.portable?.steps.find((step) => step.run?.includes('--native-uid-only'));
+    const proof = jobs['portable-lanes']?.steps.find((step) =>
+      step.run?.includes('--native-uid-only'),
+    );
     expect(proof?.run).toContain('sudo env');
     expect(proof?.if).toBeUndefined();
     expect(proof?.['continue-on-error']).toBeUndefined();

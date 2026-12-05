@@ -59,6 +59,7 @@ export async function createToolSurfaceConfig(): Promise<ToolSurfaceCheckConfig>
     },
     noRefs: true,
     outputJsonSchema: true,
+    operationEffects: true,
     deadReferences: {
       includeDescriptions: true,
     },

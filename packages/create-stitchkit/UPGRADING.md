@@ -61,6 +61,15 @@ the first scaffolder release with a migration channel of its own.
 
 ---
 
+## Unreleased migration: operation-effects-gate
+
+**With stitchkit 0.138.0.** Recommended for application-template projects adopting `stitchkit@^0.138.0` to enforce explicit `effect: 'read' | 'write'` annotations on every non-`GET`/`HEAD` contract operation through `assertToolSurface`.
+
+1. Update the root `package.json` catalog to `"stitchkit": "^0.138.0"` and run `bun install`.
+2. Add explicit `effect: 'read'` or `effect: 'write'` on every `POST`, `PUT`, `PATCH`, and `DELETE` operation in `packages/shared/src/contracts/`.
+3. Enable `operationEffects: true` in `packages/backend/src/tool-surface.ts`.
+4. Verify with `bun run check`, `bun run lint`, and `bun run test`.
+
 ## Released migration: 0.9.5
 
 ### tool-surface-gates

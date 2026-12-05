@@ -81,9 +81,12 @@ describe('target-aware CI graph', () => {
     expect(repository.indexOf('bun --filter stitchkit build')).toBeGreaterThan(
       repository.indexOf('bun run check:scripts'),
     );
+    expect(repository.indexOf('bun --filter stitchkit check')).toBeGreaterThan(
+      repository.indexOf('bun --filter stitchkit build'),
+    );
     expect(
       repository.indexOf("bun scripts/test-suites.ts scripts 'scripts orphans'"),
-    ).toBeGreaterThan(repository.indexOf('bun --filter stitchkit build'));
+    ).toBeGreaterThan(repository.indexOf('bun --filter stitchkit check'));
   });
 
   test('generated starter matrices replace source-template duplication while Agent stays explicit', () => {
@@ -106,8 +109,7 @@ describe('target-aware CI graph', () => {
     expect(darwin).toContain('macos-15');
     expect(darwin).toContain('macos-15-intel');
     expect(darwin).toContain('bun run contained-files-packed-lane');
-    expect(darwin).toContain('for attempt in 1 2 3; do');
-    expect(darwin).toContain('consumer-lane --native-owners-only');
+    expect(darwin).toContain('consumer-lane --native-owners-only --repeat=3');
     expect(darwin).not.toContain('bun run consumer-lane');
   });
 

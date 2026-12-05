@@ -5,6 +5,7 @@ import {
   DEFAULT_NPM_INSTALL_BACKOFF_MS,
   isTransientNpmInstallError,
   runBunInstall,
+  runBunInstallAsync,
   sleepSync,
 } from '../scripts/consumer-lane/install.mjs';
 
@@ -147,10 +148,97 @@ describe('consumer-lane bun install transient retry', () => {
       'self-contained-socket-client.mjs',
     ]) {
       const source = readFileSync(join(laneDir, file), 'utf8');
-      expect(source).toContain('runBunInstall(');
+      expect(source).toMatch(/\brunBunInstall(?:Async)?\(/);
       expect(source).not.toMatch(
-        /\b(?:run|execFileSync)\(\s*['"]bun['"],\s*\[\s*['"]install['"]/,
+        /\b(?:run|runAsync|execFileSync|execFile)\(\s*['"]bun['"],\s*\[\s*['"]install['"]/,
       );
+    }
+  });
+
+  test('runBunInstallAsync retries transient failures with async backoff and succeeds', async () => {
+    const delays: number[] = [];
+    const notices: Array<{ attempt: number; maxAttempts: number; delayMs: number }> = [];
+    let calls = 0;
+
+    const output = await runBunInstallAsync('/tmp/fixture-full', ['install', '--no-save'], {
+      delaysMs: [50, 125],
+      sleep: async (ms: number) => {
+        delays.push(ms);
+      },
+      onRetry: (info) => {
+        notices.push({
+          attempt: info.attempt,
+          maxAttempts: info.maxAttempts,
+          delayMs: info.delayMs,
+        });
+      },
+      exec: async () => {
+        calls += 1;
+        if (calls < 3) {
+          throw makeInstallFailure(
+            'error: GET https://registry.npmjs.org/ai/-/ai-7.0.184.tgz - 503',
+          );
+        }
+        return 'Installed 42 packages';
+      },
+    });
+
+    expect(output).toBe('Installed 42 packages');
+    expect(calls).toBe(3);
+    expect(delays).toEqual([50, 125]);
+    expect(notices).toEqual([
+      { attempt: 1, maxAttempts: 3, delayMs: 50 },
+      { attempt: 2, maxAttempts: 3, delayMs: 125 },
+    ]);
+  });
+
+  test('runBunInstallAsync fails immediately on fatal errors without retrying', async () => {
+    let calls = 0;
+    const slept: number[] = [];
+    const fatal = makeInstallFailure('error: VersionNotFound: ai@99.0.0');
+
+    await expect(
+      runBunInstallAsync('/tmp/fixture-bad', ['install', '--no-save'], {
+        delaysMs: [50, 100],
+        sleep: async (ms: number) => {
+          slept.push(ms);
+        },
+        onRetry: () => undefined,
+        exec: async () => {
+          calls += 1;
+          throw fatal;
+        },
+      }),
+    ).rejects.toBe(fatal);
+
+    expect(calls).toBe(1);
+    expect(slept).toEqual([]);
+  });
+
+  test('runBunInstallAsync default sleep is non-blocking on the event loop', async () => {
+    let calls = 0;
+    let interleavedTimerFired = false;
+    const timer = setTimeout(() => {
+      interleavedTimerFired = true;
+    }, 5);
+
+    try {
+      const output = await runBunInstallAsync('/tmp/fixture-async', ['install', '--no-save'], {
+        delaysMs: [40],
+        onRetry: () => undefined,
+        exec: async () => {
+          calls += 1;
+          if (calls === 1) {
+            throw makeInstallFailure('error: GET https://registry.npmjs.org/zod - 502');
+          }
+          return 'ok';
+        },
+      });
+      expect(output).toBe('ok');
+      expect(calls).toBe(2);
+      expect(interleavedTimerFired).toBe(true);
+    } finally {
+      clearTimeout(timer);
     }
   });
 });

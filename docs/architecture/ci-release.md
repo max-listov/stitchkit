@@ -4,7 +4,7 @@ description: Package-aware evidence lanes, one-SHA release trains and immutable 
 type: architecture
 status: active
 created: 2026-08-14
-updated: 2026-11-25 06:35 +08:00
+updated: 2026-12-05 12:33 +04:00
 ---
 
 # CI and exact-SHA release pipeline
@@ -65,9 +65,9 @@ Darwin proof waiting for the native leaf it proves:
 
 | Job | Runs when | Guarantee |
 | --- | --- | --- |
-| `repository` | always | workflow/release contracts, formatting and script types/tests |
-| `portable` | core/shared change | four shards of the core suite, each with core types and build |
-| `portable-lanes` | core/shared change | PostgreSQL stores, Next SSR and Node smokes, packed consumer lane |
+| `repository` | always | workflow/release contracts, formatting, core build/types, and script types/tests |
+| `portable` | core/shared change | four shards of the core suite |
+| `portable-lanes` | core/shared change | PostgreSQL stores, Next SSR and Node smokes, packed consumer lane, and privileged Linux UID refusal |
 | `tui` | TUI target/change | terminal package types/tests/build and packed host |
 | `starter-package` | starter compatibility is selected | scaffolder and authored template types |
 | `darwin-native` | core target/change | builds the arm64/x64 native leaf once on its own architecture and uploads it |
@@ -109,13 +109,16 @@ packed command lifecycle), which failed beside other proofs on a loaded macOS ru
 proof only waits — the 61 s control that a command without `timeoutMs` has no hidden deadline — so it
 starts with the lane and runs beside everything.
 
-Every Linux evidence job restores Bun's package cache (`~/.bun/install/cache`, keyed by the hash of
+Every Linux job (`plan`, `repository`, `portable`, `portable-lanes`, `tui`, `starter-package`,
+`universal-native-build`, `supervised`, `starter`, `artifacts`, and `result`) plus
+`darwin-contained-files` restores Bun's package cache (`~/.bun/install/cache`, keyed by the hash of
 `bun.lock`) before `bun install --frozen-lockfile`, so an install reads the registry only for what
-the lockfile changed; a hanging registry had held one install for eight minutes. On macOS the
-restore itself took 19–30 s against an ordinary 11–18 s install, so the macOS jobs install directly,
-and `darwin-native` installs nothing: it compiles one C file against the runner's Node headers.
-`artifacts` and `result` install without the cache, so the job that packs the published bytes
-fetches its dependencies exactly as before.
+the lockfile changed; a hanging registry had held one install for eight minutes.
+`universal-native-run` still installs directly without a cache restore, and `darwin-native`
+installs nothing: it compiles one C file against the runner's Node headers. Core typechecking runs
+once in `repository` after `bun --filter stitchkit build` instead of repeating across every
+`portable` shard, and the privileged Linux `--native-uid-only` proof runs at the end of
+`portable-lanes` where `packages/core/dist` is already built.
 
 ## Local gate
 

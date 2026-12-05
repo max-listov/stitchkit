@@ -1,63 +1,118 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { NativeAssetManifestSchema } from '../packages/core/src/files/native-packaging-layout';
-import { packageDirectory, readReleaseTrain } from './release-train';
+import { packageDirectory, type ReleaseTrain, readReleaseTrain } from './release-train';
 
-const root = join(import.meta.dir, '..');
-const destination = join(root, 'release-artifacts');
+export interface PackReleaseTrainDependencies {
+  readonly root: string;
+  readonly destination?: string;
+  readonly train?: ReleaseTrain;
+  readonly run?: (command: readonly string[], cwd: string) => Promise<void>;
+  readonly exists?: (path: string) => Promise<boolean>;
+  readonly readJson?: (path: string) => Promise<unknown>;
+  readonly resetDestination?: (destination: string) => Promise<void>;
+}
 
-async function run(command: string[], cwd: string = root): Promise<void> {
-  const child = Bun.spawn(command, { cwd, stdout: 'inherit', stderr: 'inherit' });
+async function defaultRun(command: readonly string[], cwd: string): Promise<void> {
+  const child = Bun.spawn([...command], { cwd, stdout: 'inherit', stderr: 'inherit' });
   if ((await child.exited) !== 0) throw new Error(`${command.join(' ')} failed`);
 }
 
-async function versionAt(directory: string): Promise<string> {
-  const manifest: unknown = JSON.parse(
-    await readFile(join(root, directory, 'package.json'), 'utf8'),
-  );
-  if (typeof manifest !== 'object' || manifest === null)
+async function defaultReadJson(path: string): Promise<unknown> {
+  return JSON.parse(await readFile(path, 'utf8'));
+}
+
+async function defaultResetDestination(destination: string): Promise<void> {
+  await rm(destination, { recursive: true, force: true });
+  await mkdir(destination, { recursive: true });
+}
+
+async function versionAt(
+  root: string,
+  directory: string,
+  readJson: (path: string) => Promise<unknown>,
+): Promise<string> {
+  const manifest = await readJson(join(root, directory, 'package.json'));
+  if (typeof manifest !== 'object' || manifest === null) {
     throw new Error(`${directory} manifest is invalid`);
+  }
   const version = Reflect.get(manifest, 'version');
   if (typeof version !== 'string') throw new Error(`${directory} manifest has no version`);
   return version;
 }
 
-const train = await readReleaseTrain(root);
-await rm(destination, { recursive: true, force: true });
-await mkdir(destination, { recursive: true });
+/**
+ * Validate every selected package manifest and Darwin addon upfront, pack `core` first
+ * when selected (so its prepack build satisfies `tui` without rebuilding core twice),
+ * and build/pack remaining targets in parallel.
+ */
+export async function packReleaseTrain(options: PackReleaseTrainDependencies): Promise<void> {
+  const { root } = options;
+  const destination = options.destination ?? join(root, 'release-artifacts');
+  const run = options.run ?? defaultRun;
+  const exists = options.exists ?? ((path: string) => Bun.file(path).exists());
+  const readJson = options.readJson ?? defaultReadJson;
+  const resetDestination = options.resetDestination ?? defaultResetDestination;
+  const train = options.train ?? (await readReleaseTrain(root));
 
-for (const release of train.releases) {
-  const directory = packageDirectory(release.target);
-  const version = await versionAt(directory);
-  if (version !== release.version) {
-    throw new Error(
-      `release train selects ${release.target}@${release.version}, package is ${version}`,
-    );
-  }
-  if (release.target === 'core') {
-    for (const architecture of ['arm64', 'x64']) {
-      if (
-        !(await Bun.file(
-          join(root, 'packages/core/native', `darwin-${architecture}.node`),
-        ).exists())
-      ) {
-        throw new Error(`core release is missing validated Darwin ${architecture} binary`);
+  for (const release of train.releases) {
+    const directory = packageDirectory(release.target);
+    const version = await versionAt(root, directory, readJson);
+    if (version !== release.version) {
+      throw new Error(
+        `release train selects ${release.target}@${release.version}, package is ${version}`,
+      );
+    }
+    if (release.target === 'core') {
+      for (const architecture of ['arm64', 'x64']) {
+        if (
+          !(await exists(join(root, 'packages/core/native', `darwin-${architecture}.node`)))
+        ) {
+          throw new Error(`core release is missing validated Darwin ${architecture} binary`);
+        }
       }
     }
-    // Core prepack owns build and checks; an explicit build here would repeat it.
-  } else if (release.target === 'tui') {
-    await run(['bun', '--filter', 'stitchkit', 'build']);
-    await run(['bun', '--filter', 'stitchkit-tui', 'build']);
-  } else {
-    await run(['bun', '--filter', 'create-stitchkit', 'build']);
   }
-  await run(['bun', 'pm', 'pack', '--destination', destination], join(root, directory));
-  if (release.target === 'core') {
+
+  await resetDestination(destination);
+
+  let coreBuilt = false;
+  const coreRelease = train.releases.find((release) => release.target === 'core');
+  if (coreRelease !== undefined) {
+    // Core prepack owns build and checks; an explicit build here would repeat it.
+    await run(
+      ['bun', 'pm', 'pack', '--destination', destination],
+      join(root, packageDirectory('core')),
+    );
     // Prepack wrote the manifest; a core release publishes the digest of every Darwin addon.
     const published = NativeAssetManifestSchema.parse(
-      JSON.parse(await readFile(join(root, 'packages/core/native-assets.json'), 'utf8')),
+      await readJson(join(root, 'packages/core/native-assets.json')),
     );
-    if (!published.assets.arm64 || !published.assets.x64)
+    if (!published.assets.arm64 || !published.assets.x64) {
       throw new Error('core release manifest lacks a Darwin addon digest');
+    }
+    coreBuilt = true;
   }
+
+  const remaining = train.releases.filter((release) => release.target !== 'core');
+  const settled = await Promise.allSettled(
+    remaining.map(async (release) => {
+      const directory = packageDirectory(release.target);
+      if (release.target === 'tui') {
+        if (!coreBuilt) {
+          await run(['bun', '--filter', 'stitchkit', 'build'], root);
+        }
+        await run(['bun', '--filter', 'stitchkit-tui', 'build'], root);
+      } else {
+        await run(['bun', '--filter', 'create-stitchkit', 'build'], root);
+      }
+      await run(['bun', 'pm', 'pack', '--destination', destination], join(root, directory));
+    }),
+  );
+  const firstRejection = settled.find((result) => result.status === 'rejected');
+  if (firstRejection !== undefined) throw firstRejection.reason;
+}
+
+if (import.meta.main) {
+  await packReleaseTrain({ root: join(import.meta.dir, '..') });
 }

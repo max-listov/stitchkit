@@ -17,6 +17,14 @@ export interface RunBunInstallOptions {
   readonly onRetry?: (info: RunBunInstallRetryInfo) => void;
 }
 
+export interface RunBunInstallAsyncOptions {
+  readonly delaysMs?: readonly number[];
+  readonly timeoutMs?: number;
+  readonly exec?: (cwd: string, args: readonly string[]) => Promise<string>;
+  readonly sleep?: (delayMs: number) => Promise<void>;
+  readonly onRetry?: (info: RunBunInstallRetryInfo) => void;
+}
+
 export declare function isTransientNpmInstallError(output: unknown): boolean;
 export declare function sleepSync(delayMs: number): void;
 export declare function runBunInstall(
@@ -24,3 +32,8 @@ export declare function runBunInstall(
   args?: readonly string[],
   options?: RunBunInstallOptions,
 ): string;
+export declare function runBunInstallAsync(
+  cwd: string,
+  args?: readonly string[],
+  options?: RunBunInstallAsyncOptions,
+): Promise<string>;

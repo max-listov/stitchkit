@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 
 /** Bounded retry backoff schedule (ms) for transient npm registry install failures. */
 export const DEFAULT_NPM_INSTALL_BACKOFF_MS = Object.freeze([2_000, 5_000, 10_000]);
@@ -60,22 +60,40 @@ function firstDiagnosticLine(text) {
   );
 }
 
+function validateDelaysMs(callerName, delaysMs) {
+  if (!Array.isArray(delaysMs)) {
+    throw new TypeError(
+      `${callerName}: delaysMs must be an array of non-negative finite numbers`,
+    );
+  }
+  for (const delay of delaysMs) {
+    if (typeof delay !== 'number' || !Number.isFinite(delay) || delay < 0) {
+      throw new TypeError(`${callerName}: invalid backoff delay ${String(delay)}`);
+    }
+  }
+  return delaysMs;
+}
+
+function defaultOnRetry({ attempt, maxAttempts, delayMs, reason }) {
+  console.warn(
+    `[consumer-lane] transient npm install failure (attempt ${attempt}/${maxAttempts}), retrying in ${delayMs}ms: ${reason}`,
+  );
+}
+
+function sleepAsync(delayMs) {
+  if (!Number.isFinite(delayMs) || delayMs <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, Math.ceil(delayMs)));
+}
+
 /**
  * Run `bun install` with bounded backoff retries on transient npm registry
  * tarball/network failures. Any other error fails immediately on the first attempt.
  */
 export function runBunInstall(cwd, args = ['install', '--no-save'], options = {}) {
-  const delaysMs = options.delaysMs ?? DEFAULT_NPM_INSTALL_BACKOFF_MS;
-  if (!Array.isArray(delaysMs)) {
-    throw new TypeError(
-      'runBunInstall: delaysMs must be an array of non-negative finite numbers',
-    );
-  }
-  for (const delay of delaysMs) {
-    if (typeof delay !== 'number' || !Number.isFinite(delay) || delay < 0) {
-      throw new TypeError(`runBunInstall: invalid backoff delay ${String(delay)}`);
-    }
-  }
+  const delaysMs = validateDelaysMs(
+    'runBunInstall',
+    options.delaysMs ?? DEFAULT_NPM_INSTALL_BACKOFF_MS,
+  );
   const exec =
     options.exec ??
     ((targetCwd, commandArgs) =>
@@ -86,13 +104,7 @@ export function runBunInstall(cwd, args = ['install', '--no-save'], options = {}
         ...(options.timeoutMs !== undefined && { timeout: options.timeoutMs }),
       }));
   const sleep = options.sleep ?? sleepSync;
-  const onRetry =
-    options.onRetry ??
-    (({ attempt, maxAttempts, delayMs, reason }) => {
-      console.warn(
-        `[consumer-lane] transient npm install failure (attempt ${attempt}/${maxAttempts}), retrying in ${delayMs}ms: ${reason}`,
-      );
-    });
+  const onRetry = options.onRetry ?? defaultOnRetry;
   const maxAttempts = delaysMs.length + 1;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -113,6 +125,60 @@ export function runBunInstall(cwd, args = ['install', '--no-save'], options = {}
         reason: firstDiagnosticLine(output),
       });
       sleep(delayMs);
+    }
+  }
+}
+
+/**
+ * Asynchronous `bun install` with bounded backoff retries on transient npm registry
+ * tarball/network failures. Uses non-blocking timer backoff so sibling installs overlap.
+ */
+export async function runBunInstallAsync(cwd, args = ['install', '--no-save'], options = {}) {
+  const delaysMs = validateDelaysMs(
+    'runBunInstallAsync',
+    options.delaysMs ?? DEFAULT_NPM_INSTALL_BACKOFF_MS,
+  );
+  const exec =
+    options.exec ??
+    ((targetCwd, commandArgs) =>
+      new Promise((resolve, reject) => {
+        execFile(
+          'bun',
+          commandArgs,
+          {
+            cwd: targetCwd,
+            encoding: 'utf8',
+            maxBuffer: 16 * 1024 * 1024,
+            ...(options.timeoutMs !== undefined && { timeout: options.timeoutMs }),
+          },
+          (error, stdout, stderr) => {
+            if (error) reject(Object.assign(error, { stdout, stderr }));
+            else resolve(stdout);
+          },
+        );
+      }));
+  const sleep = options.sleep ?? sleepAsync;
+  const onRetry = options.onRetry ?? defaultOnRetry;
+  const maxAttempts = delaysMs.length + 1;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await exec(cwd, args);
+    } catch (error) {
+      const output = errorOutputText(error);
+      const delayMs = delaysMs[attempt - 1];
+      if (delayMs === undefined || !isTransientNpmInstallError(output)) {
+        throw error;
+      }
+      onRetry({
+        attempt,
+        maxAttempts,
+        delayMs,
+        cwd,
+        args,
+        reason: firstDiagnosticLine(output),
+      });
+      await sleep(delayMs);
     }
   }
 }

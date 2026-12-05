@@ -99,6 +99,7 @@ export async function createToolSurfaceConfig(): Promise<ToolSurfaceCheckConfig>
     cliCallable: { config: cliConfig },
     noRefs: true,
     outputJsonSchema: true,
+    operationEffects: true,
     transportParity: {
       http: {
         handler: createHandler({ groups: [{ pathPrefix: '/api', services }] }),

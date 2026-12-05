@@ -889,6 +889,14 @@ describe('scaffoldProject', () => {
     );
     expect(addingFeatureDoc).toContain("effect: 'write'");
 
+    for (const rel of [
+      'template/packages/backend/src/tool-surface.ts',
+      'examples/repository/packages/backend/src/tool-surface.ts',
+    ]) {
+      const source = await readFile(join(import.meta.dir, '..', rel), 'utf8');
+      expect(source).toContain('operationEffects: true');
+    }
+
     // Negative control: omitting effect on a POST operation turns operationEffects red.
     const { defineContract } = createContractFactory<'public'>();
     const unlabeledPostService = implement(

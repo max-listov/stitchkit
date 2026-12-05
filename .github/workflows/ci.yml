@@ -102,6 +102,7 @@ jobs:
       - run: bun run lint
       - run: bun run check:scripts
       - run: bun --filter stitchkit build
+      - run: bun --filter stitchkit check
       - run: bun scripts/test-suites.ts scripts 'scripts orphans'
 
   # The core suite is split by file across four runners: each shard is an ordinary sequential
@@ -143,12 +144,7 @@ jobs:
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bun --filter stitchkit check
       - run: bun --filter stitchkit test --shard=${{ matrix.shard }}/4
-      - run: bun --filter stitchkit build
-      - name: Qualify privileged Linux UID refusal through the installed package
-        working-directory: packages/core
-        run: sudo env "PATH=$PATH" "$(command -v bun)" scripts/consumer-lane/run.mjs --native-uid-only
 
   # Split out of `portable` rather than appended to it. Measured on the 0.87.1
   # run: types 6 s, tests 71 s, build 11 s, then the four lanes 87 s — 3 m 12 s
@@ -201,6 +197,9 @@ jobs:
         env:
           STITCHKIT_REQUIRE_HERMES_VM: '1'
         run: bun run consumer-lane
+      - name: Qualify privileged Linux UID refusal through the installed package
+        working-directory: packages/core
+        run: sudo env "PATH=$PATH" "$(command -v bun)" scripts/consumer-lane/run.mjs --native-uid-only
 
   tui:
     name: Terminal package
@@ -306,6 +305,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: test "$(node -p process.arch)" = "${{ matrix.arch }}"
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -321,10 +325,7 @@ jobs:
         run: bun test --timeout 30000 -t 'Unix socket target inspection' tests/agent-executor/codex-typed-contracts-and-symlinks.test.ts
       - run: bun run contained-files-packed-lane
       - name: Qualify concurrent command lifetimes three consecutive times
-        run: |
-          for attempt in 1 2 3; do
-            bun --filter stitchkit consumer-lane --native-owners-only
-          done
+        run: bun --filter stitchkit consumer-lane --native-owners-only --repeat=3
 
   universal-native-build:
     name: Shared universal native archive
@@ -511,6 +512,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Require every selected evidence lane
         env:
@@ -556,6 +562,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Fail closed on any selected lane
         env:
