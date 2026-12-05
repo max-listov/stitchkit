@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.138.0] - 2026-12-05
+
 ### ⚠️ Breaking changes
 
 **Who must act:** applications keeping an exhaustive `Record<ToolSurfaceCheckName, …>` map, switching exhaustively over `TOOL_SURFACE_CHECK_NAMES` / `ToolSurfaceCheckName`, or asserting exact keys on `report.checks` from `checkToolSurface` / `assertToolSurface` ([migration guide](./docs/guide/upgrading.md)).

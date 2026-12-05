@@ -61,7 +61,9 @@ the first scaffolder release with a migration channel of its own.
 
 ---
 
-## Unreleased migration: tool-surface-gates
+## Released migration: 0.9.5
+
+### tool-surface-gates
 
 **With stitchkit 0.137.1.** Recommended for application-template projects adopting `stitchkit@^0.137.1` to replace ad-hoc tool-surface checks with the unified `assertToolSurface` gate and committed schema ratchet baseline from `stitchkit/testing`.
 

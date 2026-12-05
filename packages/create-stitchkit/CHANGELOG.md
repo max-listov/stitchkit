@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-05
+
 ### Changed
 
 - The starter catalog moves to `stitchkit@^0.137.1` and its lockfile resolves the published 0.137.1; the application template (`blank` and `repository` variants) now includes a default tool-surface gate test (`packages/backend/src/tool-surface.test.ts`, `packages/backend/src/tool-surface.ts`), committed ratchet baseline (`packages/backend/src/tool-surface.baseline.json`), and `bun run surface:ratchet` (`scripts/tool-surface-baseline.ts`) backed by `assertToolSurface`, `computeToolSurfaceRatchet`, and `writeToolSurfaceBaseline` from `stitchkit/testing` (with 3-transport HTTP/AGENT/CLI parity in `--example repository`). Existing projects may adopt the same gate ([`UPGRADING.md`](./UPGRADING.md#tool-surface-gates)).

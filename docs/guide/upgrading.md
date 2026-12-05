@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: tool-surface-operation-effects
+## Released migration: 0.138.0
+
+### tool-surface-operation-effects
 
 **Who must act:** applications keeping an exhaustive `Record<ToolSurfaceCheckName, …>` map, switching exhaustively over `TOOL_SURFACE_CHECK_NAMES` / `ToolSurfaceCheckName`, or asserting an exact key list on `report.checks` returned by `checkToolSurface` / `assertToolSurface` (`stitchkit/testing`).
 
