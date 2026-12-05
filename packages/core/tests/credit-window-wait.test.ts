@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createCreditWindow } from '../src/internal/channel';
+import { createCreditWindow } from '../src/internal/credit-window';
 
 /**
  * Await a waiter, but never longer than the assertion is worth.

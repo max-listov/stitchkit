@@ -20,6 +20,7 @@
 
 export {
   CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE,
+  type CliDistributionDeltasOptions,
   type CliDistributionRoutesOptions,
   type CliDistributionUnavailableEvent,
   type CliDistributionUnpublishedResponse,

@@ -35,6 +35,7 @@ export const MAX_UNIX_SOCKET_PATH_BYTES = 103;
 
 const PERMISSION_BITS = 0o777;
 const GROUP_OR_OTHER_WRITE_BITS = 0o022;
+const OTHER_PERMISSION_BITS = 0o007;
 const MAX_STAGING_ATTEMPTS = 8;
 const MIN_STAGING_NAME_BYTES = 3;
 
@@ -196,6 +197,7 @@ export function assertUnixSocketClientTarget(
   socketPath: string,
   caller = 'createUnixClientTransport',
   expectedOwnerUid?: number,
+  options?: { readonly rejectWorldAccessible?: boolean },
 ): void {
   assertExpectedOwnerUid(expectedOwnerUid, caller);
   const requiredUid =
@@ -226,6 +228,14 @@ export function assertUnixSocketClientTarget(
     refuse(
       `[stitchkit] ${caller}: unix socket "${socketPath}" is owned by uid ${socketStats.uid}, expected ${requiredUid}`,
     );
+  }
+  if (options?.rejectWorldAccessible === true) {
+    const mode = socketStats.mode & PERMISSION_BITS;
+    if ((mode & OTHER_PERMISSION_BITS) !== 0) {
+      refuse(
+        `[stitchkit] ${caller}: unix socket "${socketPath}" must not be accessible to others (mode ${octal(mode)})`,
+      );
+    }
   }
 }
 

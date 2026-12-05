@@ -152,7 +152,7 @@ and Agent owns its own reachable presentation shaping.
 ### Tool surface gates (`checkToolSurface`)
 
 Beyond snapshot parity, `stitchkit/testing` ships one peer-free primitive —
-`checkToolSurface` / `assertToolSurface` — covering all seven recurring
+`checkToolSurface` / `assertToolSurface` — covering all eight recurring
 surface-hygiene gates without duplicating scripts per app:
 
 - `getReads` — every `GET` operation lives in exactly one bucket: audited `reads`,
@@ -170,7 +170,21 @@ surface-hygiene gates without duplicating scripts per app:
   descriptions for tool-name tokens, refusing 0 matched files and unused or tool-colliding `ignore` entries.
 - `schemaRatchet` — enforces strict bidirectional equality against a baseline JSON (`writeToolSurfaceBaseline`,
   mode `0644`) for `agentSchemaBytes`, untyped input properties (excluding `inputNestingDepth`-opened paths),
-  and bare-array / `list_*` envelope violations, with an explicit `updateCommand` hint on drift.
+  and output envelope rules (`envelopeViolations`), with an explicit `updateCommand` hint on drift. Envelope
+  inspection reads every output and `toolView.output` (across plain objects, `anyOf`/`oneOf` unions, `allOf`
+  intersections, and local `$ref` definitions) and flags: (1) bare array roots, (2) `list_*` / `isListOperation`
+  outputs with no root object branch carrying an array `items` property (result-or-error unions pass when at
+  least one branch carries array `items`), (3) any root object or union branch with an array `items` property
+  that also exposes another root array (`a list carries one array, items, at its root; found: …`), and (4) any
+  root object or union branch with an array `items` property that uses `cursor`, `hasMore`, or `result` instead
+  of `nextCursor` (`the cursor of a list is nextCursor, not …`). Rules (3) and (4) apply to every operation
+  whose output carries an array `items` property, regardless of `isListOperation`.
+- `operationEffects` — requires every `POST`, `PUT`, `PATCH`, and `DELETE` operation across
+  contract services, `mcpSurfaces`, and `runtimeTools` to declare an explicit `effect: 'read' | 'write'`
+  (never satisfied by `tool.annotations.readOnlyHint` alone; `GET` and `HEAD` are excluded because
+  `GET` is audited by `getReads`). Pass `operationEffects: true` for strict zero-debt enforcement, or
+  `operationEffects: { debts: { 'service.action': 'reason' } }` as a ratchet that refuses empty reasons,
+  stale or prototype-key entries, `GET`/`HEAD` entries, and operations that now declare `effect`.
 
 ```ts
 import { assertToolSurface } from 'stitchkit/testing'
@@ -179,6 +193,7 @@ await assertToolSurface({
   services,
   runtimeTools,
   getReads: { registry: getReadsRegistry },
+  operationEffects: true,
   cliCallable: { config: cliConfig },
   transportParity: { http: { handler }, mcp: { handler: mcpHandler }, agent: { invoker: agentInvoker }, cli: { invoker: cliInvoker }, cases },
   deadReferences: { cwd: process.cwd(), globs: ['src/prompts/**/*.md'], ignore: {} },

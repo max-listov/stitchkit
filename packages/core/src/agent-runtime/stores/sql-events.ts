@@ -19,7 +19,7 @@ import {
   SqlIntegerSchema,
   type SqlStoreDriver,
 } from './sql-rows';
-import type { AgentSqlDialect, AgentSqlValue } from './sql-session';
+import type { AgentSqlDialect, AgentSqlValue, UpdatedEventSearchRow } from './sql-session';
 import type { AgentStoreEventDraft } from './store-events';
 
 const ArchiveProjectionRowSchema = z.object({
@@ -118,6 +118,7 @@ async function redactExpiredSqlPayloads(
   const hasMore = matched.length > input.limit;
   const toPurge = matched.slice(0, input.limit);
   let freedBytes = 0;
+  const updatedEvents: UpdatedEventSearchRow[] = [];
   for (const { row, parsed } of toPurge) {
     const expired = redactLiveInvocationPayload(parsed, input.expiredAt);
     if (expired === undefined) continue;
@@ -127,13 +128,23 @@ async function redactExpiredSqlPayloads(
       `UPDATE ${events} SET payload = ? WHERE conversation_id = ? AND seq = ?`,
       [encoded, row.conversation_id, row.seq],
     );
-    await dialect.syncUpdatedEventSearch(transaction, {
+    updatedEvents.push({
       rowId: row.row_id,
       conversationId: row.conversation_id,
       seq: row.seq,
       occurredAt: row.occurred_at,
       payload: encoded,
     });
+  }
+  if (updatedEvents.length > 0) {
+    if (dialect.syncUpdatedEventSearchBatch !== undefined) {
+      await dialect.syncUpdatedEventSearchBatch(transaction, updatedEvents);
+    } else {
+      for (const updated of updatedEvents) {
+        await dialect.syncUpdatedEventSearch(transaction, updated);
+      }
+    }
+    await dialect.compactEventSearch?.(transaction);
   }
   return { purged: toPurge.length, freedBytes, hasMore };
 }

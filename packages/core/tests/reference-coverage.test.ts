@@ -425,6 +425,7 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
   ],
   'stitchkit/cli': [
     'CliTrustRootSchema',
+    'CliUpdateDeltaConfig',
     'LocalKeyInitCommandConfig',
     'LocalKeyInitOutput',
     'LocalKeyInitOutputSchema',
@@ -438,6 +439,8 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
   ],
   'stitchkit/primitives': ['CanonicalJsonOptions', 'canonicalJson'],
   'stitchkit/server': [
+    'CapabilityWriteMethod',
+    'CapabilityWriteRule',
     'DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER',
     'DevicePresenceAccountResolver',
     'DevicePresenceServer',
@@ -468,6 +471,7 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'ReportedClient',
     'ReportedClientField',
     'ReportedClientOptions',
+    'UnixClientRequestOptions',
     'bindDevicePresence',
     'createLocalConsentKeyIssuance',
     'createLocalControlGuard',
@@ -493,6 +497,7 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'ReportedClient',
     'ReportedClientField',
     'ReportedClientOptions',
+    'UnixClientRequestOptions',
     'createLocalConsentKeyIssuance',
     'createLocalControlGuard',
     'createLocalControlJournal',
@@ -528,6 +533,7 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'ToolSurfaceHttpParityTarget',
     'ToolSurfaceMcpParityTarget',
     'ToolSurfaceMcpSurface',
+    'ToolSurfaceOperationEffectsConfig',
     'ToolSurfaceParityCase',
     'ToolSurfaceParityConfig',
     'ToolSurfaceParityTransport',
@@ -863,6 +869,8 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'markdownToTelegramHtml',
     'splitTelegramMarkdown',
   ],
+  'stitchkit/agent-runtime/sqlite/bun': ['SqliteSearchIndexOptimizeOptions'],
+  'stitchkit/agent-runtime/sqlite/node': ['SqliteSearchIndexOptimizeOptions'],
 };
 
 describe('public exports explain themselves in one line', () => {

@@ -35,7 +35,10 @@ function deferred(): { readonly promise: Promise<void>; readonly resolve: () => 
 
 function fakeStorage(
   options: { readonly hold?: Promise<void>; readonly fail?: 'write' | 'rotation' } = {},
-): { readonly storage: DiagnosticJournalStorage; readonly frames: string[] } {
+): {
+  readonly storage: DiagnosticJournalStorage;
+  readonly frames: string[];
+} {
   const frames: string[] = [];
   let currentFileBytes = 0;
   return {
@@ -43,7 +46,10 @@ function fakeStorage(
     storage: {
       reclaimedStale: false,
       async append(bytes) {
-        frames.push(new TextDecoder().decode(bytes));
+        const text = new TextDecoder().decode(bytes);
+        for (const line of text.split('\n')) {
+          if (line.length > 0) frames.push(line);
+        }
         if (options.hold) await options.hold;
         if (options.fail) {
           throw new DiagnosticJournalStorageError(options.fail, 'injected failure');

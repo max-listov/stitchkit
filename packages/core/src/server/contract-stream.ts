@@ -11,14 +11,22 @@ import {
   ownHttpStream,
   settleStreamCleanup,
 } from './http-stream-lifetime';
+import { preEncodedStreamFrame } from './streaming-pump';
 import { streamingRoute } from './streaming-route';
 import type { RawRouteContext } from './types';
 
-function encodedBytes(value: unknown, format: 'ndjson' | 'sse'): number {
+let cachedUtf8Encoder: TextEncoder | undefined;
+
+function encodeUtf8(text: string): Uint8Array {
+  cachedUtf8Encoder ??= new TextEncoder();
+  return cachedUtf8Encoder.encode(text);
+}
+
+function encodeFrame(value: unknown, format: 'ndjson' | 'sse'): Uint8Array {
   const json = JSON.stringify(value);
   if (json === undefined) throw new TypeError('Streaming item is not JSON serializable');
   const framing = format === 'sse' ? `data: ${json}\n\n` : `${json}\n`;
-  return new TextEncoder().encode(framing).byteLength;
+  return encodeUtf8(framing);
 }
 
 /** Build the HTTP response for one contract-declared stream. */
@@ -77,7 +85,8 @@ export function contractStreamResponse(
       );
       for await (const { item, terminal } of items) {
         const frame = descriptor.framing === 'item' ? item : { type: 'data', data: item };
-        if (encodedBytes(frame, format) > maxFrameBytes) {
+        const bytes = encodeFrame(frame, format);
+        if (bytes.byteLength > maxFrameBytes) {
           console.error(
             `[stitchkit] contract stream frame exceeded its ${maxFrameBytes} byte limit`,
           );
@@ -86,7 +95,7 @@ export function contractStreamResponse(
             status: 500,
           });
         }
-        yield frame;
+        yield preEncodedStreamFrame(bytes);
         // A terminal that completes the operation is the stream's last frame.
         if (terminal && descriptor.completion === 'terminal') return;
       }

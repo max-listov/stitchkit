@@ -8,11 +8,10 @@
  * most once per interval, and silent on every failure; replacing the binary is
  * an explicit command.
  */
-import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
-import { basename, dirname, extname, join } from 'node:path';
-import { writeFileAtomicSync } from '../../internal/atomic-file';
+import { unlink } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { assertTimerMs } from '../../internal/deadline';
+import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import { fetchGuarded, PrivateAddressRefusal, readCapped } from '../../internal/secure-fetch';
 import {
   type CliBuildAsset,
@@ -22,7 +21,6 @@ import {
   currentCliBuildTarget,
   selectCliBuildAsset,
 } from './manifest';
-import { decodeCliAsset } from './publication-assets';
 import { downloadCliAsset } from './resumable-download';
 import {
   type CliSignatureVerdict,
@@ -33,13 +31,27 @@ import {
   isUnenforcedEmptyTrustRoot,
   verifyCliManifest,
 } from './signature';
+import {
+  decodeCliAssetFile,
+  keepReplacedBinary,
+  publishStagedBinary,
+  restoreBackupStreamingSync,
+  type StagedCliBinary,
+  verifyStagedCandidate,
+} from './streaming-stage';
+import {
+  type CliUpdateDeltaConfig,
+  resolveCliUpdateDeltaConfig,
+  tryApplyCliUpdateDelta,
+} from './update-delta';
+
+export type { CliUpdateDeltaConfig };
 
 const DEFAULT_CHECK_TIMEOUT_MS = 2_000;
 const DEFAULT_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1_000;
 /** A build is tens of megabytes; on a slow link that is minutes, and silence is what ends it. */
 const DEFAULT_DOWNLOAD_TIMEOUT_MS = 30 * 60 * 1_000;
 const DEFAULT_DOWNLOAD_IDLE_TIMEOUT_MS = 30_000;
-const DEFAULT_VERIFY_TIMEOUT_MS = 30_000;
 const MANIFEST_MAX_BYTES = 256 * 1_024;
 /** A compiled single-platform CLI is tens of megabytes; this is the ceiling. */
 const DEFAULT_MAX_ASSET_BYTES = 256 * 1_024 * 1_024;
@@ -228,60 +240,33 @@ export interface CliUpdateApplyConfig {
    */
   idleTimeoutMs?: number;
   /**
-   * Keep the transfer in this file between attempts, so an interrupted download continues from
-   * where it stopped (`Range` with `If-Range`) instead of starting over. A record of what the part
-   * holds is kept at `<partialPath>.json`, and `<partialPath>.lock` refuses a second download into
-   * the same part. Put it in the application's state directory; both files are removed once the
-   * download is decoded, whether it was the build or not. Unset: nothing survives a failure.
+   * Keep the transfer in this file between attempts so an interrupted download continues via
+   * `Range`/`If-Range`. `<partialPath>.json` and `<partialPath>.lock` sit beside it and are
+   * removed once decoded. Unset: streams into a temporary staging file beside `targetPath`.
    */
   partialPath?: string;
   maxBytes?: number;
   allowPrivateHosts?: boolean;
-  /**
-   * The document the asset came from, so authorship can be checked here too.
-   *
-   * `CliBuildAsset` cannot carry the proof: the signature covers the manifest's
-   * identity and every asset's digest together, which is what closes the chain
-   * on the file that executes. Passing both is what lets this refuse **before**
-   * it downloads anything.
-   */
+  /** Signed manifest the asset came from, checked with `trust` before any download. */
   manifest?: CliBuildManifest;
   /**
-   * Keys this build trusts. When `trust.keys` is non-empty, the trust root is validated with
-   * {@link CliTrustRootSchema}, frozen, and the manifest signature plus every signed asset field
-   * (`sha256`, `size`, `compression`, `platform`, `arch`) are verified before the fetch. An
-   * explicit empty `{ keys: {} }` retains the documented `'unenforced'` behaviour (ADR 0193).
+   * Keys this build trusts. When non-empty, validated with {@link CliTrustRootSchema}, frozen,
+   * and verified against `manifest` and every signed asset field before any fetch; `{ keys: {} }`
+   * retains documented `'unenforced'` behaviour (ADR 0193).
    */
   trust?: CliTrustRoot;
-  /**
-   * Keep the bytes being replaced, here, so there is something to go back to.
-   *
-   * Written after the new bytes are verified and before the target is replaced:
-   * a backup taken earlier could preserve a binary that was about to be
-   * replaced by a download that then failed its digest, and a backup taken
-   * later has nothing left to copy. The target's own mode is carried over — the
-   * point of a backup is to be runnable.
-   */
+  /** Save the replaced executable here (with its mode) after verification and before rename. */
   backupPath?: string;
   /**
-   * Prove the new build starts before it replaces anything.
-   *
-   * The verified bytes are written beside the target as an executable
-   * candidate, and this runs with its path — a path rather than a command,
-   * because a JavaScript bundle is started through its runtime
-   * (`bun <candidate> version`). It runs before the backup and the replacement:
-   * if it throws, or outlives `verifyTimeoutMs`, the candidate is removed, the
-   * target and any earlier backup are untouched, and the update is refused with
-   * the reason as its cause.
-   *
-   * Without it the digest proves the bytes are the ones published, not that
-   * they load. A build that does not load, installed by a daemon that updates
-   * itself, takes the updater down with it, and every machine is then repaired
-   * by hand.
+   * Run against an isolated executable copy beside `targetPath` before backup/replacement.
+   * Throwing or exceeding `verifyTimeoutMs` removes both candidate and staging and leaves the
+   * target and any previous backup untouched.
    */
   verify?: (candidatePath: string, signal: AbortSignal) => void | Promise<void>;
   /** How long `verify` may take, in milliseconds; its `signal` aborts at the deadline. Default 30 000. */
   verifyTimeoutMs?: number;
+  /** Opt-in `zstd --patch-from` delta delivery with transparent fallback to the full asset. */
+  delta?: boolean | CliUpdateDeltaConfig;
 }
 
 export interface AppliedCliUpdate {
@@ -292,154 +277,130 @@ export interface AppliedCliUpdate {
   backupPath?: string;
   /** Digest of the replaced bytes — what `rollbackCliUpdate` expects to find. */
   backupSha256?: string;
+  /** Whether the installed binary arrived as a binary delta or a full asset download. */
+  delivery?: 'full' | 'delta';
+}
+
+function assertTrustedManifest(config: CliUpdateApplyConfig): void {
+  if (config.trust === undefined || isUnenforcedEmptyTrustRoot(config.trust)) return;
+  // Before the fetch, deliberately. A signature checked after the download is
+  // a signature checked after the bytes were already on the machine, and the
+  // refusal it produces is a cleanup problem rather than a refusal.
+  const parsedTrust = CliTrustRootSchema.safeParse(config.trust);
+  if (!parsedTrust.success) {
+    throw new Error(
+      '[stitchkit] update: refusing to install — trust root must contain valid Ed25519 keys',
+      { cause: parsedTrust.error },
+    );
+  }
+  if (!config.manifest) {
+    throw new Error('[stitchkit] update: a trust root needs the manifest the asset came from');
+  }
+  const trust = freezeTrustRoot(parsedTrust.data);
+  const verdict = verifyCliManifest(config.manifest, config.manifest.signature, trust);
+  if (verdict !== 'valid') {
+    throw new Error(`[stitchkit] update: refusing to install — manifest signature ${verdict}`);
+  }
+  if (
+    !config.manifest.assets.some(
+      (asset) =>
+        asset.sha256 === config.asset.sha256 &&
+        asset.size === config.asset.size &&
+        asset.compression === config.asset.compression &&
+        asset.platform === config.asset.platform &&
+        asset.arch === config.asset.arch,
+    )
+  ) {
+    // The signature covers the manifest's assets (target, compression, size, digest).
+    // An asset whose signed fields disagree is outside everything that was proven.
+    throw new Error('[stitchkit] update: the asset is not one the signed manifest names');
+  }
 }
 
 /**
- * Download, verify and replace the binary.
+ * Download, verify and replace the binary without buffering the whole binary in RAM.
  *
- * The digest is taken over the decompressed bytes — the file that will be
- * executed — and the last step is a rename inside the target's own directory,
- * so the executable on the PATH is either the old one or the new one and never
- * a partial write.
+ * The digest is taken over the decompressed bytes — the file that will be executed —
+ * while streaming into a staging file in the target's directory, and the last step is
+ * an atomic rename inside that directory, so the executable on the PATH is either the
+ * old one or the new one and never a partial write.
  */
 export async function applyCliUpdate(config: CliUpdateApplyConfig): Promise<AppliedCliUpdate> {
   const target = config.targetPath ?? process.execPath;
-  // Before the download: a deadline refused after the bytes arrived refuses nothing.
+  // Before any filesystem or HTTP I/O: invalid options refuse cleanly up front.
   assertTimerMs('[stitchkit] update: timeoutMs', config.timeoutMs);
   assertTimerMs('[stitchkit] update: idleTimeoutMs', config.idleTimeoutMs);
   assertTimerMs('[stitchkit] update: verifyTimeoutMs', config.verifyTimeoutMs);
-  if (config.trust !== undefined && !isUnenforcedEmptyTrustRoot(config.trust)) {
-    // Before the fetch, deliberately. A signature checked after the download is
-    // a signature checked after the bytes were already on the machine, and the
-    // refusal it produces is a cleanup problem rather than a refusal.
-    const parsedTrust = CliTrustRootSchema.safeParse(config.trust);
-    if (!parsedTrust.success) {
-      throw new Error(
-        '[stitchkit] update: refusing to install — trust root must contain valid Ed25519 keys',
-        { cause: parsedTrust.error },
-      );
-    }
-    if (!config.manifest) {
-      throw new Error(
-        '[stitchkit] update: a trust root needs the manifest the asset came from',
-      );
-    }
-    const trust = freezeTrustRoot(parsedTrust.data);
-    const verdict = verifyCliManifest(config.manifest, config.manifest.signature, trust);
-    if (verdict !== 'valid') {
-      throw new Error(
-        `[stitchkit] update: refusing to install — manifest signature ${verdict}`,
-      );
-    }
-    if (
-      !config.manifest.assets.some(
-        (asset) =>
-          asset.sha256 === config.asset.sha256 &&
-          asset.size === config.asset.size &&
-          asset.compression === config.asset.compression &&
-          asset.platform === config.asset.platform &&
-          asset.arch === config.asset.arch,
-      )
-    ) {
-      // The signature covers the manifest's assets (target, compression, size, digest).
-      // An asset whose signed fields disagree is outside everything that was proven.
-      throw new Error('[stitchkit] update: the asset is not one the signed manifest names');
-    }
-  }
+  assertPositiveSafeInteger('[stitchkit] update: maxBytes', config.maxBytes, RangeError);
+  const deltaConfig = resolveCliUpdateDeltaConfig(config.delta);
+  assertTrustedManifest(config);
+
   const maxBytes = config.maxBytes ?? DEFAULT_MAX_ASSET_BYTES;
-  // Bounded by the size the manifest declares — which, with a trust root, is a
-  // signed number. Unbounded, a 0.3 MB archive expands to 300 MB before any
-  // digest can disagree with it, and the ceiling on the TRANSFER (256 MB)
-  // permits roughly a thousand times that on the output.
-  const { bytes, sha256 } = await downloadCliAsset(
-    {
-      url: new URL(config.asset.url),
-      sha256: config.asset.sha256,
-      allowPrivateHosts: config.allowPrivateHosts ?? false,
+  // The defaults are a pair: a declared `timeoutMs` keeps meaning exactly what it did.
+  const idleTimeoutMs =
+    config.idleTimeoutMs !== undefined || config.timeoutMs === undefined
+      ? (config.idleTimeoutMs ?? DEFAULT_DOWNLOAD_IDLE_TIMEOUT_MS)
+      : undefined;
+
+  let staged: StagedCliBinary | undefined;
+  let delivery: 'full' | 'delta' = 'full';
+  if (deltaConfig !== undefined) {
+    staged = await tryApplyCliUpdateDelta({
+      target,
+      asset: config.asset,
       maxBytes,
-      timeoutMs: config.timeoutMs ?? DEFAULT_DOWNLOAD_TIMEOUT_MS,
-      // The defaults are a pair: a declared `timeoutMs` keeps meaning exactly what it did.
-      ...((config.idleTimeoutMs !== undefined || config.timeoutMs === undefined) && {
-        idleTimeoutMs: config.idleTimeoutMs ?? DEFAULT_DOWNLOAD_IDLE_TIMEOUT_MS,
-      }),
-      ...(config.partialPath !== undefined && { partialPath: config.partialPath }),
-    },
-    (transferred) => decodeCliAsset(transferred, config.asset, maxBytes),
-  );
-
-  if (config.verify)
-    await verifyCandidate(target, bytes, config.verify, config.verifyTimeoutMs);
-  const backup = config.backupPath ? keepReplacedBinary(target, config.backupPath) : undefined;
-  writeFileAtomicSync(target, bytes, { mode: 0o755 });
-  return {
-    path: target,
-    bytes: bytes.length,
-    sha256,
-    ...(backup && { backupPath: backup.path, backupSha256: backup.sha256 }),
-  };
-}
-
-/**
- * Write the candidate beside the target, run `verify` on it within its deadline,
- * and remove it whatever the answer. The target is then written from the
- * digest-checked bytes in memory, not from the candidate file, so nothing the
- * candidate did while it ran can change what is installed.
- */
-async function verifyCandidate(
-  target: string,
-  bytes: Uint8Array,
-  verify: NonNullable<CliUpdateApplyConfig['verify']>,
-  timeoutMs = DEFAULT_VERIFY_TIMEOUT_MS,
-): Promise<void> {
-  // The extension is kept: a runtime picks its loader by it.
-  const candidate = join(
-    dirname(target),
-    `.${basename(target)}.candidate-${randomBytes(8).toString('hex')}${extname(target)}`,
-  );
-  writeFileAtomicSync(candidate, bytes, { mode: 0o755 });
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const error = new Error(`verification did not finish within ${timeoutMs} ms`);
-      controller.abort(error);
-      reject(error);
-    }, timeoutMs);
-  });
-  try {
-    await Promise.race([
-      Promise.resolve().then(() => verify(candidate, controller.signal)),
-      deadline,
-    ]);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`[stitchkit] update: the new build failed verification — ${reason}`, {
-      cause: error,
+      allowPrivateHosts: config.allowPrivateHosts ?? false,
+      idleTimeoutMs,
+      deltaConfig,
     });
+    if (staged !== undefined) delivery = 'delta';
+  }
+  if (staged === undefined) {
+    // Bounded by the size the manifest declares — which, with a trust root, is a
+    // signed number. Unbounded, a small archive expands past the budget before any
+    // digest can disagree with it.
+    staged = await downloadCliAsset(
+      {
+        url: new URL(config.asset.url),
+        sha256: config.asset.sha256,
+        allowPrivateHosts: config.allowPrivateHosts ?? false,
+        maxBytes,
+        timeoutMs: config.timeoutMs ?? DEFAULT_DOWNLOAD_TIMEOUT_MS,
+        stagingDir: dirname(target),
+        ...(idleTimeoutMs !== undefined && { idleTimeoutMs }),
+        ...(config.partialPath !== undefined && { partialPath: config.partialPath }),
+      },
+      (filePath) => decodeCliAssetFile(filePath, target, config.asset, maxBytes),
+    );
+  }
+
+  let published = false;
+  try {
+    if (config.verify) {
+      await verifyStagedCandidate(
+        target,
+        staged.stagedPath,
+        config.verify,
+        config.verifyTimeoutMs,
+      );
+    }
+    const backup = config.backupPath
+      ? await keepReplacedBinary(target, config.backupPath)
+      : undefined;
+    await publishStagedBinary(staged.stagedPath, target);
+    published = true;
+    return {
+      path: target,
+      bytes: staged.bytes,
+      sha256: staged.sha256,
+      delivery,
+      ...(backup && { backupPath: backup.path, backupSha256: backup.sha256 }),
+    };
   } finally {
-    clearTimeout(timer);
-    try {
-      unlinkSync(candidate);
-    } catch {
-      // Already removed by the verifier; there is nothing left beside the target.
+    if (!published) {
+      await unlink(staged.stagedPath).catch(() => undefined);
     }
   }
-}
-
-/**
- * Copy the bytes about to be replaced, atomically and runnably.
- *
- * Nothing to copy is not a failure: on a first install there is no previous
- * build, and there is correspondingly nothing to roll back to.
- */
-function keepReplacedBinary(
-  target: string,
-  backupPath: string,
-): { path: string; sha256: string } | undefined {
-  if (!existsSync(target)) return undefined;
-  const previous = readFileSync(target);
-  writeFileAtomicSync(backupPath, previous, { mode: statSync(target).mode & 0o777 });
-  return { path: backupPath, sha256: createHash('sha256').update(previous).digest('hex') };
 }
 
 export interface CliRollbackConfig {
@@ -464,25 +425,14 @@ export interface RolledBackCliUpdate {
 }
 
 /**
- * Put the previous build back.
+ * Put the previous build back synchronously in 64 KiB chunks.
  *
  * Rolling back is a property of updating, not of the application: the same
  * attention to atomicity and file mode the replacement gets, applied in the
- * other direction. The digest is checked first, so a corrupted or swapped
- * backup is a refusal rather than an unbootable tool.
+ * other direction. The digest is checked before the atomic rename, so a
+ * corrupted or swapped backup is a refusal rather than an unbootable tool.
  */
 export function rollbackCliUpdate(config: CliRollbackConfig): RolledBackCliUpdate {
   const target = config.targetPath ?? process.execPath;
-  if (!existsSync(config.backupPath)) {
-    throw new Error(`[stitchkit] rollback: no backup at ${config.backupPath}`);
-  }
-  const bytes = readFileSync(config.backupPath);
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
-  if (sha256 !== config.expectedSha256) {
-    throw new Error(
-      `[stitchkit] rollback: backup digest ${sha256} does not match the expected ${config.expectedSha256} — refusing to restore it`,
-    );
-  }
-  writeFileAtomicSync(target, bytes, { mode: statSync(config.backupPath).mode & 0o777 });
-  return { path: target, bytes: bytes.length, sha256 };
+  return restoreBackupStreamingSync(config.backupPath, target, config.expectedSha256);
 }

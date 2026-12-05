@@ -48,6 +48,7 @@ export type {
   SqliteAgentRuntimeStore,
   SqliteAgentRuntimeStoreConfig,
   SqliteDatabase,
+  SqliteSearchIndexOptimizeOptions,
   SqliteStatement,
   SqliteValue,
 } from './sqlite';

@@ -1,39 +1,21 @@
 import { abortReason } from '../internal/abort-race';
 import { UnixClientTransportError, unixTransportError } from '../internal/unix-client-error';
-import { BodyDecoder, readResponseHead, requestBytes, WireBuffer } from './unix-client-http1';
-
-interface BunUnixSocket {
-  write(data: Uint8Array, byteOffset?: number, byteLength?: number): number;
-  pause(): void;
-  resume(): void;
-  terminate(): void;
-}
-
-interface BunUnixRuntime {
-  connect(options: {
-    unix: string;
-    socket: {
-      binaryType: 'uint8array';
-      open(socket: BunUnixSocket): void;
-      drain(socket: BunUnixSocket): void;
-      data(socket: BunUnixSocket, data: Uint8Array): void;
-      end(socket: BunUnixSocket): void;
-      close(socket: BunUnixSocket, error?: Error): void;
-      error(socket: BunUnixSocket, error: Error): void;
-      connectError(socket: BunUnixSocket, error: Error): void;
-    };
-  }): Promise<BunUnixSocket>;
-}
-
-function isBunUnixRuntime(candidate: unknown): candidate is BunUnixRuntime {
-  if (typeof candidate !== 'object' || candidate === null) return false;
-  return typeof Reflect.get(candidate, 'connect') === 'function';
-}
-
-function runtimeBun(): BunUnixRuntime | undefined {
-  const candidate = Reflect.get(globalThis, 'Bun');
-  return isBunUnixRuntime(candidate) ? candidate : undefined;
-}
+import {
+  type BunPooledConnection,
+  type BunPoolSlot,
+  type BunSocketOwner,
+  type BunUnixPool,
+  type BunUnixSocket,
+  runtimeBun,
+} from './unix-client-bun-pool';
+import {
+  BodyDecoder,
+  type ResponseHead,
+  readResponseHead,
+  requestBytes,
+  requestClosesConnection,
+  WireBuffer,
+} from './unix-client-http1';
 
 export function hasBunUnixRuntime(): boolean {
   return runtimeBun() !== undefined;
@@ -46,7 +28,7 @@ export interface BunUnixRequestOptions {
   readonly maxResponseBytes: number | undefined;
   readonly maxHeaderBytes: number;
   readonly headersTimeoutMs: number;
-  registerAbort(abort: () => void): () => void;
+  readonly pool: BunUnixPool;
 }
 
 /**
@@ -114,241 +96,333 @@ function headersTimeoutError(socketPath: string, timeoutMs: number): UnixClientT
   );
 }
 
-interface SocketEvents {
-  open(active: BunUnixSocket): void;
-  flush(active: BunUnixSocket): void;
-  /** Called with the socket already paused: the next read is the stream's to ask for. */
-  data(data: Uint8Array): void;
-  /** The peer ended or closed the connection, with the error when it was one. */
-  ended(error: Error | undefined, how: 'ended' | 'closed'): void;
-  failed(error: Error): void;
-}
-
-function socketHandlers(events: SocketEvents) {
-  return {
-    binaryType: 'uint8array' as const,
-    open: events.open,
-    drain: events.flush,
-    data(active: BunUnixSocket, data: Uint8Array) {
-      active.pause();
-      events.data(data);
-    },
-    end: () => events.ended(undefined, 'ended'),
-    close: (_active: BunUnixSocket, error?: Error) => events.ended(error, 'closed'),
-    error: (_active: BunUnixSocket, error: Error) => events.failed(error),
-    connectError: (_active: BunUnixSocket, error: Error) => events.failed(error),
-  };
-}
-
 /**
  * Write as much of the request as the socket takes now; the new offset, or
  * `closed`. The complete HTTP message is delimited by Content-Length (or by the
- * empty body after CRLFCRLF). `Socket.end()` closes Bun's whole socket, not
- * merely the write half, so it is left open for the response; `Connection:
- * close` makes the peer own normal termination.
+ * empty body after CRLFCRLF), leaving the socket open for keep-alive reuse.
  */
 function writeAvailable(
   active: BunUnixSocket,
   bytes: Uint8Array,
   offset: number,
-): number | 'closed' {
+): { readonly written: number; readonly closed: boolean } {
   let written = offset;
   while (written < bytes.byteLength) {
-    const count = active.write(bytes, written, bytes.byteLength - written);
-    if (count < 0) return 'closed';
+    let count: number;
+    try {
+      count = active.write(bytes, written, bytes.byteLength - written);
+    } catch {
+      return { written, closed: true };
+    }
+    if (count < 0) return { written, closed: true };
     if (count === 0) break;
     written += count;
   }
-  return written;
+  return { written, closed: false };
 }
 
-/** Bun's raw socket lane: pausing the socket makes unread body memory physically bounded. */
-export function bunUnixRequest(options: BunUnixRequestOptions): Promise<Response> {
-  const outgoing = requestBytes(options.request, options.body);
-  const bun = runtimeBun();
-  if (!bun) throw new Error('Bun Unix runtime is unavailable');
-  let socket: BunUnixSocket | undefined;
-  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
-  const wire = new WireBuffer();
-  let decoder: BodyDecoder | undefined;
-  let responseResolved = false;
-  let headersReceived = false;
-  let settled = false;
-  let bodyComplete = false;
-  let peerEnded = false;
-  let received = 0;
-  let writeOffset = 0;
-  let resolveResponse: (response: Response) => void = () => undefined;
-  let rejectResponse: (error: unknown) => void = () => undefined;
-  const response = new Promise<Response>((resolve, reject) => {
-    resolveResponse = resolve;
-    rejectResponse = reject;
-  });
+function isBodylessResponse(method: string, status: number): boolean {
+  return method === 'HEAD' || status === 204 || status === 205 || status === 304;
+}
 
-  const transportFailure = (error: unknown): UnixClientTransportError =>
-    classifyTransportFailure(error, headersReceived, writeOffset > 0, options.socketPath);
+class BunUnixExchange implements BunSocketOwner {
+  private readonly wire = new WireBuffer();
+  private readonly outgoing: Uint8Array;
+  private readonly requestWantsClose: boolean;
+  private readonly onRequestAbort: () => void;
+  private readonly response: Promise<Response>;
+  private resolveResponse: (response: Response) => void = () => undefined;
+  private rejectResponse: (error: unknown) => void = () => undefined;
+  private slot: BunPoolSlot | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private activeConn: BunPooledConnection | undefined;
+  private controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  private decoder: BodyDecoder | undefined;
+  private responseHead: ResponseHead | undefined;
+  private responseBodyless = false;
+  private responseResolved = false;
+  private headersReceived = false;
+  private headerBytesConsumed = 0;
+  private settled = false;
+  private bodyComplete = false;
+  private peerEnded = false;
+  private pumping = false;
+  private pumpAgain = false;
+  private received = 0;
+  private writeOffset = 0;
 
-  const clearRegistration = options.registerAbort(() =>
-    fail(closedError(options.socketPath, writeOffset > 0)),
-  );
-  const timer = setTimeout(
-    () => fail(headersTimeoutError(options.socketPath, options.headersTimeoutMs)),
-    options.headersTimeoutMs,
-  );
-  timer.unref();
-
-  const removeRequestAbort = (): void => {
-    options.request.signal.removeEventListener('abort', abortRequest);
-  };
-
-  const finish = (terminate = true): void => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(timer);
-    clearRegistration();
-    removeRequestAbort();
-    if (terminate) socket?.terminate();
-  };
-
-  function fail(error: unknown): void {
-    if (settled) return;
-    if (responseResolved) controller?.error(error);
-    else rejectResponse(error);
-    finish();
+  constructor(
+    private readonly options: BunUnixRequestOptions,
+    private readonly pool: BunUnixPool,
+  ) {
+    this.requestWantsClose = requestClosesConnection(options.request);
+    this.outgoing = requestBytes(options.request, options.body, {
+      keepAlive: !this.requestWantsClose,
+    });
+    this.onRequestAbort = () => {
+      this.fail(abortReason(this.options.request.signal));
+    };
+    this.response = new Promise<Response>((resolve, reject) => {
+      this.resolveResponse = resolve;
+      this.rejectResponse = reject;
+    });
   }
 
-  function abortRequest(): void {
-    fail(abortReason(options.request.signal));
-  }
-
-  const enqueue = (value: Uint8Array): void => {
-    if (options.maxResponseBytes !== undefined) received += value.byteLength;
-    if (options.maxResponseBytes !== undefined && received > options.maxResponseBytes) {
-      fail(limitError('body', 'body', options.maxResponseBytes));
-      return;
+  start(): Promise<Response> {
+    try {
+      this.slot = this.pool.acquireSlot(() =>
+        this.fail(closedError(this.options.socketPath, this.writeOffset > 0)),
+      );
+    } catch (error) {
+      return Promise.reject(error);
     }
-    controller?.enqueue(value);
-  };
-
-  const completeBody = (): void => {
-    if (bodyComplete || settled) return;
-    bodyComplete = true;
-    controller?.close();
-    finish();
-  };
-
-  const resumeForData = (): void => {
-    if (settled || bodyComplete || peerEnded) return;
-    socket?.resume();
-  };
-
-  const headersTooLarge = (what: string) =>
-    limitError('headers', what, options.maxHeaderBytes);
-
-  const pump = (): void => {
-    while (controller && decoder && !settled && !bodyComplete) {
-      if ((controller.desiredSize ?? 1) <= 0) return;
-      const step = decoder.next(wire, peerEnded);
-      if (step.kind === 'data') {
-        enqueue(step.value);
-        if (!settled && decoder.plainComplete) completeBody();
-      } else if (step.kind === 'more') resumeForData();
-      else if (step.kind === 'complete') completeBody();
-      else if (step.kind === 'malformed') fail(transportFailure(step.error));
-      else fail(headersTooLarge('trailers'));
-      return;
-    }
-  };
-
-  const parseHeaders = (): void => {
-    const head = readResponseHead(wire, options.maxHeaderBytes);
-    if (head.kind !== 'head') {
-      if (head.kind === 'malformed') headersReceived = true;
-      if (head.kind === 'more') socket?.resume();
-      else if (head.kind === 'too-large') fail(headersTooLarge('headers'));
-      else fail(transportFailure(head.error));
-      return;
-    }
-    headersReceived = true;
-    const { status, statusText, headers, contentLength } = head;
-    if (
-      options.maxResponseBytes !== undefined &&
-      contentLength !== undefined &&
-      contentLength > options.maxResponseBytes
-    ) {
-      fail(limitError('body', 'body', options.maxResponseBytes));
-      return;
-    }
-    decoder = new BodyDecoder(head.chunked, contentLength, options.maxHeaderBytes);
-    const bodyless =
-      options.request.method === 'HEAD' || status === 204 || status === 205 || status === 304;
-    clearTimeout(timer);
-    responseResolved = true;
-    if (bodyless || contentLength === 0) {
-      resolveResponse(new Response(null, { status, statusText, headers }));
-      finish();
-      return;
-    }
-    const body = new ReadableStream<Uint8Array>(
-      {
-        start(value) {
-          controller = value;
-          pump();
-        },
-        pull() {
-          pump();
-        },
-        cancel() {
-          finish();
-        },
-      },
-      { highWaterMark: 1 },
+    this.timer = setTimeout(
+      () =>
+        this.fail(headersTimeoutError(this.options.socketPath, this.options.headersTimeoutMs)),
+      this.options.headersTimeoutMs,
     );
-    resolveResponse(new Response(body, { status, statusText, headers }));
-  };
-
-  const flushRequest = (active: BunUnixSocket): void => {
-    const next = writeAvailable(active, outgoing, writeOffset);
-    if (next === 'closed') {
-      fail(transportFailure(new Error('Unix request socket closed while writing')));
-    } else writeOffset = next;
-  };
-
-  if (options.request.signal.aborted) {
-    fail(abortReason(options.request.signal));
-    return response;
+    this.timer.unref();
+    this.options.request.signal.addEventListener('abort', this.onRequestAbort, { once: true });
+    try {
+      this.activeConn = this.slot.checkout(this);
+    } catch (error) {
+      this.fail(this.transportFailure(error));
+      return this.response;
+    }
+    if (this.activeConn.reused) this.flushRequest();
+    return this.response;
   }
-  options.request.signal.addEventListener('abort', abortRequest, { once: true });
 
-  void bun
-    .connect({
-      unix: options.socketPath,
-      socket: socketHandlers({
-        open(active) {
-          socket = active;
-          if (settled) active.terminate();
-          else flushRequest(active);
-        },
-        flush: flushRequest,
-        data(data) {
-          wire.append(data);
-          if (!responseResolved) parseHeaders();
-          else pump();
-        },
-        ended(error, how) {
-          peerEnded = true;
-          if (settled) return;
-          if (error) fail(transportFailure(error));
-          else if (!responseResolved) {
-            fail(
-              transportFailure(new Error(`Unix connection ${how} before response headers`)),
-            );
-          } else pump();
-        },
-        failed: (error) => fail(transportFailure(error)),
-      }),
-    })
-    .catch((error: unknown) => fail(transportFailure(error)));
+  onOpen(): void {
+    this.flushRequest();
+  }
 
-  return response;
+  onDrain(): void {
+    this.flushRequest();
+  }
+
+  onData(data: Uint8Array): void {
+    if (this.settled) return;
+    this.wire.append(data);
+    if (!this.responseResolved) this.parseHeaders();
+    else this.pump();
+  }
+
+  onEnded(error: Error | undefined, how: 'ended' | 'closed'): void {
+    this.peerEnded = true;
+    if (this.settled) return;
+    if (error) this.fail(this.transportFailure(error));
+    else if (!this.responseResolved) {
+      this.fail(
+        this.transportFailure(new Error(`Unix connection ${how} before response headers`)),
+      );
+    } else this.pump();
+  }
+
+  onFailed(error: unknown): void {
+    this.fail(this.transportFailure(error));
+  }
+
+  private transportFailure(error: unknown): UnixClientTransportError {
+    return classifyTransportFailure(
+      error,
+      this.headersReceived,
+      this.writeOffset > 0,
+      this.options.socketPath,
+    );
+  }
+
+  private canReuse(): boolean {
+    const head = this.responseHead;
+    if (!head?.keepAlive) return false;
+    return (
+      !this.settled &&
+      !this.requestWantsClose &&
+      (this.responseBodyless || head.chunked || head.contentLength !== undefined) &&
+      this.bodyComplete &&
+      !this.peerEnded &&
+      this.wire.byteLength === 0
+    );
+  }
+
+  private finish(reusable = false, keepAliveTimeoutMs?: number): void {
+    if (this.settled) return;
+    this.settled = true;
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+    this.options.request.signal.removeEventListener('abort', this.onRequestAbort);
+    const conn = this.activeConn;
+    this.activeConn = undefined;
+    this.slot?.releaseSlot();
+    if (conn) {
+      if (reusable) conn.release(keepAliveTimeoutMs);
+      else conn.destroy();
+    }
+  }
+
+  private fail(error: unknown): void {
+    if (this.settled) return;
+    if (this.responseResolved) this.controller?.error(error);
+    else this.rejectResponse(error);
+    this.finish(false);
+  }
+
+  private completeBody(): void {
+    if (this.bodyComplete || this.settled) return;
+    this.bodyComplete = true;
+    this.controller?.close();
+    this.finish(this.canReuse(), this.responseHead?.keepAliveTimeoutMs);
+  }
+
+  private resumeForData(): void {
+    if (this.settled || this.bodyComplete || this.peerEnded) return;
+    this.activeConn?.resume();
+  }
+
+  private enqueue(value: Uint8Array): void {
+    const maxBytes = this.options.maxResponseBytes;
+    if (maxBytes !== undefined) this.received += value.byteLength;
+    if (maxBytes !== undefined && this.received > maxBytes) {
+      this.fail(limitError('body', 'body', maxBytes));
+      return;
+    }
+    this.controller?.enqueue(value);
+  }
+
+  private pump(): void {
+    if (this.pumping) {
+      this.pumpAgain = true;
+      return;
+    }
+    this.pumping = true;
+    try {
+      do {
+        this.pumpAgain = false;
+        while (this.controller && this.decoder && !this.settled && !this.bodyComplete) {
+          if ((this.controller.desiredSize ?? 1) <= 0) {
+            this.activeConn?.pause();
+            return;
+          }
+          const step = this.decoder.next(this.wire, this.peerEnded);
+          if (step.kind === 'data') {
+            this.enqueue(step.value);
+            if (!this.settled && this.decoder.plainComplete) {
+              this.completeBody();
+              return;
+            }
+            continue;
+          }
+          if (step.kind === 'more') {
+            this.resumeForData();
+            break;
+          }
+          if (step.kind === 'complete') {
+            this.completeBody();
+            return;
+          }
+          if (step.kind === 'malformed') {
+            this.fail(this.transportFailure(step.error));
+            return;
+          }
+          this.fail(limitError('headers', 'trailers', this.options.maxHeaderBytes));
+          return;
+        }
+      } while (this.pumpAgain && !this.settled && !this.bodyComplete);
+    } finally {
+      this.pumping = false;
+    }
+  }
+
+  private parseHeaders(): void {
+    for (;;) {
+      const remainingBudget = this.options.maxHeaderBytes - this.headerBytesConsumed;
+      const beforeBytes = this.wire.byteLength;
+      const head = readResponseHead(this.wire, remainingBudget);
+      if (head.kind !== 'head') {
+        if (head.kind === 'malformed') this.headersReceived = true;
+        if (head.kind === 'more') this.resumeForData();
+        else if (head.kind === 'too-large') {
+          this.fail(limitError('headers', 'headers', this.options.maxHeaderBytes));
+        } else this.fail(this.transportFailure(head.error));
+        return;
+      }
+      this.headerBytesConsumed += beforeBytes - this.wire.byteLength;
+      if (head.status >= 100 && head.status < 200) continue;
+      this.headersReceived = true;
+      this.responseHead = head;
+      const { status, statusText, headers, contentLength } = head;
+      if (
+        this.options.maxResponseBytes !== undefined &&
+        contentLength !== undefined &&
+        contentLength > this.options.maxResponseBytes
+      ) {
+        this.fail(limitError('body', 'body', this.options.maxResponseBytes));
+        return;
+      }
+      this.decoder = new BodyDecoder(head.chunked, contentLength, this.options.maxHeaderBytes);
+      this.responseBodyless = isBodylessResponse(this.options.request.method, status);
+      if (this.timer !== undefined) {
+        clearTimeout(this.timer);
+        this.timer = undefined;
+      }
+      this.responseResolved = true;
+      if (this.responseBodyless || contentLength === 0) {
+        this.bodyComplete = true;
+        const reusable = this.canReuse();
+        this.resolveResponse(new Response(null, { status, statusText, headers }));
+        this.finish(reusable, head.keepAliveTimeoutMs);
+        return;
+      }
+      const body = new ReadableStream<Uint8Array>(
+        {
+          start: (value) => {
+            this.controller = value;
+            this.pump();
+          },
+          pull: () => {
+            this.pump();
+          },
+          cancel: () => {
+            this.finish(false);
+          },
+        },
+        { highWaterMark: 1 },
+      );
+      this.resolveResponse(new Response(body, { status, statusText, headers }));
+      return;
+    }
+  }
+
+  private flushRequest(): void {
+    const conn = this.activeConn;
+    const socket = conn?.socket;
+    if (!conn || !socket || this.settled) return;
+    const result = writeAvailable(socket, this.outgoing, this.writeOffset);
+    this.writeOffset = result.written;
+    if (this.settled) return;
+    if (result.closed) {
+      if (conn.reused && this.writeOffset === 0 && this.slot) {
+        this.activeConn = undefined;
+        conn.destroy();
+        try {
+          this.activeConn = this.slot.dialFresh(this);
+        } catch (error) {
+          this.fail(this.transportFailure(error));
+        }
+        return;
+      }
+      this.fail(this.transportFailure(new Error('Unix request socket closed while writing')));
+    }
+  }
+}
+
+/** Bun's raw socket lane: keep-alive pooled with pull-driven backpressure. */
+export function bunUnixRequest(options: BunUnixRequestOptions): Promise<Response> {
+  if (!runtimeBun()) return Promise.reject(new Error('Bun Unix runtime is unavailable'));
+  if (options.request.signal.aborted) {
+    return Promise.reject(abortReason(options.request.signal));
+  }
+  return new BunUnixExchange(options, options.pool).start();
 }

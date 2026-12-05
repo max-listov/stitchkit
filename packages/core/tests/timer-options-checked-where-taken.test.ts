@@ -651,12 +651,22 @@ describe('an option that reached a timer unchecked is refused where it is taken'
     );
   });
 
-  test('stitchkit/server: the Unix client header deadline', () => {
+  test('stitchkit/server: the Unix client header deadline', async () => {
     expectTimerRefusal(
       () => createUnixClientTransport({ socketPath: '/tmp/x.sock', headersTimeoutMs: PAST }),
       'headersTimeoutMs',
       PAST,
     );
+    const transport = createUnixClientTransport({ socketPath: '/tmp/x.sock' });
+    try {
+      expectTimerRefusal(
+        () => transport.withOptions({ headersTimeoutMs: PAST }),
+        'headersTimeoutMs',
+        PAST,
+      );
+    } finally {
+      await transport.close();
+    }
   });
 
   test('stitchkit/files: the inspection deadline', async () => {

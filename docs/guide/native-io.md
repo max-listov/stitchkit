@@ -4,7 +4,7 @@ description: Native IO for Bun and Node with an explicitly chosen durability, sa
 type: guide
 status: active
 created: 2026-10-01 20:44 +07:00
-updated: 2026-12-03 13:08 +08:00
+updated: 2026-12-05 09:46 +04:00
 ---
 
 # Native IO
@@ -292,10 +292,11 @@ and Darwin under Bun and Node, requires `group: 'own'`, and other platforms refu
 is opt-in. `onLeaderStarted({ pid })` reports the guard/group leader with this option; output, stdin,
 exit status, deadlines, cancellation and `onLeaderSettled` retain the requested command's behaviour.
 
-An unbundled application already launches the package's own guard module. A single-file bundle
-whose application entry also owns argv routing must load the narrow bootstrap before its dispatcher
-and skip dispatch when it claims a private package invocation. This is especially relevant when the
-full command runner stays behind a dynamic import:
+An unbundled application already launches the package's own guard module. A single-file bundle or
+compiled executable (`bun build --compile`, including `--bytecode`) whose application entry owns
+argv routing must load the narrow bootstrap before its dispatcher and skip dispatch when it claims
+a private package invocation. This is especially relevant when the full command runner stays behind
+a dynamic import:
 
 ```ts
 import { bootstrapPackageProcess } from 'stitchkit/process/bootstrap'
@@ -305,11 +306,14 @@ if (!bootstrapPackageProcess()) {
 }
 ```
 
-The bootstrap carries the package-owned invocations into the bundle: the owner-loss guard, and the
-process root of [work launched in its own boundary](#work-in-its-own-boundary). It returns `false`
-for application argv and `true` only for a private invocation the package serves, so the
-application does not read a flag or filename. The built file is self-contained; no installed `node_modules`
-is needed beside it.
+The bootstrap carries the package-owned invocations into the bundle or compiled executable: the
+owner-loss guard, and the process root of [work launched in its own boundary](#work-in-its-own-boundary).
+In a `bun build --compile` binary, StitchKit self-invokes `process.execPath` without duplicating
+the virtual bundle entry in argv and keeps any target `BUN_BE_BUN` setting off the intermediate
+guard or root before restoring it for the target command. `bootstrapPackageProcess()` returns
+`false` for application argv and `true` only for a private invocation the package serves, so the
+application does not read a flag or filename. The built file is self-contained; no installed
+`node_modules` is needed beside it.
 
 ### Stopping a command: the `stop` policy
 
@@ -499,7 +503,7 @@ transient scope — macOS, or a Linux host without systemd — and name it yours
 substitutes one boundary for the other. The root is a package-owned entry that measures its own
 process instance, writes it into the variable and replaces itself with your command through
 `process.execve`, so the root pid is your command's pid; the runtime must provide `process.execve`.
-A single-file bundle carries that entry through
+A single-file bundle or compiled executable (`bun build --compile`) carries that entry through
 [`bootstrapPackageProcess()`](#commands).
 
 ### When another program does the spawning

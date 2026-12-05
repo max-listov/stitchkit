@@ -169,7 +169,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'files/file-io.ts': { calls: 1, delays: `inspectionTimeoutMs: ${RULE}` },
   'geo/resolver.ts': { calls: 1, delays: `reload intervalMs: ${RULE}` },
   'google/google.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
-  'internal/channel.ts': { calls: 1, delays: `credit window wait timeoutMs: ${RULE}` },
+  'internal/credit-window.ts': { calls: 1, delays: `credit window wait timeoutMs: ${RULE}` },
   'internal/coalesced-task.ts': { calls: 1, delays: 'retry by BackoffPolicySchema' },
   'internal/deadline.ts': { calls: 3, delays: 'the rule itself and its callers' },
   'internal/process-identity.ts': { calls: 1, delays: 'constant; a test seam' },
@@ -219,8 +219,13 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: 'constant sweep of the cache and the rate limiter',
   },
+  'server/unix-client-bun-pool.ts': {
+    calls: 1,
+    delays:
+      'constant DEFAULT_IDLE_TTL_MS (4 s), clamped to at most that by server Keep-Alive timeout',
+  },
   'server/unix-client-bun.ts': { calls: 1, delays: `headersTimeoutMs: ${RULE}` },
-  'server/unix-client.ts': { calls: 1, delays: `headersTimeoutMs: ${RULE}` },
+  'server/unix-client-node.ts': { calls: 1, delays: `headersTimeoutMs: ${RULE}` },
   'service-host/config-reloader-source.ts': { calls: 1, delays: `pollIntervalMs: ${RULE}` },
   'service-host/host-adapter.ts': {
     calls: 2,
@@ -258,7 +263,8 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     delays: `stream lifetimeMs: ${RULE} at defineContract`,
   },
   'tools/cli/stdin.ts': { calls: 1, delays: 'constant' },
-  'tools/cli/update.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
+  'tools/cli/streaming-stage.ts': { calls: 1, delays: `verifyTimeoutMs: ${RULE}` },
+  'tools/cli/update-delta.ts': { calls: 1, delays: `delta timeoutMs: ${RULE}` },
   'tools/connections/catalog-cache.ts': { calls: 2, delays: 'constant' },
   'tools/durability-port.ts': { calls: 1, delays: 'a signature: a durable sleep, re-armed' },
   'tools/operations/wait-core.ts': {

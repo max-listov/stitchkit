@@ -2,20 +2,30 @@
  * Configuration validation and safe path matching for `createCliDistributionRoutes`.
  */
 
-import { isAbsolute } from 'node:path';
+import { lstat, mkdir, realpath } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { assertTimerMs } from '../../internal/deadline';
+import { errnoOf } from '../../internal/errno';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import { isRecord } from '../../internal/typed';
+import { isWithinDir } from '../../internal/within-dir';
 import {
   type CliSignatureVerdict,
   type CliTrustRoot,
   CliTrustRootSchema,
   isUnsafeTrustKeyId,
 } from './signature';
+import { validateZstdPath } from './zstd-delta';
 
 const DEFAULT_CHANNELS: readonly string[] = ['stable', 'beta'];
 const DEFAULT_BASE_PATH = '/cli';
 const DEFAULT_INSTALL_DIR = '$HOME/.local/bin';
 const DEFAULT_MAX_MANIFEST_BYTES = 256 * 1024;
+const DEFAULT_DELTA_MAX_RATIO = 0.75;
+const DEFAULT_DELTA_MAX_CONCURRENT = 2;
+const DEFAULT_DELTA_ENCODE_TIMEOUT_MS = 60_000;
+const DEFAULT_DELTA_ZSTD_PATH = 'zstd';
+const DEFAULT_DELTA_MAX_CACHED = 64;
 
 const SAFE_COMPONENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const SAFE_BINARY_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
@@ -26,7 +36,7 @@ const UNSAFE_INSTALL_DIR_CHARS = /["'`$\\;|&<>(){}!*?[\]]/;
 
 /** Diagnostic event emitted when a CLI distribution route responds with 503 or 404. */
 export interface CliDistributionUnavailableEvent {
-  readonly route: 'manifest' | 'version-manifest' | 'asset' | 'installer';
+  readonly route: 'manifest' | 'version-manifest' | 'asset' | 'installer' | 'delta';
   readonly channel: string;
   readonly version?: string;
   readonly asset?: string;
@@ -43,6 +53,22 @@ export interface CliDistributionUnavailableEvent {
     | 'io-error';
   readonly verdict?: CliSignatureVerdict;
   readonly error?: unknown;
+}
+
+/** Configuration for on-demand `zstd --patch-from` binary delta serving in {@link createCliDistributionRoutes}. */
+export interface CliDistributionDeltasOptions {
+  /** Absolute directory for cached delta artifacts outside `<root>/channels/` (default `<root>/.deltas`). */
+  readonly cacheDir?: string;
+  /** Maximum ratio of delta size to the full asset size in `(0, 1]` before refusing the delta (default `0.75`). */
+  readonly maxRatio?: number;
+  /** Maximum concurrent `zstd` delta encoding processes (default `2`). */
+  readonly maxConcurrent?: number;
+  /** Timeout in milliseconds for each `zstd` delta encoding process (default `60_000`). */
+  readonly encodeTimeoutMs?: number;
+  /** Executable name or path for `zstd` (default `'zstd'`). */
+  readonly zstdPath?: string;
+  /** Maximum cached delta artifacts kept in `cacheDir` before oldest-mtime eviction (default `64`). */
+  readonly maxCachedDeltas?: number;
 }
 
 /** Configuration for {@link createCliDistributionRoutes}. */
@@ -69,6 +95,17 @@ export interface CliDistributionRoutesOptions {
   readonly serviceName?: string;
   /** Optional observer invoked when a manifest or asset is unavailable or refused; throws are isolated. */
   readonly onUnavailable?: (event: CliDistributionUnavailableEvent) => void;
+  /** Opt-in on-demand `zstd --patch-from` binary delta route and cache configuration (default disabled). */
+  readonly deltas?: boolean | CliDistributionDeltasOptions;
+}
+
+export interface ResolvedDistributionDeltasConfig {
+  readonly cacheDir: string | undefined;
+  readonly maxRatio: number;
+  readonly maxConcurrent: number;
+  readonly encodeTimeoutMs: number;
+  readonly zstdPath: string;
+  readonly maxCachedDeltas: number;
 }
 
 export interface ResolvedDistributionConfig {
@@ -83,6 +120,7 @@ export interface ResolvedDistributionConfig {
   readonly maxManifestBytes: number;
   readonly serviceName: string | undefined;
   readonly onUnavailable: ((event: CliDistributionUnavailableEvent) => void) | undefined;
+  readonly deltas: ResolvedDistributionDeltasConfig | undefined;
 }
 
 function normalizeBasePath(value: unknown): string {
@@ -162,6 +200,99 @@ function validateInstallDir(value: unknown): string {
   return value;
 }
 
+function validateDeltas(
+  value: unknown,
+  root: string | undefined,
+): ResolvedDistributionDeltasConfig | undefined {
+  if (value === undefined || value === false) return undefined;
+  if (value === true) {
+    return {
+      cacheDir: undefined,
+      maxRatio: DEFAULT_DELTA_MAX_RATIO,
+      maxConcurrent: DEFAULT_DELTA_MAX_CONCURRENT,
+      encodeTimeoutMs: DEFAULT_DELTA_ENCODE_TIMEOUT_MS,
+      zstdPath: DEFAULT_DELTA_ZSTD_PATH,
+      maxCachedDeltas: DEFAULT_DELTA_MAX_CACHED,
+    };
+  }
+  if (!isRecord(value)) {
+    throw new TypeError('deltas must be a boolean or an options object');
+  }
+  const rawCacheDir = Object.hasOwn(value, 'cacheDir') ? value.cacheDir : undefined;
+  let cacheDir: string | undefined;
+  if (rawCacheDir !== undefined) {
+    if (
+      typeof rawCacheDir !== 'string' ||
+      rawCacheDir.length === 0 ||
+      CONTROL_CHAR_PATTERN.test(rawCacheDir) ||
+      !isAbsolute(rawCacheDir)
+    ) {
+      throw new TypeError('deltas.cacheDir must be an absolute directory path');
+    }
+    const normalizedCache = resolve(rawCacheDir);
+    if (root !== undefined && isWithinDir(join(resolve(root), 'channels'), normalizedCache)) {
+      throw new TypeError('deltas.cacheDir must not be inside <root>/channels/');
+    }
+    cacheDir = normalizedCache;
+  }
+
+  const rawMaxRatio = Object.hasOwn(value, 'maxRatio') ? value.maxRatio : undefined;
+  let maxRatio = DEFAULT_DELTA_MAX_RATIO;
+  if (rawMaxRatio !== undefined) {
+    if (typeof rawMaxRatio !== 'number') {
+      throw new TypeError('deltas.maxRatio must be a finite number in (0, 1]');
+    }
+    if (!Number.isFinite(rawMaxRatio) || rawMaxRatio <= 0 || rawMaxRatio > 1) {
+      throw new RangeError(
+        `deltas.maxRatio must be a finite number in (0, 1], received ${rawMaxRatio}`,
+      );
+    }
+    maxRatio = rawMaxRatio;
+  }
+
+  const rawMaxConcurrent = Object.hasOwn(value, 'maxConcurrent')
+    ? value.maxConcurrent
+    : undefined;
+  if (rawMaxConcurrent !== undefined && typeof rawMaxConcurrent !== 'number') {
+    throw new TypeError('deltas.maxConcurrent must be a number');
+  }
+  const maxConcurrent = rawMaxConcurrent ?? DEFAULT_DELTA_MAX_CONCURRENT;
+  assertPositiveSafeInteger('deltas.maxConcurrent', maxConcurrent);
+
+  const rawEncodeTimeoutMs = Object.hasOwn(value, 'encodeTimeoutMs')
+    ? value.encodeTimeoutMs
+    : undefined;
+  if (rawEncodeTimeoutMs !== undefined && typeof rawEncodeTimeoutMs !== 'number') {
+    throw new TypeError('deltas.encodeTimeoutMs must be a number of milliseconds');
+  }
+  const encodeTimeoutMs = rawEncodeTimeoutMs ?? DEFAULT_DELTA_ENCODE_TIMEOUT_MS;
+  assertTimerMs('deltas.encodeTimeoutMs', encodeTimeoutMs);
+
+  const rawZstdPath = Object.hasOwn(value, 'zstdPath') ? value.zstdPath : undefined;
+  const zstdPath =
+    rawZstdPath !== undefined
+      ? validateZstdPath(rawZstdPath, 'deltas.zstdPath')
+      : DEFAULT_DELTA_ZSTD_PATH;
+
+  const rawMaxCachedDeltas = Object.hasOwn(value, 'maxCachedDeltas')
+    ? value.maxCachedDeltas
+    : undefined;
+  if (rawMaxCachedDeltas !== undefined && typeof rawMaxCachedDeltas !== 'number') {
+    throw new TypeError('deltas.maxCachedDeltas must be a number');
+  }
+  const maxCachedDeltas = rawMaxCachedDeltas ?? DEFAULT_DELTA_MAX_CACHED;
+  assertPositiveSafeInteger('deltas.maxCachedDeltas', maxCachedDeltas);
+
+  return {
+    cacheDir,
+    maxRatio,
+    maxConcurrent,
+    encodeTimeoutMs,
+    zstdPath,
+    maxCachedDeltas,
+  };
+}
+
 export function resolveDistributionConfig(
   options: CliDistributionRoutesOptions,
 ): ResolvedDistributionConfig {
@@ -199,6 +330,7 @@ export function resolveDistributionConfig(
   if (options.onUnavailable !== undefined && typeof options.onUnavailable !== 'function') {
     throw new TypeError('onUnavailable must be a function when provided');
   }
+  const deltas = validateDeltas(options.deltas, options.root);
   return {
     root: options.root,
     name: options.name,
@@ -211,6 +343,7 @@ export function resolveDistributionConfig(
     maxManifestBytes,
     serviceName: options.serviceName,
     onUnavailable: options.onUnavailable,
+    deltas,
   };
 }
 
@@ -271,19 +404,61 @@ export function hasUsableTrustKeys(trust: CliTrustRoot): boolean {
   return CliTrustRootSchema.safeParse(trust).success;
 }
 
-export function assetMatchesUrl(entryUrl: string, asset: string): boolean {
+export function extractAssetFilename(entryUrl: string): string | undefined {
   let pathname: string;
   try {
     pathname = new URL(entryUrl).pathname;
   } catch {
-    return false;
+    return undefined;
   }
-  if (pathname.endsWith('/')) return false;
+  if (pathname.endsWith('/')) return undefined;
   const segment = pathname.slice(pathname.lastIndexOf('/') + 1);
-  if (segment.length === 0) return false;
+  if (segment.length === 0) return undefined;
   try {
-    return decodeURIComponent(segment) === asset;
+    return decodeURIComponent(segment);
   } catch {
-    return false;
+    return undefined;
+  }
+}
+
+export function assetMatchesUrl(entryUrl: string, asset: string): boolean {
+  return extractAssetFilename(entryUrl) === asset;
+}
+
+/** Verify the deepest existing ancestor stays outside `<root>/channels/` BEFORE calling `mkdir`. */
+export async function resolveSafeDeltaCacheDir(
+  canonicalRoot: string,
+  configured: string | undefined,
+): Promise<string | undefined> {
+  const channelsDir = join(canonicalRoot, 'channels');
+  const rawDir = resolve(configured ?? join(canonicalRoot, '.deltas'));
+  const missing: string[] = [];
+  let cursor = rawDir;
+  let realAncestor: string | undefined;
+  for (;;) {
+    try {
+      realAncestor = await realpath(cursor);
+      break;
+    } catch (error) {
+      if (errnoOf(error) !== 'ENOENT') return undefined;
+      const linkStat = await lstat(cursor).catch(() => undefined);
+      if (linkStat?.isSymbolicLink()) return undefined;
+      const parent = dirname(cursor);
+      if (parent === cursor) return undefined;
+      missing.push(basename(cursor));
+      cursor = parent;
+    }
+  }
+  try {
+    if (!(await lstat(realAncestor)).isDirectory()) return undefined;
+    const projected =
+      missing.length > 0 ? join(realAncestor, ...missing.reverse()) : realAncestor;
+    if (isWithinDir(channelsDir, projected)) return undefined;
+    await mkdir(rawDir, { recursive: true, mode: 0o700 });
+    const canonical = await realpath(rawDir);
+    if (!(await lstat(canonical)).isDirectory()) return undefined;
+    return isWithinDir(channelsDir, canonical) ? undefined : canonical;
+  } catch {
+    return undefined;
   }
 }

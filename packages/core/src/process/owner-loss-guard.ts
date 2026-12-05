@@ -1,12 +1,16 @@
 import { spawn } from 'node:child_process';
 import { closeSync } from 'node:fs';
 import { Socket } from 'node:net';
-import { fileURLToPath } from 'node:url';
 import { loadDarwinBinding } from '../internal/darwin-binding';
 import { errnoOf } from '../internal/errno';
 import { hostIsBun, spawnBunGuardTarget } from './bun-child';
-import { OWNER_LOSS_GUARD_FLAG } from './owner-loss-protocol';
+import { OWNER_LOSS_GUARD_FLAG, parseOwnerLossGuardArgs } from './owner-loss-protocol';
 import { connectOwnerLossSocket } from './owner-loss-socket';
+import {
+  isPackageSelfInvocation,
+  packageSelfEntry,
+  restorePackageSelfEnv,
+} from './package-entry';
 
 interface GuardMessage {
   kind: 'started' | 'unavailable';
@@ -57,13 +61,17 @@ function refuseTarget(control: Socket, cause: unknown): void {
 function spawnNodeTarget(
   executable: string,
   args: readonly string[],
+  env: NodeJS.ProcessEnv | undefined,
   onStarted: (pid: number) => void,
   onExit: (code: number | null, signal: string | number | null) => void,
   onUnavailable: (cause: unknown) => void,
 ): void {
   let child: ReturnType<typeof spawn>;
   try {
-    child = spawn(executable, [...args], { stdio: 'inherit' });
+    child = spawn(executable, [...args], {
+      stdio: 'inherit',
+      ...(env !== undefined && { env }),
+    });
   } catch (cause) {
     onUnavailable(cause);
     return;
@@ -80,13 +88,14 @@ function spawnNodeTarget(
 function spawnBunTarget(
   executable: string,
   args: readonly string[],
+  env: NodeJS.ProcessEnv | undefined,
   onStarted: (pid: number) => void,
   onExit: (code: number | null, signal: string | number | null) => void,
   onUnavailable: (cause: unknown) => void,
 ): void {
   let child: ReturnType<typeof spawnBunGuardTarget>;
   try {
-    child = spawnBunGuardTarget(executable, args);
+    child = spawnBunGuardTarget(executable, args, env);
   } catch (cause) {
     onUnavailable(cause);
     return;
@@ -100,6 +109,7 @@ function runOwnerLossGuard(
   executable: string | undefined,
   args: readonly string[],
   cwdDescriptor?: number,
+  restoreBunBeBun = false,
 ): void {
   const bun = hostIsBun();
   const control = bun
@@ -166,6 +176,15 @@ function runOwnerLossGuard(
     removeForwarders();
     refuseTarget(control, cause);
   };
+  let targetEnv: NodeJS.ProcessEnv | undefined;
+  if (restoreBunBeBun) {
+    try {
+      targetEnv = restorePackageSelfEnv(process.env, true);
+    } catch (cause) {
+      targetUnavailable(cause);
+      return;
+    }
+  }
   if (cwdDescriptor !== undefined) {
     try {
       // This guard is a dedicated child; changing its cwd cannot affect the host.
@@ -178,24 +197,23 @@ function runOwnerLossGuard(
       return;
     }
   }
-  if (!bun) spawnNodeTarget(executable, args, targetStarted, targetExit, targetUnavailable);
-  else spawnBunTarget(executable, args, targetStarted, targetExit, targetUnavailable);
+  if (!bun)
+    spawnNodeTarget(executable, args, targetEnv, targetStarted, targetExit, targetUnavailable);
+  else
+    spawnBunTarget(executable, args, targetEnv, targetStarted, targetExit, targetUnavailable);
 }
 
 let guardInvocation = false;
 
 function startOwnerLossGuardEntry(): void {
-  if (process.argv[2] !== OWNER_LOSS_GUARD_FLAG) return;
-  const entry = process.argv[1];
-  if (entry === undefined || fileURLToPath(import.meta.url) !== entry) return;
-  const pinnedCwd = process.argv[4] === '--stitchkit-cwd-fd';
-  if (pinnedCwd && process.argv[5] !== '4')
-    throw new Error('Invalid command directory descriptor');
+  if (!isPackageSelfInvocation(import.meta.url, OWNER_LOSS_GUARD_FLAG)) return;
+  const parsed = parseOwnerLossGuardArgs(process.argv.slice(3));
   runOwnerLossGuard(
-    process.argv[3],
-    process.argv[pinnedCwd ? 6 : 4],
-    process.argv.slice(pinnedCwd ? 7 : 5),
-    pinnedCwd ? 4 : undefined,
+    parsed.signalTarget,
+    parsed.executable,
+    parsed.args,
+    parsed.cwdDescriptor,
+    parsed.restoreBunBeBun,
   );
   guardInvocation = true;
 }
@@ -207,7 +225,7 @@ export function ownerLossGuardStarted(): boolean {
 
 /** The built or source module that executes the guard protocol when launched directly. */
 export function ownerLossGuardEntry(): string {
-  return fileURLToPath(import.meta.url);
+  return packageSelfEntry(import.meta.url);
 }
 
 // Keep the ordinary import inert when a bundler supplies empty Node shims. Only the deliberately

@@ -19,6 +19,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, extname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
+import { isBunVirtualEntry, packageSelfEntry } from '../process/package-entry';
 import {
   type ClientBuildGraph,
   type ClientBuildStep,
@@ -251,6 +252,38 @@ async function stage(
 }
 
 /**
+ * Resolve the TypeScript compiler invocation for a client package build.
+ *
+ * When the caller passes an explicit `tsc` executable, it runs directly without altering its
+ * environment or resolving `typescript` from `node_modules`. Otherwise the project's installed
+ * `typescript` script runs under the host runtime (`process.execPath`), which needs neither a
+ * shebang nor a second runtime on `PATH`; inside a `bun build --compile` executable, `BUN_BE_BUN=1`
+ * tells the runtime to execute `tsc` instead of re-entering the compiled application entrypoint.
+ */
+export async function resolveClientTscCommand(input: {
+  readonly root: string;
+  readonly explicitTsc?: string;
+  readonly execPath?: string;
+  readonly moduleUrl?: string;
+  readonly bunMain?: string | undefined;
+}): Promise<ClientToolCommand> {
+  if (input.explicitTsc !== undefined) {
+    return { executable: input.explicitTsc };
+  }
+  const typescript = await resolveExternalPackage(input.root, 'typescript');
+  const selfEntry = packageSelfEntry(
+    input.moduleUrl ?? import.meta.url,
+    Object.hasOwn(input, 'bunMain') ? { bunMain: input.bunMain } : undefined,
+  );
+  const compiled = isBunVirtualEntry(selfEntry);
+  return {
+    executable: input.execPath ?? process.execPath,
+    args: [join(typescript.directory, 'bin', 'tsc')],
+    ...(compiled && { env: { BUN_BE_BUN: '1' } }),
+  };
+}
+
+/**
  * Build a typed client as an npm package and prove the packed archive.
  *
  * Every entry is built in one pass over one module graph, with peers and
@@ -281,18 +314,13 @@ export async function buildClientPackage(
       externals.set(name, await resolveExternalPackage(planned.root, name));
     }
     // The project's compiler is a script: the runtime running this build runs it too, so the
-    // default needs neither a shebang nor a second runtime on `PATH`.
-    const tsc: ClientToolCommand =
-      options.executables?.tsc !== undefined
-        ? [options.executables.tsc]
-        : [
-            process.execPath,
-            join(
-              (await resolveExternalPackage(planned.root, 'typescript')).directory,
-              'bin',
-              'tsc',
-            ),
-          ];
+    // default needs neither a shebang nor a second runtime on `PATH`. Inside a compiled Bun
+    // executable, `resolveClientTscCommand` sets `BUN_BE_BUN=1` so `process.execPath` runs
+    // `tsc` instead of re-entering the compiled application entrypoint.
+    const tsc = await resolveClientTscCommand({
+      root: planned.root,
+      explicitTsc: options.executables?.tsc,
+    });
     const staged = join(work, 'package');
     const graph = await bundleClientPackage({
       step,

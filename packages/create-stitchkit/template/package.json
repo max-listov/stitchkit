@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "catalog": {
-    "stitchkit": "^0.136.8"
+    "stitchkit": "^0.137.1"
   },
   "overrides": {
     "@playwright/test": "1.65.2",
@@ -37,6 +37,7 @@
     "runtime:smoke": "bun scripts/runtime-smoke.ts",
     "surfaces:closed": "bun scripts/service-surfaces-closed.ts",
     "surface:snapshot": "bun scripts/surface-snapshot.ts",
+    "surface:ratchet": "bun scripts/tool-surface-baseline.ts",
     "e2e": "playwright test",
     "acceptance:local": "bun scripts/acceptance-local.ts",
     "lint": "biome check --error-on-warnings .",

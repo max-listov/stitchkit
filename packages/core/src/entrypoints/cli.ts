@@ -143,6 +143,7 @@ export {
   type CliUpdateApplyConfig,
   type CliUpdateCheck,
   type CliUpdateCheckConfig,
+  type CliUpdateDeltaConfig,
   checkCliUpdate,
   compareCliVersions,
   type RolledBackCliUpdate,

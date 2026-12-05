@@ -17,6 +17,10 @@ export type JsonProjection =
   | { readonly ok: true; readonly value: JsonValue }
   | { readonly ok: false; readonly refusal: JsonProjectionRefusal };
 
+export type TrackedJsonProjection =
+  | { readonly ok: true; readonly value: JsonValue; readonly mutated: boolean }
+  | { readonly ok: false; readonly refusal: JsonProjectionRefusal };
+
 class Refused extends Error {
   constructor(readonly refusal: JsonProjectionRefusal) {
     super(refusal.reason);
@@ -46,20 +50,181 @@ function joinPath(path: string, key: string): string {
   return path.length > 0 ? `${path}.${key}` : key;
 }
 
-/** `toJSON` and boxed primitives, as `JSON.stringify` resolves a value before writing it. */
-function resolveForJson(value: unknown, key: string): unknown {
-  let resolved = value;
-  if ((typeof resolved === 'object' && resolved !== null) || typeof resolved === 'bigint') {
-    const toJSON: unknown = Reflect.get(Object(resolved), 'toJSON');
-    if (typeof toJSON === 'function') resolved = toJSON.call(resolved, key);
+/** Boxed primitives, as `SerializeJSONProperty` unwraps them after `toJSON`. */
+function unwrapBoxedPrimitive(
+  item: object,
+): { readonly unwrapped: true; readonly value: unknown } | { readonly unwrapped: false } {
+  // `ToNumber` and `ToString` honour an own `valueOf` / `toString`; a Boolean or BigInt box is
+  // read from its internal slot.
+  if (item instanceof Number) return { unwrapped: true, value: Number(item) };
+  if (item instanceof String) return { unwrapped: true, value: String(item) };
+  if (item instanceof Boolean) {
+    return { unwrapped: true, value: Boolean.prototype.valueOf.call(item) };
   }
-  // As `SerializeJSONProperty` unwraps them: `ToNumber` and `ToString` honour an own `valueOf` /
-  // `toString`, a Boolean or BigInt box is read from its internal slot.
-  if (resolved instanceof Number) return Number(resolved);
-  if (resolved instanceof String) return String(resolved);
-  if (resolved instanceof Boolean) return Boolean.prototype.valueOf.call(resolved);
-  if (resolved instanceof BigInt) return BigInt.prototype.valueOf.call(resolved);
-  return resolved;
+  if (item instanceof BigInt) {
+    return { unwrapped: true, value: BigInt.prototype.valueOf.call(item) };
+  }
+  return { unwrapped: false };
+}
+
+/**
+ * Like {@link projectJson}, and reports `mutated: true` whenever JSON projection altered the
+ * input (via `toJSON`, boxed-primitive unwrapping, non-finite number or `-0` normalization,
+ * `undefined`/function/symbol omission or replacement, sparse array holes, dropped own
+ * `__proto__` or Symbol keys, or non-plain object/array prototypes). Non-enumerable string
+ * properties and extra non-index own properties on plain arrays are not scanned; callers
+ * relying on `mutated: false` pair it with schemas that construct plain containers.
+ */
+export function projectJsonTracked(value: unknown): TrackedJsonProjection {
+  const ancestors = new Set<object>();
+  let mutated = false;
+  const visit = (raw: unknown, key: string, path: string): JsonValue | undefined => {
+    if (raw === null || typeof raw === 'string' || typeof raw === 'boolean') return raw;
+    if (typeof raw === 'number') {
+      if (!Number.isFinite(raw)) {
+        mutated = true;
+        return null;
+      }
+      if (raw === 0 && 1 / raw < 0) {
+        mutated = true;
+        return 0;
+      }
+      return raw;
+    }
+    if (raw === undefined || typeof raw === 'function' || typeof raw === 'symbol') {
+      mutated = true;
+      return undefined;
+    }
+
+    let item: unknown = raw;
+    try {
+      const target = typeof item === 'bigint' ? Object(item) : item;
+      if (typeof target === 'object' && target !== null) {
+        const toJSON: unknown = Reflect.get(target, 'toJSON');
+        if (typeof toJSON === 'function') {
+          mutated = true;
+          item = toJSON.call(item, key);
+        }
+      }
+    } catch {
+      throw new Refused({ reason: 'threw', path });
+    }
+
+    if (item === null || typeof item === 'string' || typeof item === 'boolean') return item;
+    // Any primitive reaching here came from `toJSON`, which already marked `mutated = true`.
+    if (typeof item === 'number') return Number.isFinite(item) ? item + 0 : null;
+    if (typeof item === 'bigint') throw new Refused({ reason: 'bigint', path });
+    if (typeof item !== 'object') return undefined;
+
+    let proto: unknown;
+    let protoKnown = false;
+    try {
+      proto = Object.getPrototypeOf(item);
+      protoKnown = true;
+    } catch {
+      mutated = true;
+    }
+
+    if (protoKnown && proto !== Object.prototype && proto !== Array.prototype) {
+      let boxed: ReturnType<typeof unwrapBoxedPrimitive>;
+      try {
+        boxed = unwrapBoxedPrimitive(item);
+      } catch {
+        throw new Refused({ reason: 'threw', path });
+      }
+      if (boxed.unwrapped) {
+        mutated = true;
+        const unwrapped = boxed.value;
+        if (
+          unwrapped === null ||
+          typeof unwrapped === 'string' ||
+          typeof unwrapped === 'boolean'
+        ) {
+          return unwrapped;
+        }
+        if (typeof unwrapped === 'number') {
+          return Number.isFinite(unwrapped) ? unwrapped + 0 : null;
+        }
+        if (typeof unwrapped === 'bigint') throw new Refused({ reason: 'bigint', path });
+        return undefined;
+      }
+    }
+
+    if (!mutated) {
+      try {
+        if (Object.getOwnPropertySymbols(item).length > 0) mutated = true;
+      } catch {
+        mutated = true;
+      }
+    }
+
+    if (ancestors.has(item)) throw new Refused({ reason: 'cycle', path });
+    ancestors.add(item);
+    try {
+      let length: number | undefined;
+      try {
+        length = Array.isArray(item) ? Number(Reflect.get(item, 'length')) : undefined;
+      } catch {
+        throw new Refused({ reason: 'threw', path });
+      }
+      if (length !== undefined) {
+        if (!protoKnown || proto !== Array.prototype) mutated = true;
+        const out: JsonValue[] = [];
+        for (let index = 0; index < length; index += 1) {
+          let present = false;
+          try {
+            present = index in item;
+          } catch {
+            mutated = true;
+          }
+          if (!present) mutated = true;
+          const entry = readProperty(item, String(index), path);
+          const projected = visit(entry, String(index), joinPath(path, String(index)));
+          if (projected === undefined) {
+            mutated = true;
+            out.push(null);
+          } else {
+            out.push(projected);
+          }
+        }
+        return out;
+      }
+      if (!protoKnown || proto !== Object.prototype) mutated = true;
+      const out: Record<string, JsonValue> = {};
+      let names: string[];
+      try {
+        names = Object.keys(item);
+      } catch {
+        throw new Refused({ reason: 'threw', path });
+      }
+      for (const name of names) {
+        const entry = visit(readProperty(item, name, path), name, joinPath(path, name));
+        // The record schemas read JSON as `z.json()` does, which drops an own `__proto__`; so does
+        // this, once its value is known to be writable, and assigning it would set the prototype.
+        if (name === '__proto__') {
+          mutated = true;
+          continue;
+        }
+        if (entry !== undefined) out[name] = entry;
+        else mutated = true;
+      }
+      return out;
+    } finally {
+      ancestors.delete(item);
+    }
+  };
+  try {
+    const projected = visit(value, '', '');
+    if (projected === undefined) {
+      mutated = true;
+      return { ok: true, value: null, mutated };
+    }
+    return { ok: true, value: projected, mutated };
+  } catch (error) {
+    if (error instanceof Refused) return { ok: false, refusal: error.refusal };
+    // A stack too deep to walk is what `JSON.stringify` throws on too.
+    return { ok: false, refusal: { reason: 'threw', path: '' } };
+  }
 }
 
 /**
@@ -72,62 +237,8 @@ function resolveForJson(value: unknown, key: string): unknown {
  * writes as nothing reads back as `null`. An own `__proto__` key is dropped, as `z.json()` drops it.
  */
 export function projectJson(value: unknown): JsonProjection {
-  const ancestors = new Set<object>();
-  const visit = (raw: unknown, key: string, path: string): JsonValue | undefined => {
-    let item: unknown;
-    try {
-      item = resolveForJson(raw, key);
-    } catch {
-      throw new Refused({ reason: 'threw', path });
-    }
-    if (item === null || typeof item === 'string' || typeof item === 'boolean') return item;
-    // `-0` is written as `0`.
-    if (typeof item === 'number') return Number.isFinite(item) ? item + 0 : null;
-    if (typeof item === 'bigint') throw new Refused({ reason: 'bigint', path });
-    if (typeof item !== 'object') return undefined;
-    if (ancestors.has(item)) throw new Refused({ reason: 'cycle', path });
-    ancestors.add(item);
-    try {
-      let length: number | undefined;
-      try {
-        length = Array.isArray(item) ? Number(Reflect.get(item, 'length')) : undefined;
-      } catch {
-        throw new Refused({ reason: 'threw', path });
-      }
-      if (length !== undefined) {
-        const out: JsonValue[] = [];
-        for (let index = 0; index < length; index += 1) {
-          const entry = readProperty(item, String(index), path);
-          out.push(visit(entry, String(index), joinPath(path, String(index))) ?? null);
-        }
-        return out;
-      }
-      const out: Record<string, JsonValue> = {};
-      let names: string[];
-      try {
-        names = Object.keys(item);
-      } catch {
-        throw new Refused({ reason: 'threw', path });
-      }
-      for (const name of names) {
-        const entry = visit(readProperty(item, name, path), name, joinPath(path, name));
-        // The record schemas read JSON as `z.json()` does, which drops an own `__proto__`; so does
-        // this, once its value is known to be writable, and assigning it would set the prototype.
-        if (name === '__proto__') continue;
-        if (entry !== undefined) out[name] = entry;
-      }
-      return out;
-    } finally {
-      ancestors.delete(item);
-    }
-  };
-  try {
-    return { ok: true, value: visit(value, '', '') ?? null };
-  } catch (error) {
-    if (error instanceof Refused) return { ok: false, refusal: error.refusal };
-    // A stack too deep to walk is what `JSON.stringify` throws on too.
-    return { ok: false, refusal: { reason: 'threw', path: '' } };
-  }
+  const projected = projectJsonTracked(value);
+  return projected.ok ? { ok: true, value: projected.value } : projected;
 }
 
 function readProperty(holder: object, key: string, path: string): unknown {

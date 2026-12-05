@@ -25,6 +25,7 @@ export const TOOL_SURFACE_CHECK_NAMES = [
   'transportParity',
   'deadReferences',
   'schemaRatchet',
+  'operationEffects',
 ] as const;
 
 /** Zod enum schema for {@link ToolSurfaceCheckName}. */

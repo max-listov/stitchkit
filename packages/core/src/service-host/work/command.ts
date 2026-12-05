@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { workRootCommand } from '../../process/work-root';
+import { prepareWorkRootLaunch } from '../../process/work-root';
 import type { SystemdScope } from '../systemd-render-shared';
 import { WorkLaunchError } from './errors';
 import { createDefaultWorkHost, type WorkHost } from './host';
@@ -56,13 +56,15 @@ export async function workCommandWith(
         'platform-unsupported',
         'A process root needs a runtime with process.execve',
       );
-    const [root, ...rootArgs] = workRootCommand({
+    const launch = prepareWorkRootLaunch({
       variable: WORK_ORIGIN_ENV,
       origin: workOriginPrefix(work),
       executable,
       args,
+      env,
     });
-    return { executable: root, args: rootArgs, env: { ...env }, work, unit: null };
+    const [root, ...rootArgs] = launch.command;
+    return { executable: root, args: rootArgs, env: launch.env, work, unit: null };
   }
   await assertSystemdRunVersion(host);
   assertManagerAuthorized(host, placement.manager);

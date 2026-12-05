@@ -1,25 +1,32 @@
 /**
- * Download a CLI build so that a slow or broken link costs time, not progress.
+ * Download a CLI build directly to disk so a slow or broken link costs time, not progress or RAM.
  *
- * Without a `partialPath` the transfer is held in memory, as it always was, and only the idle
- * bound is new. With one, every received chunk is appended to that file and a description of
- * what it holds — the URL, the build's digest and the server's validator — is written beside
- * it, so the next attempt asks for the rest (`Range: bytes=N-`, `If-Range: <validator>`)
- * instead of starting over. The server decides: `206` from the right offset continues the
- * file, `200` replaces it, `416` with the full length means it is already whole.
+ * Without a `partialPath`, the transfer streams into an ephemeral staging file in `stagingDir`
+ * (created only after a `2xx` response arrives) and is removed as soon as `decode` finishes.
+ * With a `partialPath`, every received chunk is appended to that file (`O_NOFOLLOW`) and a
+ * description of what it holds — the URL, the build's digest and the server's validator — is
+ * written beside it, so the next attempt asks for the rest (`Range: bytes=N-`,
+ * `If-Range: <validator>`) instead of starting over. The server decides: `206` from the right
+ * offset continues the file, `200` replaces it, `416` with the full length means it is already
+ * whole.
  *
- * Nothing about a continued file is trusted. The finished transfer is decoded and checked
- * against the manifest exactly like a fresh one; a continued file that fails — a corrupt
- * part, a build replaced on the server under the same name — is thrown away and downloaded
- * once more from zero, and a fresh one that fails is a refusal.
+ * Nothing about a continued file is trusted. The finished transfer is decoded from disk and
+ * checked against the manifest exactly like a fresh one; a continued file that fails — a corrupt
+ * part, a build replaced on the server under the same name — is thrown away and downloaded once
+ * more from zero, and a fresh one that fails is a refusal.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { open } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { constants, lstatSync, mkdirSync, rmSync } from 'node:fs';
+import { type FileHandle, mkdir, open, unlink } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { writeFileAtomicSync } from '../../internal/atomic-file';
-import { fetchGuarded, readCapped } from '../../internal/secure-fetch';
+import { readRegularFileSync } from '../../files/regular-file';
+import { writeAllBytes, writeFileAtomicSync } from '../../internal/atomic-file';
+import { stagingOpenFlags } from '../../internal/atomic-file-owner';
+import { stagingName } from '../../internal/atomic-staging';
+import { fetchGuarded } from '../../internal/secure-fetch';
 import { ExclusiveLockError, withExclusiveLock } from '../../internal/with-exclusive-lock';
+
+const RECORD_MAX_BYTES = 64 * 1024;
 
 export interface CliAssetDownload {
   url: URL;
@@ -30,6 +37,8 @@ export interface CliAssetDownload {
   maxBytes: number;
   timeoutMs: number;
   idleTimeoutMs?: number;
+  /** Directory for ephemeral download staging when `partialPath` is not set. */
+  stagingDir: string;
   /** Keep the transfer here between attempts; without it nothing survives a failure. */
   partialPath?: string;
 }
@@ -42,22 +51,22 @@ const PartialRecordSchema = z.object({
 });
 type PartialRecord = z.infer<typeof PartialRecordSchema>;
 
-/** One transfer: the bytes, and whether they continued a kept part. */
+/** One transfer: its file on disk, and whether it continued a kept part. */
 interface Transfer {
-  bytes: Uint8Array;
+  filePath: string;
   continued: boolean;
 }
 
 /**
- * Download the asset and hand it to `decode`, which throws when the bytes are not the build.
- * Returns what `decode` returns.
+ * Stream the asset to disk and hand its file path to `decode`, which throws when the bytes
+ * are not the build. Returns what `decode` returns.
  */
 export async function downloadCliAsset<T>(
   config: CliAssetDownload,
-  decode: (bytes: Uint8Array) => Promise<T>,
+  decode: (filePath: string) => Promise<T>,
 ): Promise<T> {
   const { partialPath } = config;
-  if (partialPath === undefined) return decode(await downloadInMemory(config));
+  if (partialPath === undefined) return downloadToEphemeralFile(config, decode);
   mkdirSync(dirname(partialPath), { recursive: true, mode: 0o700 });
   try {
     return await withExclusiveLock(
@@ -92,28 +101,63 @@ export async function downloadCliAsset<T>(
 async function decodeAndForget<T>(
   transfer: Transfer,
   partialPath: string,
-  decode: (bytes: Uint8Array) => Promise<T>,
+  decode: (filePath: string) => Promise<T>,
 ): Promise<T> {
   try {
-    return await decode(transfer.bytes);
+    return await decode(transfer.filePath);
   } finally {
     // Decoded or refused, the part has served: kept, a corrupt one would be continued forever.
     forgetPart(partialPath);
   }
 }
 
-async function downloadInMemory(config: CliAssetDownload): Promise<Uint8Array> {
+async function downloadToEphemeralFile<T>(
+  config: CliAssetDownload,
+  decode: (filePath: string) => Promise<T>,
+): Promise<T> {
   const response = await fetchGuarded(
     config.url,
     config.allowPrivateHosts,
     fetchOptions(config),
   );
   if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
     throw new Error(`[stitchkit] update download responded ${response.status}`);
   }
-  const transferred = await readCapped(response, config.maxBytes);
-  if (!transferred) throw new Error('[stitchkit] update download exceeded the size ceiling');
-  return transferred;
+  await mkdir(config.stagingDir, { recursive: true });
+  const tempPath = join(config.stagingDir, stagingName());
+  let out: FileHandle | undefined;
+  let createdTempPath: string | undefined;
+  try {
+    out = await open(tempPath, stagingOpenFlags(), 0o600);
+    createdTempPath = tempPath;
+    await out.chmod(0o600);
+    let total = 0;
+    let exceeded = false;
+    if (response.body) {
+      for await (const chunk of response.body) {
+        if (total + chunk.byteLength > config.maxBytes) {
+          exceeded = true;
+          break;
+        }
+        await writeAllBytes(out, chunk);
+        total += chunk.byteLength;
+      }
+    }
+    if (exceeded) throw new SizeCeilingError();
+    await out.close();
+    out = undefined;
+    return await decode(tempPath);
+  } catch (error) {
+    await response.body?.cancel().catch(() => undefined);
+    await out?.close().catch(() => undefined);
+    if (error instanceof SizeCeilingError) {
+      throw new Error('[stitchkit] update download exceeded the size ceiling');
+    }
+    throw error;
+  } finally {
+    if (createdTempPath !== undefined) await unlink(createdTempPath).catch(() => undefined);
+  }
 }
 
 function fetchOptions(config: CliAssetDownload, headers?: Record<string, string>) {
@@ -134,7 +178,7 @@ function forgetPart(partialPath: string): void {
   rmSync(recordPath(partialPath), { force: true });
 }
 
-/** The kept part's length, when it is a part of this very build; otherwise it is removed. */
+/** The kept part's length, when it is a regular part of this very build; otherwise it is removed. */
 function keptLength(
   config: CliAssetDownload,
   partialPath: string,
@@ -142,14 +186,25 @@ function keptLength(
   offset: number;
   record?: PartialRecord;
 } {
-  if (!existsSync(partialPath) || !existsSync(recordPath(partialPath))) {
+  let partStat: ReturnType<typeof lstatSync>;
+  try {
+    partStat = lstatSync(partialPath);
+  } catch {
+    forgetPart(partialPath);
+    return { offset: 0 };
+  }
+  if (partStat.isSymbolicLink() || !partStat.isFile()) {
     forgetPart(partialPath);
     return { offset: 0 };
   }
   let record: PartialRecord | undefined;
   try {
+    const raw = readRegularFileSync(recordPath(partialPath), {
+      limit: RECORD_MAX_BYTES,
+      noFollow: true,
+    });
     const parsed = PartialRecordSchema.safeParse(
-      JSON.parse(readFileSync(recordPath(partialPath), 'utf8')),
+      JSON.parse(Buffer.from(raw).toString('utf8')),
     );
     if (parsed.success) record = parsed.data;
   } catch {
@@ -159,7 +214,7 @@ function keptLength(
     forgetPart(partialPath);
     return { offset: 0 };
   }
-  const offset = statSync(partialPath).size;
+  const offset = partStat.size;
   if (offset > config.maxBytes) {
     forgetPart(partialPath);
     return { offset: 0 };
@@ -206,7 +261,7 @@ async function downloadToPart(
     await response.body?.cancel().catch(() => undefined);
     // The part may already be the whole file; anything else about it is unknown.
     if (readContentRange(response.headers.get('content-range'))?.total === kept.offset) {
-      return { bytes: readFileSync(partialPath), continued: true };
+      return { filePath: partialPath, continued: true };
     }
     return downloadToPart(config, partialPath, false);
   }
@@ -239,28 +294,44 @@ async function downloadToPart(
     { mode: 0o600 },
   );
   await appendBody(response, partialPath, offset, config.maxBytes);
-  return { bytes: readFileSync(partialPath), continued: offset > 0 };
+  return { filePath: partialPath, continued: offset > 0 };
 }
 
-/** Append the body to the part; a failure keeps what arrived and says so. */
+/** Append the body to the part (`O_NOFOLLOW`); a failure keeps what arrived and says so. */
 async function appendBody(
   response: Response,
   partialPath: string,
   offset: number,
   maxBytes: number,
 ): Promise<void> {
-  const out = await open(partialPath, offset > 0 ? 'a' : 'w', 0o600);
+  const openFlags =
+    offset > 0
+      ? constants.O_WRONLY | constants.O_APPEND | (constants.O_NOFOLLOW ?? 0)
+      : stagingOpenFlags();
+  let out: FileHandle | undefined;
   let total = offset;
   try {
+    out = await open(partialPath, openFlags, 0o600);
+    if (offset === 0) await out.chmod(0o600);
+    else if (!(await out.stat()).isFile()) {
+      throw new Error('partial download target is not a regular file');
+    }
+    let exceeded = false;
     if (response.body) {
       for await (const chunk of response.body) {
-        if (total + chunk.byteLength > maxBytes) throw new SizeCeilingError();
-        await out.write(chunk);
+        if (total + chunk.byteLength > maxBytes) {
+          exceeded = true;
+          break;
+        }
+        await writeAllBytes(out, chunk);
         total += chunk.byteLength;
       }
     }
+    if (exceeded) throw new SizeCeilingError();
+    await out.close();
   } catch (error) {
-    await out.close().catch(() => undefined);
+    await response.body?.cancel().catch(() => undefined);
+    await out?.close().catch(() => undefined);
     if (error instanceof SizeCeilingError) {
       forgetPart(partialPath);
       throw new Error('[stitchkit] update download exceeded the size ceiling');
@@ -272,7 +343,6 @@ async function appendBody(
       { cause: error },
     );
   }
-  await out.close();
 }
 
 class SizeCeilingError extends Error {}

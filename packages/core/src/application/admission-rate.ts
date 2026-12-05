@@ -32,12 +32,22 @@ export function pruneExpired(
   policy: BoundedAdmissionPolicy,
   globalRate: RateSample[],
   keys: Map<string, KeyRecord>,
+  keysWithRate: Set<string>,
   at: number,
 ): void {
   if (policy.global.rate) pruneRate(globalRate, policy.global.rate.intervalMs, at);
-  for (const [key, record] of keys) {
+  if (keysWithRate.size === 0) return;
+  for (const key of keysWithRate) {
+    const record = keys.get(key);
+    if (!record) {
+      keysWithRate.delete(key);
+      continue;
+    }
     if (record.limits?.rate) pruneRate(record.rate, record.limits.rate.intervalMs, at);
-    if (record.active === 0 && record.rate.length === 0) keys.delete(key);
+    if (record.rate.length === 0) {
+      keysWithRate.delete(key);
+      if (record.active === 0) keys.delete(key);
+    }
   }
 }
 

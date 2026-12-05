@@ -12,6 +12,11 @@ import {
   scanSqlRecoverable,
 } from './sql-reads';
 import type { SqlStoreDriver } from './sql-rows';
+import {
+  assertSqliteFtsMergePages,
+  optimizeSqliteEventSearch,
+  type SqliteSearchIndexOptimizeOptions,
+} from './sqlite-fts-maintenance';
 import { sqlitePurgeInstalled } from './sqlite-purge';
 import { initializeAgentRuntimeSqlite } from './sqlite-schema';
 import {
@@ -24,6 +29,7 @@ import {
 import { createAgentRuntimeStore } from './store-create';
 
 export type { SqliteDatabase, SqliteStatement, SqliteValue } from '../../internal/sqlite';
+export type { SqliteSearchIndexOptimizeOptions };
 
 export interface SqliteAgentRuntimeStoreConfig {
   database: SqliteDatabase;
@@ -40,6 +46,14 @@ export interface SqliteAgentRuntimeStore {
    * Pass it to their factories; it is the same host the Postgres store gives.
    */
   host: AgentCompanionHost;
+  /**
+   * Compact FTS5 event-search segments and reclaim delete tombstones.
+   * Omit `maxPages` for a full `'optimize'`, or pass `{ maxPages }` for one
+   * bounded incremental merge step; resolves to `{ done: true }` when no merge work remains.
+   */
+  optimizeSearchIndex(
+    options?: SqliteSearchIndexOptimizeOptions,
+  ): Promise<{ readonly done: boolean }>;
   /** Refuse new work, wait for queued operations, then close the owned connection. */
   close(): Promise<void>;
 }
@@ -89,6 +103,20 @@ export function createSqliteAgentRuntimeStore(
     conversations: {
       list: (input) => listSqlConversations(sqliteDialect, read, input),
       messages: (input) => pageSqlConversationMessages(sqliteDialect, read, input),
+    },
+    async optimizeSearchIndex(options) {
+      const maxPages = options?.maxPages;
+      if (maxPages !== undefined) {
+        assertSqliteFtsMergePages(maxPages);
+      }
+      const normalized = maxPages === undefined ? undefined : { maxPages };
+      return runSqliteTransaction(state, 'write', (transaction) =>
+        optimizeSqliteEventSearch(
+          transaction,
+          `${sqliteDialect.tables.events}_fts`,
+          normalized,
+        ),
+      );
     },
     close: () => closeSqliteStore(state),
   };

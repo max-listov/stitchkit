@@ -122,13 +122,7 @@ export async function emitClientDeclarations(input: ClientDeclarationsInput): Pr
         2,
       )}\n`,
     );
-    const [compiler, ...leading] = input.tsc;
-    const emitted = await runClientTool(
-      input.step,
-      compiler,
-      [...leading, '-p', generated],
-      root,
-    );
+    const emitted = await runClientTool(input.step, input.tsc, ['-p', generated], root);
     if (!emitted.ok) {
       throw new ClientPackageError(
         'declarations',

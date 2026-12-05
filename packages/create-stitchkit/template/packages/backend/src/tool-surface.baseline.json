@@ -1,0 +1,7 @@
+{
+  "agentSchemaBytes": 0,
+  "untypedProperties": [],
+  "envelopeViolations": [
+    "board.list: list operation must return an object envelope with an array \"items\" property"
+  ]
+}

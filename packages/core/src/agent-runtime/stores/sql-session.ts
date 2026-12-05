@@ -59,6 +59,15 @@ export function agentSqlTables(prefix: string): AgentSqlTables {
   };
 }
 
+/** Redacted event metadata synchronized into the dialect's search index. */
+export interface UpdatedEventSearchRow {
+  readonly rowId?: number;
+  readonly conversationId: string;
+  readonly seq: number;
+  readonly occurredAt: string;
+  readonly payload: string;
+}
+
 /** What differs between the two databases, and only that. */
 export interface AgentSqlDialect {
   readonly name: 'sqlite' | 'postgres';
@@ -87,14 +96,24 @@ export interface AgentSqlDialect {
    */
   syncUpdatedEventSearch(
     session: AgentSqlSession,
-    event: {
-      rowId?: number;
-      conversationId: string;
-      seq: number;
-      occurredAt: string;
-      payload: string;
-    },
+    event: UpdatedEventSearchRow,
   ): Promise<void>;
+  /**
+   * Optional batch variant of `syncUpdatedEventSearch` for bulk redactions.
+   * SQLite sorts redacted rows by ascending `rowId` before updating `events_fts`
+   * so FTS5 stays within a single level-0 segment regardless of `occurred_at`
+   * order; Postgres omits it.
+   */
+  syncUpdatedEventSearchBatch?(
+    session: AgentSqlSession,
+    events: readonly UpdatedEventSearchRow[],
+  ): Promise<void>;
+  /**
+   * Perform bounded incremental compaction on the search index inside the
+   * active write transaction after bulk event deletions or redactions.
+   * SQLite uses this to merge FTS5 delete tombstones; Postgres omits it.
+   */
+  compactEventSearch?(session: AgentSqlSession): Promise<void>;
 }
 
 /**

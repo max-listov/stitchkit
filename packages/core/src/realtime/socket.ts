@@ -252,6 +252,116 @@ export function parseRealtimeRequestAcknowledgement<TAck extends z.ZodType>(
   throw new RealtimeRequestInvalidAcknowledgementError(event, rejected.error);
 }
 
+export interface ValidatedRealtimeEmitterOptions<TOutbound extends RealtimeEventRegistry> {
+  outbound: TOutbound;
+  inboundDirection: RealtimeRejectDirection;
+  outboundDirection: RealtimeRejectDirection;
+  onRejected?: RealtimeRejectedEventHook;
+  logger?: StitchLogger;
+}
+
+/**
+ * Create a reusable outbound validator bound to one contract registry and rejection policy.
+ * Calling the returned binder with a target verifies `target.emit` eagerly and returns a
+ * lightweight `{ emit }` object without allocating inbound listener machinery.
+ */
+export function createValidatedRealtimeEmitter<const TOutbound extends RealtimeEventRegistry>({
+  outbound,
+  inboundDirection,
+  outboundDirection,
+  onRejected,
+  logger,
+}: ValidatedRealtimeEmitterOptions<TOutbound>): (
+  target: object,
+) => Pick<ValidatedRealtimeSocket<RealtimeEventRegistry, TOutbound>, 'emit'> {
+  const prepareWireArgs = <TEvent extends keyof TOutbound & string>(
+    event: TEvent,
+    args: RealtimeEmitArguments<TOutbound[TEvent]>,
+  ): unknown[] => {
+    const definition = eventDefinition(outbound, event, outboundDirection);
+    const { values, acknowledgement } = splitWireArguments(definition, args);
+    const parsed = definition.args.safeParse(values);
+    if (!parsed.success) {
+      throw realtimeContractViolation({
+        event,
+        direction: outboundDirection,
+        phase: 'arguments',
+        reason: 'invalid-arguments',
+        fault: 'local',
+        cause: parsed.error,
+      }).error;
+    }
+    if (definition.ack && !acknowledgement) {
+      throw realtimeContractViolation({
+        event,
+        direction: outboundDirection,
+        phase: 'acknowledgement',
+        reason: 'missing-acknowledgement',
+        fault: 'local',
+      }).error;
+    }
+    const wireArgs: unknown[] = [event, ...parsed.data];
+    if (definition.ack && acknowledgement) {
+      wireArgs.push((value: unknown) => {
+        // A refusal arrives on this channel too — `emit(..., callback)` is the
+        // same wire as `request()`. Reporting it as "invalid acknowledgement
+        // value" would be accurate about the bytes and wrong about the event.
+        const refusal = asRealtimeRejection(value);
+        if (refusal) {
+          reportRejected(
+            realtimeContractViolation({
+              event,
+              direction: outboundDirection,
+              phase: 'arguments',
+              reason: 'rejected-by-peer',
+              fault: 'local',
+            }),
+            onRejected,
+            logger,
+          );
+          return;
+        }
+        const ack = definition.ack?.safeParse(value);
+        if (!ack?.success) {
+          if (ack) {
+            reportRejected(
+              realtimeContractViolation({
+                event,
+                direction: inboundDirection,
+                phase: 'acknowledgement',
+                reason: 'invalid-acknowledgement-value',
+                fault: 'peer',
+                cause: ack.error,
+              }),
+              onRejected,
+              logger,
+            );
+          }
+          return;
+        }
+        acknowledgement(ack.data);
+      });
+    }
+    return wireArgs;
+  };
+
+  return (target) => {
+    const rawEmit = Reflect.get(target, 'emit');
+    if (typeof rawEmit !== 'function') {
+      throw new Error('Realtime target does not implement emit()');
+    }
+    // "Accepted by the transport", not "delivered": socket.io server
+    // targets return `true` (an empty room is not a drop), duck-typed test
+    // targets return `undefined` → `true`; only the stitchkit browser
+    // transport reports an explicit `false` for an emit dropped while
+    // disconnected.
+    return {
+      emit: (event, ...args) =>
+        Reflect.apply(rawEmit, target, prepareWireArgs(event, args)) !== false,
+    };
+  };
+}
+
 export function createValidatedRealtimeSocket<
   const TInbound extends RealtimeEventRegistry,
   const TOutbound extends RealtimeEventRegistry,
@@ -268,7 +378,13 @@ export function createValidatedRealtimeSocket<
   TInbound,
   TOutbound
 > {
-  const emitTarget = method(target, 'emit');
+  const { emit } = createValidatedRealtimeEmitter({
+    outbound,
+    inboundDirection,
+    outboundDirection,
+    onRejected,
+    logger,
+  })(target);
 
   return {
     on: (event, handler) => {
@@ -362,77 +478,6 @@ export function createValidatedRealtimeSocket<
         offTarget(event, wrapped);
       };
     },
-    emit: (event, ...args) => {
-      const definition = eventDefinition(outbound, event, outboundDirection);
-      const { values, acknowledgement } = splitWireArguments(definition, args);
-      const parsed = definition.args.safeParse(values);
-      if (!parsed.success) {
-        throw realtimeContractViolation({
-          event,
-          direction: outboundDirection,
-          phase: 'arguments',
-          reason: 'invalid-arguments',
-          fault: 'local',
-          cause: parsed.error,
-        }).error;
-      }
-      if (definition.ack && !acknowledgement) {
-        throw realtimeContractViolation({
-          event,
-          direction: outboundDirection,
-          phase: 'acknowledgement',
-          reason: 'missing-acknowledgement',
-          fault: 'local',
-        }).error;
-      }
-      const wireArgs: unknown[] = [...parsed.data];
-      if (definition.ack && acknowledgement) {
-        wireArgs.push((value: unknown) => {
-          // A refusal arrives on this channel too — `emit(..., callback)` is the
-          // same wire as `request()`. Reporting it as "invalid acknowledgement
-          // value" would be accurate about the bytes and wrong about the event.
-          const refusal = asRealtimeRejection(value);
-          if (refusal) {
-            reportRejected(
-              realtimeContractViolation({
-                event,
-                direction: outboundDirection,
-                phase: 'arguments',
-                reason: 'rejected-by-peer',
-                fault: 'local',
-              }),
-              onRejected,
-              logger,
-            );
-            return;
-          }
-          const ack = definition.ack?.safeParse(value);
-          if (!ack?.success) {
-            if (ack) {
-              reportRejected(
-                realtimeContractViolation({
-                  event,
-                  direction: inboundDirection,
-                  phase: 'acknowledgement',
-                  reason: 'invalid-acknowledgement-value',
-                  fault: 'peer',
-                  cause: ack.error,
-                }),
-                onRejected,
-                logger,
-              );
-            }
-            return;
-          }
-          acknowledgement(ack.data);
-        });
-      }
-      // "Accepted by the transport", not "delivered": socket.io server
-      // targets return `true` (an empty room is not a drop), duck-typed test
-      // targets return `undefined` → `true`; only the stitchkit browser
-      // transport reports an explicit `false` for an emit dropped while
-      // disconnected.
-      return emitTarget(event, ...wireArgs) !== false;
-    },
+    emit,
   };
 }

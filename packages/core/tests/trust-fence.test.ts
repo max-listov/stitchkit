@@ -12,7 +12,12 @@ import { defineContract } from '../src/entrypoints/contract';
 import { createHandler } from '../src/server/create';
 import { implement } from '../src/server/implement';
 import { composeLifecycleHooks } from '../src/server/lifecycle';
-import { createTrustFence, isLoopbackAddress } from '../src/server/middleware/trust-fence';
+import {
+  type CapabilityWriteRule,
+  createTrustFence,
+  isLoopbackAddress,
+  type TrustFenceConfig,
+} from '../src/server/middleware/trust-fence';
 
 const contract = defineContract(
   { prefix: 'notes' },
@@ -702,6 +707,511 @@ describe('cross-site public read routes (publicReads)', () => {
       expect(badErrors.length).toBe(1);
     }
     // Flush microtasks so any unattached rejection from Promise.reject would surface
+    await Promise.resolve();
+  });
+});
+
+describe('cross-site capability write routes (capabilityWrites)', () => {
+  const storageContract = defineContract(
+    { prefix: 'api' },
+    {
+      upload: { method: 'PUT', path: '/storage/:token', desc: 'Upload signed object' },
+      download: { method: 'GET', path: '/storage/:token', desc: 'Download signed object' },
+      remove: { method: 'DELETE', path: '/storage/:token', desc: 'Delete signed object' },
+      webhook: { method: 'POST', path: '/hooks/:token', desc: 'Receive signed webhook' },
+    },
+  );
+
+  function singleStorageSegment(request: Request): boolean {
+    return /^\/api\/storage\/[^/]+$/.test(new URL(request.url).pathname);
+  }
+
+  function fencedWriteHandler(
+    capabilityWrites: readonly [CapabilityWriteRule, ...CapabilityWriteRule[]],
+    extra: {
+      readonly publicReads?: (request: Request) => boolean;
+      readonly onRefused?: (refusal: { reason: string; lane: string }) => void;
+      readonly logger?: {
+        debug: () => void;
+        info: () => void;
+        warn: (message: string, fields?: unknown) => void;
+        error: (message: string, fields?: unknown) => void;
+      };
+    } = {},
+  ) {
+    let uploads = 0;
+    let downloads = 0;
+    let deletes = 0;
+    let webhooks = 0;
+    let preflights = 0;
+    const fence = createTrustFence({
+      trustedHosts: ['api.example'],
+      capabilityWrites,
+      ...extra,
+    });
+    const handler = createHandler({
+      services: [
+        implement(storageContract, {
+          upload: () => {
+            uploads += 1;
+          },
+          download: () => {
+            downloads += 1;
+          },
+          remove: () => {
+            deletes += 1;
+          },
+          webhook: () => {
+            webhooks += 1;
+          },
+        }),
+      ],
+      hooks: composeLifecycleHooks(fence.hooks, {
+        onRequest: (request) => {
+          if (request.method === 'OPTIONS' && singleStorageSegment(request)) {
+            preflights += 1;
+            return new Response(null, {
+              status: 204,
+              headers: { 'access-control-allow-methods': 'PUT, OPTIONS' },
+            });
+          }
+          return undefined;
+        },
+      }),
+    });
+    return {
+      fence,
+      handler,
+      counts: () => ({ uploads, downloads, deletes, webhooks, preflights }),
+    };
+  }
+
+  test('capabilityWrites admits cross-site PUT and OPTIONS on matching paths through fence.check and createHandler without invoking onRefused', async () => {
+    // Negative control: without capabilityWrites, the exact same PUT is refused as cross-site.
+    const plainFence = createTrustFence({
+      trustedHosts: ['api.example'],
+      publicReads: singleStorageSegment,
+    });
+    const uploadOpaque = new Request('https://api.example/api/storage/tok-1', {
+      method: 'PUT',
+      headers: {
+        host: 'api.example',
+        origin: 'null',
+        'sec-fetch-site': 'cross-site',
+      },
+      body: 'payload',
+    });
+    expect(plainFence.check(uploadOpaque, 'http')?.reason).toBe('cross-site');
+
+    const refused: string[] = [];
+    const { fence, handler, counts } = fencedWriteHandler(
+      [
+        {
+          methods: ['PUT', 'OPTIONS'],
+          match: singleStorageSegment,
+        },
+        {
+          methods: ['PUT'],
+          match: (request) => /^\/api\/uploads\/[^/]+$/.test(new URL(request.url).pathname),
+        },
+        {
+          methods: ['POST'],
+          match: (request) => /^\/api\/hooks\/[^/]+$/.test(new URL(request.url).pathname),
+        },
+      ],
+      {
+        publicReads: singleStorageSegment,
+        onRefused: (refusal) => refused.push(`${refusal.lane}:${refusal.reason}`),
+      },
+    );
+
+    // Cross-site PUT with opaque Origin: null (native WebView)
+    expect(fence.check(uploadOpaque, 'http')).toBeUndefined();
+    expect((await handler(uploadOpaque)).status).toBe(204);
+
+    // Cross-site OPTIONS preflight with foreign origin (dev server WebView)
+    const preflightForeign = new Request('https://api.example/api/storage/tok-1', {
+      method: 'OPTIONS',
+      headers: {
+        host: 'api.example',
+        origin: 'http://lan.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(preflightForeign, 'http')).toBeUndefined();
+    expect((await handler(preflightForeign)).status).toBe(204);
+
+    // Foreign Origin without Sec-Fetch-Site (origin-mismatch path) + Upgrade-Insecure-Requests
+    const uploadOriginMismatch = new Request('https://api.example/api/storage/tok-2', {
+      method: 'PUT',
+      headers: {
+        host: 'api.example',
+        origin: 'https://other.example',
+        'upgrade-insecure-requests': '1',
+      },
+    });
+    expect(fence.check(uploadOriginMismatch, 'http')).toBeUndefined();
+    expect((await handler(uploadOriginMismatch)).status).toBe(204);
+
+    // Overlapping-method fallthrough: rule 0 returns false ('deny') for /api/uploads/:token,
+    // so evaluation continues to rule 1 (also PUT) and admits the request.
+    const secondPutRule = new Request('https://api.example/api/uploads/up-1', {
+      method: 'PUT',
+      headers: {
+        host: 'api.example',
+        origin: 'null',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(secondPutRule, 'http')).toBeUndefined();
+
+    // Second rule (POST on /api/hooks/:token) and publicReads (GET on /api/storage/:token) compose cleanly
+    const webhookPost = new Request('https://api.example/api/hooks/hook-1', {
+      method: 'POST',
+      headers: {
+        host: 'api.example',
+        origin: 'https://sender.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(webhookPost, 'http')).toBeUndefined();
+    expect((await handler(webhookPost)).status).toBe(204);
+
+    const storageGet = new Request('https://api.example/api/storage/tok-1', {
+      method: 'GET',
+      headers: {
+        host: 'api.example',
+        origin: 'null',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect((await handler(storageGet)).status).toBe(204);
+
+    expect(counts()).toEqual({
+      uploads: 2,
+      downloads: 1,
+      deletes: 0,
+      webhooks: 1,
+      preflights: 1,
+    });
+    expect(refused).toEqual([]);
+  });
+
+  test('capabilityWrites enforces declared methods and refuses undeclared methods, Upgrade headers, and the socket lane', async () => {
+    let calls = 0;
+    const refused: string[] = [];
+    const mutableMethods: ['PUT', 'OPTIONS'] = ['PUT', 'OPTIONS'];
+    const mutableRule: {
+      methods: ['PUT', 'OPTIONS'];
+      match: (request: Request) => boolean;
+    } = {
+      methods: mutableMethods,
+      match: (request) => {
+        calls += 1;
+        return singleStorageSegment(request);
+      },
+    };
+    const mutableRules: [CapabilityWriteRule] = [mutableRule];
+    const { fence, handler, counts } = fencedWriteHandler(mutableRules, {
+      onRefused: (refusal) => refused.push(`${refusal.lane}:${refusal.reason}`),
+    });
+
+    // Mutating caller's arrays and rule properties after construction must not widen the fence
+    (mutableMethods as string[]).push('DELETE');
+    (mutableRules as CapabilityWriteRule[]).push({
+      methods: ['POST'],
+      match: () => true,
+    });
+    mutableRule.methods = ['DELETE' as 'PUT', 'OPTIONS'];
+    mutableRule.match = () => true;
+
+    // 1. Undeclared methods (GET, HEAD without publicReads, plus POST, DELETE, PATCH) are refused without calling match
+    for (const method of ['GET', 'HEAD', 'POST', 'DELETE', 'PATCH']) {
+      for (const readMethod of ['GET', 'HEAD']) {
+        expect(() =>
+          createTrustFence({
+            trustedHosts: ['api.example'],
+            capabilityWrites: [
+              {
+                methods: [readMethod] as unknown as CapabilityWriteRule['methods'],
+                match: () => true,
+              },
+            ],
+          }),
+        ).toThrow(/use `publicReads`/);
+      }
+
+      const req = new Request('https://api.example/api/storage/tok-1', {
+        method,
+        headers: {
+          host: 'api.example',
+          origin: 'https://other.example',
+          'sec-fetch-site': 'cross-site',
+        },
+      });
+      expect(fence.check(req, 'http')?.reason).toBe('cross-site');
+    }
+    expect(
+      (
+        await handler(
+          new Request('https://api.example/api/storage/tok-1', {
+            method: 'DELETE',
+            headers: {
+              host: 'api.example',
+              origin: 'https://other.example',
+              'sec-fetch-site': 'cross-site',
+            },
+          }),
+        )
+      ).status,
+    ).toBe(403);
+
+    // 2. Untrusted host and missing host are refused before match runs
+    const badHost = new Request('https://api.example/api/storage/tok-1', {
+      method: 'PUT',
+      headers: {
+        host: 'evil.example',
+        origin: 'null',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(badHost, 'http')?.reason).toBe('untrusted-host');
+    expect((await handler(badHost)).status).toBe(403);
+
+    const missingHost = new Request('https://api.example/api/storage/tok-1', {
+      method: 'PUT',
+      headers: {
+        origin: 'null',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(missingHost, 'http')?.reason).toBe('missing-host');
+
+    // 3. Upgrade requests are never admitted
+    for (const upgradeValue of ['websocket', 'h2c']) {
+      const upgradeReq = new Request('https://api.example/api/storage/tok-1', {
+        method: 'PUT',
+        headers: {
+          host: 'api.example',
+          origin: 'https://other.example',
+          'sec-fetch-site': 'cross-site',
+          upgrade: upgradeValue,
+        },
+      });
+      expect(fence.check(upgradeReq, 'http')?.reason).toBe('cross-site');
+    }
+
+    // 4. Socket lane (including POST polling style) ignores capabilityWrites completely
+    const socketFence = createTrustFence({
+      trustedHosts: ['api.example'],
+      capabilityWrites: [{ methods: ['POST', 'PUT'], match: () => true }],
+    });
+    const socketPost = new Request('https://api.example/socket.io/?EIO=4&transport=polling', {
+      method: 'POST',
+      headers: {
+        host: 'api.example',
+        origin: 'https://other.example',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(socketFence.check(socketPost, 'socket')?.reason).toBe('cross-site');
+    expect(await socketFence.allowRequest(socketPost)).toBe(false);
+
+    // 5. Same-origin PUT does not invoke match (zero fast-path overhead)
+    const sameOriginPut = new Request('https://api.example/api/storage/tok-1', {
+      method: 'PUT',
+      headers: {
+        host: 'api.example',
+        origin: 'https://api.example',
+        'sec-fetch-site': 'same-origin',
+      },
+    });
+    expect(fence.check(sameOriginPut, 'http')).toBeUndefined();
+    expect(calls).toBe(0);
+
+    // 6. Non-matching path and nested path under /api/storage/ invoke match and are refused
+    const otherPath = new Request('https://api.example/api/private/secret', {
+      method: 'PUT',
+      headers: {
+        host: 'api.example',
+        origin: 'null',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+    expect(fence.check(otherPath, 'http')?.reason).toBe('cross-site');
+
+    const nestedPath = new Request('https://api.example/api/storage/tok-1/extra', {
+      method: 'PUT',
+      headers: {
+        host: 'api.example',
+        origin: 'https://other.example',
+      },
+    });
+    expect(fence.check(nestedPath, 'http')?.reason).toBe('origin-mismatch');
+
+    expect(calls).toBe(2);
+    expect(counts()).toEqual({
+      uploads: 0,
+      downloads: 0,
+      deletes: 0,
+      webhooks: 0,
+      preflights: 0,
+    });
+    expect(refused).toContain('http:untrusted-host');
+    expect(refused).toContain('http:missing-host');
+    expect(refused).toContain('http:cross-site');
+    expect(refused).toContain('http:origin-mismatch');
+  });
+
+  test('capabilityWrites validates configuration at startup and fails closed on throws, non-booleans, and thenables', async () => {
+    const badConfigs: Array<{ value: unknown; errorClass: typeof Error }> = [
+      { value: 'invalid', errorClass: TypeError },
+      { value: { methods: ['PUT'], match: () => true }, errorClass: TypeError },
+      { value: [], errorClass: Error },
+      { value: [null], errorClass: TypeError },
+      { value: [['PUT']], errorClass: TypeError },
+      { value: [{ methods: [], match: () => true }], errorClass: TypeError },
+      { value: [{ methods: 'PUT', match: () => true }], errorClass: TypeError },
+      { value: [{ methods: ['GET'], match: () => true }], errorClass: Error },
+      { value: [{ methods: ['HEAD'], match: () => true }], errorClass: Error },
+      { value: [{ methods: ['put'], match: () => true }], errorClass: TypeError },
+      { value: [{ methods: ['*'], match: () => true }], errorClass: TypeError },
+      { value: [{ methods: ['PUT'], match: '/api/storage/' }], errorClass: TypeError },
+    ];
+    for (const item of badConfigs) {
+      expect(() =>
+        createTrustFence({
+          trustedHosts: ['api.example'],
+          capabilityWrites: item.value as TrustFenceConfig['capabilityWrites'],
+        }),
+      ).toThrow(item.errorClass);
+    }
+
+    for (const readMethod of ['GET', 'HEAD']) {
+      expect(() =>
+        createTrustFence({
+          trustedHosts: ['api.example'],
+          capabilityWrites: [
+            {
+              methods: [readMethod] as unknown as CapabilityWriteRule['methods'],
+              match: () => true,
+            },
+          ],
+        }),
+      ).toThrow(/use `publicReads`/);
+    }
+
+    const req = new Request('https://api.example/api/storage/tok-1', {
+      method: 'PUT',
+      headers: {
+        host: 'api.example',
+        origin: 'null',
+        'sec-fetch-site': 'cross-site',
+      },
+    });
+
+    // Throwing rule 0 fails closed immediately without falling through to rule 1
+    let rule1Called = false;
+    const errors: string[] = [];
+    const { fence, handler, counts } = fencedWriteHandler(
+      [
+        {
+          methods: ['PUT'],
+          match: () => {
+            throw new Error('bad url');
+          },
+        },
+        {
+          methods: ['PUT'],
+          match: () => {
+            rule1Called = true;
+            return true;
+          },
+        },
+      ],
+      {
+        logger: {
+          debug: () => undefined,
+          info: () => undefined,
+          warn: () => undefined,
+          error: (message) => void errors.push(message),
+        },
+      },
+    );
+    expect(fence.check(req, 'http')?.reason).toBe('cross-site');
+    expect((await handler(req)).status).toBe(403);
+    expect(rule1Called).toBe(false);
+    expect(counts().uploads).toBe(0);
+    expect(errors.length).toBeGreaterThanOrEqual(2);
+    expect(errors[0]).toContain('capabilityWrites[0].match');
+
+    // Dynamic rule index reporting: when rule 0 denies and rule 1 throws, error names capabilityWrites[1].match
+    const indexErrors: string[] = [];
+    const indexFence = createTrustFence({
+      trustedHosts: ['api.example'],
+      capabilityWrites: [
+        { methods: ['PUT'], match: () => false },
+        {
+          methods: ['PUT'],
+          match: () => {
+            throw new Error('rule 1 boom');
+          },
+        },
+      ],
+      logger: {
+        debug: () => undefined,
+        info: () => undefined,
+        warn: () => undefined,
+        error: (message) => void indexErrors.push(message),
+      },
+    });
+    expect(indexFence.check(req, 'http')?.reason).toBe('cross-site');
+    expect(indexErrors).toHaveLength(1);
+    expect(indexErrors[0]).toContain('capabilityWrites[1].match');
+
+    // Non-boolean returns and thenables fail closed immediately without falling through to rule 1
+    const callableThenable = Object.assign(() => true, {
+      then: () => undefined,
+    });
+    for (const badReturn of [
+      null,
+      undefined,
+      'yes',
+      1,
+      {},
+      callableThenable,
+      Promise.resolve(true),
+      Promise.reject(new Error('async write predicate boom')),
+    ]) {
+      const badErrors: string[] = [];
+      let fallbackRuleCalled = false;
+      const badFence = createTrustFence({
+        trustedHosts: ['api.example'],
+        capabilityWrites: [
+          {
+            methods: ['PUT'],
+            match: (() => badReturn) as unknown as (request: Request) => boolean,
+          },
+          {
+            methods: ['PUT'],
+            match: () => {
+              fallbackRuleCalled = true;
+              return true;
+            },
+          },
+        ],
+        logger: {
+          debug: () => undefined,
+          info: () => undefined,
+          warn: () => undefined,
+          error: (message) => void badErrors.push(message),
+        },
+      });
+      expect(badFence.check(req, 'http')?.reason).toBe('cross-site');
+      expect(fallbackRuleCalled).toBe(false);
+      expect(badErrors.length).toBe(1);
+      expect(badErrors[0]).toContain('capabilityWrites[0].match');
+    }
     await Promise.resolve();
   });
 });

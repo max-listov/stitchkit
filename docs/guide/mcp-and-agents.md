@@ -111,6 +111,46 @@ gets a fresh tool-call context and runs the same extension resolution,
 input/output validation, access gate, hooks and output-strip reporter as mounted
 tools.
 
+**Construction cost and caching by permission shape.** Constructing an invoker
+with `createToolInvoker(services, config)` walks every exposed operation,
+compiles its input presentation schemas, and validates all tool names eagerly.
+On a large surface (~100–150 tools) rebuilding the invoker inside a per-RPC
+handler spends substantial CPU on every call (often 100–350 ms). Do not call
+`createToolInvoker(servicesFor(principal), ...)` per request: compile one
+invoker per fixed service composition, or cache compiled invokers in a
+`Map<shapeKey, ToolInvoker>` keyed by the principal's role/permission shape,
+pass the live principal per call in `options.context`, and enforce
+authorization in the invoker's `access: { gate }`:
+
+```ts
+import type { ServiceDef } from 'stitchkit/server'
+import { createToolInvoker, type ToolInvoker } from 'stitchkit/tools/invoker'
+
+const invokersByShape = new Map<string, ToolInvoker>()
+
+function getInvokerForShape(
+  shapeKey: string,
+  shapeServices: readonly ServiceDef[],
+): ToolInvoker {
+  let invoker = invokersByShape.get(shapeKey)
+  if (!invoker) {
+    invoker = createToolInvoker(shapeServices, {
+      transport: 'AGENT',
+      access: { gate: { beforeHandle: authHook } },
+    })
+    invokersByShape.set(shapeKey, invoker)
+  }
+  return invoker
+}
+
+// Per RPC: reuse the compiled invoker for this permission shape and supply the live principal in context.
+const invoker = getInvokerForShape(permissionShapeKey(principal), servicesForShape(principal))
+const data = await invoker.invokeOrThrow('update_entity', args, {
+  context: { identity: principal },
+  hooks,
+})
+```
+
 The dedicated entrypoint needs only the normal `stitchkit`/`zod` install, and so does
 `stitchkit/tools`, which exports the same invoker beside the rest of the tool layer. Both
 imports reach the same runner; this is dependency isolation, not a second execution

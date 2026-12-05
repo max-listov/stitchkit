@@ -859,10 +859,40 @@ describe('createCliDistributionRoutes', () => {
       { root: undefined, name: 'demo', trust: { keys: { constructor: 'k' } } },
       { root: undefined, name: 'demo', trust: { keys: { prototype: 'k' } } },
       { root: undefined, name: 'demo', trust, onUnavailable: 'not-a-fn' },
+      { root: undefined, name: 'demo', trust, deltas: 'yes' },
+      { root: undefined, name: 'demo', trust, deltas: { cacheDir: 'relative/cache' } },
+      {
+        root: '/tmp/cli-dist',
+        name: 'demo',
+        trust,
+        deltas: { cacheDir: '/tmp/cli-dist/channels' },
+      },
+      {
+        root: '/tmp/cli-dist',
+        name: 'demo',
+        trust,
+        deltas: { cacheDir: '/tmp/cli-dist/channels/stable' },
+      },
+      { root: undefined, name: 'demo', trust, deltas: { maxRatio: '0.5' } },
+      { root: undefined, name: 'demo', trust, deltas: { maxConcurrent: 0 } },
+      { root: undefined, name: 'demo', trust, deltas: { maxConcurrent: 1.5 } },
+      { root: undefined, name: 'demo', trust, deltas: { encodeTimeoutMs: '60000' } },
+      { root: undefined, name: 'demo', trust, deltas: { zstdPath: '   ' } },
+      { root: undefined, name: 'demo', trust, deltas: { zstdPath: 'zstd\n--bad' } },
+      { root: undefined, name: 'demo', trust, deltas: { maxCachedDeltas: 0 } },
     ]) {
       expect(() => Reflect.apply(createCliDistributionRoutes, undefined, [badInput])).toThrow(
         TypeError,
       );
+    }
+    for (const badRange of [
+      { root: undefined, name: 'demo', trust, deltas: { maxRatio: 0 } },
+      { root: undefined, name: 'demo', trust, deltas: { maxRatio: 1.1 } },
+      { root: undefined, name: 'demo', trust, deltas: { maxRatio: Number.NaN } },
+      { root: undefined, name: 'demo', trust, deltas: { encodeTimeoutMs: 0 } },
+      { root: undefined, name: 'demo', trust, deltas: { encodeTimeoutMs: 2 ** 31 } },
+    ]) {
+      expect(() => createCliDistributionRoutes(badRange)).toThrow(RangeError);
     }
   });
 });

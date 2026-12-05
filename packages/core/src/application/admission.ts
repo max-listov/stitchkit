@@ -265,11 +265,24 @@ async function waitForDrain(
   }
 }
 
+function resolveStaticPerKeyLimits(
+  policy: BoundedAdmissionPolicy,
+): BoundedAdmissionPerKeyLimits | undefined {
+  const perKey = policy.perKey;
+  if (!perKey || perKey.limits) return undefined;
+  return BoundedAdmissionPerKeyLimitsSchema.parse({
+    maxConcurrent: perKey.maxConcurrent,
+    ...(perKey.rate && { rate: perKey.rate }),
+  });
+}
+
 /** Process-local, no-queue admission with explicit finite concurrency/rate budgets. */
 export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedAdmission {
   const policy = BoundedAdmissionPolicySchema.parse(config.policy);
+  const staticPerKeyLimits = resolveStaticPerKeyLimits(policy);
   const clock = config.clock ?? { now: () => performance.now() };
   const keys = new Map<string, KeyRecord>();
+  const keysWithRate = new Set<string>();
   const globalRate: RateSample[] = [];
   const drainWaiters = new Set<() => void>();
   const refusals: Record<BoundedAdmissionRefusalReason, number> = { ...NO_REFUSALS };
@@ -288,26 +301,14 @@ export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedA
     return value;
   };
 
-  /**
-   * The ceiling for one key, taken from whichever form the policy declares.
-   *
-   * A resolver's answer goes through the same schema as a declared limit, so a resolver reading
-   * configuration cannot install a ceiling the policy itself would have refused.
-   */
   const resolveKeyLimits = (key: string): BoundedAdmissionPerKeyLimits | undefined => {
-    const perKey = policy.perKey;
-    if (!perKey) return undefined;
-    // Narrowed on the resolver itself rather than on the key: both branches now declare
-    // `limits`, one of them as `never`, so `'limits' in perKey` no longer tells them apart.
-    const resolver = perKey.limits;
-    if (resolver) return BoundedAdmissionPerKeyLimitsSchema.parse(resolver(key));
-    return BoundedAdmissionPerKeyLimitsSchema.parse({
-      maxConcurrent: perKey.maxConcurrent,
-      ...(perKey.rate && { rate: perKey.rate }),
-    });
+    const resolver = policy.perKey?.limits;
+    return resolver
+      ? BoundedAdmissionPerKeyLimitsSchema.parse(resolver(key))
+      : staticPerKeyLimits;
   };
 
-  const prune = (at: number): void => pruneExpired(policy, globalRate, keys, at);
+  const prune = (at: number): void => pruneExpired(policy, globalRate, keys, keysWithRate, at);
 
   const refuse = (
     reason: BoundedAdmissionRefusalReason,
@@ -338,7 +339,10 @@ export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedA
     active -= 1;
     if (keyRecord) keyRecord.active -= 1;
     removeSample(globalRate, globalSample);
-    if (keyRecord) removeSample(keyRecord.rate, keySample);
+    if (keyRecord) {
+      removeSample(keyRecord.rate, keySample);
+      if (key !== undefined && keyRecord.rate.length === 0) keysWithRate.delete(key);
+    }
     if (key !== undefined && keyRecord?.active === 0 && keyRecord.rate.length === 0) {
       keys.delete(key);
     }
@@ -376,7 +380,10 @@ export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedA
     active += 1;
     if (keyRecord) keyRecord.active += 1;
     if (globalSample) globalRate.push(globalSample);
-    if (keySample && keyRecord) keyRecord.rate.push(keySample);
+    if (keySample && keyRecord) {
+      keyRecord.rate.push(keySample);
+      if (key !== undefined) keysWithRate.add(key);
+    }
 
     const upstreamLease = config.upstream?.acquire();
     if (config.upstream && !upstreamLease) {
@@ -413,7 +420,7 @@ export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedA
     const at = now();
     prune(at);
     let keyRateSamples = 0;
-    for (const record of keys.values()) keyRateSamples += record.rate.length;
+    for (const key of keysWithRate) keyRateSamples += keys.get(key)?.rate.length ?? 0;
     return BoundedAdmissionSnapshotSchema.parse({
       state,
       active,

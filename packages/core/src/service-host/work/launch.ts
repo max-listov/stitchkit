@@ -135,18 +135,27 @@ type CommandOutcome =
   | { readonly state: 'fulfilled'; readonly value: NativeCommandResult }
   | { readonly state: 'rejected'; readonly reason: unknown };
 
+function definedProcessEnv(): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env))
+    if (value !== undefined) result[key] = value;
+  return result;
+}
+
 /** {@link launchWork} against an injected host. */
 export async function launchWorkWith(
   host: WorkHost,
   input: WorkLaunchInput,
 ): Promise<WorkLaunch> {
   const { executable, args, env, ...rest } = input.command;
+  const ambientProcessRoot =
+    input.placement.kind === 'process-root' && rest.envPolicy === 'ambient';
   const placed = await workCommandWith(host, {
     owner: input.owner,
     placement: input.placement,
     executable,
     args,
-    env: env ?? {},
+    env: ambientProcessRoot ? { ...definedProcessEnv(), ...(env ?? {}) } : (env ?? {}),
   });
   if (placed.unit !== null) {
     await assertManagerReachable(host, placed.unit.manager);
@@ -162,6 +171,7 @@ export async function launchWorkWith(
     executable: placed.executable,
     args: placed.args,
     env: placed.env,
+    envPolicy: ambientProcessRoot ? 'declared-only' : rest.envPolicy,
     group: 'own',
     // Read at once: the root cannot have been reaped and its pid reused before this callback.
     onLeaderStarted: ({ pid }) =>

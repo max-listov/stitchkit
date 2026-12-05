@@ -20,6 +20,7 @@ export const repositoryContract = defineContract(
       method: 'POST',
       path: '/refresh',
       desc: 'Refresh the repository snapshot from GitHub',
+      effect: 'write',
       output: RepositorySnapshotSchema,
       expose: ['HTTP', 'MCP', 'AGENT', 'CLI'],
       tool: { name: 'repository_refresh' },

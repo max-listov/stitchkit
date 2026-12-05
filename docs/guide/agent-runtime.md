@@ -4,7 +4,7 @@ description: Configure StitchKit's peer-free durable history, native AgentModelD
 type: architecture
 status: active
 created: 2026-08-22
-updated: 2026-11-28
+updated: 2026-12-05
 ---
 
 # Agent application runtime
@@ -1128,7 +1128,7 @@ empty search result; check with
 `SELECT sqlite_compileoption_used('ENABLE_FTS5')`.
 
 The handle returned by `createBunSqliteAgentRuntimeStore` /
-`createNodeSqliteAgentRuntimeStore` is `{ store, conversations, host, close }`.
+`createNodeSqliteAgentRuntimeStore` is `{ store, conversations, host, optimizeSearchIndex, close }`.
 `host` is where the companions keep their rows — `createAgentProjectionStore`,
 `createAgentSpillStore`, `createAgentChildManager`,
 `createAgentScheduleService` and `createAgentEventSearch` take it (the child
@@ -1137,7 +1137,12 @@ is one write transaction of the store: it refuses a purged conversation, and
 the companion's row and its event commit together or not at all.
 `host.read(work)` is a read transaction. Companions exist on the SQLite and
 Postgres stores; the memory store and a hand-written driver have none. The
-event search uses FTS5 on SQLite and a `tsvector` index on Postgres.
+event search uses FTS5 on SQLite and a `tsvector` index on Postgres. Purging a
+conversation with events or redacting expired `provider/payload` rows runs one
+bounded incremental FTS5 `'merge'` step in the same transaction so delete
+tombstones do not accumulate across purges. Call `optimizeSearchIndex()` for a
+full FTS5 `'optimize'` or `optimizeSearchIndex({ maxPages })` to advance
+incremental merges in bounded steps until `{ done: true }`.
 
 ### On Postgres
 

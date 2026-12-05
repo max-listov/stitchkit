@@ -1066,11 +1066,14 @@ reader to infer it from behaviour.
 
 #### A download on a slow link
 
-A build is tens of megabytes, and on a slow link that is minutes. `applyCliUpdate` bounds
-the download by silence rather than length: `idleTimeoutMs` (default 30 seconds) ends it
-when nothing has arrived for that long, and `timeoutMs` (default 30 minutes) bounds the
-response headers and, separately, the body. A declared `timeoutMs` keeps meaning exactly that,
-with an idle deadline only when `idleTimeoutMs` is declared too.
+A build is tens of megabytes, and on a slow link that is minutes. `applyCliUpdate` streams
+every transfer directly to disk rather than buffering the binary in RAM: without `partialPath`
+it streams into an ephemeral staging file beside `targetPath` (created only after a `2xx`
+response), decompresses via streaming `gunzip` while checking the declared size and SHA-256
+in one pass, and cleans up the staging file on any error. `idleTimeoutMs` (default 30 seconds)
+ends the download when nothing has arrived for that long, and `timeoutMs` (default 30 minutes)
+bounds the response headers and, separately, the body. A declared `timeoutMs` keeps meaning
+exactly that, with an idle deadline only when `idleTimeoutMs` is declared too.
 
 Give it a `partialPath` in your state directory and an interrupted download continues where
 it stopped:
@@ -1079,15 +1082,46 @@ it stopped:
 await applyCliUpdate({ asset: check.asset, partialPath: join(stateDir, 'update.part') })
 ```
 
-Every received chunk is appended to that file, and `<partialPath>.json` records the URL, the
-build's digest and the server's validator (a strong `ETag`, else `Last-Modified`). The next
-attempt asks for the rest with `Range` and `If-Range`; `206` from the right offset continues
-the file, `200` (the build changed) replaces it, `416` with the full length means it is
-already whole. A part is never trusted: the finished transfer is decoded and checked against
-the manifest like a fresh one, and a continued file that fails — a corrupt part, a build
-re-published under the same URL — is thrown away and downloaded once more from zero. Both
-files are removed once the download is decoded, and `<partialPath>.lock` refuses a second
-update into the same part while one is running. The size ceiling counts the kept part too.
+Every received chunk is appended to that file (`O_NOFOLLOW`), and `<partialPath>.json` records
+the URL, the build's digest and the server's validator (a strong `ETag`, else `Last-Modified`).
+The next attempt asks for the rest with `Range` and `If-Range`; `206` from the right offset
+continues the file, `200` (the build changed) replaces it, `416` with the full length means it
+is already whole. A part is never trusted: the finished transfer is decoded from disk and
+checked against the manifest like a fresh one, and a continued file that fails — a corrupt
+part, a build re-published under the same URL — is thrown away and downloaded once more from
+zero. Both files are removed once the download is decoded, and `<partialPath>.lock` refuses a
+second update into the same part while one is running. The size ceiling counts the kept part
+too.
+
+#### Binary delta updates (`zstd --patch-from`)
+
+When updating a compiled single-file CLI that changes only its JavaScript bundle between
+releases, opt in to binary deltas with `delta: true` (or a `CliUpdateDeltaConfig` object with
+`zstdPath`, `deltaUrl`, and `timeoutMs`):
+
+```ts
+const applied = await applyCliUpdate({
+  asset: check.asset,
+  manifest: check.manifest,
+  trust,
+  targetPath,
+  delta: { timeoutMs: 60_000 },
+})
+// applied.delivery is 'delta' when patched, or 'full' when fetched whole.
+```
+
+`applyCliUpdate` validates `trust` and the signed manifest first, resolves `targetPath` via
+`realpath` (skipping deltas cleanly without any HTTP request when the target is missing,
+dangling, or non-regular), hashes the installed binary on disk, and requests
+`<asset.url>/delta/<baseSha256>` (or `delta.deltaUrl`). It validates the lowercase response
+headers (`x-stitchkit-delta-format: zstd-patch-v1`, `x-stitchkit-delta-window-log` bounded by
+the base and target sizes, `x-stitchkit-delta-sha256`, and optional
+`x-stitchkit-delta-base-sha256` / `x-stitchkit-delta-target-sha256`), checks the delta's
+SHA-256 while streaming it to disk, runs `zstd -d --patch-from` into a staged executable, and
+verifies the patched binary's exact size and SHA-256 against the signed manifest. On any delta
+failure (missing `zstd`, `404`, corrupt patch, or header mismatch) it removes temporary files
+and transparently falls back to the full streaming asset download (`delivery: 'full'`). SSRF
+private-address refusals are never swallowed.
 
 #### A manifest inside your own network
 
@@ -1179,8 +1213,10 @@ layout, raw size and digest are verified. Runtime folders and foreign semver
 directories remain untouched. A full or unverifiable store refuses further
 publication; repeated completed candidates stay inside the owned history cap.
 Cancelled or failed incomplete staging is removed only while its root and
-directory generations still match. The shared asynchronous gzip decoder also
-bounds updater expansion by the declared raw size and configured byte cap.
+directory generations still match. The publisher's asynchronous gzip decoder
+bounds published asset expansion by the declared raw size and configured byte
+cap, while `applyCliUpdate` enforces the same bounds while streaming directly
+to disk.
 
 The publisher rejects symlink roots/versions/assets, non-regular files and
 multiply linked files, and checks held-lock, root and prior-pointer generations
@@ -1282,6 +1318,23 @@ without `__proto__`, verifies `manifest.name` and Ed25519 signature strictly
 (`verifyCliManifest === 'valid'`), and streams full asset bodies portably on both
 Bun and Node without `Bun.file`.
 
+`createCliDistributionRoutes` also supports opt-in on-demand `zstd --patch-from` binary deltas
+via `deltas: true` or a `CliDistributionDeltasOptions` object (`cacheDir`, `maxRatio` default
+`0.75`, `maxConcurrent` default `2`, `encodeTimeoutMs` default `60_000`, `zstdPath` default
+`'zstd'`, `maxCachedDeltas` default `64`). When enabled, each channel mounts
+`GET ${basePath}/channels/<channel>/:version/:asset/delta/:baseSha256`. The handler verifies
+both the target and prior base version manifests with Ed25519, streams and verifies both
+assets before running `zstd` under a bounded concurrency semaphore and wait queue
+(`maxConcurrent * 4`) with single-flight deduplication, caches content-addressed deltas outside
+`<root>/channels/` (default `<root>/.deltas`, leaving `publishCli` layout and retention
+untouched) with oldest-mtime eviction, and serves immutable responses
+(`Content-Type: application/vnd.stitchkit.zstd-delta`,
+`Cache-Control: public, max-age=31536000, immutable`) carrying lowercase headers
+`x-stitchkit-delta-format`, `x-stitchkit-delta-sha256`, `x-stitchkit-delta-window-log`,
+`x-stitchkit-delta-base-sha256`, and `x-stitchkit-delta-target-sha256`. Missing bases,
+unavailable `zstd`, full queues, or deltas at or above `maxRatio` of the full asset size return
+`404` (`Cache-Control: no-store`) so clients fall back cleanly to the full asset.
+
 Channel manifest and installer routes deliberately separate a genuinely empty
 (not yet published) channel from configuration, path, integrity and signature
 faults:
@@ -1357,11 +1410,13 @@ if (applied.backupSha256) {
 }
 ```
 
-The copy is taken between "the new bytes verified" and the replacement — earlier
-would preserve a binary about to be replaced by a download that then failed its
+The copy is streamed in 64 KiB chunks between "the new bytes verified" and the replacement —
+earlier would preserve a binary about to be replaced by a download that then failed its
 digest, later has nothing left to copy — and it carries the target's file mode,
 because a backup that cannot be executed is not a way back. A first install has
-nothing to keep, which is not a failure.
+nothing to keep, which is not a failure. `rollbackCliUpdate` stays synchronous and streams
+the backup back in 64 KiB chunks into a staging file, verifying `expectedSha256` before the
+atomic rename.
 
 `expectedSha256` is required, not optional. A rollback that installs whatever
 happens to be at the backup path is a second install of an unverified binary,
@@ -1388,14 +1443,14 @@ await applyCliUpdate({
 })
 ```
 
-The verified bytes are written beside the target as an executable candidate
-with the target's extension, and `verify` gets its path — a path rather than a
+The verified staged file is copied beside the target as an isolated executable candidate
+with the target's extension, and `verify` gets that copy's path — a path rather than a
 command, because a JavaScript bundle is started through its runtime. It runs
 before the backup and the replacement. If it throws or outlives
-`verifyTimeoutMs` (its `signal` aborts at the deadline), the candidate is
-removed, the target and any earlier backup are untouched, and the update is
-refused with the reason as its cause. The target is written from the checked
-bytes in memory, never from the candidate file, so nothing the candidate did
+`verifyTimeoutMs` (its `signal` aborts at the deadline), both the candidate and the staged
+file are removed, the target and any earlier backup are untouched, and the update is
+refused with the reason as its cause. The target is replaced by atomically renaming the
+untouched verified staged file on disk, never the candidate copy, so nothing the candidate did
 while it ran can change what is installed.
 
 ### Two release tracks

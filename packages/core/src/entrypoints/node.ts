@@ -132,6 +132,7 @@ export type {
 export {
   createUnixClientTransport,
   type UnixClientDeliveryState,
+  type UnixClientRequestOptions,
   type UnixClientTransport,
   type UnixClientTransportConfig,
   UnixClientTransportError,

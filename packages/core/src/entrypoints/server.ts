@@ -198,6 +198,8 @@ export {
   verifySignedLink,
 } from '../server/middleware/signed-link';
 export {
+  type CapabilityWriteMethod,
+  type CapabilityWriteRule,
   createTrustFence,
   isLoopbackAddress,
   type TrustFence,
@@ -302,6 +304,7 @@ export type {
 export {
   createUnixClientTransport,
   type UnixClientDeliveryState,
+  type UnixClientRequestOptions,
   type UnixClientTransport,
   type UnixClientTransportConfig,
   UnixClientTransportError,

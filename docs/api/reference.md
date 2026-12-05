@@ -636,9 +636,10 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `StreamingRouteOptions` | _type_ | options for `streamingRoute` / `ndjsonRoute` / `sseRoute` |
 | `StreamingSourceContext` | _type_ | what a streaming source is given, including the cancellation `signal` |
 | `StreamingFormat` | _type_ | `'ndjson' \| 'sse'` |
-| `createUnixClientTransport` | function | owned Fetch-compatible Unix-socket transport on Bun and Node; enforces parent-directory, symlink, non-group/world-writable, and owner-UID (`expectedOwnerUid`, defaulting to current EUID) checks on every dispatch and redirect — [guide](../guide/client.md#unix-domain-sockets) |
-| `UnixClientTransportConfig` | _type_ | absolute socket path, optional `expectedOwnerUid` for cross-UID group-accessible local daemons, request/header/connection/redirect bounds, and an explicit bounded-or-streaming response policy |
-| `UnixClientTransport` | _type_ | `{ fetch, closed, close() }`; `close()` settles owned active work |
+| `createUnixClientTransport` | function | owned Fetch-compatible Unix-socket transport with HTTP/1.1 keep-alive pooling on Bun and Node; enforces parent-directory, symlink, non-group/world-writable, owner-UID (`expectedOwnerUid`, defaulting to current process UID), and optional world-bit (`rejectWorldAccessible`) checks before opening each connection — [guide](../guide/client.md#unix-domain-sockets) |
+| `UnixClientTransportConfig` | _type_ | absolute socket path, optional `expectedOwnerUid` and `rejectWorldAccessible`, request/header/connection/redirect bounds, and an explicit bounded-or-streaming response policy |
+| `UnixClientRequestOptions` | _type_ | per-request limit overrides (`maxRequestBytes`, `maxResponseBytes`, `headersTimeoutMs`, `responseBodyMode`) for `transport.withOptions(options)` sharing the parent keep-alive pool |
+| `UnixClientTransport` | _type_ | `{ fetch, withOptions(options), closed, close() }`; `close()` settles owned active and idle pooled sockets |
 | `UnixResponseBodyMode` | _type_ | `bounded \| streaming`; bounded is the 16 MiB cumulative default, streaming keeps pull-driven buffering without a lifetime total |
 | `UnixClientTransportError` | class | stable transport failure with `code` and dispatch certainty in `delivery` |
 | `UnixClientTransportErrorCode` | _type_ | finite Unix transport failure-code union |
@@ -669,7 +670,7 @@ lane never reaches the hooks on either runtime.
 |--------|------|---------|
 | `createTrustFence` | function | `hooks` for the HTTP lane and `allowRequest` for the Socket.IO lane; a bare 403 that never says which rule refused |
 | `isLoopbackAddress` | function | whether an address is this machine — for the auth rule a privileged operation belongs in, not for the fence |
-| `TrustFence` / `TrustFenceConfig` / `TrustRefusal` / `TrustRefusalReason` / `TrustLane` | _types_ | the two admission points, the declared authorities (`trustedHosts`, `trustedOrigins`, and optional HTTP `GET`/`HEAD`-only `publicReads`), and why and where a request was refused |
+| `TrustFence` / `TrustFenceConfig` / `CapabilityWriteRule` / `CapabilityWriteMethod` / `TrustRefusal` / `TrustRefusalReason` / `TrustLane` | _types_ | the two admission points, the declared authorities (`trustedHosts`, `trustedOrigins`, optional HTTP `GET`/`HEAD`-only `publicReads`, and optional explicit-method `capabilityWrites`), and why and where a request was refused |
 | `RouteGroupHooks` | _type_ | a route group's hooks — `LifecycleHooks` without `onRequest`, which runs before the group is known |
 
 ---
@@ -1867,12 +1868,12 @@ loaded by the neutral, browser or Node runtime surfaces.
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `createBunSqliteAgentRuntimeStore` | function | open an owned Bun SQLite connection, initialize/validate the schema, migrate older versions transactionally and return `{ store, conversations, host, close }` |
+| `createBunSqliteAgentRuntimeStore` | function | open an owned Bun SQLite connection, initialize/validate the schema, migrate older versions transactionally and return `{ store, conversations, host, optimizeSearchIndex, close }` |
 | `BunSqliteAgentRuntimeStoreConfig` | _type_ | database filename plus optional create and initialization policies |
 | `createSqliteAgentRuntimeStore` | function | build the normalized store over an injected synchronous SQLite boundary |
 | `initializeAgentRuntimeSqlite` | function | initialize or validate only StitchKit's namespaced SQLite schema |
 | `SqliteDatabase` / `SqliteStatement` / `SqliteValue` | _type_ | minimal runtime-neutral synchronous SQLite boundary |
-| `SqliteAgentRuntimeStore` / `SqliteAgentRuntimeStoreConfig` | _type_ | durable store handle — `store`, `conversations`, `host`, `close` — owned connection lifecycle, initialization policy, and the companion host every companion takes |
+| `SqliteAgentRuntimeStore` / `SqliteAgentRuntimeStoreConfig` / `SqliteSearchIndexOptimizeOptions` | _type_ | durable store handle — `store`, `conversations`, `host`, `optimizeSearchIndex({ maxPages? })`, `close` — owned connection lifecycle, bounded FTS5 compaction options, initialization policy, and the companion host every companion takes |
 
 ---
 
@@ -1982,11 +1983,11 @@ the Bun leaf but imports only `node:sqlite`.
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `createNodeSqliteAgentRuntimeStore` | function | open an owned Node `DatabaseSync`, initialize/validate the schema, migrate older versions transactionally and return `{ store, conversations, host, close }` |
+| `createNodeSqliteAgentRuntimeStore` | function | open an owned Node `DatabaseSync`, initialize/validate the schema, migrate older versions transactionally and return `{ store, conversations, host, optimizeSearchIndex, close }` |
 | `NodeSqliteAgentRuntimeStoreConfig` | _type_ | database filename plus optional read-only and initialization policies; read-only requires an initialized schema |
 | `createSqliteAgentRuntimeStore` / `initializeAgentRuntimeSqlite` | function | shared normalized adapter and namespaced schema lifecycle |
 | `SqliteDatabase` / `SqliteStatement` / `SqliteValue` | _type_ | minimal runtime-neutral synchronous SQLite boundary |
-| `SqliteAgentRuntimeStore` / `SqliteAgentRuntimeStoreConfig` | _type_ | durable store handle — `store`, `conversations`, `host`, `close` — owned connection lifecycle, initialization policy, and the companion host every companion takes |
+| `SqliteAgentRuntimeStore` / `SqliteAgentRuntimeStoreConfig` / `SqliteSearchIndexOptimizeOptions` | _type_ | durable store handle — `store`, `conversations`, `host`, `optimizeSearchIndex({ maxPages? })`, `close` — owned connection lifecycle, bounded FTS5 compaction options, initialization policy, and the companion host every companion takes |
 
 ## `stitchkit/observability`
 
@@ -2517,9 +2518,9 @@ handler pipeline without opening a TCP port.
 | `McpSchemaValidationConfig` / `IncompatibleSchemaPolicy` | _type_ | canonical MCP schema-preparation policy used by real mounts and manifests |
 | `SurfaceRealtimeSchemaPairSchema` | schema | input/output digest pair for args or acknowledgements |
 | `SurfaceSchemaDigestsSchema` | schema | params/input/output/multipart digest object |
-| `checkToolSurface` / `assertToolSurface` / `computeToolSurfaceRatchet` / `writeToolSurfaceBaseline` / `formatToolSurfaceReport` / `ToolSurfaceError` | functions / class | peer-free unified tool-surface gate covering `getReads`, `cliCallable`, `noRefs`, `outputJsonSchema`, `transportParity`, `deadReferences`, and bidirectional `schemaRatchet` with atomic `0644` baseline writing — [guide](../guide/testing-and-deployment.md#tool-surface-gates-checktoolsurface) |
+| `checkToolSurface` / `assertToolSurface` / `computeToolSurfaceRatchet` / `writeToolSurfaceBaseline` / `formatToolSurfaceReport` / `ToolSurfaceError` | functions / class | peer-free unified tool-surface gate covering `getReads`, `cliCallable`, `noRefs`, `outputJsonSchema`, `transportParity`, `deadReferences`, bidirectional `schemaRatchet` with atomic `0644` baseline writing, and `operationEffects` — [guide](../guide/testing-and-deployment.md#tool-surface-gates-checktoolsurface) |
 | `TOOL_SURFACE_CHECK_NAMES` / `ToolSurfaceCheckName` / `ToolSurfaceCheckNameSchema` / `ToolSurfaceFinding` / `ToolSurfaceFindingSchema` / `ToolSurfaceGetReadsRegistry` / `ToolSurfaceGetReadsRegistrySchema` / `ToolSurfaceRatchetBaseline` / `ToolSurfaceRatchetBaselineSchema` | const / schemas / _types_ | closed check vocabulary, structured finding, GET-reads registry, and ratchet baseline schemas for `checkToolSurface` |
-| `ToolSurfaceCheckConfig` / `ToolSurfaceCheckOutcome` / `ToolSurfaceCheckReport` / `ToolSurfaceGetReadsConfig` / `ToolSurfaceCliCallableConfig` / `ToolSurfaceCliConfig` / `ToolSurfaceProjectionOptions` / `ToolSurfaceMcpSurface` / `ToolSurfaceDeadReferencesConfig` / `ToolSurfaceParityConfig` / `ToolSurfaceParityCase` / `ToolSurfaceParityTransport` / `ToolSurfaceHttpParityTarget` / `ToolSurfaceMcpParityTarget` / `ToolSurfaceAgentParityTarget` / `ToolSurfaceCliParityTarget` / `ToolSurfaceRatchetConfig` / `ToolSurfaceRatchetSnapshot` | _types_ | configuration, report, transport parity targets, and ratchet snapshot types for `checkToolSurface` |
+| `ToolSurfaceCheckConfig` / `ToolSurfaceCheckOutcome` / `ToolSurfaceCheckReport` / `ToolSurfaceGetReadsConfig` / `ToolSurfaceOperationEffectsConfig` / `ToolSurfaceCliCallableConfig` / `ToolSurfaceCliConfig` / `ToolSurfaceProjectionOptions` / `ToolSurfaceMcpSurface` / `ToolSurfaceDeadReferencesConfig` / `ToolSurfaceParityConfig` / `ToolSurfaceParityCase` / `ToolSurfaceParityTransport` / `ToolSurfaceHttpParityTarget` / `ToolSurfaceMcpParityTarget` / `ToolSurfaceAgentParityTarget` / `ToolSurfaceCliParityTarget` / `ToolSurfaceRatchetConfig` / `ToolSurfaceRatchetSnapshot` | _types_ | configuration, report, transport parity targets, and ratchet snapshot types for `checkToolSurface` |
 
 ---
 
@@ -3228,7 +3229,7 @@ runtime-agnostic pieces of `stitchkit/server` and the error helpers.
 | `createLocalControlGuard` / `LocalControlGuard` / `LocalControlGuardConfig` | function / _types_ | local control-socket fetch guard with header, body, concurrency, and journal limits (same as `/server`) |
 | `createLocalConsentKeyIssuance` / `LocalConsentAuthorization` / `LocalConsentDecision` / `LocalConsentKeyConfig` / `LocalConsentKeyIssuance` / `LocalConsentKeyRequest` / `LocalConsentKeyRequestSchema` / `LocalConsentQuestion` | function / _types_ / schema | fail-closed native-consent program key issuance route plus `guardWhileConsentPending` (same as `/server`) |
 | `createSocketIOServer` | function | the typed Node Socket.IO server (`io` + `attach`; no Bun engine declarations) |
-| `createUnixClientTransport` | function | the same fail-closed Bun/Node Unix client adapter exported by `stitchkit/server` (including optional `expectedOwnerUid`) |
+| `createUnixClientTransport` | function | the same fail-closed Bun/Node Unix client adapter with HTTP/1.1 keep-alive pooling exported by `stitchkit/server` (including optional `expectedOwnerUid`, `rejectWorldAccessible`, and `withOptions`) |
 | `implement` / `createImplement` / `createScopedImplement` / `createScopedImplementRegistry` / `createMultipartStream` | function | bind a contract to typed handlers, optionally typed per endpoint scope (same as `/server`) |
 | `NodeServerConfig` | _type_ | config for `serveNode` |
 | `NodeServerHandle` | _type_ | managed Node handle (`url`, `port`, `runtime`, `status`, `shutdown`) |
@@ -3236,7 +3237,7 @@ runtime-agnostic pieces of `stitchkit/server` and the error helpers.
 | `NodeSocketLifecycle` | _type_ | Bun-free Socket.IO lifecycle accepted by `serveNode` |
 | `HandlerConfig` / `ServiceDef` / `RawRoute` / `RawRouteContext` | _type_ | runtime-neutral handler types; raw routes default their host server to `unknown` and may declare stable `serviceName` / `action` observability identity |
 | `SocketIORequestPolicy` / `SocketIOServerConfig` / `SocketIOPeerLoaders` / `SocketIOServerHandle` | _type_ | runtime-neutral handshake policy, config, optional-peer loaders and the Bun-free Node handle with `io`, `attach` and lifecycle |
-| `UnixClientTransportConfig` / `UnixClientTransport` | _type_ | Unix socket bounds, optional `expectedOwnerUid`, explicit response-body mode and owned Fetch-compatible handle |
+| `UnixClientTransportConfig` / `UnixClientRequestOptions` / `UnixClientTransport` | _type_ | Unix socket bounds, optional `expectedOwnerUid` / `rejectWorldAccessible`, per-request limit overrides (`withOptions`), explicit response-body mode and owned Fetch-compatible handle |
 | `UnixResponseBodyMode` | _type_ | finite cumulative `bounded` mode or explicit pull-driven `streaming` mode |
 | `UnixClientTransportError` / `UnixClientTransportErrorCode` / `UnixClientDeliveryState` | class / _type_ | stable failure plus dispatch certainty; no cross-transport fallback |
 | `AppError` + `badRequest` / `unauthorized` / `forbidden` / `notFound` / `conflict` / `rateLimited` | — | error helpers (same as `/contract`) |
@@ -3267,9 +3268,9 @@ SDK nor the `ai` peer.
 | `CliProfileError` | class | an `AppError` refusing a named profile that is missing, unreadable or shared between users |
 | `renderCliInstaller` | function | generate the one-line installer from a build manifest, with the URL and digest substituted — [guide](../guide/cli.md#distribution-and-self-update) |
 | `checkCliUpdate` | function | bounded, interval-limited, never-throwing check for a newer published build |
-| `applyCliUpdate` | function | download, verify the decompressed digest and replace the binary by rename; with `partialPath` an interrupted download continues with `Range`/`If-Range`, and a continued file that fails its checks is downloaded once more from zero |
+| `applyCliUpdate` | function | stream-download to disk, verify the decompressed digest without buffering full binaries in RAM, and replace the binary by atomic rename; supports opt-in `zstd --patch-from` binary `delta` delivery with transparent full-asset fallback, and with `partialPath` continues interrupted downloads via `Range`/`If-Range` (redownloading once from zero if the continued file fails its checks) |
 | `assertCliPublishable` | function | refuse republishing one version from a different commit — takes one manifest or every manifest already published, because the promise a version makes does not stop at a channel boundary |
-| `rollbackCliUpdate` / `CliRollbackConfig` / `RolledBackCliUpdate` | function / _types_ | put the kept previous build back, digest-checked first and written by the same atomic rename the update uses |
+| `rollbackCliUpdate` / `CliRollbackConfig` / `RolledBackCliUpdate` | function / _types_ | put the kept previous build back synchronously in bounded streaming chunks, digest-checked first and written by the same atomic rename the update uses |
 | `signCliManifest` / `verifyCliManifest` / `cliManifestSigningPayload` | function | Ed25519 over `{name, version, commit, builtAt, assets[]}` — every asset's digest included, so the chain closes on the file that executes |
 | `cliSignatureAccepted` / `CliSignatureVerdict` | function / _type_ | `valid` \| `unenforced` \| `missing` \| `unknown-key` \| `invalid`; `unenforced` keeps an unpinned build updating while making the absence of a check visible |
 | `CliTrustRoot` / `CliTrustRootSchema` / `CliSigningKey` / `CliBuildSignature` / `CliBuildSignatureSchema` | _types_ / schemas | the keys a build trusts, by id (validated non-empty Ed25519 SPKI PEM or canonical 32-byte base64 via `CliTrustRootSchema`), and the detached signature a manifest carries |
@@ -3283,7 +3284,7 @@ SDK nor the `ai` peer.
 | `CliBuildStampSchema` / `CliBuildStamp` | schema / _type_ | the version/commit/build time carried inside a binary |
 | `CliInstallerConfig` | _type_ | manifest, binary name, default install directory, and an optional `asset` — omit it for one script that selects the target by `uname` |
 | `CliUpdateCheckConfig` / `CliUpdateCheck` | _type_ | check inputs, and its four answers — `skipped`, `current`, `outdated`, `unknown` |
-| `CliUpdateApplyConfig` / `AppliedCliUpdate` | _type_ | apply inputs — including `verify`, run on an executable candidate beside the target before the backup and the replacement, within `verifyTimeoutMs`; `timeoutMs` (default 30 minutes) and `idleTimeoutMs` (default 30 s of silence when `timeoutMs` is not declared); `partialPath` for a resumable download — and the replaced path, byte count and digest |
+| `CliUpdateApplyConfig` / `CliUpdateDeltaConfig` / `AppliedCliUpdate` | _types_ | apply inputs — including `verify`, run on an executable candidate beside the target before the backup and the replacement, within `verifyTimeoutMs`; `timeoutMs` (default 30 minutes) and `idleTimeoutMs` (default 30 s of silence when `timeoutMs` is not declared); `partialPath` for a resumable download; opt-in `delta` (`boolean \| CliUpdateDeltaConfig`) for `zstd --patch-from` binary deltas — and the replaced path, byte count, digest, and `delivery` (`'full' \| 'delta'`) |
 | `CliProfileStore` / `CliProfileStoreConfig` / `ResolvedCliProfile` | _type_ | the profile store, its directory/schema/hint config, and one resolution |
 | `CliResultView` | _type_ | the requested view — `count`, `sum`, or `records` (ordered and/or table-rendered) |
 | `CliViewOutput` | _type_ | a JSON value, or the one human-facing text shape |
@@ -3344,9 +3345,10 @@ in `stitchkit/cli` — [guide](../guide/cli.md#publishing-a-complete-version),
 | `CliShippingInputsChangedOptions` | _type_ | options for `cliShippingInputsChanged` (`repository`, `previousCommit`, `nextCommit`, `shippingPaths`, `timeoutMs`, `signal`) |
 | `assertCleanCliSource` | function | verify a clean git root matching optional `expectedCommit`, optional `untrackedPaths` globs and optional `servingSource` realpath; returns verified 40-hex `HEAD` |
 | `CleanCliSourceOptions` | _type_ | options for `assertCleanCliSource` (`repository`, `expectedCommit`, `untrackedPaths`, `servingSource`, `timeoutMs`, `signal`) |
-| `createCliDistributionRoutes` | function | portable `RawRoute[]` (`GET` only) serving verified signed channel manifests (`no-store`), immutable versioned manifests and descriptor-streamed binary assets, and `install.sh`; returns `CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE` (`503`, `x-stitchkit-cli-distribution-state: unpublished`) only for a missing channel manifest and fails closed with `503` (`x-stitchkit-cli-distribution-state: unavailable`) on all configuration, path, integrity and signature faults |
-| `CliDistributionRoutesOptions` | _type_ | options for `createCliDistributionRoutes` (`root`, `name`, `trust`, `channels`, `installerChannel`, `basePath`, `binaryName`, `installDir`, `maxManifestBytes`, `serviceName`, `onUnavailable`) |
-| `CliDistributionUnavailableEvent` | _type_ | diagnostic event passed to `onUnavailable` with `route`, `channel`, optional `version`/`asset`, inline `reason`, optional `verdict` and `error` |
+| `createCliDistributionRoutes` | function | portable `RawRoute[]` (`GET` only) serving verified signed channel manifests (`no-store`), immutable versioned manifests and descriptor-streamed binary assets, opt-in on-demand `zstd --patch-from` binary deltas (`/:version/:asset/delta/:baseSha256`), and `install.sh`; returns `CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE` (`503`, `x-stitchkit-cli-distribution-state: unpublished`) only for a missing channel manifest and fails closed with `503` (`x-stitchkit-cli-distribution-state: unavailable`) on all configuration, path, integrity and signature faults |
+| `CliDistributionRoutesOptions` | _type_ | options for `createCliDistributionRoutes` (`root`, `name`, `trust`, `channels`, `installerChannel`, `basePath`, `binaryName`, `installDir`, `maxManifestBytes`, `serviceName`, `onUnavailable`, `deltas`) |
+| `CliDistributionDeltasOptions` | _type_ | opt-in on-demand `zstd --patch-from` delta route and cache configuration (`cacheDir`, `maxRatio`, `maxConcurrent`, `encodeTimeoutMs`, `zstdPath`, `maxCachedDeltas`) |
+| `CliDistributionUnavailableEvent` | _type_ | diagnostic event passed to `onUnavailable` with `route` (`'manifest' \| 'version-manifest' \| 'asset' \| 'installer' \| 'delta'`), `channel`, optional `version`/`asset`, inline `reason`, optional `verdict` and `error` |
 | `CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE` | constant | frozen canonical HTTP response contract (`status: 503`, `header: 'x-stitchkit-cli-distribution-state'`, `headerValue: 'unpublished'`, `body: 'No verified CLI build is published'`) emitted only when a channel has no published manifest yet (`reason: 'missing'`) |
 | `CliDistributionUnpublishedResponse` | _type_ | readonly wire-contract type of `CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE` |
 | `isCliDistributionUnpublishedResponse` | function | synchronous, body-free predicate matching the exact `503` + `x-stitchkit-cli-distribution-state: unpublished` contract without consuming `response.body`, returning `false` for all fault and generic `503` responses |
@@ -3524,7 +3526,7 @@ Native POSIX Bun/Node one-shot command execution. See [native IO](../guide/nativ
 
 ## `stitchkit/process/bootstrap`
 
-Narrow startup entry for single-file applications that lazy-import `stitchkit/process` or `stitchkit/service-host/work`.
+Narrow startup entry for single-file and compiled standalone executables (`bun build --compile`, including `--bytecode`) that lazy-import `stitchkit/process` or `stitchkit/service-host/work`.
 
 | Export | Kind | Purpose |
 |---|---|---|

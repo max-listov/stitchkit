@@ -6,10 +6,14 @@ import { createContractFactory } from 'stitchkit/contract';
 import { implement } from 'stitchkit/server';
 import {
   assertSurfaceManifestSnapshot,
+  assertToolSurface,
   buildSurfaceManifest,
   SurfaceManifestSchema,
+  ToolSurfaceRatchetBaselineSchema,
 } from 'stitchkit/testing';
 import { z } from 'zod';
+import { checkToolSurface } from '../../core/src/testing/tool-surface-gates';
+import { repositoryContract } from '../examples/repository/packages/shared/src/contracts/repository';
 import {
   APP_IDENTITY_PATH,
   PROJECT_DECLARATION_SCHEMA_VERSION,
@@ -23,6 +27,8 @@ import {
   isTemplateSourcePathIncluded,
   scaffoldProject,
 } from '../src/scaffold';
+import { boardContract } from '../template/packages/shared/src/contracts/board';
+import { systemContract } from '../template/packages/shared/src/contracts/system';
 
 const created: string[] = [];
 
@@ -787,7 +793,130 @@ describe('scaffoldProject', () => {
         'utf8',
       );
       expect(backendTools).toContain('tool.expose');
+
+      const toolSurfaceModule = await readFile(
+        join(destination, 'packages/backend/src/tool-surface.ts'),
+        'utf8',
+      );
+      expect(toolSurfaceModule).toContain("from 'stitchkit/testing'");
+      expect(toolSurfaceModule).toContain('tool-surface.baseline.json');
+
+      const toolSurfaceTest = await readFile(
+        join(destination, 'packages/backend/src/tool-surface.test.ts'),
+        'utf8',
+      );
+      expect(toolSurfaceTest).toContain('assertToolSurface');
+
+      const toolSurfaceScript = await readFile(
+        join(destination, 'scripts/tool-surface-baseline.ts'),
+        'utf8',
+      );
+      expect(toolSurfaceScript).toContain('computeToolSurfaceRatchet');
+      expect(toolSurfaceScript).toContain('writeToolSurfaceBaseline');
+
+      const baseline = ToolSurfaceRatchetBaselineSchema.parse(
+        JSON.parse(
+          await readFile(
+            join(destination, 'packages/backend/src/tool-surface.baseline.json'),
+            'utf8',
+          ),
+        ),
+      );
+      if (overlayDirectory === undefined) {
+        expect(baseline.agentSchemaBytes).toBe(0);
+      } else {
+        expect(baseline.agentSchemaBytes).toBeGreaterThan(0);
+      }
+      // Negative control: drifting the baseline must turn `assertToolSurface` red.
+      await expect(
+        assertToolSurface({
+          services: [changed],
+          schemaRatchet: {
+            baseline: { ...baseline, agentSchemaBytes: baseline.agentSchemaBytes + 1 },
+            updateCommand: 'bun run surface:ratchet',
+          },
+        }),
+      ).rejects.toThrow(/schemaRatchet/);
     }
+  });
+
+  test('starter template and repository example contracts declare explicit effect on mutating operations', async () => {
+    expect(boardContract.endpoints.post.effect).toBe('write');
+    expect(repositoryContract.endpoints.refresh.effect).toBe('write');
+
+    const emptyBoard = { notes: [], total: 0 };
+    const sampleRepo = {
+      fullName: 'example/repo',
+      description: null,
+      htmlUrl: 'https://github.com/example/repo',
+      language: null,
+      visibility: 'PUBLIC' as const,
+      stars: 0,
+      forks: 0,
+      openIssues: 0,
+      commitCount: 0,
+      latestCommit: null,
+      cache: {
+        state: 'fresh' as const,
+        fetchedAt: '2026-12-05T00:00:00Z',
+        expiresAt: '2026-12-05T01:00:00Z',
+      },
+    };
+    const boardService = implement(boardContract, {
+      list: () => emptyBoard,
+      post: () => emptyBoard,
+    });
+    const systemService = implement(systemContract, {
+      status: () => ({ status: 'ok' as const }),
+    });
+    const repositoryService = implement(repositoryContract, {
+      read: () => sampleRepo,
+      refresh: () => sampleRepo,
+    });
+
+    const report = await checkToolSurface({
+      services: [boardService, systemService, repositoryService],
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: true,
+    });
+    expect(report.ok).toBe(true);
+    expect(report.checks.operationEffects.status).toBe('pass');
+
+    const addingFeatureDoc = await readFile(
+      join(import.meta.dir, '..', 'template/docs/ADDING_A_FEATURE.md'),
+      'utf8',
+    );
+    expect(addingFeatureDoc).toContain("effect: 'write'");
+
+    // Negative control: omitting effect on a POST operation turns operationEffects red.
+    const { defineContract } = createContractFactory<'public'>();
+    const unlabeledPostService = implement(
+      defineContract(
+        { prefix: 'board', scope: 'public' },
+        {
+          post: {
+            method: 'POST',
+            path: '/',
+            desc: 'Unlabeled POST',
+            output: z.object({ ok: z.boolean() }),
+            expose: ['HTTP'],
+          },
+        },
+      ),
+      { post: () => ({ ok: true }) },
+    );
+    const failed = await checkToolSurface({
+      services: [unlabeledPostService],
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: true,
+    });
+    expect(failed.ok).toBe(false);
+    expect(failed.checks.operationEffects.status).toBe('fail');
+    expect(failed.checks.operationEffects.findings.map((item) => item.subject)).toEqual([
+      'board.post',
+    ]);
   });
 
   test('ships a single version field in the root package.json across every template', async () => {

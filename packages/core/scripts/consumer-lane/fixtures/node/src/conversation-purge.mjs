@@ -198,8 +198,161 @@ try {
   assert.deepEqual(await purgeAgentConversation(handle.store, { conversationId: 'other' }), {
     outcome: 'purged',
   });
+  await handle.close();
+
+  await exerciseFtsMaintenance(path.join(root, 'fts-maintenance.sqlite'));
   console.log(`packed conversation purge: ok (${process.versions.bun ? 'bun' : 'node'})`);
 } finally {
   await handle.close();
   await rm(root, { recursive: true, force: true });
+}
+
+async function exerciseFtsMaintenance(ftsFilename) {
+  const fts = open({ filename: ftsFilename });
+  try {
+    await fts.host.transaction('fts-live', async (scope) => {
+      await scope.appendEvent({
+        conversationId: 'fts-live',
+        kind: 'state/set',
+        payload: { text: 'packed_live_anchor_token' },
+      });
+    });
+    const disposable = [];
+    for (let batch = 0; batch < 3; batch += 1) {
+      await fts.host.transaction(`fts-seed-${batch}`, async (scope) => {
+        for (let local = 0; local < 2; local += 1) {
+          const id = `fts-drop-${batch * 2 + local}`;
+          disposable.push(id);
+          for (let evt = 0; evt < 4; evt += 1) {
+            const words = Array.from(
+              { length: 180 },
+              (_, i) => `pk_b${batch}_${local}_${evt}_${i.toString(36)}`,
+            ).join(' ');
+            await scope.appendEvent({
+              conversationId: id,
+              kind: 'state/set',
+              payload: { text: `packed_purged_${batch}_${local}_${evt} ${words}` },
+            });
+          }
+        }
+      });
+    }
+    const inspect = () => {
+      const db = new Database(ftsFilename);
+      try {
+        const row = db
+          .prepare(
+            'SELECT COUNT(*) AS blocks, COALESCE(SUM(length(block)), 0) AS bytes, COUNT(DISTINCT CASE WHEN id > 10 THEN id >> 32 END) AS segments FROM stitchkit_agent_runtime_events_fts_data',
+          )
+          .get();
+        return {
+          blocks: Number(row.blocks),
+          bytes: Number(row.bytes),
+          segments: Number(row.segments),
+        };
+      } finally {
+        db.close();
+      }
+    };
+    const countMatches = (term) => {
+      const db = new Database(ftsFilename);
+      try {
+        return db
+          .prepare(
+            'SELECT conversation_id FROM stitchkit_agent_runtime_events_fts WHERE stitchkit_agent_runtime_events_fts MATCH ?',
+          )
+          .all(term).length;
+      } finally {
+        db.close();
+      }
+    };
+
+    // Phase 1: prove automatic in-transaction FTS5 compaction on purge BEFORE any optimizeSearchIndex call.
+    const before = inspect();
+    assert.equal(countMatches('packed_purged_0_0_0'), 1);
+    for (const conversationId of disposable) {
+      assert.deepEqual(await purgeAgentConversation(fts.store, { conversationId }), {
+        outcome: 'purged',
+      });
+    }
+    const afterPurge = inspect();
+    assert.ok(
+      afterPurge.blocks < before.blocks,
+      `expected purge compaction blocks ${afterPurge.blocks} < ${before.blocks}`,
+    );
+    assert.ok(
+      afterPurge.bytes < before.bytes,
+      `expected purge compaction bytes ${afterPurge.bytes} < ${before.bytes}`,
+    );
+    assert.equal(countMatches('packed_live_anchor_token'), 1);
+    assert.equal(countMatches('packed_purged_0_0_0'), 0);
+
+    // Phase 2: seed unmerged multi-segment tombstones and prove bounded optimizeSearchIndex({ maxPages: 2 }) steps.
+    for (let batch = 0; batch < 3; batch += 1) {
+      await fts.host.transaction(`opt-seed-${batch}`, async (scope) => {
+        for (let evt = 0; evt < 8; evt += 1) {
+          const words = Array.from(
+            { length: 240 },
+            (_, i) => `opt_b${batch}_${evt}_${i.toString(36)}`,
+          ).join(' ');
+          await scope.appendEvent({
+            conversationId: `opt-conv-${batch}`,
+            kind: 'state/set',
+            payload: { text: `packed_opt_${batch}_${evt} ${words}` },
+          });
+        }
+      });
+    }
+    const rawDelete = new Database(ftsFilename);
+    try {
+      rawDelete.exec('BEGIN IMMEDIATE');
+      rawDelete
+        .prepare('DELETE FROM stitchkit_agent_runtime_events WHERE conversation_id IN (?, ?)')
+        .run('opt-conv-0', 'opt-conv-1');
+      rawDelete.exec('COMMIT');
+    } finally {
+      rawDelete.close();
+    }
+    const beforeOpt = inspect();
+    assert.ok(
+      beforeOpt.segments > 1,
+      `expected > 1 segment before optimize, got ${beforeOpt.segments}`,
+    );
+
+    let done = false;
+    let steps = 0;
+    while (!done && steps < 128) {
+      done = (await fts.optimizeSearchIndex({ maxPages: 2 })).done;
+      steps += 1;
+    }
+    assert.equal(done, true);
+    assert.ok(steps > 1, `expected bounded maxPages: 2 to take > 1 step, took ${steps}`);
+    const afterStepOpt = inspect();
+    assert.equal(afterStepOpt.segments, 1);
+    assert.ok(
+      afterStepOpt.blocks < beforeOpt.blocks,
+      `expected step optimize blocks ${afterStepOpt.blocks} < ${beforeOpt.blocks}`,
+    );
+    assert.ok(
+      afterStepOpt.bytes < beforeOpt.bytes,
+      `expected step optimize bytes ${afterStepOpt.bytes} < ${beforeOpt.bytes}`,
+    );
+
+    assert.deepEqual(await fts.optimizeSearchIndex(), { done: true });
+    await fts.close();
+
+    const checkDb = new Database(ftsFilename);
+    try {
+      checkDb.exec(
+        "INSERT INTO stitchkit_agent_runtime_events_fts(stitchkit_agent_runtime_events_fts) VALUES('integrity-check')",
+      );
+    } finally {
+      checkDb.close();
+    }
+    assert.equal(countMatches('packed_live_anchor_token'), 1);
+    assert.equal(countMatches('packed_opt_2_0'), 1);
+    assert.equal(countMatches('packed_opt_0_0'), 0);
+  } finally {
+    await fts.close();
+  }
 }

@@ -12,8 +12,6 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { writeFileAtomic } from '../internal/atomic-file';
 import { compareCodeUnits } from '../internal/canonical-json';
-import { isRecord } from '../internal/typed';
-import { toJsonSchema } from '../json-schema/json-schema';
 import type { ServiceDef } from '../server/types';
 import {
   projectToolSurface,
@@ -27,6 +25,7 @@ import {
   type ToolSurfaceMcpSurface,
   type ToolSurfaceProjectionOptions,
 } from './tool-surface-checks';
+import { inspectEnvelope } from './tool-surface-envelope';
 
 /** Exact persisted ratchet baseline schema (`strictObject`, deterministic keys). */
 export const ToolSurfaceRatchetBaselineSchema = z.strictObject({
@@ -52,7 +51,12 @@ export interface ToolSurfaceRatchetConfig {
   readonly updateCommand?: string;
   /** Property paths (`<toolName>.<path>`) intentionally excluded from untyped tracking. */
   readonly allowUntyped?: readonly string[];
-  /** Override which operations must return a `{ items: [...] }` list envelope. */
+  /**
+   * Override which operations must return a `{ items: [...] }` list envelope.
+   * Note that the single-root-array and `nextCursor` naming rules apply to any
+   * root object or union branch with an array `items` property regardless of
+   * this predicate.
+   */
   readonly isListOperation?: (operation: {
     readonly key: string;
     readonly action: string;
@@ -83,40 +87,15 @@ function defaultIsListOperation(op: {
   return false;
 }
 
-function inspectEnvelope(
-  schema: z.ZodType,
-  subject: string,
-  mustBeListEnvelope: boolean,
-): string[] {
-  const json = toJsonSchema(schema, 'output', 'any');
-  const violations: string[] = [];
-  if (json.type === 'array') {
-    violations.push(`${subject}: root output must be an object envelope, not a bare array`);
-    return violations;
-  }
-  if (!mustBeListEnvelope) return violations;
-
-  const properties = isRecord(json.properties) ? json.properties : undefined;
-  const itemsProp = properties?.items;
-  const hasArrayItems =
-    isRecord(itemsProp) &&
-    (itemsProp.type === 'array' ||
-      (Array.isArray(itemsProp.anyOf) &&
-        itemsProp.anyOf.some((branch) => isRecord(branch) && branch.type === 'array')));
-  if (json.type !== 'object' || !hasArrayItems) {
-    violations.push(
-      `${subject}: list operation must return an object envelope with an array "items" property`,
-    );
-  }
-  return violations;
-}
-
 /**
  * Compute the deterministic ratchet metrics for a tool surface.
  *
  * Uses `buildToolPresentationSchema({ onInputNestingOpened })` so properties
  * intentionally opened by `inputNestingDepth` are not miscounted as untyped,
- * and inspects output envelopes strictly via `toJsonSchema(..., 'output', 'any')`.
+ * and inspects output envelopes strictly via `toJsonSchema(..., 'output', 'any')`
+ * (no bare root arrays, `items` required on `isListOperation` outputs or one of
+ * their union branches, single root array `items`, and `nextCursor` instead of
+ * `cursor`/`hasMore`/`result` on any root object or union branch carrying `items`).
  */
 export function computeToolSurfaceRatchet(options: {
   readonly services: readonly ServiceDef[];

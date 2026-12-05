@@ -83,13 +83,20 @@ function createLineSplitter(maxLineBytes?: number, requireFinalNewline = false):
     // view, not a copy, so the copy is made through the Uint8Array constructor.
     parts.push(new Uint8Array(bytes));
   };
-  const take = (): string => {
-    const line = new Uint8Array(pendingBytes);
+  const take = (tail?: Uint8Array): string => {
+    const tailLen = tail?.byteLength ?? 0;
+    if (parts.length === 1 && tailLen === 0) {
+      const only = parts[0];
+      drop();
+      return only ? decoder.decode(only) : '';
+    }
+    const line = new Uint8Array(pendingBytes + tailLen);
     let at = 0;
     for (const part of parts) {
       line.set(part, at);
       at += part.byteLength;
     }
+    if (tail && tailLen > 0) line.set(tail, at);
     drop();
     return decoder.decode(line);
   };
@@ -100,11 +107,24 @@ function createLineSplitter(maxLineBytes?: number, requireFinalNewline = false):
     try {
       let start = 0;
       for (let index = chunk.indexOf(0x0a); index !== -1; index = chunk.indexOf(0x0a, start)) {
-        retain(chunk.subarray(start, index));
-        yield take();
+        const segmentLen = index - start;
+        if (parts.length === 0) {
+          if (segmentLen > limit) {
+            drop();
+            throw new StreamLineLimitError(limit, segmentLen);
+          }
+          yield segmentLen === 0 ? '' : decoder.decode(chunk.subarray(start, index));
+        } else {
+          const total = pendingBytes + segmentLen;
+          if (total > limit) {
+            drop();
+            throw new StreamLineLimitError(limit, total);
+          }
+          yield take(segmentLen === 0 ? undefined : chunk.subarray(start, index));
+        }
         start = index + 1;
       }
-      retain(chunk.subarray(start));
+      if (start < chunk.byteLength) retain(chunk.subarray(start));
     } catch (error) {
       failed = true;
       throw error;

@@ -13,7 +13,10 @@ import {
   attachOwnerLossControl,
   transferOwnerLossControl,
 } from './owner-loss-control';
-import { type OwnerLossGuardInvocation, ownerLossGuardCommand } from './owner-loss-protocol';
+import {
+  type OwnerLossGuardInvocation,
+  prepareOwnerLossGuardLaunch,
+} from './owner-loss-protocol';
 
 const groups = new WeakSet<object>();
 
@@ -46,14 +49,16 @@ function nodeChild(input: {
       detached: input.group,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
-  const [executable, ...args] = ownerLossGuardCommand(
+  const launch = prepareOwnerLossGuardLaunch(
     input.ownerLoss,
     input.executable,
     input.args,
+    input.env,
   );
+  const [executable, ...args] = launch.command;
   const child = spawn(executable, args, {
     cwd: input.ownerLoss.cwdDescriptor === undefined ? input.cwd : undefined,
-    env: input.env,
+    env: launch.env,
     detached: input.group,
     stdio: [
       'pipe',
@@ -145,14 +150,16 @@ export function spawnInheritedCommand(input: {
             detached: input.group,
             stdio: 'inherit',
           });
-        const [executable, ...args] = ownerLossGuardCommand(
+        const launch = prepareOwnerLossGuardLaunch(
           input.ownerLoss,
           input.executable,
           input.args,
+          input.env,
         );
+        const [executable, ...args] = launch.command;
         const spawned = spawn(executable, args, {
           cwd: input.ownerLoss.cwdDescriptor === undefined ? input.cwd : undefined,
-          env: input.env,
+          env: launch.env,
           detached: input.group,
           stdio: [
             'inherit',

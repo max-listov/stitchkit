@@ -74,6 +74,18 @@ export interface ToolInvoker {
 /**
  * Compile contract tools into an in-process invoker without mounting an SDK.
  * Every call still runs the canonical validation/lifecycle/hooks/output runner.
+ *
+ * Construction collects every exposed operation from `services`, projects its
+ * input schemas, and validates tool names up front — on large surfaces
+ * (~100–150 tools) rebuilding the invoker per RPC spends substantial CPU on
+ * every call. Create the invoker once per service composition rather than
+ * inside a request handler.
+ *
+ * When exposed services vary by principal role or permission shape, cache
+ * compiled invokers in a `Map<shapeKey, ToolInvoker>` keyed by that permission
+ * shape and pass the live caller identity per invocation in `options.context`,
+ * while enforcing authorization through the invoker's `access: { gate }`
+ * policy. The returned invoker is immutable and retains no per-call state.
  */
 export function createToolInvoker(
   services: ServiceDef | readonly ServiceDef[],

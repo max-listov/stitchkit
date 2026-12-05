@@ -33,6 +33,7 @@ export const statusContract = defineContract(
     read: { method: 'GET', path: '/', desc: 'Read status', output: StatusSchema },
     update: {
       method: 'PUT', path: '/', desc: 'Update status',
+      effect: 'write',
       input: UpdateStatusInputSchema, output: StatusSchema,
       expose: ['HTTP', 'MCP', 'AGENT', 'CLI'],
     },

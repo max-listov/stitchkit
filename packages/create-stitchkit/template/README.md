@@ -74,7 +74,11 @@ product of yours. The board is the slice you replace with your first feature:
 `packages/frontend/src/features/board/`, and `BOARD_STORE_PATH` in
 `packages/config/src/variables.ts`. Two checks lean on it: the end-to-end test in
 `e2e/starter.spec.ts` proves the socket by posting a note from one tab to another,
-and `packages/backend/src/surface.snapshot.json` records the board's operations.
+and `packages/backend/src/surface.snapshot.json` records the board's operations
+(with tool-surface hygiene and schema ratchet checked in
+`packages/backend/src/tool-surface.test.ts` against
+`packages/backend/src/tool-surface.baseline.json`, refreshed with
+`bun run surface:ratchet`).
 Removing the board without giving the socket another probe leaves the socket
 unproven.
 Add application features as vertical schema → contract → service → client slices.

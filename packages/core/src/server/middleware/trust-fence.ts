@@ -49,6 +49,14 @@
 import type { StitchLogger } from '../../internal/logger';
 import type { SocketIORequestPolicy } from '../socket-io-config';
 import type { LifecycleHooks } from '../types';
+import {
+  type Authority,
+  comparablePort,
+  evaluateFencePredicate,
+  parseAuthorities,
+  parseCapabilityWrites,
+  readAuthority,
+} from './trust-fence-config';
 
 /** Which admission point refused. */
 export type TrustLane = 'http' | 'socket';
@@ -70,6 +78,17 @@ export interface TrustRefusal {
   readonly host: string | null;
   readonly origin: string | null;
   readonly site: string | null;
+}
+
+/** HTTP methods that may be declared on a capability-bearing write rule. */
+export type CapabilityWriteMethod = 'PUT' | 'POST' | 'PATCH' | 'DELETE' | 'OPTIONS';
+
+/** One cross-site capability-bearing HTTP write rule for {@link TrustFenceConfig.capabilityWrites}. */
+export interface CapabilityWriteRule {
+  /** Exact uppercase HTTP methods admitted when `match(request)` returns strictly `true`. */
+  readonly methods: readonly [CapabilityWriteMethod, ...CapabilityWriteMethod[]];
+  /** Synchronous predicate returning strictly `true` for capability-URL routes; fails closed on error or non-boolean. */
+  readonly match: (request: Request) => boolean;
 }
 
 export interface TrustFenceConfig {
@@ -129,6 +148,26 @@ export interface TrustFenceConfig {
    * exempt `OPTIONS` preflights.
    */
   readonly publicReads?: (request: Request) => boolean;
+  /**
+   * Optional list of HTTP write/preflight rules for routes whose URL itself carries
+   * a short-lived capability grant (for example a signed upload URL requested from a
+   * cross-site WebView with `Origin: null` or a foreign origin).
+   *
+   * Enforces the same fail-closed boundaries as {@link publicReads}: checked strictly
+   * **after** `trustedHosts` (`missing-host` and `untrusted-host` are never bypassed),
+   * **only** on `lane === 'http'`, **only** when no `Upgrade` header is present, and
+   * **only** for the exact uppercase HTTP methods listed in each rule's `methods`.
+   * The Socket.IO lane (`allowRequest` / `'socket'`), WebSocket upgrades, and undeclared
+   * methods never call or honour these rules. Each `match` predicate must be synchronous
+   * and return strictly `true`; any throw, non-boolean, or thenable logs via
+   * `logger.error` (or `console.error`) and fails closed immediately to 403.
+   *
+   * Note that this does **not** emit CORS headers (`Access-Control-Allow-*`), and when
+   * global `cors` is configured on `createHandler` / `createServer`, `OPTIONS` preflights
+   * are answered before `hooks.onRequest`; declaring `'OPTIONS'` applies when using
+   * route-scoped CORS without global `cors` or calling `fence.check` before the handler.
+   */
+  readonly capabilityWrites?: readonly [CapabilityWriteRule, ...CapabilityWriteRule[]];
   /** Called on every refusal, before the 403 is written. */
   readonly onRefused?: (refusal: TrustRefusal) => void;
   /** Refusals are logged at `warn` when a logger is supplied. */
@@ -148,61 +187,6 @@ export interface TrustFence {
   readonly allowRequest: SocketIORequestPolicy;
   /** The decision itself: the refusal, or `undefined` when the request is trusted. */
   check(request: Request, lane: TrustLane): TrustRefusal | undefined;
-}
-
-interface Authority {
-  /** WHATWG-normalised host, lowercased, IDN and IPv6 canonical. */
-  readonly hostname: string;
-  /** As written; `null` means "any port" for an entry, "unstated" for a request. */
-  readonly port: string | null;
-}
-
-/** Ports a URL of that scheme omits, so `example.com:443` and `example.com` compare equal. */
-const DEFAULT_PORTS = new Set(['80', '443']);
-
-/**
- * Read `host[:port]` through the URL parser.
- *
- * The port is split off first, by hand, because the parser *drops* a default
- * one: `new URL('http://example.com:80').host` is `example.com`, so a list entry
- * of `example.com:80` would silently widen to "any port" — a fence entry meaning
- * more than it says. Everything else — case, IDN, IPv6 brackets — is left to the
- * parser, which is the whole reason to use it.
- */
-function readAuthority(value: string): Authority | undefined {
-  // A wildcard is refused rather than treated as a literal host. The URL
-  // parser accepts `*` in a hostname, so `*.example.com` would parse, match
-  // nothing, and leave the operator believing a subtree was trusted.
-  if (value.includes('*')) return undefined;
-  const match = /^(\[[^\]]+\]|[^:[\]]+)(?::(\d{1,5}))?$/.exec(value.trim());
-  if (!match?.[1]) return undefined;
-  const port = match[2] ?? null;
-  if (port !== null) {
-    const numeric = Number(port);
-    if (numeric < 1 || numeric > 65_535) return undefined;
-  }
-  let url: URL;
-  try {
-    url = new URL(`http://${match[1]}`);
-  } catch {
-    return undefined;
-  }
-  // A parse that succeeded but consumed more than an authority — a path, a
-  // query, credentials — means the caller wrote something that is not one.
-  if (
-    url.pathname !== '/' ||
-    url.search !== '' ||
-    url.username !== '' ||
-    url.hostname === ''
-  ) {
-    return undefined;
-  }
-  return { hostname: url.hostname, port };
-}
-
-/** `null` and a default port are the same thing when comparing two authorities. */
-function comparablePort(port: string | null): string | null {
-  return port === null || DEFAULT_PORTS.has(port) ? null : port;
 }
 
 /**
@@ -231,88 +215,38 @@ export function createTrustFence(config: TrustFenceConfig): TrustFence {
       '[stitchkit] trust fence: `trustedHosts` cannot be empty — a fence that trusts nothing refuses every request, which is never what a running server wants. List the authorities this server answers on.',
     );
   }
-  const trusted: Authority[] = [];
-  for (const entry of config.trustedHosts) {
-    const authority = readAuthority(entry);
-    if (!authority) {
-      throw new Error(
-        `[stitchkit] trust fence: "${entry}" is not an authority. An entry is \`host\` or \`host:port\` — no scheme, no path, no credentials, no wildcard. An entry that cannot be read back as a canonical authority is refused here rather than quietly matching nothing.`,
-      );
-    }
-    trusted.push(authority);
-  }
-  const trustedOrigins: Authority[] = [];
-  for (const entry of config.trustedOrigins ?? []) {
-    const authority = readAuthority(entry);
-    if (!authority) {
-      throw new Error(
-        `[stitchkit] trust fence: trustedOrigins entry "${entry}" is not an authority. An entry is \`host\` or \`host:port\` — no scheme, no path, no wildcard, the same form as trustedHosts.`,
-      );
-    }
-    trustedOrigins.push(authority);
-  }
+  const trusted = parseAuthorities(config.trustedHosts, 'trustedHosts');
+  const trustedOrigins = parseAuthorities(config.trustedOrigins ?? [], 'trustedOrigins');
   if (config.publicReads !== undefined && typeof config.publicReads !== 'function') {
     throw new TypeError(
       '[stitchkit] trust fence: `publicReads` must be a function `(request: Request) => boolean`.',
     );
   }
   const publicReads = config.publicReads;
+  const capabilityWrites = parseCapabilityWrites(config.capabilityWrites);
 
-  function reportPredicateError(message: string, error: unknown): void {
-    try {
-      if (config.logger) {
-        config.logger.error(message, error === undefined ? undefined : { error });
-      } else {
-        console.error(message, ...(error === undefined ? [] : [error]));
-      }
-    } catch {
-      // A failing diagnostic sink must never bypass or break the fence.
-    }
-  }
-
-  function isPublicRead(request: Request, lane: TrustLane): boolean {
+  function isCrossSiteAdmitted(request: Request, lane: TrustLane): boolean {
+    if (lane !== 'http' || request.headers.get('upgrade') !== null) return false;
     if (
-      publicReads === undefined ||
-      lane !== 'http' ||
-      (request.method !== 'GET' && request.method !== 'HEAD') ||
-      request.headers.get('upgrade') !== null
+      publicReads !== undefined &&
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      evaluateFencePredicate('publicReads', publicReads, request, config.logger) === 'allow'
     ) {
-      return false;
+      return true;
     }
-    try {
-      const result: unknown = publicReads(request);
-      if (result === true) return true;
-      if (result === false) return false;
-      if (
-        (typeof result === 'object' || typeof result === 'function') &&
-        result !== null &&
-        'then' in result &&
-        typeof result.then === 'function'
-      ) {
-        Promise.resolve(result).catch((error) => {
-          reportPredicateError(
-            '[stitchkit] trust fence: async `publicReads` predicate rejected',
-            error,
-          );
-        });
-        reportPredicateError(
-          '[stitchkit] trust fence: `publicReads` must be synchronous and return a boolean; got a thenable and failed closed',
-          undefined,
-        );
-      } else {
-        reportPredicateError(
-          `[stitchkit] trust fence: \`publicReads\` must return a boolean; got ${typeof result} and failed closed`,
-          undefined,
-        );
-      }
-      return false;
-    } catch (error) {
-      reportPredicateError(
-        '[stitchkit] trust fence: `publicReads` predicate threw; failing closed',
-        error,
+    if (capabilityWrites === undefined) return false;
+    for (const rule of capabilityWrites) {
+      if (!rule.methods.has(request.method)) continue;
+      const verdict = evaluateFencePredicate(
+        `capabilityWrites[${rule.index}].match`,
+        rule.match,
+        request,
+        config.logger,
       );
-      return false;
+      if (verdict === 'allow') return true;
+      if (verdict === 'error') return false;
     }
+    return false;
   }
 
   function refuse(refusal: TrustRefusal): TrustRefusal {
@@ -352,7 +286,7 @@ export function createTrustFence(config: TrustFenceConfig): TrustFence {
       return refuse({ reason: 'untrusted-host', lane, host, origin, site });
     }
     if (site === 'cross-site') {
-      if (isPublicRead(request, lane)) return undefined;
+      if (isCrossSiteAdmitted(request, lane)) return undefined;
       return refuse({ reason: 'cross-site', lane, host, origin, site });
     }
     // `Origin: null` is a sandboxed or opaque origin. It states no authority, so
@@ -379,7 +313,7 @@ export function createTrustFence(config: TrustFenceConfig): TrustFence {
         );
       const agrees = sameAuthority || declared;
       if (!agrees) {
-        if (isPublicRead(request, lane)) return undefined;
+        if (isCrossSiteAdmitted(request, lane)) return undefined;
         return refuse({ reason: 'origin-mismatch', lane, host, origin, site });
       }
     }

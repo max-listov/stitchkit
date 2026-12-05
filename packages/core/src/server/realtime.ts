@@ -7,6 +7,7 @@ import type {
   RealtimeRejectedEventHook,
 } from '../realtime/contract';
 import {
+  createValidatedRealtimeEmitter,
   createValidatedRealtimeSocket,
   type ValidatedRealtimeSocket,
 } from '../realtime/socket';
@@ -57,16 +58,13 @@ export function bindRealtimeServer<
   handle: RealtimeServerHandle<TData>,
   options: { onRejected?: RealtimeRejectedEventHook; logger?: StitchLogger } = {},
 ): RealtimeServer<TServerToClient, TClientToServer, TData> {
-  const outbound = (target: object) =>
-    createValidatedRealtimeSocket({
-      target,
-      inbound: {},
-      outbound: contract.serverToClient,
-      inboundDirection: 'server-inbound',
-      outboundDirection: 'server-outbound',
-      onRejected: options.onRejected,
-      logger: options.logger,
-    });
+  const outbound = createValidatedRealtimeEmitter({
+    outbound: contract.serverToClient,
+    inboundDirection: 'server-inbound',
+    outboundDirection: 'server-outbound',
+    onRejected: options.onRejected,
+    logger: options.logger,
+  });
   const broadcast = outbound(handle.io);
   return {
     onConnection: (handler) => {

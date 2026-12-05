@@ -10,7 +10,10 @@ import {
   assertToolSurface,
   checkToolSurface,
   computeToolSurfaceRatchet,
+  formatToolSurfaceReport,
+  type ToolSurfaceCheckConfig,
   ToolSurfaceError,
+  ToolSurfaceFindingSchema,
   writeToolSurfaceBaseline,
 } from '../src/entrypoints/testing';
 import { createToolInvoker, defineRuntimeTool } from '../src/entrypoints/tools';
@@ -1191,5 +1194,1103 @@ describe('checkToolSurface / assertToolSurface', () => {
     if (report.ratchet) {
       expect(directRatchet.baseline).toEqual(report.ratchet.baseline);
     }
+  });
+
+  test('schemaRatchet enforces one root array (items) and nextCursor across plain objects, unions, toolView, and runtime tools', async () => {
+    const envContract = defineContract(
+      { prefix: '/env' },
+      {
+        updateRecord: {
+          method: 'POST',
+          path: '/two-arrays',
+          desc: 'Non-list operation returning items plus a second root array.',
+          expose: ['AGENT'] as const,
+          output: z.object({ items: z.array(z.string()), extraRefs: z.array(z.string()) }),
+        },
+        fetchPage: {
+          method: 'GET',
+          path: '/has-more',
+          desc: 'Non-list operation using hasMore beside items.',
+          expose: ['AGENT'] as const,
+          output: z.object({ items: z.array(z.string()), hasMore: z.boolean() }),
+        },
+        readFeed: {
+          method: 'GET',
+          path: '/multi-bad',
+          desc: 'Operation violating both one-array and multiple forbidden cursor names.',
+          expose: ['AGENT'] as const,
+          output: z.object({
+            items: z.array(z.string()),
+            more: z.array(z.number()).nullable(),
+            cursor: z.string(),
+            hasMore: z.boolean(),
+          }),
+        },
+        loadUnion: {
+          method: 'GET',
+          path: '/union-cursor',
+          desc: 'Union where list branch uses cursor and non-list branch uses result.',
+          expose: ['AGENT'] as const,
+          output: z.union([
+            z.object({ items: z.array(z.string()), cursor: z.string() }),
+            z.object({ ok: z.boolean(), result: z.string() }),
+          ]),
+        },
+        loadTagged: {
+          method: 'GET',
+          path: '/discriminated-result',
+          desc: 'Discriminated union where list branch uses result beside nullable items.',
+          expose: ['AGENT'] as const,
+          output: z.discriminatedUnion('ok', [
+            z.object({
+              ok: z.literal(true),
+              items: z.array(z.string()).nullable(),
+              result: z.string(),
+            }),
+            z.object({ ok: z.literal(false), error: z.string() }),
+          ]),
+        },
+        listOptionalError: {
+          method: 'GET',
+          path: '/list-union-ok',
+          desc: 'List operation returning list envelope or error branch.',
+          expose: ['AGENT'] as const,
+          output: z.union([
+            z.object({ items: z.array(z.string()), nextCursor: z.string().optional() }),
+            z.object({ ok: z.literal(false), error: z.string() }),
+          ]),
+        },
+        listMixedBranch: {
+          method: 'GET',
+          path: '/list-union-errors-array',
+          desc: 'List union where the error branch carries its own non-list array.',
+          expose: ['AGENT'] as const,
+          output: z.union([
+            z.object({ items: z.array(z.string()) }),
+            z.object({ ok: z.literal(false), errors: z.array(z.string()) }),
+          ]),
+        },
+        listWrongUnion: {
+          method: 'GET',
+          path: '/list-union-bad',
+          desc: 'List operation whose union has no branch with array items.',
+          expose: ['AGENT'] as const,
+          output: z.union([
+            z.object({ rows: z.array(z.string()) }),
+            z.object({ ok: z.literal(false) }),
+          ]),
+        },
+        fetchClean: {
+          method: 'GET',
+          path: '/clean',
+          desc: 'Canonical list envelope with nextCursor.',
+          expose: ['AGENT'] as const,
+          output: z.object({ items: z.array(z.string()), nextCursor: z.string().optional() }),
+        },
+        summaryCount: {
+          method: 'GET',
+          path: '/non-array-items',
+          desc: 'Object with numeric items count and unrelated arrays/result.',
+          expose: ['AGENT'] as const,
+          output: z.object({
+            items: z.number(),
+            result: z.string(),
+            tags: z.array(z.string()),
+            other: z.array(z.string()),
+          }),
+        },
+        viewEnvelope: withToolView(
+          {
+            method: 'GET',
+            path: '/view-envelope',
+            desc: 'Clean base output with a non-conforming toolView output.',
+            expose: ['AGENT'] as const,
+            output: z.object({
+              items: z.array(z.string()),
+              nextCursor: z.string().optional(),
+            }),
+          },
+          {
+            output: z.object({ items: z.array(z.string()), hasMore: z.boolean() }),
+            project: (out) => ({
+              items: out.items,
+              hasMore: out.nextCursor !== undefined,
+            }),
+          },
+        ),
+      },
+    );
+
+    const envService = implement(envContract, {
+      updateRecord: () => ({ items: [], extraRefs: [] }),
+      fetchPage: () => ({ items: [], hasMore: false }),
+      readFeed: () => ({ items: [], more: null, cursor: '', hasMore: false }),
+      loadUnion: () => ({ ok: true, result: 'done' }),
+      loadTagged: () => ({ ok: false, error: 'none' }),
+      listOptionalError: () => ({ items: [] }),
+      listMixedBranch: () => ({ items: [] }),
+      listWrongUnion: () => ({ ok: false }),
+      fetchClean: () => ({ items: [] }),
+      summaryCount: () => ({ items: 0, result: 'ok', tags: [], other: [] }),
+      viewEnvelope: () => ({ items: [] }),
+    });
+
+    const runtimeEnvelope = defineRuntimeTool({
+      name: 'env_runtime_list',
+      description: 'Runtime tool with forbidden cursor name.',
+      identity: { serviceName: 'env', action: 'runtimeEnvelope', method: 'GET' },
+      input: z.object({}),
+      output: z.object({ items: z.array(z.string()), cursor: z.string() }),
+      expose: ['AGENT'],
+      handler: () => ({ items: [], cursor: 'c1' }),
+    });
+
+    const report = await checkToolSurface({
+      services: [envService],
+      runtimeTools: [runtimeEnvelope],
+      schemaRatchet: {
+        baseline: { agentSchemaBytes: 0, untypedProperties: [], envelopeViolations: [] },
+      },
+    });
+
+    expect(report.ratchet?.baseline.envelopeViolations).toEqual([
+      '/env.fetchPage: the cursor of a list is nextCursor, not hasMore',
+      '/env.listWrongUnion: list operation must return an object envelope with an array "items" property',
+      '/env.loadTagged: the cursor of a list is nextCursor, not result',
+      '/env.loadUnion: the cursor of a list is nextCursor, not cursor',
+      '/env.readFeed: a list carries one array, items, at its root; found: items, more',
+      '/env.readFeed: the cursor of a list is nextCursor, not cursor',
+      '/env.readFeed: the cursor of a list is nextCursor, not hasMore',
+      '/env.updateRecord: a list carries one array, items, at its root; found: extraRefs, items',
+      '/env.viewEnvelope (toolView): the cursor of a list is nextCursor, not hasMore',
+      'env.runtimeEnvelope: the cursor of a list is nextCursor, not cursor',
+    ]);
+
+    // Disabling isListOperation suppresses only the missing-items rule, never one-array / nextCursor.
+    const withoutListOp = computeToolSurfaceRatchet({
+      services: [envService],
+      runtimeTools: [runtimeEnvelope],
+      isListOperation: () => false,
+    });
+    expect(withoutListOp.baseline.envelopeViolations).not.toContain(
+      '/env.listWrongUnion: list operation must return an object envelope with an array "items" property',
+    );
+    expect(withoutListOp.baseline.envelopeViolations).toContain(
+      '/env.updateRecord: a list carries one array, items, at its root; found: extraRefs, items',
+    );
+    expect(withoutListOp.baseline.envelopeViolations).toContain(
+      '/env.loadUnion: the cursor of a list is nextCursor, not cursor',
+    );
+  });
+
+  test('schemaRatchet handles JSON Schema $ref, cycles, allOf intersections, tuples, wide unions, and mixed bare-array unions', () => {
+    const sharedEscapedArray = z.array(z.string()).meta({ id: 'a/b~c' });
+    const sharedPercentArray = z.array(z.string()).meta({ id: 'a%20b' });
+    const recursiveArray: z.ZodType = z.lazy(() => z.array(recursiveArray));
+    const rootRefArray = z.array(z.string()).meta({ id: 'RootArrayRef' });
+    const rootRefListObject = z
+      .object({ items: z.array(z.string()), cursor: z.string() })
+      .meta({ id: 'RootListObject' });
+    const namedUnionBranchList = z
+      .object({ kind: z.literal('list'), items: z.array(z.string()) })
+      .meta({ id: 'NamedUnionList' });
+    const namedUnionBranchOther = z
+      .object({ kind: z.literal('other'), cursor: z.string() })
+      .meta({ id: 'NamedUnionOther' });
+    const namedTotalObj = z.object({ total: z.number() }).meta({ id: 'NamedTotalObj' });
+    const namedItemsRef = z
+      .object({ items: z.array(z.string()) })
+      .meta({ id: 'NamedItemsRef' });
+    const selfCycle: z.ZodType = z.lazy(() => selfCycle);
+
+    // 69-branch flat discriminatedUnion: verifies no silent truncation at >64 branches.
+    const makeWideBranches = (tail: z.ZodObject<z.ZodRawShape>) => {
+      const first = z.object({ kind: z.literal('v0'), value: z.number() });
+      const rest = Array.from({ length: 67 }, (_, index) =>
+        z.object({ kind: z.literal(`v${index + 1}`), value: z.number() }),
+      );
+      return [first, ...rest, tail] as const;
+    };
+    const wideBadUnion = z.discriminatedUnion(
+      'kind',
+      makeWideBranches(
+        z.object({ kind: z.literal('list'), items: z.array(z.string()), cursor: z.string() }),
+      ),
+    );
+    const wideCleanListUnion = z.discriminatedUnion(
+      'kind',
+      makeWideBranches(
+        z.object({
+          kind: z.literal('list'),
+          items: z.array(z.string()),
+          nextCursor: z.string().optional(),
+        }),
+      ),
+    );
+
+    const edgeContract = defineContract(
+      { prefix: '/edge' },
+      {
+        sharedPointerArrays: {
+          method: 'GET',
+          path: '/shared-ref',
+          desc: 'Two root arrays sharing one RFC 6901 escaped $ref.',
+          expose: ['AGENT'] as const,
+          output: z.object({ items: sharedEscapedArray, more: sharedEscapedArray }),
+        },
+        sharedPercentArrays: {
+          method: 'GET',
+          path: '/percent-ref',
+          desc: 'Two root arrays sharing a $ref ID containing literal %20.',
+          expose: ['AGENT'] as const,
+          output: z.object({ items: sharedPercentArray, more: sharedPercentArray }),
+        },
+        recursiveArrays: {
+          method: 'GET',
+          path: '/rec-ref',
+          desc: 'Two root arrays sharing one recursive z.lazy $ref.',
+          expose: ['AGENT'] as const,
+          output: z.object({ items: recursiveArray, extra: recursiveArray }),
+        },
+        rootRefBare: {
+          method: 'GET',
+          path: '/root-ref-bare',
+          desc: 'Bare array behind a root $ref.',
+          expose: ['AGENT'] as const,
+          output: rootRefArray,
+        },
+        rootRefObject: {
+          method: 'GET',
+          path: '/root-ref-obj',
+          desc: 'Root object behind a $ref with forbidden cursor.',
+          expose: ['AGENT'] as const,
+          output: rootRefListObject,
+        },
+        allOfBare: {
+          method: 'GET',
+          path: '/allof-bare',
+          desc: 'Bare array formed by intersecting two array schemas.',
+          expose: ['AGENT'] as const,
+          output: z.intersection(z.array(z.string()), z.array(z.string()).min(1)),
+        },
+        listMixedBareAndBadObject: {
+          method: 'GET',
+          path: '/mixed-bare',
+          desc: 'List union mixing a bare array and a non-conforming list object.',
+          expose: ['AGENT'] as const,
+          output: z.union([
+            z.array(z.string()),
+            z.object({ items: z.array(z.string()), cursor: z.string() }),
+          ]),
+        },
+        allOfCartesian: {
+          method: 'GET',
+          path: '/allof-cartesian',
+          desc: 'Intersection of two unions where one combined branch pairs items with hasMore.',
+          expose: ['AGENT'] as const,
+          output: z.intersection(
+            z.union([
+              z.object({ kind: z.literal('list'), items: z.array(z.string()) }),
+              z.object({ kind: z.literal('empty') }),
+            ]),
+            z.union([
+              z.object({ hasMore: z.boolean() }),
+              z.object({ nextCursor: z.string() }),
+            ]),
+          ),
+        },
+        allOfIsolatedBranches: {
+          method: 'GET',
+          path: '/allof-isolated',
+          desc: 'Real allOf (named $ref members) keeping cursor on a non-list union branch.',
+          expose: ['AGENT'] as const,
+          output: z.intersection(
+            z.union([namedUnionBranchList, namedUnionBranchOther]),
+            namedTotalObj,
+          ),
+        },
+        allOfCollisionArrayKept: {
+          method: 'GET',
+          path: '/allof-collision-ok',
+          desc: 'Real allOf intersecting matching array items schemas keeps array type and flags cursor.',
+          expose: ['AGENT'] as const,
+          output: z.intersection(
+            namedItemsRef,
+            z.object({ items: z.array(z.string()).min(1), cursor: z.string() }),
+          ),
+        },
+        allOfCollisionTypeExcluded: {
+          method: 'GET',
+          path: '/allof-collision-excluded',
+          desc: 'Real allOf intersecting array items with string items excludes array type.',
+          expose: ['AGENT'] as const,
+          output: z.intersection(
+            namedItemsRef,
+            z.object({ items: z.string(), cursor: z.string() }),
+          ),
+        },
+        allOfExcludesArray: {
+          method: 'GET',
+          path: '/allof-excludes-array',
+          desc: 'Intersection with an object excludes array root while keeping object rules.',
+          expose: ['AGENT'] as const,
+          output: z.intersection(
+            z.union([z.array(z.string()), z.object({ items: z.array(z.string()) })]),
+            z.object({ cursor: z.string() }),
+          ),
+        },
+        allOfEnumExcludesArray: {
+          method: 'GET',
+          path: '/allof-enum-excludes',
+          desc: 'Intersection with mixed-type literal enum (no type keyword) excludes array root.',
+          expose: ['AGENT'] as const,
+          output: z.intersection(
+            z.union([z.array(z.string()), z.string()]),
+            z.literal(['a', 1]),
+          ),
+        },
+        allOfNeverExcludesObject: {
+          method: 'GET',
+          path: '/allof-never-excludes',
+          desc: 'Intersection with z.never() (not: {}) excludes object branch.',
+          expose: ['AGENT'] as const,
+          output: z.intersection(
+            z.object({ items: z.array(z.string()), cursor: z.string() }),
+            z.never(),
+          ),
+        },
+        listAllOfWithRecord: {
+          method: 'GET',
+          path: '/list-allof-record',
+          desc: 'List envelope intersected with a neutral record schema satisfies list requirement.',
+          expose: ['AGENT'] as const,
+          output: z.intersection(
+            z.object({ items: z.array(z.string()), nextCursor: z.string().optional() }),
+            z.record(z.string(), z.unknown()),
+          ),
+        },
+        allOfWithRecordBad: {
+          method: 'GET',
+          path: '/allof-record-bad',
+          desc: 'List envelope with cursor intersected with a neutral record still flags cursor.',
+          expose: ['AGENT'] as const,
+          output: z.intersection(
+            z.object({ items: z.array(z.string()), cursor: z.string() }),
+            z.record(z.string(), z.unknown()),
+          ),
+        },
+        wideUnionBad: {
+          method: 'GET',
+          path: '/wide-union-bad',
+          desc: 'Flat 69-branch union catches cursor on branch 69.',
+          expose: ['AGENT'] as const,
+          output: wideBadUnion,
+        },
+        listWideUnionClean: {
+          method: 'GET',
+          path: '/wide-union-clean',
+          desc: 'Flat 69-branch list union accepts canonical items on branch 69.',
+          expose: ['AGENT'] as const,
+          output: wideCleanListUnion,
+        },
+        tupleBesideItems: {
+          method: 'GET',
+          path: '/tuple-second-array',
+          desc: 'Tuple property beside items counts as a second root array.',
+          expose: ['AGENT'] as const,
+          output: z.object({
+            items: z.array(z.string()),
+            pair: z.tuple([z.string(), z.number()]),
+          }),
+        },
+        protoPropertyBesideItems: {
+          method: 'GET',
+          path: '/proto-prop',
+          desc: 'Own __proto__ array property beside items is caught cleanly without prototype pollution.',
+          expose: ['AGENT'] as const,
+          output: z.object({
+            items: z.array(z.string()),
+            ['__proto__']: z.array(z.string()),
+          }),
+        },
+        directCycle: {
+          method: 'GET',
+          path: '/direct-cycle',
+          desc: 'Direct recursive schema terminates without stack overflow.',
+          expose: ['AGENT'] as const,
+          output: selfCycle,
+        },
+      },
+    );
+
+    const edgeService = implement(edgeContract, {
+      sharedPointerArrays: () => ({ items: [], more: [] }),
+      sharedPercentArrays: () => ({ items: [], more: [] }),
+      recursiveArrays: () => ({ items: [], extra: [] }),
+      rootRefBare: () => [],
+      rootRefObject: () => ({ items: [], cursor: 'c' }),
+      allOfBare: () => ['a'],
+      listMixedBareAndBadObject: () => [],
+      allOfCartesian: () => ({ kind: 'empty', hasMore: false }),
+      allOfIsolatedBranches: () => ({ kind: 'list', items: [], total: 0 }),
+      allOfCollisionArrayKept: () => ({ items: ['a'], cursor: 'c' }),
+      allOfCollisionTypeExcluded: () => {
+        throw new Error('unsatisfiable schema');
+      },
+      allOfExcludesArray: () => ({ items: [], cursor: 'c' }),
+      allOfEnumExcludesArray: () => 'a',
+      allOfNeverExcludesObject: () => {
+        throw new Error('unsatisfiable schema');
+      },
+      listAllOfWithRecord: () => ({ items: [] }),
+      allOfWithRecordBad: () => ({ items: [], cursor: 'c' }),
+      wideUnionBad: () => ({ kind: 'v0', value: 0 }),
+      listWideUnionClean: () => ({ kind: 'v0', value: 0 }),
+      tupleBesideItems: () => ({ items: [], pair: ['a', 1] }),
+      protoPropertyBesideItems: () => ({ items: [], ['__proto__']: [] }),
+      directCycle: () => null,
+    });
+
+    const snapshot = computeToolSurfaceRatchet({ services: [edgeService] });
+    expect(snapshot.baseline.envelopeViolations).toEqual([
+      '/edge.allOfBare: root output must be an object envelope, not a bare array',
+      '/edge.allOfCartesian: the cursor of a list is nextCursor, not hasMore',
+      '/edge.allOfCollisionArrayKept: the cursor of a list is nextCursor, not cursor',
+      '/edge.allOfExcludesArray: the cursor of a list is nextCursor, not cursor',
+      '/edge.allOfWithRecordBad: the cursor of a list is nextCursor, not cursor',
+      '/edge.listMixedBareAndBadObject: root output must be an object envelope, not a bare array',
+      '/edge.listMixedBareAndBadObject: the cursor of a list is nextCursor, not cursor',
+      '/edge.protoPropertyBesideItems: a list carries one array, items, at its root; found: __proto__, items',
+      '/edge.recursiveArrays: a list carries one array, items, at its root; found: extra, items',
+      '/edge.rootRefBare: root output must be an object envelope, not a bare array',
+      '/edge.rootRefObject: the cursor of a list is nextCursor, not cursor',
+      '/edge.sharedPercentArrays: a list carries one array, items, at its root; found: items, more',
+      '/edge.sharedPointerArrays: a list carries one array, items, at its root; found: items, more',
+      '/edge.tupleBesideItems: a list carries one array, items, at its root; found: items, pair',
+      '/edge.wideUnionBad: the cursor of a list is nextCursor, not cursor',
+    ]);
+  });
+
+  test('operationEffects enforces explicit effect on POST/PUT/PATCH/DELETE, honors ratchet debts, excludes GET/HEAD, and rejects invalid/stale/proto debts', async () => {
+    const unlabeledContract = defineContract(
+      { prefix: '/effects' },
+      {
+        readGet: {
+          method: 'GET',
+          path: '/',
+          desc: 'Ordinary GET without effect.',
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+        probeHead: {
+          method: 'HEAD',
+          path: '/probe',
+          desc: 'HTTP HEAD without effect.',
+          expose: ['HTTP'] as const,
+          rawResponse: true as const,
+        },
+        searchHintOnly: {
+          method: 'POST',
+          path: '/search',
+          desc: 'POST with readOnlyHint annotation but no explicit effect.',
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          tool: { annotations: { readOnlyHint: true } },
+          output: z.object({ items: z.array(z.string()) }),
+        },
+        replacePut: {
+          method: 'PUT',
+          path: '/replace',
+          desc: 'PUT without explicit effect.',
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+        patchItem: {
+          method: 'PATCH',
+          path: '/patch',
+          desc: 'PATCH without explicit effect.',
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+        removeDelete: {
+          method: 'DELETE',
+          path: '/remove',
+          desc: 'DELETE without explicit effect.',
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+        labeledReadPost: {
+          method: 'POST',
+          path: '/query',
+          desc: 'POST explicitly marked read.',
+          effect: 'read' as const,
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+        labeledWriteDelete: {
+          method: 'DELETE',
+          path: '/purge',
+          desc: 'DELETE explicitly marked write.',
+          effect: 'write' as const,
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+      },
+    );
+    const unlabeledService = implement(unlabeledContract, {
+      readGet: () => ({ ok: true }),
+      probeHead: () => new Response(null, { status: 200 }),
+      searchHintOnly: () => ({ items: [] }),
+      replacePut: () => ({ ok: true }),
+      patchItem: () => ({ ok: true }),
+      removeDelete: () => ({ ok: true }),
+      labeledReadPost: () => ({ ok: true }),
+      labeledWriteDelete: () => ({ ok: true }),
+    });
+
+    const unlabeledRuntime = defineRuntimeTool({
+      name: 'rt_post_op',
+      description: 'Runtime POST without effect.',
+      identity: { serviceName: 'rt', action: 'postOp', method: 'POST' },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+      expose: ['MCP', 'AGENT'],
+      handler: () => ({ ok: true }),
+    });
+
+    const mcpOnlyContract = defineContract(
+      { prefix: '/mcpOnly' },
+      {
+        patchOp: {
+          method: 'PATCH',
+          path: '/op',
+          desc: 'MCP-surface-only PATCH without effect.',
+          expose: ['MCP'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+      },
+    );
+    const mcpOnlyService = implement(mcpOnlyContract, { patchOp: () => ({ ok: true }) });
+    const mcpOnlyRuntime = defineRuntimeTool({
+      name: 'mcp_rt_del_op',
+      description: 'MCP-surface-only runtime DELETE without effect.',
+      identity: { serviceName: 'mcpRt', action: 'delOp', method: 'DELETE' },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+      expose: ['MCP'],
+      handler: () => ({ ok: true }),
+    });
+
+    // 1. Omitted operationEffects is skipped cleanly.
+    const skipped = await checkToolSurface({
+      services: [unlabeledService],
+      runtimeTools: [unlabeledRuntime],
+      mcpSurfaces: { admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] } },
+      noRefs: false,
+      outputJsonSchema: false,
+    });
+    expect(skipped.ok).toBe(true);
+    expect(skipped.checks.operationEffects.status).toBe('skipped');
+    expect(skipped.checks.operationEffects.findings).toEqual([]);
+
+    // 2. Strict operationEffects: true catches unlabeled POST/PUT/PATCH/DELETE (including
+    //    POST with readOnlyHint: true, runtimeTools, and mcpSurfaces-only ops) while skipping GET/HEAD.
+    const strictFail = await checkToolSurface({
+      services: [unlabeledService],
+      runtimeTools: [unlabeledRuntime],
+      mcpSurfaces: { admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] } },
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: true,
+    });
+    expect(strictFail.ok).toBe(false);
+    expect(strictFail.checks.operationEffects.status).toBe('fail');
+    for (const item of strictFail.checks.operationEffects.findings) {
+      expect(() => ToolSurfaceFindingSchema.parse(item)).not.toThrow();
+    }
+    expect(strictFail.checks.operationEffects.findings.map((item) => item.subject)).toEqual([
+      '/effects.patchItem',
+      '/effects.removeDelete',
+      '/effects.replacePut',
+      '/effects.searchHintOnly',
+      '/mcpOnly.patchOp',
+      'mcpRt.delOp',
+      'rt.postOp',
+    ]);
+
+    // formatToolSurfaceReport and assertToolSurface surface operationEffects failures cleanly.
+    const formattedStrict = formatToolSurfaceReport(strictFail);
+    expect(formattedStrict).toContain('- [operationEffects] (7):');
+    expect(formattedStrict).toContain('/effects.searchHintOnly');
+    expect(formattedStrict).toContain("must declare an explicit effect: 'read' | 'write'");
+    expect(formattedStrict).toContain('operationEffects.debts');
+
+    let caughtAssert: unknown;
+    try {
+      await assertToolSurface({
+        services: [unlabeledService],
+        runtimeTools: [unlabeledRuntime],
+        mcpSurfaces: { admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] } },
+        noRefs: false,
+        outputJsonSchema: false,
+        operationEffects: true,
+      });
+    } catch (error) {
+      caughtAssert = error;
+    }
+    expect(caughtAssert).toBeInstanceOf(ToolSurfaceError);
+    if (caughtAssert instanceof ToolSurfaceError) {
+      expect(caughtAssert.report.checks.operationEffects.status).toBe('fail');
+      expect(caughtAssert.message).toBe(formattedStrict);
+      expect(caughtAssert.message).toContain('- [operationEffects]');
+    }
+
+    // 3. Clean labeled surface passes operationEffects: true (GET and HEAD without effect pass).
+    const cleanContract = defineContract(
+      { prefix: '/clean' },
+      {
+        readGet: {
+          method: 'GET',
+          path: '/',
+          desc: 'GET without effect.',
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+        probeHead: {
+          method: 'HEAD',
+          path: '/probe',
+          desc: 'HEAD without effect.',
+          expose: ['HTTP'] as const,
+          rawResponse: true as const,
+        },
+        searchPost: {
+          method: 'POST',
+          path: '/search',
+          desc: 'POST read.',
+          effect: 'read' as const,
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+        replacePut: {
+          method: 'PUT',
+          path: '/replace',
+          desc: 'PUT write.',
+          effect: 'write' as const,
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+        patchItem: {
+          method: 'PATCH',
+          path: '/patch',
+          desc: 'PATCH write.',
+          effect: 'write' as const,
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+        removeDelete: {
+          method: 'DELETE',
+          path: '/remove',
+          desc: 'DELETE write.',
+          effect: 'write' as const,
+          expose: ['HTTP', 'MCP', 'AGENT'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+      },
+    );
+    const cleanService = implement(cleanContract, {
+      readGet: () => ({ ok: true }),
+      probeHead: () => new Response(null, { status: 200 }),
+      searchPost: () => ({ ok: true }),
+      replacePut: () => ({ ok: true }),
+      patchItem: () => ({ ok: true }),
+      removeDelete: () => ({ ok: true }),
+    });
+    const cleanRuntime = defineRuntimeTool({
+      name: 'clean_rt_post',
+      description: 'Labeled runtime POST.',
+      identity: { serviceName: 'cleanRt', action: 'search', method: 'POST', effect: 'read' },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+      expose: ['MCP', 'AGENT'],
+      handler: () => ({ ok: true }),
+    });
+    const cleanMcpContract = defineContract(
+      { prefix: '/cleanMcp' },
+      {
+        deleteOp: {
+          method: 'DELETE',
+          path: '/op',
+          desc: 'Labeled MCP DELETE.',
+          effect: 'write' as const,
+          expose: ['MCP'] as const,
+          output: z.object({ ok: z.boolean() }),
+        },
+      },
+    );
+    const cleanMcpService = implement(cleanMcpContract, { deleteOp: () => ({ ok: true }) });
+
+    const cleanPass = await assertToolSurface({
+      services: [cleanService],
+      runtimeTools: [cleanRuntime],
+      mcpSurfaces: { admin: { services: [cleanMcpService] } },
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: true,
+    });
+    expect(cleanPass.ok).toBe(true);
+    expect(cleanPass.checks.operationEffects.status).toBe('pass');
+
+    // Empty debts object (and null-prototype plain object) pass on a clean surface.
+    const emptyDebtsPass = await checkToolSurface({
+      services: [cleanService],
+      runtimeTools: [cleanRuntime],
+      mcpSurfaces: { admin: { services: [cleanMcpService] } },
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: { debts: {} },
+    });
+    expect(emptyDebtsPass.ok).toBe(true);
+    expect(emptyDebtsPass.checks.operationEffects.status).toBe('pass');
+
+    const nullProtoDebts: Record<string, string> = Object.assign(Object.create(null), {
+      '/effects.patchItem': 'Legacy PATCH in null-proto map',
+      '/effects.removeDelete': 'Legacy DELETE in null-proto map',
+      '/effects.replacePut': 'Legacy PUT in null-proto map',
+      '/effects.searchHintOnly': 'Legacy POST in null-proto map',
+    });
+    const nullProtoPass = await checkToolSurface({
+      services: [unlabeledService],
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: { debts: nullProtoDebts },
+    });
+    expect(nullProtoPass.ok).toBe(true);
+    expect(nullProtoPass.checks.operationEffects.status).toBe('pass');
+
+    // 4. Ratchet debts pass when every unlabeled non-GET/HEAD operation has a non-empty reason.
+    const debtPass = await checkToolSurface({
+      services: [unlabeledService],
+      runtimeTools: [unlabeledRuntime],
+      mcpSurfaces: { admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] } },
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: {
+        debts: {
+          '/effects.patchItem': 'Legacy PATCH awaiting classification',
+          '/effects.removeDelete': 'Legacy DELETE awaiting classification',
+          '/effects.replacePut': 'Legacy PUT awaiting classification',
+          '/effects.searchHintOnly': 'Legacy POST search using readOnlyHint only',
+          '/mcpOnly.patchOp': 'Legacy MCP-only PATCH',
+          'mcpRt.delOp': 'Legacy MCP-only runtime DELETE',
+          'rt.postOp': 'Legacy runtime POST',
+        },
+      },
+    });
+    expect(debtPass.ok).toBe(true);
+    expect(debtPass.checks.operationEffects.status).toBe('pass');
+
+    // 5. Ratchet debts reject empty reason, stale debt, debts on ops declaring effect read/write,
+    //    debt on GET (naming getReads), and debt on HEAD.
+    const badDebts = await checkToolSurface({
+      services: [unlabeledService],
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: {
+        debts: {
+          '/effects.patchItem': '   ',
+          '/effects.removeDelete': 'Legacy DELETE',
+          '/effects.replacePut': 'Legacy PUT',
+          '/effects.searchHintOnly': 'Legacy POST',
+          '/effects.labeledReadPost': 'Already declares effect read',
+          '/effects.labeledWriteDelete': 'Already declares effect write',
+          '/effects.readGet': 'GET should be tracked in getReads',
+          '/effects.probeHead': 'HEAD needs no effect debt',
+          '/effects.removedOp': 'Operation was deleted',
+        },
+      },
+    });
+    expect(badDebts.ok).toBe(false);
+    expect(badDebts.checks.operationEffects.status).toBe('fail');
+    for (const item of badDebts.checks.operationEffects.findings) {
+      expect(() => ToolSurfaceFindingSchema.parse(item)).not.toThrow();
+    }
+    expect(badDebts.checks.operationEffects.findings.map((item) => item.subject)).toEqual([
+      '/effects.patchItem',
+      '/effects.labeledReadPost',
+      '/effects.labeledWriteDelete',
+      '/effects.probeHead',
+      '/effects.readGet',
+      '/effects.removedOp',
+    ]);
+    const bySubject = new Map(
+      badDebts.checks.operationEffects.findings.map((item) => [item.subject, item.message]),
+    );
+    expect(bySubject.get('/effects.patchItem')).toContain('non-empty reason');
+    expect(bySubject.get('/effects.labeledReadPost')).toContain("effect: 'read'");
+    expect(bySubject.get('/effects.labeledWriteDelete')).toContain("effect: 'write'");
+    expect(bySubject.get('/effects.readGet')).toContain('getReads');
+    expect(bySubject.get('/effects.probeHead')).toContain('HEAD');
+    expect(bySubject.get('/effects.removedOp')).toContain('Stale');
+
+    // 6. JSON.parse prototype keys (__proto__, constructor), empty key "", and whitespace-only key
+    //    are rejected safely with non-empty schema-valid subjects.
+    const protoDebts: Record<string, string> = JSON.parse(
+      '{"__proto__":"proto reason","constructor":"ctor reason","":"empty key reason","   ":"whitespace key reason"}',
+    );
+    const protoReport = await checkToolSurface({
+      services: [cleanService],
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: { debts: protoDebts },
+    });
+    expect(protoReport.ok).toBe(false);
+    for (const item of protoReport.checks.operationEffects.findings) {
+      expect(() => ToolSurfaceFindingSchema.parse(item)).not.toThrow();
+    }
+    expect(protoReport.checks.operationEffects.findings.map((item) => item.subject)).toEqual([
+      'debts',
+      'debts',
+      '__proto__',
+      'constructor',
+    ]);
+    expect(protoReport.checks.operationEffects.findings[0]?.message).toMatch(
+      /non-empty "service\.action"/,
+    );
+    expect(protoReport.checks.operationEffects.findings[1]?.message).toMatch(
+      /non-empty "service\.action"/,
+    );
+
+    // 7. Unknown config keys, malformed/non-plain-object configs, and non-string debt reasons fail closed.
+    const unknownKeyCfg: ToolSurfaceCheckConfig['operationEffects'] =
+      JSON.parse('{"debt":{}}');
+    const unknownKeyReport = await checkToolSurface({
+      services: [cleanService],
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: unknownKeyCfg,
+    });
+    expect(unknownKeyReport.ok).toBe(false);
+    expect(
+      unknownKeyReport.checks.operationEffects.findings.every(
+        (item) => item.subject === 'operationEffects',
+      ),
+    ).toBe(true);
+    expect(
+      unknownKeyReport.checks.operationEffects.findings.some((item) =>
+        item.message.includes('unknown key'),
+      ),
+    ).toBe(true);
+
+    const extraKeyCfg: ToolSurfaceCheckConfig['operationEffects'] = JSON.parse(
+      '{"debts":{},"extra":true}',
+    );
+    const extraKeyReport = await checkToolSurface({
+      services: [cleanService],
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: extraKeyCfg,
+    });
+    expect(extraKeyReport.ok).toBe(false);
+    expect(extraKeyReport.checks.operationEffects.findings[0]?.subject).toBe(
+      'operationEffects',
+    );
+    expect(extraKeyReport.checks.operationEffects.findings[0]?.message).toContain('"extra"');
+
+    const malformedConfigs: Array<ToolSurfaceCheckConfig['operationEffects']> = [
+      JSON.parse('false'),
+      JSON.parse('null'),
+      JSON.parse('{}'),
+      JSON.parse('{"debts":[]}'),
+      { debts: Object.assign(new Map([['stale.op', 'reason']])) },
+      { debts: Object.assign(new Date()) },
+      { debts: Object.create({ 'stale.op': 'reason' }) },
+      Object.create({ debts: {} }),
+    ];
+    for (const badConfig of malformedConfigs) {
+      const badReport = await checkToolSurface({
+        services: [cleanService],
+        noRefs: false,
+        outputJsonSchema: false,
+        operationEffects: badConfig,
+      });
+      expect(badReport.ok).toBe(false);
+      expect(badReport.checks.operationEffects.status).toBe('fail');
+      expect(badReport.checks.operationEffects.findings[0]?.subject).toBe('operationEffects');
+      for (const item of badReport.checks.operationEffects.findings) {
+        expect(() => ToolSurfaceFindingSchema.parse(item)).not.toThrow();
+      }
+    }
+
+    const nonStringReasonDebts: Record<string, string> = JSON.parse(
+      '{"/effects.patchItem":"Legacy PATCH","/effects.removeDelete":"Legacy DELETE","/effects.replacePut":null,"/effects.searchHintOnly":42}',
+    );
+    const nonStringReport = await checkToolSurface({
+      services: [unlabeledService],
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: { debts: nonStringReasonDebts },
+    });
+    expect(nonStringReport.ok).toBe(false);
+    expect(
+      nonStringReport.checks.operationEffects.findings.map((item) => item.subject),
+    ).toEqual(['/effects.replacePut', '/effects.searchHintOnly']);
+    expect(nonStringReport.checks.operationEffects.findings[0]?.message).toContain('got null');
+    expect(nonStringReport.checks.operationEffects.findings[1]?.message).toContain(
+      'got number',
+    );
+
+    // 8. Missing/invalid runtime HTTP method and invalid effect (on POST, GET, and HEAD) fail closed
+    //    and are never excused by debts.
+    const invalidMethodRuntime = {
+      ...defineRuntimeTool({
+        name: 'bad_method_rt',
+        description: 'Invalid HTTP method runtime tool.',
+        identity: { serviceName: 'bad', action: 'method', method: 'POST' },
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        expose: ['MCP'],
+        handler: () => ({ ok: true }),
+      }),
+      identity: JSON.parse('{"serviceName":"bad","action":"method","method":"OPTIONS"}'),
+    };
+    const missingMethodRuntime = {
+      ...defineRuntimeTool({
+        name: 'missing_method_rt',
+        description: 'Missing HTTP method runtime tool.',
+        identity: { serviceName: 'bad', action: 'missing', method: 'POST' },
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        expose: ['MCP'],
+        handler: () => ({ ok: true }),
+      }),
+      identity: JSON.parse('{"serviceName":"bad","action":"missing"}'),
+    };
+    const invalidEffectRuntime = {
+      ...defineRuntimeTool({
+        name: 'bad_effect_rt',
+        description: 'Invalid effect runtime tool.',
+        identity: { serviceName: 'bad', action: 'effect', method: 'POST', effect: 'write' },
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        expose: ['MCP'],
+        handler: () => ({ ok: true }),
+      }),
+      identity: JSON.parse(
+        '{"serviceName":"bad","action":"effect","method":"POST","effect":"mutate"}',
+      ),
+    };
+    const invalidGetEffectRuntime = {
+      ...defineRuntimeTool({
+        name: 'bad_get_effect_rt',
+        description: 'Invalid effect on GET runtime tool.',
+        identity: { serviceName: 'bad', action: 'getEffect', method: 'GET' },
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        expose: ['MCP'],
+        handler: () => ({ ok: true }),
+      }),
+      identity: JSON.parse(
+        '{"serviceName":"bad","action":"getEffect","method":"GET","effect":"mutate"}',
+      ),
+    };
+    const invalidHeadEffectRuntime = {
+      ...defineRuntimeTool({
+        name: 'bad_head_effect_rt',
+        description: 'Invalid effect on HEAD runtime tool.',
+        identity: { serviceName: 'bad', action: 'headEffect', method: 'HEAD' },
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        expose: ['MCP'],
+        handler: () => ({ ok: true }),
+      }),
+      identity: JSON.parse(
+        '{"serviceName":"bad","action":"headEffect","method":"HEAD","effect":null}',
+      ),
+    };
+    const malformedRuntimeReport = await checkToolSurface({
+      services: [],
+      runtimeTools: [
+        invalidMethodRuntime,
+        missingMethodRuntime,
+        invalidEffectRuntime,
+        invalidGetEffectRuntime,
+        invalidHeadEffectRuntime,
+      ],
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: {
+        debts: {
+          'bad.effect': 'Attempt to excuse invalid effect on POST via debts',
+          'bad.getEffect': 'Attempt to excuse invalid effect on GET via debts',
+          'bad.headEffect': 'Attempt to excuse invalid effect on HEAD via debts',
+          'bad.method': 'Attempt to excuse invalid HTTP method via debts',
+          'bad.missing': 'Attempt to excuse missing HTTP method via debts',
+        },
+      },
+    });
+    expect(malformedRuntimeReport.ok).toBe(false);
+    for (const item of malformedRuntimeReport.checks.operationEffects.findings) {
+      expect(() => ToolSurfaceFindingSchema.parse(item)).not.toThrow();
+    }
+    const malformedBySubject = new Map<string, string[]>();
+    for (const item of malformedRuntimeReport.checks.operationEffects.findings) {
+      const list = malformedBySubject.get(item.subject) ?? [];
+      list.push(item.message);
+      malformedBySubject.set(item.subject, list);
+    }
+    expect([...malformedBySubject.keys()].sort()).toEqual([
+      'bad.effect',
+      'bad.getEffect',
+      'bad.headEffect',
+      'bad.method',
+      'bad.missing',
+    ]);
+    expect(
+      malformedBySubject.get('bad.effect')?.some((m) => m.includes('invalid effect')),
+    ).toBe(true);
+    expect(
+      malformedBySubject.get('bad.getEffect')?.some((m) => m.includes('invalid effect')),
+    ).toBe(true);
+    expect(malformedBySubject.get('bad.getEffect')?.some((m) => m.includes('getReads'))).toBe(
+      true,
+    );
+    expect(
+      malformedBySubject.get('bad.headEffect')?.some((m) => m.includes('invalid effect')),
+    ).toBe(true);
+    expect(malformedBySubject.get('bad.headEffect')?.some((m) => m.includes('HEAD'))).toBe(
+      true,
+    );
+    expect(
+      malformedBySubject
+        .get('bad.method')
+        ?.some((m) => m.includes('missing or invalid HTTP method')),
+    ).toBe(true);
+    expect(
+      malformedBySubject
+        .get('bad.missing')
+        ?.some((m) => m.includes('missing or invalid HTTP method')),
+    ).toBe(true);
+    expect(
+      malformedRuntimeReport.checks.operationEffects.findings.find(
+        (item) => item.subject === 'bad.getEffect' && item.message.includes('invalid effect'),
+      )?.hint,
+    ).toContain('omit effect on GET');
+    expect(
+      malformedRuntimeReport.checks.operationEffects.findings.find(
+        (item) => item.subject === 'bad.headEffect' && item.message.includes('invalid effect'),
+      )?.hint,
+    ).toContain('omit effect on HEAD');
+
+    // Invalid effect on GET/HEAD also fails under strict operationEffects: true (no debts).
+    const strictGetHeadInvalid = await checkToolSurface({
+      services: [],
+      runtimeTools: [invalidGetEffectRuntime, invalidHeadEffectRuntime],
+      noRefs: false,
+      outputJsonSchema: false,
+      operationEffects: true,
+    });
+    expect(strictGetHeadInvalid.ok).toBe(false);
+    expect(
+      strictGetHeadInvalid.checks.operationEffects.findings.map((item) => item.subject),
+    ).toEqual(['bad.getEffect', 'bad.headEffect']);
   });
 });

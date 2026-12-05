@@ -406,6 +406,17 @@
     },
     "publicReads": {
       "test": "publicReads admits cross-site GET and HEAD matching the predicate through hooks.onRequest without invoking onRefused"
+    },
+    "capabilityWrites": {
+      "test": "capabilityWrites admits cross-site PUT and OPTIONS on matching paths through fence.check and createHandler without invoking onRefused"
+    }
+  },
+  "CapabilityWriteRule": {
+    "methods": {
+      "test": "capabilityWrites enforces declared methods and refuses undeclared methods, Upgrade headers, and the socket lane"
+    },
+    "match": {
+      "test": "capabilityWrites admits cross-site PUT and OPTIONS on matching paths through fence.check and createHandler without invoking onRefused"
     }
   },
   "EventBusOptions": {
@@ -1576,6 +1587,9 @@
     "channels": {
       "test": "supports custom channels, installerChannel, basePath, binaryName, and installDir"
     },
+    "deltas": {
+      "test": "deltas option serves verified zstd delta smaller than full gzip, caches in .deltas outside channels, and keeps publishCli intact"
+    },
     "installDir": {
       "test": "supports custom channels, installerChannel, basePath, binaryName, and installDir"
     },
@@ -1599,6 +1613,26 @@
     },
     "trust": {
       "test": "separates unpublished 503 for missing channel from unavailable 503 for unconfigured root, empty trust, or invalid/untrusted manifest"
+    }
+  },
+  "CliDistributionDeltasOptions": {
+    "cacheDir": {
+      "test": "cacheDir option stores deltas outside root and refuses a symlinked cacheDir pointing into channels"
+    },
+    "encodeTimeoutMs": {
+      "test": "server zstdPath and encodeTimeoutMs options control the zstd binary and timeout cleanly"
+    },
+    "maxCachedDeltas": {
+      "test": "maxCachedDeltas option evicts oldest cached deltas by mtime while keeping the newest"
+    },
+    "maxConcurrent": {
+      "test": "maxConcurrent option deduplicates single-flight requests, caps concurrency, and rejects queue overflow with 404"
+    },
+    "maxRatio": {
+      "test": "maxRatio option refuses deltas at or above the configured ratio"
+    },
+    "zstdPath": {
+      "test": "server zstdPath and encodeTimeoutMs options control the zstd binary and timeout cleanly"
     }
   },
   "CliInvocationScanOptions": {
@@ -1922,6 +1956,20 @@
     },
     "verifyTimeoutMs": {
       "test": "a candidate that hangs is refused at the deadline, and told so"
+    },
+    "delta": {
+      "test": "delta option patches an existing binary and symlinked binary end-to-end with delivery delta"
+    }
+  },
+  "CliUpdateDeltaConfig": {
+    "deltaUrl": {
+      "test": "deltaUrl and timeoutMs options override delta endpoint and fall back cleanly on delta timeout"
+    },
+    "timeoutMs": {
+      "test": "deltaUrl and timeoutMs options override delta endpoint and fall back cleanly on delta timeout"
+    },
+    "zstdPath": {
+      "test": "client zstdPath fallback and negative controls: missing zstd, missing/dangling target, 404, hostile windowLog, corrupt delta, SSRF refusal, and eager option validation"
     }
   },
   "BranchAgentConversationInput": {
@@ -4076,6 +4124,9 @@
     "expectedOwnerUid": {
       "test": "accepts matching caller UID and refuses mismatched expectedOwnerUid on both Bun and Node paths"
     },
+    "rejectWorldAccessible": {
+      "test": "rejectWorldAccessible refuses world-accessible Unix sockets on both Bun and Node lanes while allowing 0o660 and 0o600"
+    },
     "maxRequestBytes": {
       "test": "bounds request and response bytes before retained memory can grow"
     },
@@ -4096,6 +4147,20 @@
     },
     "responseBodyMode": {
       "test": "streaming response mode removes only the cumulative response ceiling"
+    }
+  },
+  "UnixClientRequestOptions": {
+    "headersTimeoutMs": {
+      "test": "withOptions overrides maxRequestBytes, maxResponseBytes, headersTimeoutMs, and responseBodyMode while sharing one pool across Bun and Node lanes"
+    },
+    "maxRequestBytes": {
+      "test": "withOptions overrides maxRequestBytes, maxResponseBytes, headersTimeoutMs, and responseBodyMode while sharing one pool across Bun and Node lanes"
+    },
+    "maxResponseBytes": {
+      "test": "withOptions overrides maxRequestBytes, maxResponseBytes, headersTimeoutMs, and responseBodyMode while sharing one pool across Bun and Node lanes"
+    },
+    "responseBodyMode": {
+      "test": "withOptions overrides maxRequestBytes, maxResponseBytes, headersTimeoutMs, and responseBodyMode while sharing one pool across Bun and Node lanes"
     }
   },
   "PurgeInvocationPayloadsInput": {
@@ -6038,6 +6103,9 @@
     "noRefs": {
       "test": "planted failure: noRefs catches recursive $ref/$defs on default and named mcpSurfaces"
     },
+    "operationEffects": {
+      "test": "operationEffects enforces explicit effect on POST/PUT/PATCH/DELETE, honors ratchet debts, excludes GET/HEAD, and rejects invalid/stale/proto debts"
+    },
     "outputJsonSchema": {
       "test": "planted failure: outputJsonSchema catches unrepresentable z.date() in output and toolView.output"
     },
@@ -6057,6 +6125,11 @@
   "ToolSurfaceGetReadsConfig": {
     "registry": {
       "test": "planted failure: getReads catches unaudited GET, stale entries, empty debt reason, and effect write overlap"
+    }
+  },
+  "ToolSurfaceOperationEffectsConfig": {
+    "debts": {
+      "test": "operationEffects enforces explicit effect on POST/PUT/PATCH/DELETE, honors ratchet debts, excludes GET/HEAD, and rejects invalid/stale/proto debts"
     }
   },
   "ToolSurfaceCliCallableConfig": {
@@ -6136,6 +6209,11 @@
     },
     "inputRecursionDepth": {
       "test": "honors runtime GET effect, app_error message parity, per-glob zero-file refusal, and all config overrides"
+    }
+  },
+  "SqliteSearchIndexOptimizeOptions": {
+    "maxPages": {
+      "test": "optimizeSearchIndex compacts FTS5 segments in full or bounded maxPages steps and validates options"
     }
   }
 }

@@ -52,10 +52,31 @@ import { isStreamCancellation } from './http-stream-lifetime';
 /** How a value becomes bytes on the wire. The only thing the two formats differ in. */
 import { type Framing, MAX_BUFFERED_FRAMES } from './streaming-route';
 
+/**
+ * Module-internal tag carrying an already-serialized, UTF-8 encoded stream frame so
+ * `contractStreamResponse` validates `maxFrameBytes` and hands the exact bytes straight to
+ * `pumpFrames` without running `JSON.stringify` or `TextEncoder.encode` a second time.
+ */
+export const PRE_ENCODED_STREAM_FRAME = Symbol('stitchkit.preEncodedStreamFrame');
+
+export interface PreEncodedStreamFrame {
+  readonly [PRE_ENCODED_STREAM_FRAME]: Uint8Array;
+}
+
+export function preEncodedStreamFrame(bytes: Uint8Array): PreEncodedStreamFrame {
+  return { [PRE_ENCODED_STREAM_FRAME]: bytes };
+}
+
+function readPreEncodedBytes(value: unknown): Uint8Array | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const bytes = Reflect.get(value, PRE_ENCODED_STREAM_FRAME);
+  return bytes instanceof Uint8Array ? bytes : undefined;
+}
+
 export interface FramePump {
   readonly iterator: AsyncIterator<unknown>;
   readonly framing: Framing;
-  send(text: string): boolean;
+  send(bytes: Uint8Array): boolean;
   awaitDemand(): Promise<void>;
   isClosed(): boolean;
   readonly departed: AbortSignal;
@@ -78,7 +99,8 @@ export async function pumpFrames(p: FramePump): Promise<void> {
       const next = await p.iterator.next();
       if (p.isClosed()) return;
       if (next.done) break;
-      if (!p.send(p.framing.frame(next.value))) return;
+      const encoded = readPreEncodedBytes(next.value) ?? p.framing.frame(next.value);
+      if (!p.send(encoded)) return;
       sinceYield += 1;
       if (sinceYield >= MAX_BUFFERED_FRAMES) {
         sinceYield = 0;
@@ -99,7 +121,7 @@ export async function pumpFrames(p: FramePump): Promise<void> {
         if (p.isClosed()) return;
       }
     }
-    if (p.framing.done) p.send(p.framing.done);
+    if (p.framing.done) p.send(new Uint8Array(p.framing.done));
   } catch (error) {
     // The headers left long ago, so there is no status left to
     // send. The envelope is the same one `errorResponse` would have

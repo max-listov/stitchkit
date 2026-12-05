@@ -61,6 +61,15 @@ the first scaffolder release with a migration channel of its own.
 
 ---
 
+## Unreleased migration: tool-surface-gates
+
+**With stitchkit 0.137.1.** Recommended for application-template projects adopting `stitchkit@^0.137.1` to replace ad-hoc tool-surface checks with the unified `assertToolSurface` gate and committed schema ratchet baseline from `stitchkit/testing`.
+
+1. Update the root `package.json` catalog to `"stitchkit": "^0.137.1"` and run `bun install`.
+2. Add `packages/backend/src/tool-surface.ts` (building your env-free contract services and `ToolSurfaceCheckConfig`), `packages/backend/src/tool-surface.test.ts` (calling `assertToolSurface`), and `scripts/tool-surface-baseline.ts` (calling `computeToolSurfaceRatchet` and `writeToolSurfaceBaseline`).
+3. Add `"surface:ratchet": "bun scripts/tool-surface-baseline.ts"` to the root `package.json` scripts and run `bun run surface:ratchet` to write `packages/backend/src/tool-surface.baseline.json`.
+4. Verify with `bun run check`, `bun run lint`, and `bun run test`.
+
 ## Released migration: 0.9.4
 
 ### serialized-pg-adapter

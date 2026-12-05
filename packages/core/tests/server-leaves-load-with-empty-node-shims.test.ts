@@ -40,6 +40,7 @@ describe('server leaves load where node built-ins are empty modules', () => {
   for (const leaf of [
     'server',
     'process',
+    'process/bootstrap',
     'files',
     'service-host',
     'service-host/macos',

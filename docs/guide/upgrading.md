@@ -1,5 +1,36 @@
 # Upgrading stitchkit
 
+## Unreleased migration: tool-surface-operation-effects
+
+**Who must act:** applications keeping an exhaustive `Record<ToolSurfaceCheckName, …>` map, switching exhaustively over `TOOL_SURFACE_CHECK_NAMES` / `ToolSurfaceCheckName`, or asserting an exact key list on `report.checks` returned by `checkToolSurface` / `assertToolSurface` (`stitchkit/testing`).
+
+`checkToolSurface` now includes an eighth optional check, `'operationEffects'`, enforcing explicit `effect: 'read' | 'write'` declarations on every `POST`, `PUT`, `PATCH`, and `DELETE` operation (ADR 0348). Existing callers that omit `operationEffects` from `ToolSurfaceCheckConfig` continue to pass with `report.checks.operationEffects.status === 'skipped'`, while exhaustive maps over `ToolSurfaceCheckName` and exact snapshots of `report.checks` must add the `'operationEffects'` entry:
+
+```ts
+// Before — exhaustive map over the previous 7 check names fails tsc
+const labels: Record<ToolSurfaceCheckName, string> = {
+  getReads: 'GET reads',
+  cliCallable: 'CLI callable',
+  noRefs: 'No $ref',
+  outputJsonSchema: 'Output JSON Schema',
+  transportParity: 'Transport parity',
+  deadReferences: 'Dead references',
+  schemaRatchet: 'Schema ratchet',
+}
+
+// After — add the operationEffects entry
+const labels: Record<ToolSurfaceCheckName, string> = {
+  getReads: 'GET reads',
+  cliCallable: 'CLI callable',
+  noRefs: 'No $ref',
+  outputJsonSchema: 'Output JSON Schema',
+  transportParity: 'Transport parity',
+  deadReferences: 'Dead references',
+  schemaRatchet: 'Schema ratchet',
+  operationEffects: 'Operation effects',
+}
+```
+
 ## Released migration: 0.137.0
 
 ### contradictory-read-annotations

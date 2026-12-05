@@ -27,6 +27,7 @@ export const boardContract = defineContract(
       method: 'POST',
       path: '/',
       desc: 'Add a note to the board',
+      effect: 'write',
       input: PostNoteSchema,
       output: BoardSchema,
       expose: ['HTTP'],

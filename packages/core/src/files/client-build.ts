@@ -40,8 +40,12 @@ export interface ClientBuildStep {
   signal?: AbortSignal;
 }
 
-/** A tool as it is started: the executable, then the arguments that precede the caller's own. */
-export type ClientToolCommand = readonly [string, ...string[]];
+/** A tool as it is started: the executable, any leading arguments, and extra environment variables. */
+export interface ClientToolCommand {
+  readonly executable: string;
+  readonly args?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+}
 
 /** What one tool left: its exit, its stdout, and both streams for a refusal to quote. */
 export interface ClientToolResult {
@@ -56,15 +60,17 @@ export interface ClientToolResult {
 /** One bounded tool invocation; a missing tool, a deadline or a cancellation throws. */
 export async function runClientTool(
   step: ClientBuildStep,
-  executable: string,
+  tool: string | ClientToolCommand,
   args: readonly string[],
   cwd: string,
 ): Promise<ClientToolResult> {
+  const command = typeof tool === 'string' ? { executable: tool } : tool;
   const result = await runNativeCommand({
-    executable,
-    args: [...args],
+    executable: command.executable,
+    args: [...(command.args ?? []), ...args],
     cwd,
     envPolicy: 'ambient',
+    ...(command.env !== undefined && { env: { ...command.env } }),
     capture: true,
     maxOutputBytes: 4 * 1024 * 1024,
     timeoutMs: step.timeoutMs,

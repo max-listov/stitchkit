@@ -382,9 +382,8 @@ async function proveTypes(input: ClientPackageProofInput): Promise<string> {
     await copyFile(source, join(consumer, copy));
     sources.push(copy);
   }
-  const [compiler, ...leading] = input.tools.tsc;
   const version = ranOrRefuse(
-    await runClientTool(input.step, compiler, [...leading, '--version'], consumer),
+    await runClientTool(input.step, input.tools.tsc, ['--version'], consumer),
     'typecheck',
     'compiler',
   ).stdout.replace(/^Version\s+/, '');
@@ -409,7 +408,7 @@ async function proveTypes(input: ClientPackageProofInput): Promise<string> {
       }),
     );
     ranOrRefuse(
-      await runClientTool(input.step, compiler, [...leading, '-p', config], consumer),
+      await runClientTool(input.step, input.tools.tsc, ['-p', config], consumer),
       'typecheck',
       `consumer typecheck under ${resolution}`,
       { resolution },

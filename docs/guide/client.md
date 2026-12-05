@@ -85,18 +85,28 @@ await transport.close()
 
 `baseUrl` stays required because it supplies the URL and `Host` header. The
 adapter structurally owns dispatch: relative and absolute redirects use the same
-socket, and a missing socket cannot fall through to that host over TCP. Before
-connecting, `createUnixClientTransport` checks that `socketPath` is at most
-**103 UTF-8 bytes**, that its parent directory is a real directory (not a
-symlink) owned by the expected OS user with `(mode & 0o022) === 0`, and that the
-target is a non-symlink socket owned by that same user — refusing violations
-with a non-retryable `UnixClientTransportError` (`code: 'UNIX_TARGET_REFUSED'`,
-`delivery: 'not-dispatched'`). By default the expected owner is the current
-process UID (`process.getuid()`); pass `expectedOwnerUid` (for example `0` for a
-root-owned system daemon socket accessed via group permissions) to pin a
-different POSIX owner UID explicitly while keeping every symlink, socket-type
-and directory-write check intact. Defaults are 16 MiB request/response bodies,
-64 KiB headers, 30 s to response headers, eight connections and five redirects.
+socket, and a missing socket cannot fall through to that host over TCP. Both the Bun raw-socket lane and the Node `http.Agent` lane pool HTTP/1.1
+keep-alive connections up to `maxConnections`, destroying every active and idle
+socket on `close()`. On Bun, idle sockets are evicted on peer close or after a
+4 s idle TTL (clamped to the server's `Keep-Alive: timeout`); on Node,
+keep-alive pooling and server `Keep-Alive: timeout` handling are delegated to
+`node:http.Agent`. Before dialling a new connection, `createUnixClientTransport`
+checks that `socketPath`
+is at most **103 UTF-8 bytes**, that its parent directory is a real directory
+(not a symlink) owned by the expected OS user with `(mode & 0o022) === 0`, and
+that the target is a non-symlink socket owned by that same user — refusing
+violations with a non-retryable `UnixClientTransportError`
+(`code: 'UNIX_TARGET_REFUSED'`, `delivery: 'not-dispatched'`). Reused pooled
+connections skip redundant per-request `lstat` calls until a fresh connection is
+dialled. By default the expected owner is the current process UID
+(`process.getuid()`); pass `expectedOwnerUid` (for example `0` for a root-owned
+system daemon socket accessed via group permissions) to pin a different POSIX
+owner UID explicitly while keeping every symlink, socket-type and
+directory-write check intact. Pass `rejectWorldAccessible: true` to also refuse
+socket files with world permission bits set (`(mode & 0o007) !== 0`) on the
+socket inode (preserving `0o755` parent directories where allowed). Defaults are
+16 MiB request/response bodies, 64 KiB headers, 30 s to response headers, eight
+connections and five redirects.
 
 `maxHeaderBytes` is enforced before exposing a response. Bun's owned parser
 counts the complete response head in wire bytes, including the status line and
@@ -143,9 +153,23 @@ const streamClient = createClient(streamContract, {
 combined with `maxResponseBytes`; request/header/connection bounds, socket
 pause/resume, cancellation and strict HTTP framing remain active. The stream
 descriptor's `maxFrameBytes` bounds each protocol frame, and the application
-still owns any queue it builds after consuming those frames. Use a separate
-default transport for finite calls that must retain the 16 MiB unary ceiling.
-The adapter never infers this policy from `Content-Type`. → ADR 0125.
+still owns any queue it builds after consuming those frames. When different
+operations over the same socket need different body caps, header timeouts, or
+`responseBodyMode`, derive scoped `ClientFetch` handles with
+`transport.withOptions(options)` (`UnixClientRequestOptions`) instead of
+creating separate transports:
+
+```ts
+const uploadFetch = transport.withOptions({
+  maxRequestBytes: 64 * 1024 * 1024,
+  headersTimeoutMs: 60_000,
+})
+const streamFetch = transport.withOptions({ responseBodyMode: 'streaming' })
+```
+
+Derived handles validate their overrides eagerly, propagate them across
+redirects, and share the parent transport's keep-alive pool and `close()`
+lifecycle. The adapter never infers this policy from `Content-Type`. → ADR 0125.
 
 The legacy `createHttpClient({ unix: '/absolute/path' })` spelling remains a
 Bun-only convenience **without** socket-owner/directory verification or

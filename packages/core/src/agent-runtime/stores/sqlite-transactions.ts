@@ -2,9 +2,39 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { rollbackSqliteFailure, type SqliteDatabase } from '../../internal/sqlite';
 import { conversationTables } from './sql-purge';
 import { nextEventSeqByMaximum } from './sql-rows';
-import { type AgentSqlDialect, type AgentSqlSession, agentSqlTables } from './sql-session';
+import {
+  type AgentSqlDialect,
+  type AgentSqlSession,
+  agentSqlTables,
+  type UpdatedEventSearchRow,
+} from './sql-session';
+import {
+  DEFAULT_SQLITE_FTS_MERGE_PAGES,
+  stepSqliteEventSearchMerge,
+} from './sqlite-fts-maintenance';
 
 const TABLES = agentSqlTables('stitchkit_agent_runtime');
+
+async function syncSqliteUpdatedEventSearch(
+  session: AgentSqlSession,
+  events: readonly UpdatedEventSearchRow[],
+): Promise<void> {
+  const indexed = events
+    .filter(
+      (event): event is UpdatedEventSearchRow & { readonly rowId: number } =>
+        event.rowId !== undefined,
+    )
+    .sort((left, right) => left.rowId - right.rowId);
+  if (indexed.length === 0) return;
+  for (const event of indexed) {
+    await session.run(`DELETE FROM ${TABLES.events}_fts WHERE rowid = ?`, [event.rowId]);
+    await session.run(
+      `INSERT INTO ${TABLES.events}_fts (rowid, conversation_id, event_seq, occurred_at, body)
+       VALUES (?, ?, ?, ?, ?)`,
+      [event.rowId, event.conversationId, event.seq, event.occurredAt, event.payload],
+    );
+  }
+}
 
 /** SQLite's side of the shared SQL store: fixed table names, `rowid`, `instr`, `MAX(seq)`. */
 export const sqliteDialect: AgentSqlDialect = {
@@ -15,13 +45,13 @@ export const sqliteDialect: AgentSqlDialect = {
   contains: (column) => `instr(${column}, ?) > 0`,
   nextEventSeq: (session, conversationId) =>
     nextEventSeqByMaximum(sqliteDialect, session, conversationId),
-  async syncUpdatedEventSearch(session, event) {
-    if (event.rowId === undefined) return;
-    await session.run(`DELETE FROM ${TABLES.events}_fts WHERE rowid = ?`, [event.rowId]);
-    await session.run(
-      `INSERT INTO ${TABLES.events}_fts (rowid, conversation_id, event_seq, occurred_at, body)
-       VALUES (?, ?, ?, ?, ?)`,
-      [event.rowId, event.conversationId, event.seq, event.occurredAt, event.payload],
+  syncUpdatedEventSearch: (session, event) => syncSqliteUpdatedEventSearch(session, [event]),
+  syncUpdatedEventSearchBatch: syncSqliteUpdatedEventSearch,
+  async compactEventSearch(session) {
+    await stepSqliteEventSearchMerge(
+      session,
+      `${TABLES.events}_fts`,
+      DEFAULT_SQLITE_FTS_MERGE_PAGES,
     );
   },
 };

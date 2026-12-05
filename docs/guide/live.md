@@ -485,6 +485,45 @@ When `publicReads(request)` returns strictly `true`, `cross-site` and
   preflights. Configure `cors` alongside the fence when cross-site browser code
   reads the response or sends custom headers.
 
+### Cross-site capability write routes (`capabilityWrites`)
+
+Some write routes carry a short-lived capability grant in the URL itself — for
+example a signed object upload (`PUT /api/storage/:token`) and its CORS preflight
+(`OPTIONS`) sent from a native shell WebView (`Origin: null` or a dev-server
+origin, `Sec-Fetch-Site: cross-site`). Declare explicit method-scoped rules on
+the fence instead of stripping `Origin` and `Sec-Fetch-Site` in a wrapper:
+
+```ts
+createTrustFence({
+  trustedHosts: ['api.example'],
+  publicReads: (request) => /^\/api\/storage\/[^/]+$/.test(new URL(request.url).pathname),
+  capabilityWrites: [
+    {
+      methods: ['PUT', 'OPTIONS'],
+      match: (request) => /^\/api\/storage\/[^/]+$/.test(new URL(request.url).pathname),
+    },
+  ],
+});
+```
+
+`capabilityWrites` enforces the same fail-closed invariants as `publicReads`:
+
+- **`Host` is always enforced first:** `missing-host` and `untrusted-host` are
+  never bypassed.
+- **HTTP-only, explicit methods, no `Upgrade`:** only evaluated on `lane === 'http'`
+  when no `Upgrade` header is present and `request.method` matches one of the
+  declared uppercase methods (`PUT`, `POST`, `PATCH`, `DELETE`, `OPTIONS`; `GET`
+  and `HEAD` belong in `publicReads`). Undeclared methods, WebSocket upgrades,
+  and the entire Socket.IO lane (`allowRequest` / `'socket'`) never call `match`.
+- **Fail-closed on error:** each `match` predicate must be synchronous and return
+  strictly `true`; a thrown error, non-boolean, or thenable logs via
+  `logger.error` (or `console.error`) and immediately refuses with a bare 403.
+- **CORS interaction:** `capabilityWrites` does not emit `Access-Control-Allow-*`
+  headers. When global `cors` is configured on `createHandler` or `createServer`,
+  `OPTIONS` preflights are answered before `hooks.onRequest`, so declaring
+  `'OPTIONS'` applies to route-scoped CORS without global `cors` or direct
+  `fence.check` calls before the handler.
+
 It is worth knowing what the `Origin` check is for, because it is not what most
 people assume. It is **not** the DNS-rebinding defence — that attack is
 same-origin by construction, so it sends a matching `Origin` or none at all, and

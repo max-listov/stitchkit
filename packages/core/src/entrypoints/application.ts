@@ -363,6 +363,9 @@ export {
   BoundedChannelSnapshotSchema,
   type BoundedChannelState,
   BoundedChannelStateSchema,
+  createBoundedChannel,
+} from '../internal/channel';
+export {
   type CreditAcquireResult,
   type CreditAcquireWaitOptions,
   type CreditLease,
@@ -371,7 +374,6 @@ export {
   type CreditWindow,
   type CreditWindowSnapshot,
   CreditWindowSnapshotSchema,
-  createBoundedChannel,
   createCreditWindow,
-} from '../internal/channel';
+} from '../internal/credit-window';
 export type { SqliteDatabase, SqliteStatement, SqliteValue } from '../internal/sqlite';

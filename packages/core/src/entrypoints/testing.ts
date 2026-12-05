@@ -114,6 +114,7 @@ export {
   type ToolSurfaceHttpParityTarget,
   type ToolSurfaceMcpParityTarget,
   type ToolSurfaceMcpSurface,
+  type ToolSurfaceOperationEffectsConfig,
   type ToolSurfaceParityCase,
   type ToolSurfaceParityConfig,
   type ToolSurfaceParityTransport,

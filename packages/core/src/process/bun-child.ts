@@ -2,7 +2,10 @@ import { EventEmitter } from 'node:events';
 import { Readable, Writable } from 'node:stream';
 import { errnoOf } from '../internal/errno';
 import { abortOwnerLossLaunch, attachOwnerLossControl } from './owner-loss-control';
-import { type OwnerLossGuardInvocation, ownerLossGuardCommand } from './owner-loss-protocol';
+import {
+  type OwnerLossGuardInvocation,
+  prepareOwnerLossGuardLaunch,
+} from './owner-loss-protocol';
 import { connectOwnerLossSocket } from './owner-loss-socket';
 
 /** What a spawned command exposes to its owner: the subset of a Node child the package uses. */
@@ -216,38 +219,39 @@ export function spawnBunChild(input: BunSpawnInput): OwnedChild {
   const { BunChild } = children();
   try {
     const ownerLoss = input.ownerLoss;
-    const guarded = ownerLoss !== undefined;
-    const command = guarded
-      ? ownerLossGuardCommand(ownerLoss, input.executable, input.args)
-      : [input.executable, ...input.args];
-    const subprocess = guarded
-      ? Bun.spawn(command, {
-          cwd: ownerLoss.cwdDescriptor === undefined ? input.cwd : undefined,
-          env: input.env,
-          detached: input.group,
-          stdio: [
-            'pipe',
-            'pipe',
-            'pipe',
-            'socket-fd',
-            ...(ownerLoss.cwdDescriptor === undefined ? [] : [ownerLoss.cwdDescriptor]),
-          ],
-        })
-      : Bun.spawn(command, {
-          cwd: input.cwd,
-          env: input.env,
-          detached: input.group,
-          stdin: 'pipe',
-          stdout: 'pipe',
-          stderr: 'pipe',
-        });
+    const launch =
+      ownerLoss !== undefined
+        ? prepareOwnerLossGuardLaunch(ownerLoss, input.executable, input.args, input.env)
+        : undefined;
+    const subprocess =
+      ownerLoss !== undefined && launch !== undefined
+        ? Bun.spawn(launch.command, {
+            cwd: ownerLoss.cwdDescriptor === undefined ? input.cwd : undefined,
+            env: launch.env,
+            detached: input.group,
+            stdio: [
+              'pipe',
+              'pipe',
+              'pipe',
+              'socket-fd',
+              ...(ownerLoss.cwdDescriptor === undefined ? [] : [ownerLoss.cwdDescriptor]),
+            ],
+          })
+        : Bun.spawn([input.executable, ...input.args], {
+            cwd: input.cwd,
+            env: input.env,
+            detached: input.group,
+            stdin: 'pipe',
+            stdout: 'pipe',
+            stderr: 'pipe',
+          });
     const child = new BunChild(
       sinkWritable(subprocess.stdin),
       readableOf(subprocess.stdout),
       readableOf(subprocess.stderr),
     );
     child.watch(subprocess);
-    if (guarded) {
+    if (ownerLoss !== undefined) {
       const fd = subprocess.stdio[3];
       if (typeof fd !== 'number') {
         abortOwnerLossLaunch(subprocess.pid);
@@ -274,33 +278,34 @@ export function spawnBunInheritedChild(input: BunSpawnInput): ObservableChild {
   const child = new BunProcess([]);
   try {
     const ownerLoss = input.ownerLoss;
-    const guarded = ownerLoss !== undefined;
-    const command = guarded
-      ? ownerLossGuardCommand(ownerLoss, input.executable, input.args)
-      : [input.executable, ...input.args];
-    const subprocess = guarded
-      ? Bun.spawn(command, {
-          cwd: ownerLoss.cwdDescriptor === undefined ? input.cwd : undefined,
-          env: input.env,
-          detached: input.group,
-          stdio: [
-            'inherit',
-            'inherit',
-            'inherit',
-            'socket-fd',
-            ...(ownerLoss.cwdDescriptor === undefined ? [] : [ownerLoss.cwdDescriptor]),
-          ],
-        })
-      : Bun.spawn(command, {
-          cwd: input.cwd,
-          env: input.env,
-          detached: input.group,
-          stdin: 'inherit',
-          stdout: 'inherit',
-          stderr: 'inherit',
-        });
+    const launch =
+      ownerLoss !== undefined
+        ? prepareOwnerLossGuardLaunch(ownerLoss, input.executable, input.args, input.env)
+        : undefined;
+    const subprocess =
+      ownerLoss !== undefined && launch !== undefined
+        ? Bun.spawn(launch.command, {
+            cwd: ownerLoss.cwdDescriptor === undefined ? input.cwd : undefined,
+            env: launch.env,
+            detached: input.group,
+            stdio: [
+              'inherit',
+              'inherit',
+              'inherit',
+              'socket-fd',
+              ...(ownerLoss.cwdDescriptor === undefined ? [] : [ownerLoss.cwdDescriptor]),
+            ],
+          })
+        : Bun.spawn([input.executable, ...input.args], {
+            cwd: input.cwd,
+            env: input.env,
+            detached: input.group,
+            stdin: 'inherit',
+            stdout: 'inherit',
+            stderr: 'inherit',
+          });
     child.watch(subprocess);
-    if (guarded) {
+    if (ownerLoss !== undefined) {
       const fd = subprocess.stdio[3];
       if (typeof fd !== 'number') {
         abortOwnerLossLaunch(subprocess.pid);
@@ -326,8 +331,10 @@ export interface BunGuardTarget {
 export function spawnBunGuardTarget(
   executable: string,
   args: readonly string[],
+  env?: NodeJS.ProcessEnv,
 ): BunGuardTarget {
   return Bun.spawn([executable, ...args], {
+    ...(env !== undefined && { env }),
     stdin: 'inherit',
     stdout: 'inherit',
     stderr: 'inherit',

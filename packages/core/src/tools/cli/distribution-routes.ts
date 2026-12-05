@@ -12,7 +12,7 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseJsonBytes, RegularFileError, readRegularFile } from '../../files/regular-file';
-import { BoundedFileReadError, openRegularFile } from '../../internal/bounded-file-read';
+import { BoundedFileReadError } from '../../internal/bounded-file-read';
 import { errnoOf } from '../../internal/errno';
 import { isWithinDir } from '../../internal/within-dir';
 import type { RawRoute } from '../../server/types';
@@ -29,12 +29,17 @@ import {
   UNAVAILABLE_BODY,
   UNAVAILABLE_STATE,
 } from './distribution-config';
+import {
+  buildChannelDeltaRoute,
+  createDistributionDeltaService,
+  type DistributionDeltaDeps,
+  type DistributionDeltaService,
+} from './distribution-deltas';
 import { renderCliInstaller } from './installer';
 import { type CliBuildManifest, CliBuildManifestSchema } from './manifest';
 import { PublicationVersionSchema } from './publication-contract';
 import { type CliSignatureVerdict, verifyCliManifest } from './signature';
-
-const STREAM_CHUNK_BYTES = 64 * 1024;
+import { streamDescriptorFile } from './streaming-stage';
 
 type ManifestLookup =
   | {
@@ -231,65 +236,11 @@ async function readVerifiedManifest(
 }
 
 async function streamDescriptorAsset(assetPath: string, assetName: string): Promise<Response> {
-  const { handle, before } = await openRegularFile(assetPath, { rejectSymlinks: true });
-  const headers = {
+  return streamDescriptorFile(assetPath, {
     'Content-Type': 'application/octet-stream',
-    'Content-Length': String(before.size),
     'Content-Disposition': `attachment; filename="${assetName}"`,
     'Cache-Control': 'public, max-age=31536000, immutable',
-  };
-  if (before.size === 0) {
-    await handle.close();
-    return new Response(null, { status: 200, headers });
-  }
-  let closed = false;
-  let cancelled = false;
-  let bytesSent = 0;
-  let closePromise: Promise<void> | undefined;
-  const closeOnce = (): Promise<void> => {
-    closed = true;
-    closePromise ??= handle.close().catch(() => undefined);
-    return closePromise;
-  };
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      if (cancelled || closed) return;
-      const remaining = before.size - bytesSent;
-      if (remaining <= 0) {
-        await closeOnce();
-        if (!cancelled) controller.close();
-        return;
-      }
-      const chunk = new Uint8Array(Math.min(STREAM_CHUNK_BYTES, remaining));
-      let bytesRead: number;
-      try {
-        ({ bytesRead } = await handle.read(chunk, 0, chunk.byteLength));
-      } catch (error) {
-        await closeOnce();
-        if (!cancelled) controller.error(error);
-        return;
-      }
-      if (cancelled || closed) return;
-      if (bytesRead === 0) {
-        await closeOnce();
-        if (!cancelled) controller.error(new Error('CLI asset truncated while streaming'));
-        return;
-      }
-      bytesSent += bytesRead;
-      controller.enqueue(
-        bytesRead === chunk.byteLength ? chunk : chunk.subarray(0, bytesRead),
-      );
-      if (bytesSent >= before.size) {
-        await closeOnce();
-        if (!cancelled) controller.close();
-      }
-    },
-    async cancel() {
-      cancelled = true;
-      await closeOnce();
-    },
   });
-  return new Response(body, { status: 200, headers });
 }
 
 function isServiceUnavailable(reason: CliDistributionUnavailableEvent['reason']): boolean {
@@ -303,8 +254,22 @@ function routeServiceMeta(
   return config.serviceName !== undefined ? { serviceName: config.serviceName, action } : {};
 }
 
-function buildChannelRoutes(config: ResolvedDistributionConfig, channel: string): RawRoute[] {
-  return [
+const DELTA_DEPS: DistributionDeltaDeps = {
+  readVerifiedManifest,
+  resolveDistributionParent,
+  notifyUnavailable,
+  unavailableResponse,
+  notFoundResponse,
+  isServiceUnavailable,
+  routeServiceMeta,
+};
+
+function buildChannelRoutes(
+  config: ResolvedDistributionConfig,
+  channel: string,
+  deltaService: DistributionDeltaService | undefined,
+): RawRoute[] {
+  const routes: RawRoute[] = [
     {
       method: 'GET',
       ...routeServiceMeta(config, 'manifest'),
@@ -400,22 +365,30 @@ function buildChannelRoutes(config: ResolvedDistributionConfig, channel: string)
       },
     },
   ];
+  if (config.deltas !== undefined && deltaService !== undefined) {
+    routes.push(
+      buildChannelDeltaRoute(config, channel, config.deltas, deltaService, DELTA_DEPS),
+    );
+  }
+  return routes;
 }
 
 /**
  * Create portable `RawRoute[]` handlers serving signed CLI channel manifests, immutable
- * versioned manifests and binary assets, and `install.sh` (`GET` only, full-body descriptor
- * streaming). Returns {@link CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE} (`503` with
- * `x-stitchkit-cli-distribution-state: unpublished`) only when a channel has no published
- * manifest yet (`reason: 'missing'`); all configuration, path, integrity and signature
+ * versioned manifests and binary assets, optional `zstd --patch-from` deltas, and `install.sh`
+ * (`GET` only, full-body descriptor streaming). Returns {@link CLI_DISTRIBUTION_UNPUBLISHED_RESPONSE}
+ * (`503` with `x-stitchkit-cli-distribution-state: unpublished`) only when a channel has no
+ * published manifest yet (`reason: 'missing'`); all configuration, path, integrity and signature
  * failures fail closed with a distinct `503` (`x-stitchkit-cli-distribution-state: unavailable`).
  */
 export function createCliDistributionRoutes(
   options: CliDistributionRoutesOptions,
 ): RawRoute[] {
   const config = resolveDistributionConfig(options);
+  const deltaService =
+    config.deltas !== undefined ? createDistributionDeltaService(config.deltas) : undefined;
   return [
-    ...config.channels.flatMap((channel) => buildChannelRoutes(config, channel)),
+    ...config.channels.flatMap((channel) => buildChannelRoutes(config, channel, deltaService)),
     {
       method: 'GET',
       ...routeServiceMeta(config, 'installer'),

@@ -129,13 +129,26 @@ export interface StreamingSourceContext<TServer = unknown> extends RawRouteConte
   signal: AbortSignal;
 }
 
+let cachedUtf8Encoder: TextEncoder | undefined;
+
+function encodeUtf8(text: string): Uint8Array {
+  cachedUtf8Encoder ??= new TextEncoder();
+  return cachedUtf8Encoder.encode(text);
+}
+
+function asciiBytes(text: string): Uint8Array {
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
+  return bytes;
+}
+
 export interface Framing {
   contentType: string;
-  /** What is sent at open and while idle. */
-  keepAlive: string;
-  frame: (value: unknown) => string;
-  /** Sent once when the source completes normally, if the format has a sentinel. */
-  done?: string;
+  /** Pre-encoded bytes sent at open and while idle. */
+  keepAlive: Uint8Array;
+  frame: (value: unknown) => Uint8Array;
+  /** Pre-encoded sentinel sent once when the source completes normally, if any. */
+  done?: Uint8Array;
 }
 
 /**
@@ -150,14 +163,14 @@ export interface Framing {
 const FRAMINGS: Record<StreamingFormat, Framing> = {
   ndjson: {
     contentType: 'application/x-ndjson',
-    keepAlive: '\n',
-    frame: (value) => `${JSON.stringify(value)}\n`,
+    keepAlive: asciiBytes('\n'),
+    frame: (value) => encodeUtf8(`${JSON.stringify(value)}\n`),
   },
   sse: {
     contentType: 'text/event-stream',
-    keepAlive: ': keep-alive\n\n',
-    frame: (value) => `data: ${JSON.stringify(value)}\n\n`,
-    done: 'data: [DONE]\n\n',
+    keepAlive: asciiBytes(': keep-alive\n\n'),
+    frame: (value) => encodeUtf8(`data: ${JSON.stringify(value)}\n\n`),
+    done: asciiBytes('data: [DONE]\n\n'),
   },
 };
 
@@ -276,7 +289,6 @@ export function streamingRoute<TServer = unknown>(
         settled.reject(error);
         throw error;
       }
-      const encoder = new TextEncoder();
       let heartbeat: ReturnType<typeof setInterval> | null = null;
       let closed = false;
 
@@ -335,10 +347,10 @@ export function streamingRoute<TServer = unknown>(
       const stream = new ReadableStream(
         {
           start(controller) {
-            const send = (text: string): boolean => {
+            const send = (bytes: Uint8Array): boolean => {
               if (closed) return false;
               try {
-                controller.enqueue(encoder.encode(text));
+                controller.enqueue(bytes);
                 return true;
               } catch {
                 // The consumer went away between the check and the write.
@@ -374,12 +386,12 @@ export function streamingRoute<TServer = unknown>(
             // Point 3, and it happens before anything else can take time: the
             // headers are on the wire at open, so a consumer's `fetch` resolves
             // whether or not the source has anything to say yet.
-            send(framing.keepAlive);
+            send(new Uint8Array(framing.keepAlive));
             heartbeat = setInterval(() => {
               // Skipped while the queue is full. A keep-alive exists to hold an
               // IDLE connection open; feeding one whose consumer has stopped
               // reading only grows a buffer nobody is draining.
-              if ((controller.desiredSize ?? 1) > 0) send(framing.keepAlive);
+              if ((controller.desiredSize ?? 1) > 0) send(new Uint8Array(framing.keepAlive));
             }, heartbeatMs);
             // A heartbeat must never be the reason a process cannot exit.
             unrefTimer(heartbeat);

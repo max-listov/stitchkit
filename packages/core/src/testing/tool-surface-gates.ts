@@ -1,7 +1,7 @@
 /**
  * Unified tool-surface gate primitive for `stitchkit/testing`.
  *
- * Brings the seven recurring application surface checks under one contract-first,
+ * Brings the eight recurring application surface checks under one contract-first,
  * peer-free entry point (`checkToolSurface` / `assertToolSurface`):
  * 1. `getReads` — audited GET classification registry (`reads`, `effect: 'write'`, or `debts`).
  * 2. `cliCallable` — CLI boot and zero `[unavailable]` commands (`createCliSession` + `buildManagedSurface`).
@@ -10,6 +10,7 @@
  * 5. `transportParity` — HTTP, MCP, AGENT, and CLI agree on wire data, app errors, and validation codes.
  * 6. `deadReferences` — tool-name tokens in prose/descriptions resolve to live tools or live ignores.
  * 7. `schemaRatchet` — strict bidirectional baseline equality for `agentSchemaBytes`, untyped properties, and list envelopes.
+ * 8. `operationEffects` — explicit `effect: 'read' | 'write'` on every `POST`/`PUT`/`PATCH`/`DELETE` operation (`true` or reasoned ratchet `debts`).
  */
 import type { ServiceDef } from '../server/types';
 import type { SurfaceRuntimeToolDefinition } from '../tools/internal/surface-projector';
@@ -37,6 +38,10 @@ import {
   runDeadReferencesCheck,
   type ToolSurfaceDeadReferencesConfig,
 } from './tool-surface-dead-refs';
+import {
+  runOperationEffectsCheck,
+  type ToolSurfaceOperationEffectsConfig,
+} from './tool-surface-effects';
 import {
   runTransportParityCheck,
   type ToolSurfaceAgentParityTarget,
@@ -75,6 +80,7 @@ export {
   type ToolSurfaceHttpParityTarget,
   type ToolSurfaceMcpParityTarget,
   type ToolSurfaceMcpSurface,
+  type ToolSurfaceOperationEffectsConfig,
   type ToolSurfaceParityCase,
   type ToolSurfaceParityConfig,
   type ToolSurfaceParityTransport,
@@ -112,6 +118,8 @@ export interface ToolSurfaceCheckConfig {
   readonly deadReferences?: ToolSurfaceDeadReferencesConfig;
   /** Check 7: strict bidirectional equality against a persisted ratchet baseline. Skipped when omitted. */
   readonly schemaRatchet?: ToolSurfaceRatchetConfig;
+  /** Check 8: require explicit `effect: 'read' | 'write'` on every `POST`/`PUT`/`PATCH`/`DELETE` operation (`true` for zero debts, or `{ debts }` ratchet). Skipped when omitted. */
+  readonly operationEffects?: true | ToolSurfaceOperationEffectsConfig;
 }
 
 /** Per-check execution result inside {@link ToolSurfaceCheckReport}. */
@@ -226,6 +234,18 @@ export async function checkToolSurface(
     ratchet = result.snapshot;
   }
 
+  const operationEffectsOutcome =
+    config.operationEffects !== undefined
+      ? outcomeOf(
+          runOperationEffectsCheck(
+            config.services,
+            runtimeTools,
+            config.operationEffects,
+            config.mcpSurfaces,
+          ),
+        )
+      : skipped;
+
   const checks: Record<ToolSurfaceCheckName, ToolSurfaceCheckOutcome> = {
     getReads: getReadsOutcome,
     cliCallable: cliCallableOutcome,
@@ -234,6 +254,7 @@ export async function checkToolSurface(
     transportParity: transportParityOutcome,
     deadReferences: deadReferencesOutcome,
     schemaRatchet: schemaRatchetOutcome,
+    operationEffects: operationEffectsOutcome,
   };
 
   const findings = TOOL_SURFACE_CHECK_NAMES.flatMap((name) => checks[name].findings);

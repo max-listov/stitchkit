@@ -53,6 +53,12 @@ export function sqlConversationPurge(
       );
     },
     async remove(transaction, conversationId) {
+      const hadEvents =
+        dialect.compactEventSearch !== undefined &&
+        (await transaction.get(
+          `SELECT 1 AS found FROM ${t.events} WHERE conversation_id = ? LIMIT 1`,
+          [conversationId],
+        )) !== undefined;
       await transaction.run(`INSERT INTO ${t.purged} (conversation_id) VALUES (?)`, [
         conversationId,
       ]);
@@ -65,6 +71,9 @@ export function sqlConversationPurge(
         `DELETE FROM ${t.children} WHERE parent_conversation_id = ? OR child_conversation_id = ?`,
         [conversationId, conversationId],
       );
+      if (hadEvents) {
+        await dialect.compactEventSearch?.(transaction);
+      }
     },
   };
 }
