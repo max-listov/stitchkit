@@ -2,16 +2,8 @@
   "schemaVersion": 1,
   "releases": [
     {
-      "target": "core",
-      "version": "0.138.0"
-    },
-    {
-      "target": "tui",
-      "version": "0.5.12"
-    },
-    {
       "target": "create-stitchkit",
-      "version": "0.9.5"
+      "version": "0.9.6"
     }
   ]
 }

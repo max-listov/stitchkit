@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-05
+
 ### Changed
 
 - The starter catalog moves to `stitchkit@^0.138.0` and its lockfile resolves the published 0.138.0; the application template (`blank` and `repository` variants) now enables `operationEffects: true` in `packages/backend/src/tool-surface.ts` so `assertToolSurface` requires explicit `effect: 'read' | 'write'` declarations on every non-`GET`/`HEAD` operation. Existing projects may adopt the same gate ([`UPGRADING.md`](./UPGRADING.md#operation-effects-gate)).

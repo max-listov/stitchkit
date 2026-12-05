@@ -61,7 +61,9 @@ the first scaffolder release with a migration channel of its own.
 
 ---
 
-## Unreleased migration: operation-effects-gate
+## Released migration: 0.9.6
+
+### operation-effects-gate
 
 **With stitchkit 0.138.0.** Recommended for application-template projects adopting `stitchkit@^0.138.0` to enforce explicit `effect: 'read' | 'write'` annotations on every non-`GET`/`HEAD` contract operation through `assertToolSurface`.
 
