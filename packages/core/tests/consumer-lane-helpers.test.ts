@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   formatTscFailure,
   parseConsumerLaneArgs,
+  resolveConsumerLaneConcurrency,
   runBoundedPool,
   verifyContainedFilesFixture,
   verifyFixtureTypechecks,
@@ -277,5 +278,29 @@ describe('consumer-lane verifyFixtureTypechecks and verifyContainedFilesFixture'
     const caught = await settled;
     expect(nodeSettled).toBe(true);
     expect(caught).toBe(boom);
+  });
+});
+
+describe('consumer-lane resolveConsumerLaneConcurrency', () => {
+  test('scales concurrency by floor(cpus / 2) clamped to [1, 4] for 3-4 vCPU CI and 8+ vCPU hosts', () => {
+    expect(resolveConsumerLaneConcurrency(1)).toBe(1);
+    expect(resolveConsumerLaneConcurrency(2)).toBe(1);
+    expect(resolveConsumerLaneConcurrency(3)).toBe(1);
+    expect(resolveConsumerLaneConcurrency(4)).toBe(2);
+    expect(resolveConsumerLaneConcurrency(5)).toBe(2);
+    expect(resolveConsumerLaneConcurrency(6)).toBe(3);
+    expect(resolveConsumerLaneConcurrency(8)).toBe(4);
+    expect(resolveConsumerLaneConcurrency(12)).toBe(4);
+    expect(resolveConsumerLaneConcurrency(18)).toBe(4);
+    expect(resolveConsumerLaneConcurrency(Number.NaN)).toBe(1);
+    expect(resolveConsumerLaneConcurrency(4, '   ')).toBe(2);
+  });
+
+  test('honors valid explicit STITCHKIT_CONSUMER_LANE_CONCURRENCY overrides and rejects invalid values', () => {
+    expect(resolveConsumerLaneConcurrency(4, '1')).toBe(1);
+    expect(resolveConsumerLaneConcurrency(4, ' 3 ')).toBe(3);
+    for (const invalid of ['0', '-2', '1.5', 'abc', 'NaN', 'Infinity']) {
+      expect(() => resolveConsumerLaneConcurrency(4, invalid)).toThrow(RangeError);
+    }
   });
 });

@@ -4,7 +4,7 @@ description: Package-aware evidence lanes, one-SHA release trains and immutable 
 type: architecture
 status: active
 created: 2026-08-14
-updated: 2026-12-05 12:33 +04:00
+updated: 2026-12-05 17:21 +04:00
 ---
 
 # CI and exact-SHA release pipeline
@@ -109,13 +109,15 @@ packed command lifecycle), which failed beside other proofs on a loaded macOS ru
 proof only waits — the 61 s control that a command without `timeoutMs` has no hidden deadline — so it
 starts with the lane and runs beside everything.
 
-Every Linux job (`plan`, `repository`, `portable`, `portable-lanes`, `tui`, `starter-package`,
-`universal-native-build`, `supervised`, `starter`, `artifacts`, and `result`) plus
-`darwin-contained-files` restores Bun's package cache (`~/.bun/install/cache`, keyed by the hash of
-`bun.lock`) before `bun install --frozen-lockfile`, so an install reads the registry only for what
-the lockfile changed; a hanging registry had held one install for eight minutes.
-`universal-native-run` still installs directly without a cache restore, and `darwin-native`
-installs nothing: it compiles one C file against the runner's Node headers. Core typechecking runs
+Every heavy Linux job (`plan`, `repository`, `portable`, `portable-lanes`, `tui`, `starter-package`,
+`universal-native-build`, `supervised`, and `starter`) plus `darwin-contained-files` restores Bun's
+package cache (`~/.bun/install/cache`, keyed by the hash of `bun.lock`) before
+`bun install --frozen-lockfile`, so an install reads the registry only for what the lockfile
+changed; a hanging registry had held one install for eight minutes. The lightweight aggregate jobs
+`artifacts` and `result` install directly without restoring the cache because restoring the archive
+costs more wall time than their frozen install; `universal-native-run` also installs directly
+without a cache restore, and `darwin-native` installs nothing: it compiles one C file against the
+runner's Node headers. Core typechecking runs
 once in `repository` after `bun --filter stitchkit build` instead of repeating across every
 `portable` shard, and the privileged Linux `--native-uid-only` proof runs at the end of
 `portable-lanes` where `packages/core/dist` is already built.

@@ -16,6 +16,26 @@ const TSC_EXECUTION_FAILURE_MARKER =
   'a typecheck that did not happen is not a passing typecheck';
 
 /**
+ * Derive the bounded worker concurrency for consumer-lane fixture install and verification pools.
+ * Defaults to `clamp(floor(cpus / 2), 1, 4)` so multi-threaded TS7 `tsc` workers do not
+ * oversubscribe 3–4 vCPU CI runners while 8–12+ vCPU development hosts keep full 4-way overlap.
+ */
+export function resolveConsumerLaneConcurrency(cpus, envOverride) {
+  if (envOverride !== undefined && envOverride.trim() !== '') {
+    const trimmed = envOverride.trim();
+    const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+    if (!Number.isSafeInteger(parsed) || parsed < 1) {
+      throw new RangeError(
+        `Invalid STITCHKIT_CONSUMER_LANE_CONCURRENCY value: ${envOverride}`,
+      );
+    }
+    return parsed;
+  }
+  const cores = Number.isFinite(cpus) && cpus >= 1 ? Math.floor(cpus) : 1;
+  return Math.max(1, Math.min(4, Math.floor(cores / 2)));
+}
+
+/**
  * Run `fn` across `items` with at most `concurrency` active workers.
  * Stops dispatching new items after the first failure, awaits all in-flight
  * workers to settle, and then rethrows the first error.

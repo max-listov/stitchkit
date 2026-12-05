@@ -151,6 +151,11 @@ describe('target-aware CI graph', () => {
     expect(section('artifacts', 'result')).toContain('bun scripts/ci-evidence.ts assembly');
     expect(section('result')).toContain('toJSON(needs)');
     expect(section('result')).toContain('if: always()');
+    expect(section('artifacts', 'result')).not.toContain('actions/cache@');
+    expect(section('result')).not.toContain('actions/cache@');
+    expect(section('darwin-contained-files', 'universal-native-build')).toContain(
+      'actions/cache@',
+    );
   });
 
   test('publication downloads one exact-SHA artifact assembled from the train', () => {

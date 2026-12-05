@@ -33,6 +33,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   parseConsumerLaneArgs,
+  resolveConsumerLaneConcurrency,
   runAsync,
   runBoundedPool,
   verifyFixture,
@@ -155,7 +156,10 @@ if (isMain) {
   }
 
   const workdir = mkdtempSync(join(tmpdir(), 'stitchkit-consumer-'));
-  const concurrency = Math.min(4, availableParallelism());
+  const concurrency = resolveConsumerLaneConcurrency(
+    availableParallelism(),
+    process.env.STITCHKIT_CONSUMER_LANE_CONCURRENCY,
+  );
 
   try {
     // 1. Pack. `bun pm pack` is ~17× faster than `npm pack` and was verified to

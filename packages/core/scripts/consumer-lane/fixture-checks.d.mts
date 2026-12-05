@@ -19,6 +19,11 @@ export interface TscFailureError {
   readonly message?: string;
 }
 
+export declare function resolveConsumerLaneConcurrency(
+  cpus: number,
+  envOverride?: string,
+): number;
+
 export declare function runBoundedPool<T, R>(
   items: readonly T[],
   concurrency: number,
