@@ -22,7 +22,7 @@
     },
     "packages/core": {
       "name": "stitchkit",
-      "version": "0.138.0",
+      "version": "0.138.1",
       "bin": {
         "stitchkit": "./dist/entrypoints/bin/upgrade-cli.js",
       },
