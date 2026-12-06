@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.139.0] - 2026-12-06
+
 Record lifecycle ledger readiness after application admission opens via the new ManagedResource afterActivate lifecycle phase.
 
 ### ⚠️ Breaking changes

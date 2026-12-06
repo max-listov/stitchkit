@@ -1,6 +1,6 @@
 # Upgrading stitchkit
 
-## Unreleased migration: lifecycle-ledger-after-activate
+## Released migration: 0.139.0
 
 ### lifecycle-ledger-after-activate
 
