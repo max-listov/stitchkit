@@ -62,6 +62,10 @@ AI-agent tools, a CLI and a typed client. What it is and is not: [`docs/PRINCIPL
 ## When you change the public API
 
 - Add a line to `CHANGELOG.md` under `[Unreleased]` **and** a test in `packages/core/tests`.
+- **Changelog brief** (enforced by `release:check` via `stitchdevkit/release` from `0.138.1` / `create-stitchkit@0.9.7` / `stitchkit-tui@0.5.13`):
+  - Lead every release with one plain-text `summary` paragraph (`10–160` chars, no headings/bullets/backticks/markdown links) stating the consumer-visible headline.
+  - Use Keep a Changelog 2.0.0 section order: `### ⚠️ Breaking changes` (first, if any), `### Security` (2nd), `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`; group large sections with optional `#### <Area>` headings.
+  - Start each bullet with a consumer-visible headline (`≤ 300` chars) and place extra detail, code snippets, and `**Affects:**` on indented follow-up lines or sub-bullets; use clickable relative Markdown links to docs and ADRs (not bare `→ ADR NNNN`), which GitHub Releases rewrite from the changelog's directory to `blob/<tag>/...`. → [release-process](./docs/architecture/release-process.md#public-changelog-and-github-releases)
 - Give a new public name one owning entrypoint; a name shared on purpose or a higher ceiling is a
   reviewed edit, with a reason, to `packages/core/tests/fixtures/public-surface-budget.json`. → ADR 0199
 - Start a new entrypoint **evolving**; promotion to stable needs two independent consumers and an ADR.

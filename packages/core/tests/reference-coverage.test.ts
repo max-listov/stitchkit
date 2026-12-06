@@ -437,7 +437,12 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'readSecret',
     'readSecretFile',
   ],
-  'stitchkit/primitives': ['CanonicalJsonOptions', 'canonicalJson'],
+  'stitchkit/primitives': [
+    'CanonicalJsonOptions',
+    'ProcessInstance',
+    'ProcessInstanceSchema',
+    'canonicalJson',
+  ],
   'stitchkit/server': [
     'CapabilityWriteMethod',
     'CapabilityWriteRule',

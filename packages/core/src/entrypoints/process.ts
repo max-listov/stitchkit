@@ -5,12 +5,14 @@
 
 export {
   observeProcessInstance,
-  type ProcessInstance,
   type ProcessInstanceObservation,
-  ProcessInstanceSchema,
   type ProcessOwnerEvidence,
   probeProcessOwner,
 } from '../internal/process-instance';
+export {
+  type ProcessInstance,
+  ProcessInstanceSchema,
+} from '../internal/process-instance-schema';
 export { runNativeCommand } from '../process/command';
 export {
   NativeCommandError,

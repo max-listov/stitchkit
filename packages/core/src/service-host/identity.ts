@@ -6,14 +6,16 @@ import { probeLiveness } from '../internal/process-identity';
 import {
   observeProcessInstance,
   observeProcessInstanceAt,
-  type ProcessInstance,
   type ProcessInstanceObservation,
-  ProcessInstanceSchema,
   type ProcessOwnerEvidence,
   probeProcessOwner,
   probeProcessOwnerWith,
   sameProcessInstance,
 } from '../internal/process-instance';
+import {
+  type ProcessInstance,
+  ProcessInstanceSchema,
+} from '../internal/process-instance-schema';
 import { runNativeCommand } from '../process/command';
 import {
   confirmUnixSocketAfterProbe,

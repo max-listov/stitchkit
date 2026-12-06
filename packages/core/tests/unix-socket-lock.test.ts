@@ -14,10 +14,8 @@ import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OWNER_RECORD_BYTES } from '../src/internal/exclusive-lock-read';
 import { machineIdentitySync } from '../src/internal/process-identity';
-import {
-  type ProcessInstance,
-  readProcessInstanceSync,
-} from '../src/internal/process-instance';
+import { readProcessInstanceSync } from '../src/internal/process-instance';
+import type { ProcessInstance } from '../src/internal/process-instance-schema';
 import {
   MAX_RECLAIM_DEPTH,
   tryReclaimDeadLock,

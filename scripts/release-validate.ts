@@ -1,22 +1,16 @@
-import {
-  affectsLineOf,
-  breakingItems,
-  parseAffectsLine,
-  releaseSectionItems,
-  UpgradeAffectsError,
-  type UpgradeAffectsTarget,
-} from '../packages/core/src/internal/upgrade-affects';
-import {
-  BREAKING_HEADING,
-  leadingEntrypoints,
-} from '../packages/core/src/internal/upgrade-plan';
+import type { AsyncPublicChangelogRule, PublicChangelogFinding } from 'stitchdevkit/release';
+import type { RelativeLinkExistsCheck } from 'stitchdevkit/release/library';
+import { extractBreakingSection } from '../packages/core/src/internal/upgrade-plan';
 import { git } from './local-git';
 import {
+  AFFECTS_LINE_SINCE,
   AFFECTS_NAMES_SINCE,
   AFFECTS_PRODUCERS_SINCE,
   assertAffectsNamesExist,
   assertAffectsProducersNamed,
-  breakingSectionBody,
+  assertBreakingAffects,
+  assertFixedAffects,
+  FIXED_AFFECTS_SINCE,
   PUBLIC_SURFACE_PATH,
   PUBLIC_SURFACE_PRODUCERS_PATH,
   type PublicSurface,
@@ -41,6 +35,14 @@ import {
   comparePreOneVersions,
   extractReleaseNotes,
 } from './release-notes';
+import {
+  existsFromReader,
+  existsInCommit,
+  existsInWorkingTree,
+  throwingRule,
+  usesPublicChangelogStandard,
+  validateReleasePublicChangelog,
+} from './release-public-changelog';
 import {
   assertTrainHonoursStarterFollowUp,
   pendingStarterFollowUp,
@@ -122,13 +124,17 @@ export interface ValidateReleaseTagOptions {
    * are found in. Read from the repository's release tags by default.
    */
   previousSurface?: () => Promise<PublicSurface>;
+  /**
+   * Relative-link target existence check used by the public changelog gate (working tree by
+   * default, `git cat-file -e` for commit validation, or a custom seam in tests/rehearsals).
+   */
+  exists?: RelativeLinkExistsCheck;
+  /** Optional sink for non-blocking public changelog soft warnings (defaults to stderr). */
+  onWarning?: (warning: PublicChangelogFinding) => void;
 }
 
 /** Where ADR 0103's maturity table lives — the one list of stable entrypoints. */
 export const MATURITY_TABLE_PATH = 'docs/guide/getting-started.md';
-
-/** The first core release whose breaking items must each carry an `**Affects:**` line. */
-export const AFFECTS_LINE_SINCE = '0.107.1';
 
 /** The entrypoints `stitchkit` publishes, from the `exports` of its manifest. */
 export function publishedEntrypoints(manifest: string): Set<string> {
@@ -140,108 +146,6 @@ export function publishedEntrypoints(manifest: string): Set<string> {
   for (const key of Object.keys(exports))
     names.add(key === '.' ? 'stitchkit' : `stitchkit/${key.replace(/^\.\//, '')}`);
   return names;
-}
-
-/**
- * Every breaking item names what it touches in the one machine line
- * `stitchkit upgrade` matches against a project's imports. Prose cannot be
- * matched without guessing; the author knows the answer at release time. A named
- * entrypoint must be one the package publishes, unless the target is `*`: an
- * entrypoint the release removes.
- */
-export function assertBreakingAffects(
-  notes: string,
-  version: string,
-  entrypoints: ReadonlySet<string>,
-): void {
-  const body = breakingSectionBody(notes);
-  if (body === undefined) return;
-  const items = breakingItems(body);
-  if (items.length === 0)
-    throw new Error(
-      `${version}: the "### ⚠️ Breaking changes" section has no items. Write each breaking change as a "- " item ending with its "**Affects:**" line.`,
-    );
-  for (const { markdown } of items) assertItemAffects(markdown, version, entrypoints);
-}
-
-/**
- * One breaking item's `**Affects:**` line: present, readable, and naming published entrypoints
- * (or `*` for one this release removes).
- */
-function assertItemAffects(
-  markdown: string,
-  version: string,
-  entrypoints: ReadonlySet<string>,
-): void {
-  const first = JSON.stringify(markdown.split('\n')[0]?.slice(0, 120));
-  let targets: UpgradeAffectsTarget[];
-  try {
-    const line = affectsLineOf(markdown);
-    if (line === undefined)
-      throw new Error(
-        `${version}: breaking item ${first} has no "**Affects:**" line. Name what it touches so \`stitchkit upgrade\` can tell a project whether it is affected, e.g. "**Affects:** \`stitchkit/files/packaging\` createNativePackaging(delivery: 'embedded')", "**Affects:** \`stitchkit/process\` behaviour" or "**Affects:** \`stitchkit/old-leaf\` *".`,
-      );
-    targets = parseAffectsLine(line);
-  } catch (error) {
-    if (!(error instanceof UpgradeAffectsError)) throw error;
-    throw new Error(
-      `${version}: breaking item ${first} has a malformed "**Affects:**" line: ${error.message}`,
-    );
-  }
-  const unknown = targets.filter(
-    (target) => target.kind !== 'any-import' && !entrypoints.has(target.entrypoint),
-  );
-  if (unknown.length > 0)
-    throw new Error(
-      `${version}: breaking item ${first} names ${unknown.map((target) => `\`${target.entrypoint}\``).join(', ')} in its "**Affects:**" line, which packages/core/package.json does not export. Name a published entrypoint, or write "\`<entrypoint>\` *" for one this release removes.`,
-    );
-}
-
-/** The first core release whose `### Fixed` items that lead with an entrypoint must carry `**Affects:**`. */
-export const FIXED_AFFECTS_SINCE = '0.110.7';
-
-/**
- * A fix to a public entrypoint says which exports it touches, in the machine line
- * `stitchkit upgrade` matches against a project's imports. An item that does not lead with a
- * backticked entrypoint (tooling, CI, documents) is not a fix to the public surface and needs
- * none. A fix removes nothing, so `*` is refused; a line that is present must be readable and
- * name published entrypoints, whether or not the item had to carry one. → ADR 0263.
- */
-export function assertFixedAffects(
-  notes: string,
-  version: string,
-  entrypoints: ReadonlySet<string>,
-): void {
-  for (const { markdown } of releaseSectionItems(notes, 'Fixed')) {
-    const first = JSON.stringify(markdown.split('\n')[0]?.slice(0, 120));
-    const leading = leadingEntrypoints(markdown);
-    let line: string | undefined;
-    let targets: UpgradeAffectsTarget[] = [];
-    try {
-      line = affectsLineOf(markdown);
-      if (line !== undefined) targets = parseAffectsLine(line);
-    } catch (error) {
-      if (!(error instanceof UpgradeAffectsError)) throw error;
-      throw new Error(
-        `${version}: fixed item ${first} has a malformed "**Affects:**" line: ${error.message}`,
-      );
-    }
-    if (line === undefined) {
-      if (leading.length === 0) continue;
-      throw new Error(
-        `${version}: fixed item ${first} leads with ${leading.map((name) => `\`${name}\``).join(', ')} and has no "**Affects:**" line. Name what the fix touches so \`stitchkit upgrade\` can tell a project whether it is affected, e.g. "**Affects:** \`stitchkit/process\` runNativeCommand" or "**Affects:** \`stitchkit/process\` behaviour".`,
-      );
-    }
-    if (targets.some((target) => target.kind === 'any-import'))
-      throw new Error(
-        `${version}: fixed item ${first} writes "*" in its "**Affects:**" line. A fix removes no entrypoint; name the exports it touches, or \`behaviour\`.`,
-      );
-    const unknown = targets.filter((target) => !entrypoints.has(target.entrypoint));
-    if (unknown.length > 0)
-      throw new Error(
-        `${version}: fixed item ${first} names ${unknown.map((target) => `\`${target.entrypoint}\``).join(', ')} in its "**Affects:**" line, which packages/core/package.json does not export.`,
-      );
-  }
 }
 
 export async function validateReleaseTag(
@@ -260,10 +164,18 @@ export async function validateReleaseTag(
       `${tag} does not match ${plan.packageName} package version ${packageVersion}`,
     );
   }
+  const exists =
+    options.exists ??
+    (options.read ? existsFromReader(options.read) : existsInWorkingTree(root));
   const notes = await assertReleaseNotesMetadata(
     plan,
     read,
     options.previousSurface ?? (() => previousCoreSurface(root, plan.version)),
+    {
+      root,
+      exists,
+      ...(options.onWarning !== undefined ? { onWarning: options.onWarning } : {}),
+    },
   );
   // A starter release is the range AND the lockfile. Only the release channel
   // checks this: outside a release a lockfile lagging its range is legitimate.
@@ -279,64 +191,120 @@ export async function validateReleaseTag(
   return { ...plan, notes };
 }
 
+/** StitchKit-specific rules layered onto StitchDevKit's public changelog validator via `extraRules`. */
+export function stitchkitChangelogExtraRules(input: {
+  readonly plan: ReleasePlan;
+  readonly changelog: string;
+  readonly read: ReleaseTreeReader;
+  readonly previousSurface: () => Promise<PublicSurface>;
+}): readonly AsyncPublicChangelogRule[] {
+  const { plan, changelog, read, previousSurface } = input;
+  const rules: AsyncPublicChangelogRule[] = [];
+  if (plan.target === 'core') {
+    rules.push(
+      throwingRule('breaking-release-metadata', async (ctx) => {
+        if (
+          extractBreakingSection(ctx.sectionBody) !== undefined &&
+          comparePreOneVersions(plan.version, BREAKING_METADATA_SINCE) >= 0
+        ) {
+          assertBreakingReleaseMetadata({
+            changelog,
+            guide: await read(MATURITY_TABLE_PATH),
+            version: plan.version,
+          });
+        }
+      }),
+      throwingRule('core-affects', async (ctx) => {
+        const entrypoints = publishedEntrypoints(
+          await read(`${plan.packageDir}/package.json`),
+        );
+        if (comparePreOneVersions(plan.version, AFFECTS_LINE_SINCE) >= 0)
+          assertBreakingAffects(ctx.sectionBody, plan.version, entrypoints);
+        if (comparePreOneVersions(plan.version, FIXED_AFFECTS_SINCE) >= 0)
+          assertFixedAffects(ctx.sectionBody, plan.version, entrypoints);
+        if (comparePreOneVersions(plan.version, AFFECTS_NAMES_SINCE) >= 0)
+          assertAffectsNamesExist(ctx.sectionBody, plan.version, {
+            tree: parsePublicSurface(await read(PUBLIC_SURFACE_PATH)),
+            previous: await previousSurface(),
+          });
+        if (comparePreOneVersions(plan.version, AFFECTS_PRODUCERS_SINCE) >= 0)
+          assertAffectsProducersNamed(
+            ctx.sectionBody,
+            plan.version,
+            parsePublicSurfaceProducers(await read(PUBLIC_SURFACE_PRODUCERS_PATH)),
+          );
+      }),
+    );
+  }
+  rules.push(
+    throwingRule('migration-guide', async (ctx) => {
+      const channel = RELEASE_TARGETS[plan.target].migration;
+      const migrationGuide = await read(channel.guidePath);
+      assertMigrationSection(migrationGuide, plan.version, ctx.sectionBody, channel);
+      if (
+        plan.target === 'create-stitchkit' &&
+        comparePreOneVersions(plan.version, STARTER_MIGRATION_MARKERS_SINCE) >= 0
+      ) {
+        assertStarterMigrationMarkers(
+          migrationGuide,
+          await read(RELEASE_TARGETS.core.changelog),
+        );
+      }
+    }),
+  );
+  return rules;
+}
+
+export interface AssertReleaseNotesMetadataOptions {
+  readonly root?: string;
+  readonly exists?: RelativeLinkExistsCheck;
+  readonly onWarning?: (warning: PublicChangelogFinding) => void;
+}
+
 /**
  * Every check a release makes of its notes and migration guide, in one place:
- * calibre, audience, the framework's affects lines, the promoted migration
- * section and the starter's adoption markers. `validateReleaseTag` runs it on
- * the rolled tree; a rehearsal runs it on `[Unreleased]` rolled in memory, so a
- * companion's malformed notes are red before the train, not on `release:check`.
+ * at/above `PUBLIC_CHANGELOG_STANDARD_SINCE` delegates common checks to StitchDevKit's
+ * `validatePublicChangelogSection` + `resolveChangelogRelativePath` (via `exists`) and layers StitchKit's
+ * `**Affects:**`, maturity metadata, and migration-guide rules via `extraRules`; older tags keep
+ * the legacy extraction/calibre/audience path so historical releases stay valid.
  */
 export async function assertReleaseNotesMetadata(
   plan: ReleasePlan,
   read: ReleaseTreeReader,
   previousSurface: () => Promise<PublicSurface>,
+  options: AssertReleaseNotesMetadataOptions = {},
 ): Promise<string> {
   const changelog = await read(plan.changelog);
+  if (usesPublicChangelogStandard(plan.target, plan.version)) {
+    const validated = await validateReleasePublicChangelog({
+      root: options.root ?? process.cwd(),
+      plan,
+      changelog,
+      exists: options.exists ?? existsFromReader(read),
+      extraRules: stitchkitChangelogExtraRules({ plan, changelog, read, previousSurface }),
+      ...(options.onWarning !== undefined ? { onWarning: options.onWarning } : {}),
+    });
+    return validated.sectionBody;
+  }
   const notes = extractReleaseNotes(changelog, plan.version);
   assertVersionCalibre(changelog, plan.version);
   assertBreakingAudience(notes, plan.version);
-  // The stable-entrypoint metadata validation is the framework's: the maturity
-  // table lists `stitchkit` entrypoints, and the other packages keep their own
-  // changelogs. The guide is read only when there is something to judge.
-  if (
-    plan.target === 'core' &&
-    BREAKING_HEADING.test(notes) &&
-    comparePreOneVersions(plan.version, BREAKING_METADATA_SINCE) >= 0
-  ) {
-    assertBreakingReleaseMetadata({
-      changelog,
-      guide: await read(MATURITY_TABLE_PATH),
+  const rules = stitchkitChangelogExtraRules({ plan, changelog, read, previousSurface });
+  for (const rule of rules) {
+    const findings = await rule({
       version: plan.version,
+      previousVersion: null,
+      date: null,
+      headingLine: 1,
+      sectionBody: notes,
+      summary: null,
+      hasBreaking: extractBreakingSection(notes) !== undefined,
+      breakingMarkers: [],
+      sections: [],
+      relativeLinks: [],
     });
-  }
-  if (plan.target === 'core') {
-    const entrypoints = publishedEntrypoints(await read(`${plan.packageDir}/package.json`));
-    if (comparePreOneVersions(plan.version, AFFECTS_LINE_SINCE) >= 0)
-      assertBreakingAffects(notes, plan.version, entrypoints);
-    if (comparePreOneVersions(plan.version, FIXED_AFFECTS_SINCE) >= 0)
-      assertFixedAffects(notes, plan.version, entrypoints);
-    if (comparePreOneVersions(plan.version, AFFECTS_NAMES_SINCE) >= 0)
-      assertAffectsNamesExist(notes, plan.version, {
-        tree: parsePublicSurface(await read(PUBLIC_SURFACE_PATH)),
-        previous: await previousSurface(),
-      });
-    if (comparePreOneVersions(plan.version, AFFECTS_PRODUCERS_SINCE) >= 0)
-      assertAffectsProducersNamed(
-        notes,
-        plan.version,
-        parsePublicSurfaceProducers(await read(PUBLIC_SURFACE_PRODUCERS_PATH)),
-      );
-  }
-  // Each package has its own migration channel: the scaffolder's guide is for
-  // the operator of a GENERATED project, a different reader from the framework's.
-  const channel = RELEASE_TARGETS[plan.target].migration;
-  const migrationGuide = await read(channel.guidePath);
-  assertMigrationSection(migrationGuide, plan.version, notes, channel);
-  if (
-    plan.target === 'create-stitchkit' &&
-    comparePreOneVersions(plan.version, STARTER_MIGRATION_MARKERS_SINCE) >= 0
-  ) {
-    assertStarterMigrationMarkers(migrationGuide, await read(RELEASE_TARGETS.core.changelog));
+    const first = findings.find((entry) => entry.severity === 'error');
+    if (first !== undefined) throw new Error(first.message);
   }
   return notes;
 }
@@ -374,6 +342,9 @@ export async function validateReleaseCommit(
     throw new Error(`not a release commit subject: ${JSON.stringify(commit.subject.trim())}`);
   }
   const read = options.read ?? readFromCommit(root, commit.sha);
+  const exists =
+    options.exists ??
+    (options.read ? existsFromReader(options.read) : existsInCommit(root, commit.sha));
   const metadataSha = commit.metadataSha ?? commit.sha;
   if (options.changedFiles) {
     assertReleaseMetadataOnly(metadataSha, await options.changedFiles(metadataSha));
@@ -397,7 +368,7 @@ export async function validateReleaseCommit(
     const plan = await validateReleaseTag(
       root,
       releaseTagForTarget(release.target, release.version),
-      { ...options, read },
+      { ...options, read, exists },
     );
     first ??= plan;
   }

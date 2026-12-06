@@ -683,6 +683,20 @@ console.log('canonical JSON browser: ok');`,
     execute: true,
   },
   {
+    id: 'process-instance-schema',
+    subpath: './primitives',
+    fixture: 'minimal',
+    installedPeers: FIXTURE_PEERS.minimal,
+    target: 'browser',
+    source: `import { ProcessInstanceSchema } from 'stitchkit/primitives';
+const parsed = ProcessInstanceSchema.parse({ platform: 'linux', bootId: 'b1', namespace: 'pid:[1];', startId: '42' });
+if (parsed.platform !== 'linux' || ProcessInstanceSchema.safeParse({ ...parsed, extra: 1 }).success) throw new Error('ProcessInstanceSchema check failed');
+console.log('process-instance-schema browser: ok');`,
+    runtimePeers: [],
+    declarationPeers: [],
+    execute: true,
+  },
+  {
     id: 'tracking-contract',
     subpath: './tracking/contract',
     fixture: 'minimal',

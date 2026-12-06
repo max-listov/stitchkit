@@ -15,6 +15,19 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Export browser-safe ProcessInstanceSchema in primitives, adopt the public changelog standard, and fix release links and child titles.
+
+### Added
+
+- `stitchkit/primitives` — export browser-safe `ProcessInstanceSchema` and `ProcessInstance` with zero `node:*` imports.
+  - Shares the exact runtime Zod schema object re-exported from `stitchkit/process`, so browser-safe contracts can validate process identities without Node polyfills or duplicate schemas.
+
+### Fixed
+
+- The `stitchkit upgrade` CLI now parses structured changelog entries with summary paragraphs, `#### <Area>` headings, indented sub-bullets, and 4-space fenced code blocks.
+  - Preserves headline matching for historical wrapped bullets without folding indented details or `**Affects:**` metadata into titles.
+  - Stops `**Who must act:**` extraction cleanly before `#### <Area>` headings and indented bullets.
+
 ## [0.138.0] - 2026-12-05
 
 ### ⚠️ Breaking changes

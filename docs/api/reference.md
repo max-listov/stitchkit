@@ -417,6 +417,7 @@ schedules, transports and file generation remain application-owned.
 | `canonicalJson` | function | bounded plain JSON, UTF-16 key sort, optional object members omitted |
 | `CanonicalJsonOptions` | type | inferred depth/node/UTF-8 bytes limits |
 | `CanonicalJsonError` / `CanonicalJsonRefusal` | class / _type_ | the `TypeError` of a refusal and its `reason`: `cycle`, `negative-zero`, `depth`, `nodes`, `bytes` or `not-json` |
+| `ProcessInstanceSchema` / `ProcessInstance` | schema / _type_ | browser-safe strict Zod schema and type for OS process lifetime identity (`platform`, `bootId`, `namespace`, `startId`), identical to the re-export in `stitchkit/process` |
 
 
 ## `stitchkit/server`

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { git } from './local-git';
+import { previousCoreSurface } from './release-affects-names';
 import { askReleaseCi, CiRunListSchema, selectSuccessfulCiRun } from './release-ci';
 import { output, run } from './release-command';
 import {
@@ -8,9 +9,11 @@ import {
   readFromReleaseTags,
   trainRequirements,
 } from './release-companions';
+import { buildGithubReleaseBody, githubReleaseTitle } from './release-github-body';
 import { assertTreeLockfileMatchesManifests } from './release-lockfile';
 import { parseTrainArguments, prepareTrain } from './release-prepare';
 import { ciAlreadyAnsweredFor, classifyPrePush, prePushMetadataGate } from './release-prepush';
+import { existsInCommit } from './release-public-changelog';
 import {
   assertTrainHonoursStarterFollowUp,
   pendingStarterFollowUp,
@@ -39,6 +42,7 @@ import {
   MATURITY_TABLE_PATH,
   readFromCommit,
   releaseCandidateIdentity,
+  stitchkitChangelogExtraRules,
   validateReleaseCommit,
   validateReleaseTag,
 } from './release-validate';
@@ -202,7 +206,10 @@ async function prePush(root: string): Promise<void> {
   const pushedTags = new Set(plan.releaseTags.map((entry) => entry.tag));
   const { profile, releaseCommits } = await prePushMetadataGate(plan, {
     validateTag: async (tag, sha) => {
-      await validateReleaseTag(root, tag);
+      await validateReleaseTag(root, tag, {
+        read: readFromCommit(root, sha),
+        exists: existsInCommit(root, sha),
+      });
       await assertReleaseSubjectForTag({
         root,
         tag,
@@ -262,8 +269,19 @@ async function prePush(root: string): Promise<void> {
   }
 }
 
+function cliOption(args: readonly string[], name: string): string | undefined {
+  const index = args.indexOf(`--${name}`);
+  if (index < 0) return undefined;
+  const value = args[index + 1];
+  if (value === undefined || value.startsWith('--')) {
+    throw new Error(`--${name} requires a value`);
+  }
+  return value;
+}
+
 async function main(): Promise<void> {
-  const [command, argument] = Bun.argv.slice(2);
+  const args = Bun.argv.slice(2);
+  const [command, argument] = args;
   const root = join(import.meta.dir, '..');
   if (command === 'preflight' || command === 'release-metadata') {
     if (!argument) throw new Error(`Usage: release-plan.ts ${command} <tag>`);
@@ -271,6 +289,38 @@ async function main(): Promise<void> {
       checkStarterLockfile: command === 'preflight',
     });
     process.stdout.write(JSON.stringify(plan));
+    return;
+  }
+  if (command === 'github-release-title') {
+    if (!argument) throw new Error('Usage: release-plan.ts github-release-title <tag>');
+    process.stdout.write(`${githubReleaseTitle(releasePlanForTag(argument))}\n`);
+    return;
+  }
+  if (command === 'github-release-body') {
+    if (!argument) {
+      throw new Error(
+        'Usage: release-plan.ts github-release-body <tag> [--root dir] [--repository owner/repo] [--github-origin url]',
+      );
+    }
+    const bodyRoot = cliOption(args.slice(2), 'root') ?? root;
+    const plan = releasePlanForTag(argument);
+    const read = readFromWorkingTree(bodyRoot);
+    const changelog = await read(plan.changelog);
+    const repository = cliOption(args.slice(2), 'repository');
+    const githubOrigin = cliOption(args.slice(2), 'github-origin');
+    const body = await buildGithubReleaseBody({
+      root: bodyRoot,
+      tag: argument,
+      ...(repository !== undefined ? { repository } : {}),
+      ...(githubOrigin !== undefined ? { githubOrigin } : {}),
+      extraRules: stitchkitChangelogExtraRules({
+        plan,
+        changelog,
+        read,
+        previousSurface: () => previousCoreSurface(bodyRoot, plan.version),
+      }),
+    });
+    process.stdout.write(body);
     return;
   }
   if (command === 'check') return checkWorkingTree(root);
@@ -347,7 +397,7 @@ async function main(): Promise<void> {
     return;
   }
   throw new Error(
-    'Usage: release-plan.ts <check|prepare TARGET@X.Y.Z…|preflight TAG|release-metadata TAG|candidate SHA|pre-push|assert-origin|release train|assert-subject SHA TAG|assert-head TAG_SHA HEAD_SHA|select-ci-run SHA|publish-action ARTIFACT_SHA [PUBLISHED_SHA]|starter-head|train-requirements TAG>',
+    'Usage: release-plan.ts <check|prepare TARGET@X.Y.Z…|preflight TAG|release-metadata TAG|github-release-title TAG|github-release-body TAG|candidate SHA|pre-push|assert-origin|release train|assert-subject SHA TAG|assert-head TAG_SHA HEAD_SHA|select-ci-run SHA|publish-action ARTIFACT_SHA [PUBLISHED_SHA]|starter-head|train-requirements TAG>',
   );
 }
 

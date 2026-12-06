@@ -19,9 +19,9 @@ const root = resolve(import.meta.dir, '..');
 /** A tree the check reads instead of the repository — one file at a time. */
 // Every tree carries the workspace manifests and a lockfile that agrees with
 // them, unless a test says otherwise: the lockfile gate has its own tests.
-const TRAIN_9_9_0 = JSON.stringify({
+const TRAIN_0_999_0 = JSON.stringify({
   schemaVersion: 1,
-  releases: [{ target: 'core', version: '9.9.0' }],
+  releases: [{ target: 'core', version: '0.999.0' }],
 });
 const WORKSPACES = ['packages/core', 'packages/tui', 'packages/create-stitchkit'];
 const lockFor = (versions: Record<string, string>) =>
@@ -39,7 +39,7 @@ const treeOf = (given: Record<string, string>) => (relativePath: string) => {
     versions[dir] = JSON.parse(files[`${dir}/package.json`] ?? '{}').version;
   }
   files['bun.lock'] ??= lockFor(versions);
-  files['release-train.json'] ??= TRAIN_9_9_0;
+  files['release-train.json'] ??= TRAIN_0_999_0;
   // The exports the items below name, so their `**Affects:**` names exist in the tree.
   files[PUBLIC_SURFACE_PATH] ??= JSON.stringify({
     stitchkit: ['ApiError', 'createLiveState'],
@@ -54,10 +54,12 @@ const treeOf = (given: Record<string, string>) => (relativePath: string) => {
   return Promise.resolve(contents);
 };
 
+const SUMMARY = 'Ship validated release metadata changes for synthetic testing.';
+
 const coreTree = (changelogSection: string, migration: string) =>
   treeOf({
-    'packages/core/package.json': JSON.stringify({ version: '9.9.0' }),
-    'CHANGELOG.md': ['## [9.9.0] — x', '', changelogSection, ''].join('\n'),
+    'packages/core/package.json': JSON.stringify({ version: '0.999.0' }),
+    'CHANGELOG.md': ['## [0.999.0] — x', '', SUMMARY, '', changelogSection, ''].join('\n'),
     'docs/guide/upgrading.md': migration,
   });
 
@@ -67,7 +69,7 @@ const BREAKING_NO_AUDIENCE = [
   '',
   '- **Something moved**, and this section never says who has to act on it.',
 ].join('\n');
-const RELEASED_MIGRATION = ['## Released migration: 9.9.0', '', 'Do the thing.'].join('\n');
+const RELEASED_MIGRATION = ['## Released migration: 0.999.0', '', 'Do the thing.'].join('\n');
 
 describe('a release commit is checked before it costs a gate', () => {
   test('one table names the tag, directory and changelog of every target', () => {
@@ -124,7 +126,7 @@ describe('a release commit is checked before it costs a gate', () => {
     await expect(
       validateReleaseCommit(
         root,
-        { sha: SHA, subject: 'release(train): a thing in 9.9.0' },
+        { sha: SHA, subject: 'release(train): a thing in 0.999.0' },
         { read: coreTree(BREAKING_NO_AUDIENCE, RELEASED_MIGRATION) },
       ),
     ).rejects.toThrow(/Who must act/);
@@ -134,25 +136,25 @@ describe('a release commit is checked before it costs a gate', () => {
     await expect(
       validateReleaseCommit(
         root,
-        { sha: SHA, subject: 'release(train): a thing in 9.9.1' },
+        { sha: SHA, subject: 'release(train): a thing in 0.999.1' },
         {
           read: treeOf({
-            'packages/core/package.json': JSON.stringify({ version: '9.9.0' }),
+            'packages/core/package.json': JSON.stringify({ version: '0.999.0' }),
             'release-train.json': JSON.stringify({
               schemaVersion: 1,
-              releases: [{ target: 'core', version: '9.9.1' }],
+              releases: [{ target: 'core', version: '0.999.1' }],
             }),
           }),
         },
       ),
-    ).rejects.toThrow(/does not match stitchkit package version 9\.9\.0/);
+    ).rejects.toThrow(/does not match stitchkit package version 0\.999\.0/);
   });
 
   test('refuses a subject that is not a release commit, and every retired scope', async () => {
     for (const subject of [
       'fix(server): a thing',
-      'release(core): a thing in 9.9.0',
-      'release(tui): a thing in 9.9.0',
+      'release(core): a thing in 0.999.0',
+      'release(tui): a thing in 0.999.0',
     ]) {
       await expect(
         validateReleaseCommit(
@@ -166,7 +168,7 @@ describe('a release commit is checked before it costs a gate', () => {
 
   test('a commit that carries more than release metadata, or nothing, is refused', async () => {
     const options = { read: coreTree(ADDITIVE, RELEASED_MIGRATION) };
-    const commit = { sha: SHA, subject: 'release(train): a thing in 9.9.0' };
+    const commit = { sha: SHA, subject: 'release(train): a thing in 0.999.0' };
     await expect(
       validateReleaseCommit(root, commit, {
         ...options,
@@ -181,7 +183,7 @@ describe('a release commit is checked before it costs a gate', () => {
         ...options,
         changedFiles: async () => ['CHANGELOG.md', 'release-train.json', 'bun.lock'],
       }),
-    ).resolves.toMatchObject({ version: '9.9.0' });
+    ).resolves.toMatchObject({ version: '0.999.0' });
   });
 
   test('a repaired release checks files on its metadata commit', async () => {
@@ -193,7 +195,7 @@ describe('a release commit is checked before it costs a gate', () => {
         {
           sha: SHA,
           metadataSha,
-          subject: 'release(train): a repaired thing in 9.9.0',
+          subject: 'release(train): a repaired thing in 0.999.0',
         },
         {
           read: coreTree(ADDITIVE, RELEASED_MIGRATION),
@@ -203,17 +205,17 @@ describe('a release commit is checked before it costs a gate', () => {
           },
         },
       ),
-    ).resolves.toMatchObject({ version: '9.9.0' });
+    ).resolves.toMatchObject({ version: '0.999.0' });
     expect(inspected).toBe(metadataSha);
   });
 
   test('accepts a well-formed additive release commit', async () => {
     const validated = await validateReleaseCommit(
       root,
-      { sha: SHA, subject: 'release(train): a thing in 9.9.0' },
+      { sha: SHA, subject: 'release(train): a thing in 0.999.0' },
       { read: coreTree(ADDITIVE, RELEASED_MIGRATION) },
     );
-    expect(validated.version).toBe('9.9.0');
+    expect(validated.version).toBe('0.999.0');
     expect(validated.packageName).toBe('stitchkit');
   });
 });
@@ -226,9 +228,11 @@ describe('a release commit: its breaking metadata', () => {
       '| `stitchkit/tools` | server | stable | tools |',
       '| `stitchkit/live` | browser **and** server | evolving | watched reads |',
     ].join('\n');
-    const MIGRATION = ['## Released migration: 9.9.0', '', 'Do the thing.'].join('\n');
+    const MIGRATION = ['## Released migration: 0.999.0', '', 'Do the thing.'].join('\n');
     const breaking = (entry: string) =>
-      [BREAKING, '', entry, '', '**Who must act:** anyone calling it.'].join('\n');
+      [SUMMARY, '', BREAKING, '', entry, '', '**Who must act:** anyone calling it.'].join(
+        '\n',
+      );
     const STABLE_ENTRY = [
       '- `stitchkit/tools` — **a tool moved**, because a reason. → ADR 0198',
       '  **Affects:** `stitchkit/tools` mountAgent(lifecycle)',
@@ -236,47 +240,47 @@ describe('a release commit: its breaking metadata', () => {
     const tree = (changelog: string) =>
       treeOf({
         'packages/core/package.json': JSON.stringify({
-          version: '9.9.0',
+          version: '0.999.0',
           exports: { './tools': {} },
         }),
         'CHANGELOG.md': changelog,
         'docs/guide/upgrading.md': MIGRATION,
         'docs/guide/getting-started.md': GUIDE,
       });
-    const commit = { sha: SHA, subject: 'release(train): a thing in 9.9.0' };
+    const commit = { sha: SHA, subject: 'release(train): a thing in 0.999.0' };
 
     test('one stable-breaking minor in the week passes', async () => {
       const changelog = [
-        '## [9.9.0] — 2026-10-20',
+        '## [0.999.0] — 2026-10-20',
         '',
         breaking(STABLE_ENTRY),
         '',
-        '## [9.8.0] — 2026-10-12',
+        '## [0.998.0] — 2026-10-12',
         '',
         breaking(STABLE_ENTRY),
       ].join('\n');
       const validated = await validateReleaseCommit(root, commit, { read: tree(changelog) });
-      expect(validated.version).toBe('9.9.0');
+      expect(validated.version).toBe('0.999.0');
     });
 
     test('a second stable-breaking minor within seven days passes metadata validation', async () => {
       const changelog = [
-        '## [9.9.0] — 2026-10-18',
+        '## [0.999.0] — 2026-10-18',
         '',
         breaking(STABLE_ENTRY),
         '',
-        '## [9.8.0] — 2026-10-12',
+        '## [0.998.0] — 2026-10-12',
         '',
         breaking(STABLE_ENTRY),
       ].join('\n');
       await expect(
         validateReleaseCommit(root, commit, { read: tree(changelog) }),
-      ).resolves.toMatchObject({ target: 'core', version: '9.9.0' });
+      ).resolves.toMatchObject({ target: 'core', version: '0.999.0' });
     });
 
     test('an entry that does not lead with its entrypoint is refused', async () => {
       const changelog = [
-        '## [9.9.0] — 2026-10-18',
+        '## [0.999.0] — 2026-10-18',
         '',
         breaking('- **Something moved**'),
       ].join('\n');
@@ -290,11 +294,13 @@ describe('a release commit: its breaking metadata', () => {
     const tree = (item: string) =>
       treeOf({
         'packages/core/package.json': JSON.stringify({
-          version: '9.9.0',
+          version: '0.999.0',
           exports: { '.': {}, './live': {} },
         }),
         'CHANGELOG.md': [
-          '## [9.9.0] — 2026-10-20',
+          '## [0.999.0] — 2026-10-20',
+          '',
+          SUMMARY,
           '',
           BREAKING,
           '',
@@ -302,16 +308,16 @@ describe('a release commit: its breaking metadata', () => {
           '',
           item,
         ].join('\n'),
-        'docs/guide/upgrading.md': ['## Released migration: 9.9.0', '', 'Do it.'].join('\n'),
+        'docs/guide/upgrading.md': ['## Released migration: 0.999.0', '', 'Do it.'].join('\n'),
         'docs/guide/getting-started.md':
           '| `stitchkit/live` | browser **and** server | evolving | watched reads |',
       });
-    const commit = { sha: SHA, subject: 'release(train): a thing in 9.9.0' };
+    const commit = { sha: SHA, subject: 'release(train): a thing in 0.999.0' };
     const entry = '- `stitchkit/live` — **a read moved**, because a reason.';
 
     test('an item without an Affects line is refused, naming the item', async () => {
       await expect(validateReleaseCommit(root, commit, { read: tree(entry) })).rejects.toThrow(
-        /9\.9\.0: breaking item "- `stitchkit\/live` — \*\*a read moved\*\*, because a reason\." has no "\*\*Affects:\*\*" line/,
+        /0\.999\.0: breaking item "- `stitchkit\/live` — \*\*a read moved\*\*, because a reason\." has no "\*\*Affects:\*\*" line/,
       );
     });
 
@@ -375,7 +381,7 @@ describe('a release commit: its breaking metadata', () => {
           validateReleaseCommit(root, commit, {
             read: tree(`${entry}\n  **Affects:** ${line}`),
           }),
-        ).resolves.toMatchObject({ version: '9.9.0' });
+        ).resolves.toMatchObject({ version: '0.999.0' });
       }
     });
   });
@@ -383,12 +389,12 @@ describe('a release commit: its breaking metadata', () => {
 
 describe("a release commit: the starter's migrations, producers and the last real release", () => {
   test('end-to-end validateReleaseCommit enforces public-surface-producers.json when a type lacks its producer', async () => {
-    const commit = { sha: SHA, subject: 'release(train): a thing in 9.9.0' };
+    const commit = { sha: SHA, subject: 'release(train): a thing in 0.999.0' };
     const entry = '- `stitchkit/live` — **a read moved**, because a reason.';
     const producerTree = (affects: string) =>
       treeOf({
         'packages/core/package.json': JSON.stringify({
-          version: '9.9.0',
+          version: '0.999.0',
           exports: { '.': {}, './live': {} },
         }),
         'packages/core/tests/fixtures/public-surface-producers.json': JSON.stringify({
@@ -397,7 +403,9 @@ describe("a release commit: the starter's migrations, producers and the last rea
           },
         }),
         'CHANGELOG.md': [
-          '## [9.9.0] — 2026-10-20',
+          '## [0.999.0] — 2026-10-20',
+          '',
+          SUMMARY,
           '',
           BREAKING,
           '',
@@ -405,7 +413,7 @@ describe("a release commit: the starter's migrations, producers and the last rea
           '',
           `${entry}\n  **Affects:** ${affects}`,
         ].join('\n'),
-        'docs/guide/upgrading.md': ['## Released migration: 9.9.0', '', 'Do it.'].join('\n'),
+        'docs/guide/upgrading.md': ['## Released migration: 0.999.0', '', 'Do it.'].join('\n'),
         'docs/guide/getting-started.md':
           '| `stitchkit/live` | browser **and** server | evolving | watched reads |',
       });
@@ -420,7 +428,7 @@ describe("a release commit: the starter's migrations, producers and the last rea
       validateReleaseCommit(root, commit, {
         read: producerTree('`stitchkit/live` LiveStateSnapshot, createLiveState'),
       }),
-    ).resolves.toMatchObject({ version: '9.9.0' });
+    ).resolves.toMatchObject({ version: '0.999.0' });
   });
   test('a starter release refuses unmarked migrations and unknown core versions in UPGRADING.md', async () => {
     const starterCommit = { sha: SHA, subject: 'release(train): update starter in 0.6.24' };

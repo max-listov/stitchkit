@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { PUBLIC_SURFACE_PATH, PUBLIC_SURFACE_PRODUCERS_PATH } from './release-affects-names';
-import { comparePreOneVersions } from './release-notes';
 import {
   assertFixedAffects,
   FIXED_AFFECTS_SINCE,
-  validateReleaseTag,
-} from './release-validate';
+  PUBLIC_SURFACE_PATH,
+  PUBLIC_SURFACE_PRODUCERS_PATH,
+} from './release-affects-names';
+import { comparePreOneVersions } from './release-notes';
+import { validateReleaseTag } from './release-validate';
 
 const ENTRYPOINTS = new Set(['stitchkit', 'stitchkit/process', 'stitchkit/server']);
 const notes = (items: string) => `### Fixed\n\n${items}\n`;
@@ -85,7 +86,7 @@ describe('the release gate applies the rule to a core release', () => {
         version: '9.9.0',
         exports: { '.': {}, './process': {} },
       }),
-      'CHANGELOG.md': `## [9.9.0] - x\n\n${changelogBody}\n`,
+      'CHANGELOG.md': `## [9.9.0] - x\n\nFix process group shutdown handling safely.\n\n${changelogBody}\n`,
       'docs/guide/upgrading.md': '# Upgrading\n',
       [PUBLIC_SURFACE_PATH]: JSON.stringify({ 'stitchkit/process': ['runNativeCommand'] }),
       [PUBLIC_SURFACE_PRODUCERS_PATH]: JSON.stringify({}),

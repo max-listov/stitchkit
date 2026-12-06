@@ -1,7 +1,5 @@
-import {
-  type ProcessInstance,
-  readProcessInstanceSync,
-} from '../../internal/process-instance';
+import { readProcessInstanceSync } from '../../internal/process-instance';
+import type { ProcessInstance } from '../../internal/process-instance-schema';
 import { startNativeCommand } from '../../process/command-owner';
 import type { NativeCommandOptions, NativeCommandResult } from '../../process/contract';
 import { SYSTEMCTL_PATH, systemdScopeArgs } from '../systemd-inspect';

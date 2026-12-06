@@ -40,9 +40,60 @@ export interface UpgradeBreakingItemText {
 }
 
 const AFFECTS_LINE = /^\s*\*\*Affects:\*\*\s*(.*)$/;
-const FENCE = /^\s*(`{3,}|~{3,})/;
+const OPEN_INDENTED_FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
+const CLOSE_INDENTED_FENCE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
 const ENTRYPOINT = /^`(stitchkit(?:\/[a-z0-9][a-z0-9-]*)*)`/;
 const SYMBOL = /^([A-Za-z_$][\w$]*)(?:\(([^()]+)\))?$/;
+
+/** State of an open CommonMark fenced code block, including list-indented fences (4+ spaces/tabs). */
+export interface IndentedFenceState {
+  readonly char: string;
+  readonly length: number;
+  readonly indent: number;
+}
+
+function leadingIndentWidth(line: string): number {
+  let width = 0;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === ' ') width += 1;
+    else if (ch === '\t') width += 4;
+    else break;
+  }
+  return width;
+}
+
+/**
+ * Advance fenced-code state by one line, permitting arbitrary leading indentation so fences nested
+ * under bullet details (4+ spaces or tabs) are tracked with CommonMark char/length/indent matching.
+ */
+export function stepIndentedFence(
+  line: string,
+  fence: IndentedFenceState | null,
+): { readonly fence: IndentedFenceState | null; readonly isDelimiter: boolean } {
+  const clean = line.endsWith('\r') ? line.slice(0, -1) : line;
+  if (fence === null) {
+    const open = OPEN_INDENTED_FENCE.exec(clean);
+    const run = open?.[1];
+    if (!run) return { fence: null, isDelimiter: false };
+    const char = run[0] ?? '';
+    const info = open[2] ?? '';
+    if (char === '`' && info.includes('`')) return { fence: null, isDelimiter: false };
+    return {
+      fence: { char, length: run.length, indent: leadingIndentWidth(clean) },
+      isDelimiter: true,
+    };
+  }
+  if (leadingIndentWidth(clean) > fence.indent + 3) {
+    return { fence, isDelimiter: false };
+  }
+  const close = CLOSE_INDENTED_FENCE.exec(clean);
+  const run = close?.[1];
+  if (run && run[0] === fence.char && run.length >= fence.length) {
+    return { fence: null, isDelimiter: true };
+  }
+  return { fence, isDelimiter: false };
+}
 
 /** The line could not be read; `reason` says which part is malformed. */
 export class UpgradeAffectsError extends Error {
@@ -52,23 +103,20 @@ export class UpgradeAffectsError extends Error {
 /**
  * The top-level items of a breaking section. An item opens with a `- `, `* ` or
  * `+ ` bullet at column zero outside a fence; indented and blank lines continue
- * it, and the next unindented line closes it.
+ * it, and the next unindented line (such as `#### <Area>` or another bullet) closes it.
  */
 export function breakingItems(section: string): UpgradeBreakingItemText[] {
   const items: UpgradeBreakingItemText[] = [];
-  let fenced = false;
+  let fence: IndentedFenceState | null = null;
   let current: string[] | undefined;
   const flush = () => {
     if (current) items.push({ markdown: current.join('\n').trimEnd() });
     current = undefined;
   };
   for (const line of section.split('\n')) {
-    if (FENCE.test(line)) {
-      fenced = !fenced;
-      current?.push(line);
-      continue;
-    }
-    if (fenced) {
+    const stepped = stepIndentedFence(line, fence);
+    fence = stepped.fence;
+    if (stepped.isDelimiter || fence !== null) {
       current?.push(line);
       continue;
     }
@@ -87,7 +135,8 @@ export function breakingItems(section: string): UpgradeBreakingItemText[] {
 
 /**
  * The items of every `### <heading>` section of a release body (`Fixed`, `Security`); a release
- * may hold more than one. A section ends at the next `### ` heading outside a fence.
+ * may hold more than one, and `#### <Area>` subheadings stay inside the section. A section ends at
+ * the next `### ` heading outside a fence.
  */
 export function releaseSectionItems(
   releaseBody: string,
@@ -95,14 +144,15 @@ export function releaseSectionItems(
 ): UpgradeBreakingItemText[] {
   const items: UpgradeBreakingItemText[] = [];
   let section: string[] | undefined;
-  let fenced = false;
+  let fence: IndentedFenceState | null = null;
   const flush = () => {
     if (section) items.push(...breakingItems(section.join('\n')));
     section = undefined;
   };
   for (const line of releaseBody.split('\n')) {
-    if (FENCE.test(line)) fenced = !fenced;
-    if (!fenced && /^### /.test(line)) {
+    const stepped = stepIndentedFence(line, fence);
+    fence = stepped.fence;
+    if (!stepped.isDelimiter && fence === null && /^### /.test(line)) {
       flush();
       if (new RegExp(`^### ${heading}\\b`).test(line)) section = [];
       continue;
@@ -118,14 +168,12 @@ export function releaseSectionItems(
  * An item carries at most one such line; a second is refused, never dropped.
  */
 export function affectsLineOf(itemMarkdown: string): string | undefined {
-  let fenced = false;
+  let fence: IndentedFenceState | null = null;
   const lines: string[] = [];
   for (const line of itemMarkdown.split('\n')) {
-    if (FENCE.test(line)) {
-      fenced = !fenced;
-      continue;
-    }
-    if (fenced) continue;
+    const stepped = stepIndentedFence(line, fence);
+    fence = stepped.fence;
+    if (stepped.isDelimiter || fence !== null) continue;
     const match = AFFECTS_LINE.exec(line);
     if (match) lines.push((match[1] ?? '').trim());
   }

@@ -4,7 +4,7 @@ description: How a breaking change is marked and migrated, which number moves, a
 type: architecture
 status: active
 created: 2026-09-23
-updated: 2026-11-25 05:58 +08:00
+updated: 2026-12-06 07:51 +04:00
 ---
 
 # Release process — breaking changes, versions and the release train
@@ -116,7 +116,7 @@ construction, and spending a minor on it would strand consumers on the fixes shi
 (0.48.1 added `stitchkit/testing`; 0.49.1 added `forceTimeoutMs`). So the question at release time
 is not "is there a `### Added` section" but "is there a `### ⚠️ Breaking changes` section" — that
 one alone moves the minor. The gate enforces it: a patch whose notes carry any breaking marker —
-a heading that opens with `⚠️`, an item that opens with `Breaking`, or a `**Who must act:**` line —
+a heading that opens with `⚠️`, a non-empty `### Removed` section, an item that opens with `Breaking`, or a `**Who must act:**` line —
 is refused by `release:check`, whatever the section is called.
 
 ## Two packages, one train
@@ -265,11 +265,47 @@ another commit or a package/version absent from the train. Publication remains i
 package, but validation is paid once per tree rather than once per tag. →
 [ADR 0136](../decisions/0136-one-exact-tree-drives-a-package-aware-release-train.md).
 
+## Public changelog and GitHub Releases
+
+From `stitchkit@0.138.1`, `create-stitchkit@0.9.7`, and `stitchkit-tui@0.5.13`
+(`PUBLIC_CHANGELOG_STANDARD_SINCE` in `scripts/release-public-changelog.ts`), release changelog
+sections are validated by the shared `stitchdevkit/release` engine (`validatePublicChangelogSection`
+and `resolveChangelogRelativePath`, with `buildLibraryReleaseNotes` from `stitchdevkit/release/library`), with StitchKit-specific
+`extraRules` in `scripts/release-validate.ts` (`stitchkitChangelogExtraRules`):
+
+- **One-paragraph plain-text `summary`:** immediately after `## [X.Y.Z] - YYYY-MM-DD`, write one
+  plain-text paragraph (`10–160` characters, no headings, bullets, backticks, or Markdown links)
+  summarising the consumer-visible impact.
+- **Keep a Changelog 2.0.0 sections and `#### <Area>` grouping:** order sections as
+  `### ⚠️ Breaking changes` (first, when present), `### Security` (second), `### Added`,
+  `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`. Large sections may group items under
+  optional `#### <Area>` subsections.
+- **Scannable bullets and clickable relative links:** keep each bullet's opening headline concise
+  (`≤ 300` characters) and place details, fenced snippets, and `**Affects:**` on indented follow-up
+  lines or sub-bullets. Relative Markdown links to docs and ADRs are checked against the working tree
+  or exact commit tree (`git cat-file -e`), preventing dead links before tagging.
+- **StitchKit `extraRules`:** breaking entrypoint prefixes, stable-entrypoint ADR citations,
+  `**Affects:**` syntax and export-name lookup, and promoted migration headings in
+  `docs/guide/upgrading.md` / `packages/create-stitchkit/UPGRADING.md` run on top of the shared
+  validator. Historical releases below `PUBLIC_CHANGELOG_STANDARD_SINCE` keep the legacy validation
+  path so archived changelogs stay untouched.
+- **GitHub Release titles and bodies:** `.github/workflows/release.yml` renders the release title via
+  `bun scripts/release-plan.ts github-release-title <tag>` (`<package> v<version>`, so child tags
+  `create-stitchkit-v0.9.7` and `stitchkit-tui-v0.5.13` publish as `create-stitchkit v0.9.7` and
+  `stitchkit-tui v0.5.13` without duplicating the package prefix) and the release body via
+  `bun scripts/release-plan.ts github-release-body <tag>` (`scripts/release-github-body.ts`).
+  Relative links are rewritten from `dirname(changelogPath)` to
+  `https://github.com/<owner>/<repo>/blob/<tag>/...` (so `packages/create-stitchkit/CHANGELOG.md`
+  links to `./UPGRADING.md` resolve to `packages/create-stitchkit/UPGRADING.md`), a
+  `**Full Changelog:**` footer is appended from the previous package tag, and entries exceeding
+  `GITHUB_RELEASE_MAX_BODY_BYTES` fall back to linking directly to the tagged changelog file.
+
 ## Bounded registry visibility
 
-The GitHub release uses the complete changelog entry when it fits the release-body limit.
-For a longer entry it links to the package's changelog at the exact published commit.
-This keeps the full notes available without failing after npm has accepted the package.
+The GitHub release uses the complete tag-rewritten changelog entry (with its `**Full Changelog:**`
+footer) when it fits `GITHUB_RELEASE_MAX_BODY_BYTES`. For a longer entry it links to the package's
+changelog at the exact release tag (`blob/<tag>/...`). This keeps the full notes available without
+failing after npm has accepted the package.
 
 The publication job has a 45-minute ceiling. Its idempotent tarball publication step has
 10 minutes, followed by a separate registry visibility step with a 30-minute monotonic

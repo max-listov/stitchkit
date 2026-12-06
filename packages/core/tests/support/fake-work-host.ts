@@ -1,7 +1,5 @@
-import type {
-  ProcessInstance,
-  ProcessInstanceObservation,
-} from '../../src/internal/process-instance';
+import type { ProcessInstanceObservation } from '../../src/internal/process-instance';
+import type { ProcessInstance } from '../../src/internal/process-instance-schema';
 import type { WorkHost, WorkProcessLineage } from '../../src/service-host/work/host';
 
 /** One process of a fake process table. */

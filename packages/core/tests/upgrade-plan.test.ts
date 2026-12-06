@@ -121,4 +121,121 @@ describe('the breaking heading', () => {
       expect(plan[0]?.whoMustAct).toBe('everyone.');
     }
   });
+
+  test('supports leading summary, #### Area subheadings, indented sub-bullets, and 4-space indented fences', () => {
+    const structured = [
+      '# Changelog',
+      '',
+      '## [0.139.0] - 2026-12-06',
+      '',
+      'Adopt summary paragraphs and area-grouped changelog bullets.',
+      '',
+      '### ⚠️ Breaking changes',
+      '',
+      '**Who must act:** projects calling `mountAgent` or `createServer`.',
+      '#### Tools',
+      '',
+      '- `stitchkit/tools` — remove legacy lifecycle flag:',
+      '  - **Previously:** `mountAgent` accepted `lifecycle`.',
+      '  - **Now:** configure tool access directly:',
+      '    ```md',
+      '    ## [9.9.9] - 2099-01-01',
+      '    ### Added',
+      '    **Affects:** `stitchkit/fake` FakeSymbol',
+      '    ```',
+      '  **Affects:** `stitchkit/tools` mountAgent(lifecycle)',
+      '',
+      '#### Server',
+      '',
+      '- `stitchkit/server` — require explicit trust fence host list:',
+      '  - Empty host lists now fail startup.',
+      '  **Affects:** `stitchkit/server` createServer',
+      '',
+      '### Fixed',
+      '',
+      '#### Process',
+      '',
+      '- `stitchkit/process` — stop child process groups deterministically:',
+      '  - Reap descendants on owner loss without leaking orphan PIDs.',
+      '  **Affects:** `stitchkit/process` runNativeCommand',
+      '',
+      '## [0.138.0] - 2026-12-05',
+      '',
+      '### Added',
+      '',
+      '- Prior release.',
+      '',
+    ].join('\n');
+
+    const plan = planUpgrade(structured, '0.138.0', '0.139.0');
+    expect(plan).toHaveLength(1);
+    expect(plan[0]?.whoMustAct).toBe('projects calling `mountAgent` or `createServer`.');
+    expect(
+      plan[0]?.items.map((item) => ({ title: item.title, entrypoints: item.entrypoints })),
+    ).toEqual([
+      {
+        title: '`stitchkit/tools` — remove legacy lifecycle flag',
+        entrypoints: ['stitchkit/tools'],
+      },
+      {
+        title: '`stitchkit/server` — require explicit trust fence host list',
+        entrypoints: ['stitchkit/server'],
+      },
+    ]);
+    expect(plan[0]?.items[0]?.affects).toEqual([
+      {
+        entrypoint: 'stitchkit/tools',
+        kind: 'symbols',
+        symbols: [{ name: 'mountAgent', qualifier: 'lifecycle' }],
+      },
+    ]);
+    expect(plan[0]?.items[1]?.affects).toEqual([
+      {
+        entrypoint: 'stitchkit/server',
+        kind: 'symbols',
+        symbols: [{ name: 'createServer' }],
+      },
+    ]);
+
+    const fixes = fixedItems('0.139.0', structured.split('## [0.138.0]')[0] ?? '');
+    expect(fixes).toHaveLength(1);
+    expect(fixes[0]?.title).toBe('stop child process groups deterministically');
+    expect(fixes[0]?.affects).toEqual([
+      {
+        entrypoint: 'stitchkit/process',
+        kind: 'symbols',
+        symbols: [{ name: 'runNativeCommand' }],
+      },
+    ]);
+  });
+
+  test('stops Who must act before indented bullets and ignores nested/fenced fake delimiters', () => {
+    const changelog = [
+      '## [0.140.0] - 2026-12-07',
+      '',
+      '### ⚠️ Breaking changes',
+      '',
+      '**Who must act:** callers of `runNativeCommand`.',
+      '  - indented follow-up note outside audience block',
+      '',
+      '- `stitchkit/process` — tighten spawn guard:',
+      '  ```md',
+      '      ```',
+      '  **Who must act:** fake audience inside code fence',
+      '  ```',
+      '  **Affects:** `stitchkit/process` runNativeCommand',
+      '',
+      '## [0.139.0] - 2026-12-06',
+      '',
+      '### Fixed',
+      '',
+      '- Prior release.',
+      '',
+    ].join('\n');
+
+    const plan = planUpgrade(changelog, '0.139.0', '0.140.0');
+    expect(plan).toHaveLength(1);
+    expect(plan[0]?.whoMustAct).toBe('callers of `runNativeCommand`.');
+    expect(plan[0]?.items[0]?.whoMustAct).toBe('callers of `runNativeCommand`.');
+  });
 });

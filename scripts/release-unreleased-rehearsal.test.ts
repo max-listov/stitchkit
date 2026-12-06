@@ -1,7 +1,12 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import {
+  type ReleaseContentDeclaration,
+  ReleaseContentDeclarationSchema,
+} from 'stitchdevkit/release';
 import { z } from 'zod';
 import {
   PUBLIC_SURFACE_PATH,
@@ -11,6 +16,7 @@ import {
 import { CADENCE_GUIDE } from './release-derived';
 import { breakingMarkers, extractReleaseNotes } from './release-notes';
 import { prepareTrain } from './release-prepare';
+import { existsInWorkingTree } from './release-public-changelog';
 import {
   RELEASE_TARGETS,
   ReleaseTargetSchema,
@@ -124,8 +130,16 @@ describe('queued release notes pass the release checks before the train', () => 
       if (release === undefined) return;
       const plan = releasePlanForTag(releaseTagForTarget(target, release.version));
       const read = readFromWorkingTree(scratch);
-      const notes = await assertReleaseNotesMetadata(plan, read, () =>
-        previousCoreSurface(root, plan.version),
+      const inScratch = existsInWorkingTree(scratch);
+      const inRoot = existsInWorkingTree(root);
+      const notes = await assertReleaseNotesMetadata(
+        plan,
+        read,
+        () => previousCoreSurface(root, plan.version),
+        {
+          root: scratch,
+          exists: async (relPath) => (await inScratch(relPath)) || (await inRoot(relPath)),
+        },
       );
       expect(notes).toBe(extractReleaseNotes(await read(plan.changelog), plan.version));
     });
@@ -186,5 +200,38 @@ describe('queued release notes pass the release checks before the train', () => 
           '# Upgrading\n\n## Unreleased migration\n\n### Bun floor\n\n**Who must act:** hosts on Bun 1.3.\n',
       }),
     ).rejects.toThrow(/Released migration: 0\.5\.0/);
+  });
+});
+
+describe('root package.json releaseUnits parity with RELEASE_TARGETS', () => {
+  test('declares valid releaseUnits matching every published package target and existing paths', async () => {
+    const manifest = z
+      .object({ releaseUnits: z.unknown() })
+      .parse(JSON.parse(await readFile(join(root, 'package.json'), 'utf8')));
+    const parsed = ReleaseContentDeclarationSchema.parse({ units: manifest.releaseUnits });
+    const expected: ReleaseContentDeclaration['units'] = ReleaseTargetSchema.options.map(
+      (target) => {
+        const info = RELEASE_TARGETS[target];
+        return {
+          id: info.packageName,
+          kind: 'package',
+          manifest: `${info.directory}/package.json`,
+          changelog: info.changelog,
+          tagPrefix: info.tagPrefix,
+          shippingPaths: [info.directory, ...info.externalInputs],
+          targets: ['npm'],
+          members: [],
+          zeroMajorBreaking: 'minor',
+        };
+      },
+    );
+    expect(parsed.units).toEqual(expected);
+    for (const unit of parsed.units) {
+      expect(existsSync(join(root, unit.manifest))).toBe(true);
+      expect(existsSync(join(root, unit.changelog))).toBe(true);
+      for (const path of unit.shippingPaths) {
+        expect(existsSync(join(root, path))).toBe(true);
+      }
+    }
   });
 });

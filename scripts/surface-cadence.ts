@@ -10,8 +10,14 @@
  * → ADR 0103, ADR 0111.
  */
 
-import { leadingEntrypoints } from '../packages/core/src/internal/upgrade-plan';
-import { type FenceState, linesOutsideFences, stepFence } from './markdown-fences';
+import {
+  type IndentedFenceState,
+  stepIndentedFence,
+} from '../packages/core/src/internal/upgrade-affects';
+import {
+  extractBreakingSection,
+  leadingEntrypoints,
+} from '../packages/core/src/internal/upgrade-plan';
 import { comparePreOneVersions } from './release-notes';
 
 export interface SurfaceCadence {
@@ -29,9 +35,9 @@ export interface SurfaceCadence {
 function releases(changelog: string): { version: string; body: string }[] {
   const found: { version: string; body: string }[] = [];
   let current: { version: string; lines: string[] } | undefined;
-  let fence: FenceState | null = null;
+  let fence: IndentedFenceState | null = null;
   for (const line of changelog.split('\n')) {
-    const stepped = stepFence(line, fence);
+    const stepped = stepIndentedFence(line, fence);
     fence = stepped.fence;
     if (!stepped.isDelimiter && fence === null) {
       const heading = /^## \[(\d+\.\d+\.\d+)\]/.exec(line);
@@ -55,14 +61,6 @@ function releases(changelog: string): { version: string; body: string }[] {
 function minorOf(version: string): string {
   const [major, minor] = version.split('.');
   return `${major}.${minor}`;
-}
-
-function breakingSection(body: string): string {
-  const start = body.indexOf('### ⚠️ Breaking changes');
-  if (start === -1) return '';
-  const rest = body.slice(start + 1);
-  const end = rest.indexOf('\n### ');
-  return end === -1 ? rest : rest.slice(0, end);
 }
 
 /**
@@ -106,7 +104,7 @@ export function surfaceCadence(input: {
   let lastBroken: string | undefined;
   for (const release of considered) {
     if (shippedLater !== undefined && minorOf(release.version) === sinceMinor) continue;
-    const section = breakingSection(release.body);
+    const section = extractBreakingSection(release.body);
     if (!section) continue;
     const entries = breakingEntries(section, input.known);
     const matched = entries.some((entry) =>
@@ -188,8 +186,12 @@ export function breakingEntries(
     });
     current = undefined;
   };
-  for (const line of linesOutsideFences(section)) {
-    if (line.startsWith('- ')) {
+  let fence: IndentedFenceState | null = null;
+  for (const line of section.split('\n')) {
+    const stepped = stepIndentedFence(line, fence);
+    fence = stepped.fence;
+    if (stepped.isDelimiter || fence !== null) continue;
+    if (/^[-*] /.test(line)) {
       flush();
       current = line;
     } else if (current !== undefined && /^\S/.test(line)) {
@@ -205,7 +207,11 @@ export function breakingEntries(
 /** A dated release heading: `## [x.y.z] — YYYY-MM-DD`. */
 function releaseDates(changelog: string): Map<string, string> {
   const dates = new Map<string, string>();
-  for (const line of linesOutsideFences(changelog)) {
+  let fence: IndentedFenceState | null = null;
+  for (const line of changelog.split('\n')) {
+    const stepped = stepIndentedFence(line, fence);
+    fence = stepped.fence;
+    if (stepped.isDelimiter || fence !== null) continue;
     const match = /^## \[(\d+\.\d+\.\d+)\](?:\s+[—–-]\s+(\d{4}-\d{2}-\d{2}))?/.exec(line);
     if (match?.[1] && match[2]) dates.set(match[1], match[2]);
   }
@@ -250,7 +256,7 @@ export function stableBreakingCadence(input: {
   const dates = releaseDates(input.changelog);
   const date = dates.get(input.version);
   const touchesStable = (body: string) =>
-    breakingEntries(breakingSection(body), known).some((entry) =>
+    breakingEntries(extractBreakingSection(body) ?? '', known).some((entry) =>
       entry.entrypoints.some((name) => known.get(name) === 'stable'),
     );
   const stableBreaking = releases(input.changelog).filter(
@@ -301,7 +307,7 @@ export function assertBreakingReleaseMetadata(input: {
   if (comparePreOneVersions(input.version, since) < 0) return cadence;
   const known = maturityTable(input.guide);
   const release = releases(input.changelog).find((entry) => entry.version === input.version);
-  const entries = breakingEntries(breakingSection(release?.body ?? ''), known);
+  const entries = breakingEntries(extractBreakingSection(release?.body ?? '') ?? '', known);
   const unnamed = entries.filter((entry) => entry.entrypoints.length === 0);
   if (unnamed.length > 0) {
     throw new Error(

@@ -1,4 +1,5 @@
-import type { ProcessInstance, ProcessOwnerEvidence } from '../internal/process-instance';
+import type { ProcessOwnerEvidence } from '../internal/process-instance';
+import type { ProcessInstance } from '../internal/process-instance-schema';
 import { classifyOwnerEvidence, isProcessGoneError } from './process-evidence';
 
 const SO_ACCEPTCON_FLAG = 0x10000;

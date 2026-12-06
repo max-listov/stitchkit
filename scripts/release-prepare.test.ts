@@ -211,7 +211,7 @@ describe('prepare derives everything and can run again', () => {
       { target: 'tui', version: '0.1.1' },
     ]);
     expect(await readFile(join(root, 'packages/tui/CHANGELOG.md'), 'utf8')).toContain(
-      '## [0.1.1] - 2026-10-05\n\n### Changed\n\n- `stitchkit-tui` accepts `stitchkit@^0.10.0` as its peer, so a project installing both gets one copy of `stitchkit`.\n\n## [0.1.0]',
+      '## [0.1.1] - 2026-10-05\n\nAlign stitchkit-tui peer compatibility with stitchkit 0.10.0.\n\n### Changed\n\n- `stitchkit-tui` accepts `stitchkit@^0.10.0` as its peer, so a project installing both gets one copy of `stitchkit`.\n\n## [0.1.0]',
     );
     expect(await readFile(join(root, 'docs/guide/upgrading.md'), 'utf8')).toContain(
       '## Released migration: 0.10.0\n\n### a-real-break\n',

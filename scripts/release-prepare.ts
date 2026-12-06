@@ -95,6 +95,13 @@ function companionNote(required: RequiredCompanion): string {
   return `- \`${companion}\` accepts \`${rider}@${required.packed.range}\` as its ${role}, so a project installing both gets one copy of \`${rider}\`.`;
 }
 
+function companionSummary(required: RequiredCompanion): string {
+  const companion = RELEASE_TARGETS[required.companion].packageName;
+  const rider = RELEASE_TARGETS[required.requiredBy.target].packageName;
+  const role = required.packed.field === 'peerDependencies' ? 'peer' : 'dependency';
+  return `Align ${companion} ${role} compatibility with ${rider} ${required.requiredBy.version}.`;
+}
+
 /** Bump a patch: the version a companion takes when it only rides along. */
 function nextPatch(version: string): string {
   const [major, minor, patch] = version.split('.').map(Number);
@@ -102,7 +109,7 @@ function nextPatch(version: string): string {
 }
 
 /** Add `note` as the last item of the `[Unreleased]` `### Changed` section, which it opens if there is none. */
-function noteUnreleased(changelog: string, note: string): string {
+function noteUnreleased(changelog: string, note: string, fallbackSummary?: string): string {
   const heading = /^## \[Unreleased\][^\n]*\n/m.exec(changelog);
   if (!heading) throw new Error('Changelog has no Unreleased heading');
   const start = heading.index + heading[0].length;
@@ -111,7 +118,11 @@ function noteUnreleased(changelog: string, note: string): string {
   const body = changelog.slice(start, end);
   if (body.includes(note)) return changelog;
   const changed = /^### Changed[^\n]*\n/m.exec(body);
-  let noted = `${body.trim()}\n\n### Changed\n\n${note}`;
+  const trimmedBody = body.trim();
+  let noted =
+    trimmedBody === '' && fallbackSummary !== undefined
+      ? `${fallbackSummary}\n\n### Changed\n\n${note}`
+      : `${trimmedBody}\n\n### Changed\n\n${note}`;
   if (changed) {
     const after = changed.index + changed[0].length;
     const following = body.slice(after).search(/^### /m);
@@ -193,7 +204,11 @@ export async function prepareTrain(
     let changelog = await base(info.changelog);
     const companionOf = required.find((entry) => entry.companion === target);
     if (companionOf !== undefined)
-      changelog = noteUnreleased(changelog, companionNote(companionOf));
+      changelog = noteUnreleased(
+        changelog,
+        companionNote(companionOf),
+        companionSummary(companionOf),
+      );
     derived.set(manifestPath, setManifestVersion(manifest, version));
     const rolledDate = existingRolledDate(await live(info.changelog), version) ?? date;
     derived.set(info.changelog, rollChangelog(changelog, version, rolledDate));

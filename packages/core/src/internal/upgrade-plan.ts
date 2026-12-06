@@ -10,8 +10,10 @@
 import {
   affectsLineOf,
   breakingItems,
+  type IndentedFenceState,
   parseAffectsLine,
   releaseSectionItems,
+  stepIndentedFence,
   type UpgradeAffectsTarget,
 } from './upgrade-affects';
 
@@ -75,17 +77,49 @@ export function leadingEntrypoints(
   return names;
 }
 
+/**
+ * The bullet's opening paragraph before any blank line, indented sub-bullet, fenced block, or
+ * metadata line. Preserves wrapped historical bullets while keeping sub-bullet details and
+ * `**Previously:**` labels out of extracted item titles.
+ */
+function headlineParagraph(item: string): string {
+  const lines = item.split('\n');
+  const head: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? '';
+    if (index > 0) {
+      if (line.trim() === '') break;
+      if (/^[ \t]+[-*+] /.test(line)) break;
+      if (/^[ \t]*(?:`{3,}|~{3,})/.test(line)) break;
+      if (/^[ \t]*\*\*(?:Affects|Who must act):\*\*/.test(line)) break;
+    }
+    head.push(line);
+  }
+  return head.join('\n').trimEnd();
+}
+
 function itemTitle(item: string): string {
-  const flat = item.replace(/\s+/g, ' ').trim();
+  const flat = headlineParagraph(item).replace(/\s+/g, ' ').trim();
   const bold = /\*\*(.+?)\*\*/.exec(flat)?.[1];
   if (bold !== undefined && !bold.startsWith('Who must act') && !bold.startsWith('Affects'))
     return bold.replace(/\.$/, '');
-  const first = flat.replace(/^[-*+] /, '');
+  const first = flat.replace(/^[-*+] /, '').replace(/:$/, '');
   return first.length > 100 ? `${first.slice(0, 99)}…` : first;
 }
 
+function proseOutsideFences(markdown: string): string {
+  const lines: string[] = [];
+  let fence: IndentedFenceState | null = null;
+  for (const line of markdown.split('\n')) {
+    const stepped = stepIndentedFence(line, fence);
+    fence = stepped.fence;
+    if (!stepped.isDelimiter && fence === null) lines.push(line);
+  }
+  return lines.join('\n');
+}
+
 function itemAudience(item: string): string | undefined {
-  const flat = item.replace(/\s+/g, ' ');
+  const flat = proseOutsideFences(item).replace(/\s+/g, ' ');
   const who = /\*\*Who must act:\*\*\s*(.*?)(?=\s+See \[|\s+→|\s+\*\*Affects:\*\*|$)/.exec(
     flat,
   )?.[1];
@@ -109,7 +143,7 @@ function upgradeItem(
 
 /** A fix reads as a sentence: its first one, without the entrypoint it already leads with. */
 function fixTitle(item: string): string {
-  const flat = item
+  const flat = headlineParagraph(item)
     .replace(/\s+/g, ' ')
     .replace(/^[-*+] /, '')
     .trim();
@@ -157,6 +191,30 @@ function compareSemver(left: string, right: string): number {
   return 0;
 }
 
+const WHO_MUST_ACT_BLOCK =
+  /^\*\*Who must act:\*\*\s*([\s\S]*?)(?=\n\s*\n|\n[ \t]*[-*+] |\n#{4,6} |$(?![\s\S]))/m;
+
+/** Extract the body of the `### ⚠️ Breaking changes` section, ignoring headings inside fences. */
+export function extractBreakingSection(body: string): string | undefined {
+  const lines = body.split('\n');
+  let fence: IndentedFenceState | null = null;
+  let collecting = false;
+  const collected: string[] = [];
+  for (const line of lines) {
+    const stepped = stepIndentedFence(line, fence);
+    fence = stepped.fence;
+    if (!stepped.isDelimiter && fence === null) {
+      if (!collecting) {
+        if (BREAKING_HEADING.test(line)) collecting = true;
+        continue;
+      }
+      if (/^### /.test(line)) break;
+    }
+    if (collecting) collected.push(line);
+  }
+  return collecting ? collected.join('\n').trim() : undefined;
+}
+
 /** The changelog bodies of the releases in the exact range `from` (exclusive) → `to` (inclusive). */
 function releasesInRange(
   changelog: string,
@@ -168,15 +226,26 @@ function releasesInRange(
   if (compareSemver(from, to) >= 0) {
     throw new Error(`Upgrade range must increase: ${from} → ${to}`);
   }
-  const releases = [...changelog.matchAll(/^## \[(\d+\.\d+\.\d+)\].*$/gm)];
+  const lines = changelog.split('\n');
+  const releases: { version: string; startLine: number }[] = [];
+  let fence: IndentedFenceState | null = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? '';
+    const stepped = stepIndentedFence(line, fence);
+    fence = stepped.fence;
+    if (stepped.isDelimiter || fence !== null) continue;
+    const match = /^## \[(\d+\.\d+\.\d+)\].*$/.exec(line);
+    if (match?.[1] !== undefined) releases.push({ version: match[1], startLine: index });
+  }
   const found: { version: string; body: string }[] = [];
   for (const [index, release] of releases.entries()) {
-    const version = release[1];
-    if (version === undefined) continue;
-    if (compareSemver(version, from) <= 0 || compareSemver(version, to) > 0) continue;
-    const bodyStart = (release.index ?? 0) + release[0].length;
-    const bodyEnd = releases[index + 1]?.index ?? changelog.length;
-    found.push({ version, body: changelog.slice(bodyStart, bodyEnd) });
+    if (compareSemver(release.version, from) <= 0 || compareSemver(release.version, to) > 0)
+      continue;
+    const endLine = releases[index + 1]?.startLine ?? lines.length;
+    found.push({
+      version: release.version,
+      body: lines.slice(release.startLine + 1, endLine).join('\n'),
+    });
   }
   return found;
 }
@@ -189,13 +258,9 @@ export function planUpgrade(
 ): UpgradeBreakingChange[] {
   const changes: UpgradeBreakingChange[] = [];
   for (const { version, body } of releasesInRange(changelog, from, to)) {
-    const breakingHeader = BREAKING_HEADING.exec(body);
-    if (!breakingHeader) continue;
-    const breakingStart = (breakingHeader.index ?? 0) + breakingHeader[0].length;
-    const afterHeader = body.slice(breakingStart);
-    const nextSection = /^### /m.exec(afterHeader);
-    const markdown = afterHeader.slice(0, nextSection?.index ?? afterHeader.length).trim();
-    const who = /^\*\*Who must act:\*\*\s*([\s\S]*?)(?=\n\s*\n|\n[-*] )/m.exec(markdown);
+    const markdown = extractBreakingSection(body);
+    if (markdown === undefined) continue;
+    const who = WHO_MUST_ACT_BLOCK.exec(markdown);
     const whoMustAct = who?.[1]?.replace(/\s+/g, ' ').trim() ?? NOT_DECLARED;
     changes.push({
       version,
@@ -243,7 +308,7 @@ export function renderUpgradePlan(
   return `${header}\n\n${changes
     .map(
       (change) =>
-        `## ${change.version}\n\n**Who must act:** ${change.whoMustAct}\n\n${change.markdown.replace(/^\*\*Who must act:\*\*[\s\S]*?(?=\n\s*\n|\n[-*] )/m, '').trim()}`,
+        `## ${change.version}\n\n**Who must act:** ${change.whoMustAct}\n\n${change.markdown.replace(WHO_MUST_ACT_BLOCK, '').trim()}`,
     )
     .join('\n\n')}\n`;
 }

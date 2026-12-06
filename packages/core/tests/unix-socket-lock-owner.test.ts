@@ -12,7 +12,8 @@ import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import { createServer, implement } from '../src/entrypoints/server';
 import { machineIdentity } from '../src/internal/process-identity';
-import { type ProcessInstance, readProcessInstance } from '../src/internal/process-instance';
+import { readProcessInstance } from '../src/internal/process-instance';
+import type { ProcessInstance } from '../src/internal/process-instance-schema';
 import { withUnixSocketLockSync } from '../src/internal/unix-socket-lock';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 

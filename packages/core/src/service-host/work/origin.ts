@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ProcessInstanceSchema } from '../../internal/process-instance';
+import { ProcessInstanceSchema } from '../../internal/process-instance-schema';
 import { SystemdScopeSchema } from '../systemd-render-shared';
 import { WorkLaunchError } from './errors';
 import { type WorkRef, WorkRefSchema } from './owner';

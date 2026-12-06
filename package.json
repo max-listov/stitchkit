@@ -38,7 +38,7 @@
     "starter-head-lane": "bun scripts/starter-lane.ts --mode=head --variant=blank --browser=all && bun scripts/starter-lane.ts --mode=head --variant=repository --browser=all",
     "test:postgres-stores": "bun scripts/postgres-stores-lane.ts",
     "load-lane": "bun scripts/load-lane.ts",
-    "test:release-metadata": "bun test scripts/surface-cadence.test.ts scripts/release-notes.test.ts scripts/release-validate.test.ts scripts/release-validate-fixed.test.ts scripts/release-affects-names.test.ts scripts/release-unchanged.test.ts && cd packages/core && bun test tests/upgrade-plan.test.ts tests/upgrade-fixes.test.ts tests/reference-coverage.test.ts",
+    "test:release-metadata": "bun test scripts/surface-cadence.test.ts scripts/release-notes.test.ts scripts/release-validate.test.ts scripts/release-validate-fixed.test.ts scripts/release-affects-names.test.ts scripts/release-unchanged.test.ts scripts/release-public-changelog.test.ts scripts/release-github-body.test.ts && cd packages/core && bun test tests/upgrade-plan.test.ts tests/upgrade-fixes.test.ts tests/reference-coverage.test.ts",
     "starter:dev": "cd packages/create-stitchkit/template && bun run dev",
     "agent-starter:dev": "cd packages/create-stitchkit/templates/agent && bun run dev",
     "update:starter": "bun scripts/update-starter.ts",
@@ -65,7 +65,61 @@
     "pg": "^8.23.1",
     "pm2": "^7.1.4",
     "prisma": "^7.10.1",
+    "stitchdevkit": "^0.304.1",
     "typescript": "^7.0.2",
     "zod": "^4.6.7"
-  }
+  },
+  "releaseUnits": [
+    {
+      "id": "stitchkit",
+      "kind": "package",
+      "manifest": "packages/core/package.json",
+      "changelog": "CHANGELOG.md",
+      "tagPrefix": "v",
+      "shippingPaths": [
+        "packages/core",
+        "README.md",
+        "docs/guide",
+        "docs/api",
+        "scripts/gen-llms.ts",
+        "scripts/sync-package-readme.ts",
+        "scripts/package-build-lock.ts"
+      ],
+      "targets": [
+        "npm"
+      ],
+      "members": [],
+      "zeroMajorBreaking": "minor"
+    },
+    {
+      "id": "stitchkit-tui",
+      "kind": "package",
+      "manifest": "packages/tui/package.json",
+      "changelog": "packages/tui/CHANGELOG.md",
+      "tagPrefix": "stitchkit-tui-v",
+      "shippingPaths": [
+        "packages/tui"
+      ],
+      "targets": [
+        "npm"
+      ],
+      "members": [],
+      "zeroMajorBreaking": "minor"
+    },
+    {
+      "id": "create-stitchkit",
+      "kind": "package",
+      "manifest": "packages/create-stitchkit/package.json",
+      "changelog": "packages/create-stitchkit/CHANGELOG.md",
+      "tagPrefix": "create-stitchkit-v",
+      "shippingPaths": [
+        "packages/create-stitchkit"
+      ],
+      "targets": [
+        "npm"
+      ],
+      "members": [],
+      "zeroMajorBreaking": "minor"
+    }
+  ]
 }

@@ -46,7 +46,7 @@
     "stitchkit/oauth": 12,
     "stitchkit/voice": 6,
     "stitchkit/observability": 81,
-    "stitchkit/primitives": 92,
+    "stitchkit/primitives": 94,
     "stitchkit/react": 30,
     "stitchkit/react/keyboard": 23,
     "stitchkit/react/keyboard/testing": 16,
@@ -407,6 +407,11 @@
       "entrypoints": ["stitchkit/application", "stitchkit/primitives"],
       "reason": "the lifecycle state vocabulary of the kernel is a primitive",
       "names": ["LifecycleState"]
+    },
+    {
+      "entrypoints": ["stitchkit/primitives", "stitchkit/process"],
+      "reason": "browser-safe process identity schema is exposed on stitchkit/primitives while stitchkit/process keeps re-exporting the exact same schema alongside its OS observation functions",
+      "names": ["ProcessInstance", "ProcessInstanceSchema"]
     },
     {
       "entrypoints": ["stitchkit/cli", "stitchkit/tools"],

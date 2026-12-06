@@ -6,12 +6,12 @@ import { observeProcessInstance, probeProcessOwner } from '../src/entrypoints/pr
 import { probeLiveness, probeLivenessSync } from '../src/internal/process-identity';
 import {
   linuxProcessStart,
-  type ProcessInstance,
   probeProcessOwnerSync,
   probeProcessOwnerSyncWith,
   probeProcessOwnerWith,
   readProcessInstance,
 } from '../src/internal/process-instance';
+import type { ProcessInstance } from '../src/internal/process-instance-schema';
 import { trackProcess } from './support/process-reaper';
 import { withZombie } from './support/zombie';
 

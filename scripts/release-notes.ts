@@ -1,45 +1,64 @@
-import { BREAKING_HEADING } from '../packages/core/src/internal/upgrade-plan';
-import { type FenceState, linesOutsideFences, stepFence } from './markdown-fences';
+import {
+  type PublicChangelogPolicy,
+  validatePublicChangelogSection,
+} from 'stitchdevkit/release';
+import {
+  type IndentedFenceState,
+  stepIndentedFence,
+} from '../packages/core/src/internal/upgrade-affects';
+import { extractBreakingSection } from '../packages/core/src/internal/upgrade-plan';
+import { linesOutsideFences } from './markdown-fences';
 import { RELEASE_TARGETS, type ReleaseTargetInfo } from './release-train';
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const LENIENT_EXTRACTION_POLICY: PublicChangelogPolicy = {
+  summary: 'optional',
+  sections: 'optional',
+  requireDate: false,
+  requireBreakingAudience: false,
+  enforceVersionCalibre: false,
+  forbidSplitBulletLists: false,
+  forbidCyrillic: false,
+  bulletLengthSoftLimit: null,
+  warnUnlinkedDocPaths: false,
+  warnUnlinkedAdrReferences: false,
+};
 
 function headingOutsideFences(document: string, heading: RegExp): boolean {
   return linesOutsideFences(document).some((line) => heading.test(line));
 }
 
 /**
- * The changelog section of one version. A `## [x.y.z]` inside a code fence is
- * example text, not a section boundary, and a section must carry substance: a
- * lone `### Added`, an HTML comment or a stray dot is not release notes.
+ * A section carries substantive release notes when stripping HTML comments and headings still
+ * leaves at least ten alphanumeric characters.
  */
-export function extractReleaseNotes(changelog: string, version: string): string {
-  const headingPattern = new RegExp(`^## \\[${escapeRegExp(version)}\\]`);
-  const lines = changelog.split('\n');
-  let fence: FenceState | null = null;
-  let start = -1;
-  let end = lines.length;
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? '';
-    const stepped = stepFence(line, fence);
-    fence = stepped.fence;
-    if (stepped.isDelimiter || fence !== null) continue;
-    if (start === -1) {
-      if (headingPattern.test(line)) start = index + 1;
-    } else if (/^## \[/.test(line)) {
-      end = index;
-      break;
-    }
-  }
-  if (start === -1) throw new Error(`Changelog has no non-empty section for ${version}`);
-  const notes = lines.slice(start, end).join('\n').trim();
+export function isSubstantiveReleaseNotes(notes: string): boolean {
   const meaningful = notes
     .replace(/<!--[\s\S]*?-->/g, '')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !/^#{1,6}\s/.test(line))
     .join('\n');
-  if (meaningful.replace(/[^\p{L}\p{N}]/gu, '').length < 10) {
+  return meaningful.replace(/[^\p{L}\p{N}]/gu, '').length >= 10;
+}
+
+/**
+ * The changelog section of one version. Delegates fence-aware heading extraction (including
+ * indented code blocks) to StitchDevKit's `validatePublicChangelogSection`, and refuses lone
+ * headings, HTML comments, or stray punctuation.
+ */
+export function extractReleaseNotes(changelog: string, version: string): string {
+  const result = validatePublicChangelogSection({
+    markdown: changelog,
+    version,
+    policy: LENIENT_EXTRACTION_POLICY,
+  });
+  if (result.sectionBody === null) {
+    throw new Error(`Changelog has no non-empty section for ${version}`);
+  }
+  const notes = result.sectionBody.trim();
+  if (!isSubstantiveReleaseNotes(notes)) {
     throw new Error(`Changelog section for ${version} carries no substantive notes`);
   }
   return notes;
@@ -48,7 +67,11 @@ export function extractReleaseNotes(changelog: string, version: string): string 
 /** Released versions in changelog order, newest first; fenced examples are not releases. */
 export function releasedVersionsInOrder(changelog: string): string[] {
   const versions: string[] = [];
-  for (const line of linesOutsideFences(changelog)) {
+  let fence: IndentedFenceState | null = null;
+  for (const line of changelog.split('\n')) {
+    const stepped = stepIndentedFence(line, fence);
+    fence = stepped.fence;
+    if (stepped.isDelimiter || fence !== null) continue;
     const heading = /^## \[(\d+\.\d+\.\d+)\]/.exec(line);
     if (heading?.[1] !== undefined) versions.push(heading[1]);
   }
@@ -64,22 +87,27 @@ export function comparePreOneVersions(left: string, right: string): number {
   return leftPatch - rightPatch;
 }
 
-/** A heading that opens with the warning sign, whatever follows it. */
-const WARNING_HEADING = /^#{2,6}\s*⚠/;
-/** A line that opens with `Breaking…` or `Who must act`, as a bullet, bold lead or plain text. */
-const BREAKING_LEAD = /^(?:[-*]\s+)?(?:\*\*)?(?:breaking\b|who must act\b)/i;
-
 /**
- * Every line of release notes that declares a break: a warning-sign heading or
- * a line that leads with `Breaking` or `Who must act`. The exact
- * `### ⚠️ Breaking changes` heading is one of them; a differently named warning
- * section and a bare `**Who must act:**` line are the shapes that shipped a
- * break under `### Fixed`.
+ * Every line of release notes that declares a break: a warning-sign heading, a non-empty
+ * `### Removed` section, or a line leading with `Breaking` or `Who must act`. Delegated to
+ * StitchDevKit's `validatePublicChangelogSection` so fence and marker rules live in one place.
  */
 export function breakingMarkers(notes: string): string[] {
-  return linesOutsideFences(notes)
-    .map((line) => line.trim())
-    .filter((line) => WARNING_HEADING.test(line) || BREAKING_LEAD.test(line));
+  if (notes.trim() === '') return [];
+  const result = validatePublicChangelogSection({
+    markdown: `## [0.0.0]\n\n${notes}\n`,
+    version: '0.0.0',
+    policy: LENIENT_EXTRACTION_POLICY,
+  });
+  if (result.context === null) {
+    const details = result.errors.map((entry) => `${entry.code}: ${entry.message}`).join('; ');
+    throw new Error(
+      details.length > 0
+        ? `Cannot inspect release notes: ${details}`
+        : 'Cannot inspect release notes',
+    );
+  }
+  return result.context.breakingMarkers.map((marker) => marker.text);
 }
 
 /**
@@ -96,9 +124,6 @@ export function assertVersionCalibre(changelog: string, version: string): void {
   const released = releasedVersionsInOrder(changelog);
   const index = released.indexOf(version);
   if (index === -1) {
-    // A pre-release spelling such as `## [0.56.1-rc.1]` has notes but no plain
-    // heading; skipping the calibre check there would skip it for exactly the
-    // shape most likely to carry an unreviewed break.
     throw new Error(
       `${version} carries release notes but no "## [${version}]" heading in the changelog, so its calibre cannot be checked. Release headings are plain x.y.z.`,
     );
@@ -134,7 +159,7 @@ export function assertMigrationSection(
   releaseNotes: string,
   channel: MigrationChannel = RELEASE_TARGETS.core.migration,
 ): void {
-  if (!BREAKING_HEADING.test(releaseNotes)) return;
+  if (extractBreakingSection(releaseNotes) === undefined) return;
   if (comparePreOneVersions(version, channel.floor) < 0) return;
 
   const heading = new RegExp(`^## Released migration: ${escapeRegExp(version)}\\s*$`, 'm');
@@ -157,20 +182,32 @@ export function assertMigrationSection(
 /**
  * A breaking section says who has to act before it says what changed, so a
  * reader planning an upgrade across several minors sees which entry costs a day
- * without reading the change.
+ * without reading the change. Delegated to StitchDevKit's `validatePublicChangelogSection`.
  */
-const AUDIENCE_LINE = /^\*\*Who must act:\*\*\s+\S/m;
-
 export function assertBreakingAudience(releaseNotes: string, version: string): void {
-  if (!BREAKING_HEADING.test(releaseNotes)) return;
-  const start = releaseNotes.search(BREAKING_HEADING);
-  const section = releaseNotes.slice(start);
-  const end = section.search(/^### (?!\s*⚠)/m);
-  const body = end === -1 ? section : section.slice(0, end);
-  if (AUDIENCE_LINE.test(body)) return;
-  throw new Error(
-    `${version} carries a "### ⚠️ Breaking changes" section with no "**Who must act:**" line. ` +
-      'State who has to change code and who only has to re-read a value — a reader planning an ' +
-      'upgrade across several minors cannot tell which entry costs a day, and finds out by doing it.',
-  );
+  const section = extractBreakingSection(releaseNotes);
+  if (section === undefined) return;
+  const result = validatePublicChangelogSection({
+    markdown: `## [${version}]\n\n### ⚠️ Breaking changes\n\n${section}\n`,
+    version,
+    policy: {
+      ...LENIENT_EXTRACTION_POLICY,
+      requireBreakingAudience: true,
+    },
+  });
+  if (result.errors.some((entry) => entry.code === 'missing-breaking-audience')) {
+    throw new Error(
+      `${version} carries a "### ⚠️ Breaking changes" section with no "**Who must act:**" line. ` +
+        'State who has to change code and who only has to re-read a value — a reader planning an ' +
+        'upgrade across several minors cannot tell which entry costs a day, and finds out by doing it.',
+    );
+  }
+  if (result.context === null) {
+    const details = result.errors.map((entry) => `${entry.code}: ${entry.message}`).join('; ');
+    throw new Error(
+      details.length > 0
+        ? `${version} breaking section could not be parsed: ${details}`
+        : `${version} breaking section could not be parsed`,
+    );
+  }
 }

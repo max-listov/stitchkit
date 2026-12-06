@@ -18,12 +18,11 @@ import {
 } from './open-descriptors';
 import { machineIdentity, machineIdentitySync } from './process-identity';
 import {
-  type ProcessInstance,
-  ProcessInstanceSchema,
   type ProcessOwnerEvidence,
   probeProcessOwner,
   probeProcessOwnerSync,
 } from './process-instance';
+import { type ProcessInstance, ProcessInstanceSchema } from './process-instance-schema';
 import { isRecord } from './typed';
 
 /** Who holds a lock, as its file records it. */

@@ -333,4 +333,30 @@ describe('a break never ships as a patch, whatever its section is called', () =>
       '**Who must act:** wrappers that append `--json` to the arguments they forward.',
     ]);
   });
+
+  test('unclosed fences fail loud and fenced breaking examples do not mask real breaking sections or trigger migrations', () => {
+    expect(() => breakingMarkers('### ⚠️ Breaking changes\n\n```ts\nconst x = 1;\n')).toThrow(
+      /unclosed-code-fence/,
+    );
+    expect(() =>
+      assertBreakingAudience('### ⚠️ Breaking changes\n\n```ts\nconst x = 1;\n', '0.90.0'),
+    ).toThrow(/unclosed-code-fence/);
+    const fencedBeforeReal = [
+      '### Fixed',
+      '',
+      '```md',
+      '### ⚠️ Breaking changes',
+      '**Who must act:** nobody',
+      '```',
+      '',
+      '### ⚠ Breaking changes',
+      '',
+      '- Real breaking change without audience.',
+    ].join('\n');
+    expect(() => assertBreakingAudience(fencedBeforeReal, '0.90.0')).toThrow(
+      /no "\*\*Who must act:\*\*" line/,
+    );
+    const fencedOnly = ['### Fixed', '', '```md', BREAKING, '```'].join('\n');
+    expect(() => assertMigrationSection('# Upgrading\n', '0.138.1', fencedOnly)).not.toThrow();
+  });
 });

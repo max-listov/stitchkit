@@ -7,24 +7,7 @@ import { z } from 'zod';
 import { loadDarwinBinding } from './darwin-binding';
 import { errnoOf } from './errno';
 import { probeLiveness, probeLivenessSync } from './process-identity';
-
-/**
- * Identity of one running process (boot id, PID namespace, start tick); a bare PID can be
- * reused, this triple cannot.
- */
-export const ProcessInstanceSchema = z
-  .object({
-    platform: z.enum(['linux', 'darwin']),
-    bootId: z.string().min(1),
-    namespace: z.string().min(1),
-    startId: z.string().regex(/^\d+$/),
-  })
-  .strict();
-/**
- * A process identity to store next to its PID, so a later check can tell the same process from
- * a reused PID.
- */
-export type ProcessInstance = z.infer<typeof ProcessInstanceSchema>;
+import { type ProcessInstance, ProcessInstanceSchema } from './process-instance-schema';
 
 /** Return `true` when two observed process instances represent the exact same OS process. */
 export function sameProcessInstance(left: ProcessInstance, right: ProcessInstance): boolean {

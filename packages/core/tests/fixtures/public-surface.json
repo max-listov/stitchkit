@@ -1223,6 +1223,8 @@
     "OwnerScopeResolution",
     "PermissionCheckResult",
     "PermissionGrantMatrix",
+    "ProcessInstance",
+    "ProcessInstanceSchema",
     "Quantity",
     "QuantityProjection",
     "QuantityProjectionSchema",

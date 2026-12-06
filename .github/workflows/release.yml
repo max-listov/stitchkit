@@ -47,6 +47,9 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
+      - name: Install pinned dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
       - name: Validate tag, package version and release notes
         # The exact candidate CI already ran the mutable registry checks. This
         # step rebuilds only immutable metadata so a workflow can be rerun after
@@ -124,9 +127,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          jq -erj --arg tree "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA" \
-            -f scripts/github-release-body.jq "$RUNNER_TEMP/release-plan.json" > "$RUNNER_TEMP/release-notes.md"
-          PACKAGE="$(jq -r .packageName "$RUNNER_TEMP/release-plan.json")"
+          bun scripts/release-plan.ts github-release-body "$GITHUB_REF_NAME" \
+            --repository "$GITHUB_REPOSITORY" \
+            --github-origin "$GITHUB_SERVER_URL" > "$RUNNER_TEMP/release-notes.md"
+          TITLE="$(bun scripts/release-plan.ts github-release-title "$GITHUB_REF_NAME")"
           # Two release lines, one repository "Latest" badge. Left to GitHub it
           # goes to whichever tag was pushed last, so a scaffolder release makes
           # the framework release look superseded on the repository page. The
@@ -141,6 +145,6 @@ jobs:
             gh release create "$GITHUB_REF_NAME" \
               --verify-tag \
               --latest="$LATEST" \
-              --title "$PACKAGE $GITHUB_REF_NAME" \
+              --title "$TITLE" \
               --notes-file "$RUNNER_TEMP/release-notes.md"
           fi

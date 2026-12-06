@@ -7,7 +7,10 @@ import {
   UpgradeAffectsError,
   type UpgradeAffectsTarget,
 } from '../packages/core/src/internal/upgrade-affects';
-import { BREAKING_HEADING } from '../packages/core/src/internal/upgrade-plan';
+import {
+  extractBreakingSection,
+  leadingEntrypoints,
+} from '../packages/core/src/internal/upgrade-plan';
 import { readFromReleaseTags } from './release-companions';
 import { comparePreOneVersions } from './release-notes';
 import { releaseTags } from './release-tags';
@@ -28,11 +31,112 @@ export const PUBLIC_SURFACE_PATH = 'packages/core/tests/fixtures/public-surface.
 export const PUBLIC_SURFACE_PRODUCERS_PATH =
   'packages/core/tests/fixtures/public-surface-producers.json';
 
+/** The first core release whose breaking items must each carry an `**Affects:**` line. */
+export const AFFECTS_LINE_SINCE = '0.107.1';
+
+/** The first core release whose `### Fixed` items that lead with an entrypoint must carry `**Affects:**`. */
+export const FIXED_AFFECTS_SINCE = '0.110.7';
+
 /** The first core release whose `**Affects:**` export names must each exist. */
 export const AFFECTS_NAMES_SINCE = '0.127.0';
 
 /** The first core release whose `**Affects:**` return-type targets must also name their producers. */
 export const AFFECTS_PRODUCERS_SINCE = '0.127.0';
+
+/**
+ * Every breaking item names what it touches in the one machine line
+ * `stitchkit upgrade` matches against a project's imports. Prose cannot be
+ * matched without guessing; the author knows the answer at release time. A named
+ * entrypoint must be one the package publishes, unless the target is `*`: an
+ * entrypoint the release removes.
+ */
+export function assertBreakingAffects(
+  notes: string,
+  version: string,
+  entrypoints: ReadonlySet<string>,
+): void {
+  const body = extractBreakingSection(notes);
+  if (body === undefined) return;
+  const items = breakingItems(body);
+  if (items.length === 0)
+    throw new Error(
+      `${version}: the "### ⚠️ Breaking changes" section has no items. Write each breaking change as a "- " item ending with its "**Affects:**" line.`,
+    );
+  for (const { markdown } of items) assertItemAffects(markdown, version, entrypoints);
+}
+
+function assertItemAffects(
+  markdown: string,
+  version: string,
+  entrypoints: ReadonlySet<string>,
+): void {
+  const first = JSON.stringify(markdown.split('\n')[0]?.slice(0, 120));
+  let targets: UpgradeAffectsTarget[];
+  try {
+    const line = affectsLineOf(markdown);
+    if (line === undefined)
+      throw new Error(
+        `${version}: breaking item ${first} has no "**Affects:**" line. Name what it touches so \`stitchkit upgrade\` can tell a project whether it is affected, e.g. "**Affects:** \`stitchkit/files/packaging\` createNativePackaging(delivery: 'embedded')", "**Affects:** \`stitchkit/process\` behaviour" or "**Affects:** \`stitchkit/old-leaf\` *".`,
+      );
+    targets = parseAffectsLine(line);
+  } catch (error) {
+    if (!(error instanceof UpgradeAffectsError)) throw error;
+    throw new Error(
+      `${version}: breaking item ${first} has a malformed "**Affects:**" line: ${error.message}`,
+    );
+  }
+  const unknown = targets.filter(
+    (target) => target.kind !== 'any-import' && !entrypoints.has(target.entrypoint),
+  );
+  if (unknown.length > 0)
+    throw new Error(
+      `${version}: breaking item ${first} names ${unknown.map((target) => `\`${target.entrypoint}\``).join(', ')} in its "**Affects:**" line, which packages/core/package.json does not export. Name a published entrypoint, or write "\`<entrypoint>\` *" for one this release removes.`,
+    );
+}
+
+/**
+ * A fix to a public entrypoint says which exports it touches, in the machine line
+ * `stitchkit upgrade` matches against a project's imports. An item that does not lead with a
+ * backticked entrypoint (tooling, CI, documents) is not a fix to the public surface and needs
+ * none. A fix removes nothing, so `*` is refused; a line that is present must be readable and
+ * name published entrypoints, whether or not the item had to carry one. → ADR 0263.
+ */
+export function assertFixedAffects(
+  notes: string,
+  version: string,
+  entrypoints: ReadonlySet<string>,
+): void {
+  for (const { markdown } of releaseSectionItems(notes, 'Fixed')) {
+    const first = JSON.stringify(markdown.split('\n')[0]?.slice(0, 120));
+    const leading = leadingEntrypoints(markdown);
+    let line: string | undefined;
+    let targets: UpgradeAffectsTarget[] = [];
+    try {
+      line = affectsLineOf(markdown);
+      if (line !== undefined) targets = parseAffectsLine(line);
+    } catch (error) {
+      if (!(error instanceof UpgradeAffectsError)) throw error;
+      throw new Error(
+        `${version}: fixed item ${first} has a malformed "**Affects:**" line: ${error.message}`,
+      );
+    }
+    if (line === undefined) {
+      if (leading.length === 0) continue;
+      throw new Error(
+        `${version}: fixed item ${first} leads with ${leading.map((name) => `\`${name}\``).join(', ')} and has no "**Affects:**" line. Name what the fix touches so \`stitchkit upgrade\` can tell a project whether it is affected, e.g. "**Affects:** \`stitchkit/process\` runNativeCommand" or "**Affects:** \`stitchkit/process\` behaviour".`,
+      );
+    }
+    if (targets.some((target) => target.kind === 'any-import'))
+      throw new Error(
+        `${version}: fixed item ${first} writes "*" in its "**Affects:**" line. A fix removes no entrypoint; name the exports it touches, or \`behaviour\`.`,
+      );
+    const unknown = targets.filter((target) => !entrypoints.has(target.entrypoint));
+    if (unknown.length > 0)
+      throw new Error(
+        `${version}: fixed item ${first} names ${unknown.map((target) => `\`${target.entrypoint}\``).join(', ')} in its "**Affects:**" line, which packages/core/package.json does not export.`,
+      );
+  }
+}
 
 /** Entrypoint → the names it exports. */
 export type PublicSurface = ReadonlyMap<string, ReadonlySet<string>>;
@@ -59,14 +163,6 @@ export function parsePublicSurfaceProducers(json: string): PublicSurfaceProducer
   return new Map(
     Object.entries(parsed).map(([entry, map]) => [entry, new Map(Object.entries(map))]),
   );
-}
-
-/** The body of a release's `### ⚠️ Breaking changes` section, or `undefined` without one. */
-export function breakingSectionBody(notes: string): string | undefined {
-  if (!BREAKING_HEADING.test(notes)) return undefined;
-  const section = notes.slice(notes.search(BREAKING_HEADING)).replace(/^[^\n]*\n/, '');
-  const end = section.search(/^### /m);
-  return end === -1 ? section : section.slice(0, end);
 }
 
 /** An export an `**Affects:**` line names that its entrypoint does not have where the item needs it. */
@@ -97,7 +193,7 @@ export function affectsNameViolations(
   notes: string,
   surfaces: { readonly tree: PublicSurface; readonly previous: PublicSurface },
 ): AffectsNameViolation[] {
-  const body = breakingSectionBody(notes);
+  const body = extractBreakingSection(notes);
   const unknownIn =
     (section: AffectsNameViolation['section']) =>
     ({ markdown }: { readonly markdown: string }): AffectsNameViolation[] =>
@@ -194,7 +290,7 @@ export function affectsProducerViolations(
   notes: string,
   producers: PublicSurfaceProducers,
 ): AffectsProducerViolation[] {
-  const body = breakingSectionBody(notes);
+  const body = extractBreakingSection(notes);
   const check =
     (section: AffectsProducerViolation['section']) =>
     ({ markdown }: { readonly markdown: string }): AffectsProducerViolation[] =>
