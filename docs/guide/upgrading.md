@@ -1,5 +1,25 @@
 # Upgrading stitchkit
 
+## Unreleased migration: lifecycle-ledger-after-activate
+
+### lifecycle-ledger-after-activate
+
+**Who must act:** only code or unit tests that call `lifecycleLedgerResource().activate()` directly outside `createApplication`, or custom `ManagedResource` wrappers that forward a fixed phase list without spreading (`...resource`). Applications mounting `lifecycleLedgerResource` inside `createApplication` need no code changes and gain the fix automatically.
+
+`lifecycleLedgerResource` (`stitchkit/application`) now records readiness (`recordReady()`) in the new `ManagedResource.afterActivate()` phase instead of `activate()`, so `readyAt` is written strictly after every resource finishes `activate()` and `application.admission` opens (`accepting === true`). Update direct manual lifecycle calls from `activate` to `afterActivate`:
+
+```ts
+// Before — manual unit test driving lifecycleLedgerResource directly
+const resource = lifecycleLedgerResource(ledger, { version: '1' })
+await resource.start()
+await resource.activate?.(context)
+
+// After — readiness is recorded in afterActivate (or drive the resource through createApplication)
+const resource = lifecycleLedgerResource(ledger, { version: '1' })
+await resource.start()
+await resource.afterActivate?.(context)
+```
+
 ## Released migration: 0.138.0
 
 ### tool-surface-operation-effects

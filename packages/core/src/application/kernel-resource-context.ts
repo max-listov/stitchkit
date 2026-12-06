@@ -1,6 +1,6 @@
 import { acquire, acquireWhenAccepting } from './kernel-admission';
 import {
-  isReady,
+  canAccept,
   type KernelState,
   publish,
   type ResourceRecord,
@@ -62,7 +62,7 @@ export function contextFor(
       record.health = health;
       record.healthReported = true;
       if (health === 'healthy') record.everHealthy = true;
-      const accepting = state.activationComplete && !state.shutdownRequested && isReady(state);
+      const accepting = canAccept(state);
       // A resource that confirms its health on a timer repeats the same value;
       // publishing it would call every subscriber with a snapshot that differs
       // only in `revision` and say "changed" about nothing. A consumer's
@@ -100,6 +100,6 @@ export function markLateCompletion(
   }
   record.state = 'failed';
   record.health = 'unhealthy';
-  state.accepting = state.activationComplete && isReady(state);
+  state.accepting = canAccept(state);
   publish(state);
 }

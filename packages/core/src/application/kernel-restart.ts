@@ -6,8 +6,15 @@ import {
   type ApplicationRestartResult,
 } from './kernel-contract';
 import { contextFor } from './kernel-resource-context';
-import { activateEach, startEach } from './kernel-start';
-import { type KernelState, publish, type ResourceRecord, untilDeadline } from './kernel-state';
+import { activateEach, afterActivateEach, startEach } from './kernel-start';
+import {
+  canAccept,
+  isReady,
+  type KernelState,
+  publish,
+  type ResourceRecord,
+  untilDeadline,
+} from './kernel-state';
 
 /** The resource named, plus every resource that transitively depends on it. */
 function subtreeOf(
@@ -102,6 +109,9 @@ async function runRestart(
   if (state.lifecycle !== 'ready') {
     return refuse(`the application is ${state.lifecycle}, not ready`);
   }
+  if (!state.startupComplete) {
+    return refuse('the application startup has not completed');
+  }
 
   // The application's own shutdown budget, unless this call names another.
   // A restart takes resources down through the same three phases a shutdown
@@ -122,6 +132,7 @@ async function runRestart(
     forceDeadlineAt: closeDeadlineAt + budget.forceTimeoutMs,
   };
 
+  const affectsRequired = affected.some((entry) => entry.required);
   state.restartingIds = affectedIds;
   const restartAbort = new AbortController();
   // Grace plus force: each fits a timer, their sum may not, so it is waited for in steps.
@@ -136,9 +147,18 @@ async function runRestart(
       const record = state.records.get(entry.id);
       if (record) await closeOne(state, entry, record, restartAbort.signal, deadlines);
     }
+    if (affectsRequired) state.restartingRequiredActivation = true;
+    state.accepting = canAccept(state);
     publish(state);
     await startEach(state, affected, restartAbort.signal);
     await activateEach(state, affected, restartAbort.signal);
+    if (affectsRequired) state.restartingRequiredActivation = false;
+    state.accepting = canAccept(state);
+    publish(state);
+    if (!state.shutdownRequested && state.accepting && isReady(state)) {
+      await afterActivateEach(state, affected, restartAbort.signal);
+    }
+    state.accepting = canAccept(state);
     publish(state);
     // `startEach` re-throws only for a REQUIRED resource: an optional one that
     // will not start again is recorded, skipped, and the loop finishes
@@ -170,6 +190,8 @@ async function runRestart(
     // `startEach` records it the same way a startup does. Nothing is rolled
     // forward here: the old generation is closed and the new one did not come
     // up, which is exactly what the snapshot now says.
+    if (affectsRequired) state.restartingRequiredActivation = false;
+    state.accepting = canAccept(state);
     publish(state);
     return {
       resourceId: parsed.resourceId,
@@ -181,6 +203,8 @@ async function runRestart(
   } finally {
     state.restartingIds = [];
     closeTimer.cancel();
+    if (affectsRequired) state.restartingRequiredActivation = false;
+    state.accepting = canAccept(state);
     publish(state);
   }
 }

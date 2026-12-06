@@ -185,7 +185,11 @@ export function lifecycleLedgerResource(
       await ledger.recordStart({ version: config.version });
       return { value: ledger };
     },
-    async activate() {
+    // Readiness is recorded strictly after every resource activated and
+    // application admission opened (`accepting === true`), so observing
+    // `readyAt` guarantees immediate requests are admitted and a failed
+    // downstream `activate()` still closes the run as `startup-failed`.
+    async afterActivate() {
       await ledger.recordReady();
     },
     // Admission stopping is the moment the application stops answering: the

@@ -35,7 +35,7 @@ describe('the lifecycle ledger measures unavailability', () => {
       { version: '1' },
     );
     await old.start();
-    await old.activate?.(context);
+    await old.afterActivate?.(context);
     now = 100;
     await old.stopAdmission?.(context);
     now = 210;
@@ -50,7 +50,7 @@ describe('the lifecycle ledger measures unavailability', () => {
     now = 210;
     await next.start();
     now = 214;
-    await next.activate?.(context);
+    await next.afterActivate?.(context);
     await Promise.resolve();
 
     expect(facts).toMatchObject([
@@ -74,7 +74,7 @@ describe('the lifecycle ledger measures unavailability', () => {
     });
     const resource = lifecycleLedgerResource(ledger, { version: '1' });
     await resource.start();
-    // A failed startup rolls back with `close` and never reaches `activate`.
+    // A failed startup rolls back with `close` and never reaches `afterActivate`.
     await resource.close?.(context);
     expect(await ledger.current()).toMatchObject({ termination: 'startup-failed' });
 

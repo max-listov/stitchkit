@@ -1,4 +1,5 @@
 import { monotonicTimerClock, scheduleAt } from '../internal/timers';
+import { waitForPending } from './kernel-admission';
 import { contextFor } from './kernel-resource-context';
 import { type KernelState, publish, reportFailure, untilDeadline } from './kernel-state';
 
@@ -40,6 +41,20 @@ export async function closeAttempted(state: KernelState): Promise<unknown[]> {
     rollbackAbort.abort(),
   );
   try {
+    // When rollback follows an `afterActivate` failure, admission was briefly
+    // open; let any already-admitted leases finish within the grace budget
+    // before closing resources under them.
+    if (state.pending > 0) {
+      const graceAbort = new AbortController();
+      const graceTimer = scheduleAt(monotonicTimerClock, rollbackDeadlineAt, () =>
+        graceAbort.abort(),
+      );
+      try {
+        await untilDeadline(waitForPending(state), graceAbort.signal);
+      } finally {
+        graceTimer.cancel();
+      }
+    }
     await closeEachAttempted(state, rollbackAbort.signal, errors, {
       deadlineAt: rollbackDeadlineAt,
       forceDeadlineAt: rollbackForceDeadlineAt,

@@ -4,7 +4,7 @@ description: Current process-local resource, readiness, shutdown, revision wake-
 type: architecture
 status: active
 created: 2026-08-23
-updated: 2026-09-04 14:11 +07:00
+updated: 2026-12-06 12:28 +04:00
 ---
 
 # Managed application kernel architecture
@@ -47,8 +47,8 @@ question — see [resource subtree restart](#resource-subtree-restart).
 | `starting` | all required resources ready | `ready` | publish top-level readiness with application admission still closed |
 | `starting` | required start/readiness failure | `failed` | roll back every attempted resource |
 | `starting` | `shutdown()` | `draining` | cancel startup and roll back attempted resources |
-| `ready` | activation completes | `ready` | open application admission only after every required activation succeeds |
-| `ready` | required activation failure | `failed` | close readiness/admission and roll back every attempted resource |
+| `ready` | activation completes | `ready` | open application admission only after every required activation succeeds, then run `afterActivate` hooks in dependency order before `start()` resolves |
+| `ready` | required activation or `afterActivate` failure | `failed` | close readiness/admission immediately and roll back every attempted resource |
 | `ready` | optional resource failure | `ready` | health becomes `degraded` |
 | `ready` | required resource completion failure | `ready` | readiness/admission false, health `unhealthy`; no auto-shutdown/restart |
 | `ready` or `failed` | `shutdown()` | `draining` | return the one cached shutdown promise |
@@ -87,7 +87,8 @@ transitively depends on it, computed from the already-resolved topological order
 | close | reverse dependency order | `stopAdmission` → `drain` → `close` on each attempted, unclosed resource |
 | erase | — | the generation's record returns to *registered, never started*, and its published value is removed from the graph |
 | start | dependency order | the same `startEach` a full startup runs |
-| activate | dependency order | the same `activateEach` a full startup runs |
+| activate | dependency order | the same `activateEach` a full startup runs, with admission closed while a required subtree restarts |
+| afterActivate | dependency order | the same `afterActivateEach` a full startup runs, once admission is accepting |
 
 Three properties are load-bearing.
 
@@ -134,7 +135,7 @@ attempted ─shutdown─▶ stopping ─close─▶ stopped
                               └─failure─▶ failed
 ```
 
-`activate`, `stopAdmission` and `drain` are ordered lifecycle phases, not extra
+`activate`, `afterActivate`, `stopAdmission` and `drain` are ordered lifecycle phases, not extra
 public resource states. This keeps the snapshot bounded while the shutdown
 result preserves phase-specific failure codes.
 

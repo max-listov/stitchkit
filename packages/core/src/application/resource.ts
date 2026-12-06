@@ -107,8 +107,8 @@ export interface ManagedResourceStartResult {
    *
    * Read with `context.use(thisResource)`. Published once, when `start`
    * resolves, and readable for the rest of the application's life — including
-   * from `activate` and the shutdown phases, where a dependant may still need
-   * the handle it was given.
+   * from `activate`, `afterActivate` and the shutdown phases, where a
+   * dependant may still need the handle it was given.
    */
   readonly value?: unknown;
 }
@@ -126,6 +126,11 @@ export interface ManagedResource {
     | Promise<ManagedResourceStartResult | undefined>;
   /** Runs only after the whole required graph reached readiness. */
   activate?(context: ManagedResourceContext): void | Promise<void>;
+  /**
+   * Runs only after every resource's `activate` succeeded and application
+   * admission is open (`accepting === true`), before `start()` resolves.
+   */
+  afterActivate?(context: ManagedResourceContext): void | Promise<void>;
   stopAdmission?(context: ManagedResourceContext): void | Promise<void>;
   drain?(context: ManagedResourceContext): void | Promise<void>;
   /** Must be safe after any invoked start, including a rejected partial start. */

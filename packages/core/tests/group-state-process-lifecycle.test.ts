@@ -294,7 +294,7 @@ describe('process lifecycle transitions', () => {
     });
     const resource = lifecycleLedgerResource(ledger, { version: '1' });
     await resource.start();
-    await resource.activate?.(resourceContext());
+    await resource.afterActivate?.(resourceContext());
     rejectNext = true;
     await expect(resource.close?.(resourceContext())).rejects.toThrow('disk unavailable');
     await expect(resource.close?.(resourceContext())).resolves.toBeUndefined();
@@ -575,7 +575,7 @@ describe('process lifecycle transitions', () => {
     const resource = lifecycleLedgerResource(ledger, { version: '1' });
     for (let round = 0; round < 2; round += 1) {
       await resource.start();
-      await resource.activate?.(resourceContext());
+      await resource.afterActivate?.(resourceContext());
       await resource.close?.(resourceContext());
     }
     await Promise.resolve();

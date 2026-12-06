@@ -1,10 +1,10 @@
 import { abortReason } from '../internal/abort-race';
 import { ApplicationAdmissionError, type ApplicationOperationLease } from './kernel-contract';
-import { isReady, type KernelState, publish } from './kernel-state';
+import { canAccept, type KernelState, publish } from './kernel-state';
 
 /** Admit one operation, or refuse it while the application is not accepting. */
 export function acquire(state: KernelState): ApplicationOperationLease | null {
-  if (!state.accepting || !isReady(state)) return null;
+  if (!state.accepting || !canAccept(state)) return null;
   state.accepted += 1;
   state.pending += 1;
   publish(state);

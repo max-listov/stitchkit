@@ -3,6 +3,7 @@ import { contextFor, markLateCompletion } from './kernel-resource-context';
 import { closeAttempted } from './kernel-rollback';
 import {
   ApplicationStartupInterruptedError,
+  canAccept,
   isReady,
   isStartResult,
   type KernelState,
@@ -251,6 +252,65 @@ function notReadyAfterStartup(state: KernelState): Error {
   );
 }
 
+/** Run post-admission hooks in dependency order, once application admission is accepting. */
+export async function afterActivateEach(
+  state: KernelState,
+  entries: readonly ResolvedManagedResource[],
+  signal: AbortSignal,
+): Promise<void> {
+  for (const entry of entries) {
+    if (state.shutdownRequested || signal.aborted) {
+      throw new ApplicationStartupInterruptedError();
+    }
+    if (!state.accepting || !isReady(state)) {
+      throw notReadyAfterStartup(state);
+    }
+    const record = state.records.get(entry.id);
+    if (record?.state !== 'ready' || !record.activated) continue;
+    const dependencyUnavailable = entry.dependsOn.some((dependencyId) => {
+      const dependency = state.records.get(dependencyId);
+      return dependency?.state !== 'ready' || !dependency.activated;
+    });
+    if (dependencyUnavailable) {
+      record.failures.push('start');
+      record.state = 'failed';
+      record.health = 'unhealthy';
+      state.accepting = canAccept(state);
+      publish(state);
+      if (entry.required) {
+        throw new Error(
+          `[stitchkit] required resource "${entry.id}" has an unavailable post-activation dependency`,
+        );
+      }
+      continue;
+    }
+    if (!entry.resource.afterActivate) continue;
+    try {
+      await entry.resource.afterActivate(contextFor(state, record));
+      if (state.shutdownRequested || signal.aborted) {
+        throw new ApplicationStartupInterruptedError();
+      }
+      if (entry.required && (record.state !== 'ready' || record.health !== 'healthy')) {
+        const observed = `${record.state}/${record.health}`;
+        throw new Error(
+          `[stitchkit] required resource "${entry.id}" lost readiness after activation (${observed})`,
+        );
+      }
+    } catch (error) {
+      const interrupted = state.shutdownRequested || signal.aborted;
+      if (!(error instanceof ApplicationStartupInterruptedError)) {
+        record.failures.push('start');
+        record.state = 'failed';
+        record.health = 'unhealthy';
+        state.accepting = canAccept(state);
+        reportFailure(state, entry.id, 'start', error);
+        publish(state);
+      }
+      if (interrupted || entry.required) throw error;
+    }
+  }
+}
+
 async function runStart(state: KernelState): Promise<ApplicationSnapshot> {
   state.lifecycle = 'starting';
   publish(state);
@@ -268,14 +328,27 @@ async function runStart(state: KernelState): Promise<ApplicationSnapshot> {
       throw notReadyAfterStartup(state);
     }
     state.activationComplete = true;
-    state.accepting = isReady(state);
+    state.accepting = canAccept(state);
     publish(state);
+    await afterActivateEach(state, state.ordered, state.startupAbort.signal);
+    if (state.shutdownRequested) {
+      throw new ApplicationStartupInterruptedError();
+    }
+    if (!isReady(state)) {
+      throw notReadyAfterStartup(state);
+    }
+    state.startupComplete = true;
     return snapshot(state);
   } catch (error) {
     startFailure = error;
   }
 
   if (!state.shutdownRequested) {
+    if (state.accepting || state.activationComplete) {
+      state.activationComplete = false;
+      state.accepting = false;
+      publish(state);
+    }
     const rollbackErrors = await closeAttempted(state);
     state.lifecycle = 'failed';
     state.accepting = false;

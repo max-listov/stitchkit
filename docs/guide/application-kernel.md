@@ -4,7 +4,7 @@ description: Compose process-local resources, schedules, readiness, drain and op
 type: architecture
 status: active
 created: 2026-08-23
-updated: 2026-10-05 20:56 +07:00
+updated: 2026-12-06 12:28 +04:00
 ---
 
 # Managed application kernel
@@ -168,8 +168,8 @@ factory remains valid when it needs only ordering, and an already-running handle
 can still be passed directly. → ADR 0121.
 
 The value is published when `start` resolves and stays readable for the rest of
-the application's life — from `activate` and from the shutdown phases too, where
-a dependant may still need the handle it was given.
+the application's life — from `activate`, `afterActivate` and from the shutdown
+phases too, where a dependant may still need the handle it was given.
 
 `use` refuses two things, both loudly: a resource that was never declared in
 `dependsOn` (it happens to work whenever declaration order is lucky), and a
@@ -178,10 +178,13 @@ reading a value off a resource with no `value` in its `start` does not type.
 
 ## Readiness and health
 
-`await app.start()` resolves only after every required resource is ready and
-every required post-ready activation has succeeded. Lifecycle `ready` is
-published before activation so schedules never arm during `starting`;
-application admission opens only after successful activation. Optional failure
+`await app.start()` resolves only after every required resource is ready,
+every required post-ready activation has succeeded, application admission has
+opened (`accepting === true`), and every required `afterActivate` hook has
+succeeded. Lifecycle `ready` is published before activation so schedules never
+arm during `starting`; application admission opens only after successful
+activation, and `afterActivate` runs strictly after admission is accepting so
+external readiness signals never race with closed admission. Optional failure
 may retain lifecycle `ready`, but snapshot health is `degraded`, never
 `healthy`.
 
@@ -955,10 +958,13 @@ application-owned.
 `createProcessLifecycleLedger` records a bounded versioned list of process runs.
 Start, readiness, draining and shutdown target both `runId` and `pid`, so hot
 reload and PID reuse cannot close the wrong generation. `lifecycleLedgerResource`
-drives it from the kernel's phases: `start` records the start, `activate` the
-readiness, `stopAdmission` the drain — the run's `unavailableAt`, the moment it
-stops answering new work — and `close` / `force` the stop. A run that stops
-without ever becoming ready (a failed startup rolls back with `close` only)
+drives it from the kernel's phases: `start` records the start, `afterActivate`
+records readiness only after every resource has activated and application
+admission is accepting (`accepting === true`), `stopAdmission` records the
+drain — the run's `unavailableAt`, the moment it stops answering new work —
+and `close` / `force` record the stop. A run that stops
+without ever becoming ready (a failed startup rolls back with `close` only,
+including when a downstream `activate()` fails)
 ends as `startup-failed`, not `clean`.
 
 A start classifies what happened to the newest run before it, and the

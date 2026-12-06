@@ -197,6 +197,12 @@ export function observeManagedResource(
     required,
     start,
     ...optionalPhase(resource, trace, 'activate', resource.activate),
+    ...(resource.afterActivate
+      ? {
+          afterActivate: (context: ManagedResourceContext) =>
+            resource.afterActivate?.call(resource, context),
+        }
+      : {}),
     ...(resource.stopAdmission
       ? {
           stopAdmission: (context: ManagedResourceContext) =>

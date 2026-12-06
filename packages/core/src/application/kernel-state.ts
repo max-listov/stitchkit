@@ -92,6 +92,8 @@ export interface KernelState {
   shutdownPromise: Promise<ApplicationShutdownResult> | undefined;
   shutdownRequested: boolean;
   activationComplete: boolean;
+  startupComplete: boolean;
+  restartingRequiredActivation: boolean;
   readonly pendingWaiters: Set<() => void>;
   /** The subtree a restart is replacing right now — empty between restarts. */
   restartingIds: readonly string[];
@@ -185,6 +187,8 @@ export function createKernelState(config: ApplicationConfig): KernelState {
     shutdownPromise: undefined,
     shutdownRequested: false,
     activationComplete: false,
+    startupComplete: false,
+    restartingRequiredActivation: false,
     pendingWaiters: new Set(),
     restartingIds: [],
     restarting: Promise.resolve(),
@@ -240,6 +244,17 @@ export function isReady(state: KernelState): boolean {
       (record) =>
         !record.entry.required || (record.state === 'ready' && record.health === 'healthy'),
     )
+  );
+}
+
+/** Whether application admission may accept new operations right now. */
+export function canAccept(state: KernelState): boolean {
+  return (
+    state.activationComplete &&
+    !state.restartingRequiredActivation &&
+    !state.shutdownRequested &&
+    isReady(state) &&
+    [...state.records.values()].every((record) => !record.entry.required || record.activated)
   );
 }
 

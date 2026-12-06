@@ -15,6 +15,30 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Record lifecycle ledger readiness after application admission opens via the new ManagedResource afterActivate lifecycle phase.
+
+### ⚠️ Breaking changes
+
+**Who must act:** only code or unit tests that call `lifecycleLedgerResource().activate()` directly instead of mounting the resource in `createApplication`, or custom `ManagedResource` wrappers forwarding a fixed phase list without spreading ([migration guide](./docs/guide/upgrading.md)).
+
+- `stitchkit/application` — **`lifecycleLedgerResource` now records readiness in `afterActivate()` instead of `activate()`** so `readyAt` is never written before all resources finish `activate()` and `application.admission` opens.
+  ```ts
+  // before: await resource.activate?.(context)
+  // after: await resource.afterActivate?.(context)
+  ```
+  **Affects:** `stitchkit/application` lifecycleLedgerResource
+
+### Added
+
+- `stitchkit/application` — add optional `afterActivate?(context)` lifecycle phase on `ManagedResource`.
+  - Runs in dependency order strictly after every resource finishes `activate()` and `application.admission` opens (`accepting === true`), before `application.start()` resolves (and after subtree activation on `application.restart()`), rolling back startup with closed admission on required failure.
+
+### Fixed
+
+- `stitchkit/application` — fix startup readiness race where `lifecycleLedgerResource` wrote `readyAt` before downstream `activate()` hooks finished and before `application.admission` opened.
+  - Eliminates immediate post-`readyAt` `ApplicationAdmissionError` / `BoundedAdmissionRefusalError('upstream')` refusals, prevents failed downstream activations from being classified as `clean` instead of `startup-failed`, and keeps admission closed during required subtree `restart()` activation.
+  **Affects:** `stitchkit/application` createApplication, lifecycleLedgerResource
+
 ## [0.138.1] - 2026-12-06
 
 Export browser-safe ProcessInstanceSchema in primitives, adopt the public changelog standard, and fix release links and child titles.
