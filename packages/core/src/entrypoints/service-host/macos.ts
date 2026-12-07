@@ -12,9 +12,6 @@ export {
   type EnsureSignedBundleResult,
   ensureSignedBundle,
   type MacosBundleHostAdapter,
-  MacosBundleInstallError,
-  type MacosBundleInstallErrorCode,
-  swapDirectoriesDarwin,
 } from '../../service-host/macos/bundle';
 export {
   BUNDLE_SPEC_DIGEST_PLIST_KEY,
@@ -24,6 +21,23 @@ export {
   MacosBundleInfoPlistConfigSchema,
   renderBundleInfoPlist,
 } from '../../service-host/macos/bundle-plist';
+export {
+  MACOS_BUNDLE_RECOVERY_MARKER,
+  MacosBundleInstallError,
+  type MacosBundleInstallErrorCode,
+  type MacosBundleStagingRoot,
+  type ResolveMacosBundleStagingRootOptions,
+  resolveMacosBundleStagingRoot,
+} from '../../service-host/macos/bundle-staging';
+export {
+  createDefaultMacosBundleSwapAdapter,
+  type MacosBundleSwapAdapter,
+  type ReplaceAppBundleOptions,
+  type ReplaceAppBundlePhase,
+  type ReplaceAppBundleResult,
+  replaceAppBundle,
+  swapDirectoriesDarwin,
+} from '../../service-host/macos/bundle-swap';
 export {
   type DeveloperIdIdentity,
   type FindDeveloperIdsOptions,
@@ -71,10 +85,12 @@ export {
   forgetBuildTree,
   forgetRegistration,
   forgetStaleRegistrations,
+  isHostLaunchServicesDisabled,
   KLS_APPLICATION_NOT_FOUND_ERR,
   type LaunchServicesBundleOptions,
   LSREGISTER_PATH,
   type LsregisterBundleRecord,
+  MACOS_DISABLE_LSREGISTER_ENV,
   MacosLaunchServicesError,
   type MacosLaunchServicesErrorCode,
   parseLsregisterDump,

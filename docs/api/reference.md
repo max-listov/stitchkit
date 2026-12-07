@@ -645,6 +645,12 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `UnixClientTransportError` | class | stable transport failure with `code` and dispatch certainty in `delivery` |
 | `UnixClientTransportErrorCode` | _type_ | finite Unix transport failure-code union |
 | `UnixClientDeliveryState` | _type_ | `not-dispatched \| possibly-dispatched \| response-received`; input to application retry policy, never an implicit retry |
+| `createSafeFetch` | function | SSRF-guarded, DNS-pinned outbound `fetch` (`ClientFetch`-compatible) validating every A/AAAA record via `isPublicIp`, refusing credentials/private/mapped/NAT64 hops, preserving RFC 6066 TLS SNI and `Host`, re-validating every redirect hop (`maxRedirects`), transparently decompressing `gzip`/`deflate`/`br` under a streaming `maxResponseBytes` ceiling, and supporting opt-in `allowPrivateHosts` (`boolean` or monotonic `host`/`host:port` list) — [ADR 0349](../decisions/0349-public-ssrf-safe-fetch-primitive.md) |
+| `SafeFetch` | _type_ | SSRF-safe Fetch-compatible signature `(input: string \| URL \| Request, init?: RequestInit) => Promise<Response>` |
+| `SafeFetchOptions` | _type_ | eagerly validated bounds (`timeoutMs`, `bodyTimeoutMs`, `idleTimeoutMs`, `maxRedirects`, `maxResponseBytes`, `requireHttps`, `allowPrivateHosts`, `decompress`, `lookup`) for `createSafeFetch` |
+| `SafeFetchLookup` | _type_ | custom DNS lookup `(hostname: string) => Promise<readonly string[]>` whose returned IP literals remain subject to all address checks and single-hop pinning |
+| `SafeFetchError` | class | cross-chunk branded error thrown when `createSafeFetch` refuses a URL, address, redirect, limit, or deadline (`SafeFetchError.is`) |
+| `SafeFetchErrorReason` | _type_ | closed typed refusal-reason union on `SafeFetchError.reason` |
 
 ### OpenAPI
 
@@ -1170,6 +1176,8 @@ the same native step execution without requiring a store. → ADR 0336.
 | `AgentProviderError` / `AgentProviderErrorDetails` / `isAgentProviderError` | class / _type_ / function | canonical provider HTTP/envelope error carrying `provider`, `statusCode`, `code`, `errorType`, `requestId`, `retryAfterMs`, optional `retryable` (e.g. `false` when `x-should-retry: false`), `failureReason`, redacted safe message, and runtime type guard |
 | `AgentUnknownToolError` / `AgentInvalidToolInputError` | class | PII-safe tool-dispatch errors for unknown/inactive tools and invalid JSON or Zod tool inputs |
 | `AgentToolApprovalError` / `AgentToolApprovalErrorReason` / `AgentInvalidToolApprovalSignatureError` / `AgentToolCallNotFoundForApprovalError` | class / _type_ | typed failures and machine reason codes (`'invalid-signature' \| 'call-not-found' \| 'input-validation-failed' \| 'input-mutated' \| 'invalid-policy-decision' \| 'approval-unsupported'`) for invalid approval payloads, WebCrypto HMAC-SHA256 signature verification failure, unresolved approval call IDs, or standalone fail-closed `needsApproval` refusal |
+| `AgentToolInputError` / `AgentToolInputErrorReason` | class / _type_ | typed failures and machine reason codes (`'invalid-signature' \| 'call-not-found' \| 'input-validation-failed' \| 'input-mutated' \| 'answer-validation-failed' \| 'input-unsupported'`) for invalid tool-input prompts/answers, WebCrypto HMAC-SHA256 signature verification failure, unresolved input call IDs, or standalone fail-closed `needsInput` refusal ([ADR 0351](../decisions/0351-headless-agent-harness-respond-input.md)) |
+| `AgentToolInputRequestPartSchema` / `AgentToolInputResponsePartSchema` | schemas | durable assistant `tool-input-request` and tool-role `tool-input-response` message parts persisting structured `waiting-input` / `respond-input` exchanges in snapshots and archives |
 | `AgentToolApprovalConfiguration` / `AgentToolApprovalDecision` / `AgentToolApprovalCallOptions` / `AgentToolApprovalToolRule` | _type_ | per-call or per-tool approval policy evaluated by the native step loop |
 | `AgentStepToolCallBatchHook` / `AgentStepToolCallBatchInput` / `AgentStepToolCallBatchDecision` | _type_ | `loop.beforeStepToolCalls` whole-step batch policy invoked once all tool calls of a step are parsed and validated, able to refuse selected calls by `toolCallId` |
 | `AgentToolCallRepairFunction` / `AgentToolCallRepairInput` | _type_ | first-class `repairToolCall` hook that rewrites an unknown, inactive, or invalid tool call before execution |
@@ -1435,6 +1443,10 @@ queue or model-provider implementation of its own.
 | `AgentHarnessApprovalRequest` | _type_ | the pending request as a response-time policy sees it: approval id, call id, tool name and input |
 | `AgentHarnessApprovalAuthorization` / `AgentHarnessApprovalAuthorizationResult` | _type_ | response-time policy input (responder, conversation, request, proposed decision) and its `allowed` / `rejected` result |
 | `AgentHarnessApprovalRejectedError` | class | thrown when the response policy refuses a responder; the pending request is left answerable |
+| `AgentHarnessPendingInput` / `AgentHarnessInputDecision` | _type_ | exact durable pending user-input request (with resolved `callId`, `toolName`, `input`, `prompt`, optional `questions`, `requestedAt`, optional HMAC `signature`) and successor answer input for `respondToInput` |
+| `AgentHarnessInputRequest` | _type_ | pending user-input request descriptor handed to `authorizeInputResponse` (`inputId`, `callId`, `toolName`, `input`, `prompt`, optional `questions`) |
+| `AgentHarnessInputAuthorization` / `AgentHarnessInputAuthorizationResult` | _type_ | response-time policy input (responder, conversation, input request, parsed answer) and its `allowed` / `rejected` result; runs before prompt-question validation (I12) |
+| `AgentHarnessInputRejectedError` | class | thrown when `authorizeInputResponse` refuses a responder; records an `input/response-rejected` audit event and leaves the pending input request answerable ([ADR 0351](../decisions/0351-headless-agent-harness-respond-input.md)) |
 
 Resources default to at most 64 entries, 1 MiB of total UTF-8 text and 128 diagnostics. Duplicate
 names and exceeded bounds fail before the provider step. Recovery remains the underlying runtime's
@@ -1502,10 +1514,11 @@ run's streamed text, reasoning and running tool calls before its next checkpoint
 `AgentToolActivity` (one running call with its last reported progress),
 `AGENT_TOOL_PROGRESS_MESSAGE_MAX` (the longest progress message a run publishes),
 `advanceAgentMultiSessionCursor`, `createAgentControlView`, `reduceAgentControlSnapshot`,
-`reduceAgentControlEvent`, `reduceAgentControlDelivery`, `deriveAgentConversationActivity`,
+`reduceAgentControlEvent`, `reduceAgentControlDelivery`, `deriveAgentPendingInputs`, `deriveAgentConversationActivity`,
 `deriveAgentConversationState` and
 `agentDurableEventId`. For interactive and remote-host runtimes, it also exports strict Zod schemas
 and types for pending approvals (`AgentPendingApprovalSchema` / `AgentPendingApproval`),
+durable tool-input message parts (`AgentToolInputRequestPartSchema`, `AgentToolInputResponsePartSchema`),
 structured input prompts (`AgentPendingInputSchema` / `AgentPendingInput`,
 `AgentInputQuestionSchema` / `AgentInputQuestion`, `AgentInputOptionSchema` / `AgentInputOption`,
 `AgentInputAnswerSchema` / `AgentInputAnswer`), permission modes (`AgentPermissionModeSchema` /
@@ -2106,8 +2119,9 @@ need a peer have their own subpaths: [`stitchkit/tools/mcp`](#stitchkittoolsmcp)
 |--------|------|---------|
 | `mountAgentTools` | function | project contract services and runtime tools into a peer-free `AgentToolSet` — the single contract-to-agent projection executed by `stitchkit/agent-runtime` and adapted by `mountAgent` (→ ADR 0336) |
 | `defineAgentTool` | function | define one standalone peer-free `AgentTool` from a Zod input schema without importing any external SDK |
-| `DefineAgentToolConfig` | _type_ | declarative configuration (`input`, optional `output`, `description`, `strict`, `cacheControl`, `providerOptions`, `flattenUnionInput`, `needsApproval`, `onInputAvailable`, `toModelOutput`, `execute`) for `defineAgentTool` |
-| `AgentTool` / `AgentToolSet` / `AgentToolCall` / `AgentToolParseResult` / `AgentToolInputAvailableOptions` / `AgentToolToModelOutputOptions` | _types_ | peer-free executable agent tool contract, map, invocation context (`toolCallId`, `messages`, `abortSignal`, `durability`, `reportProgress`), parse verdict and callback option shapes |
+| `DefineAgentToolConfig` | _type_ | declarative configuration (`input`, optional `output`, `description`, `strict`, `cacheControl`, `providerOptions`, `flattenUnionInput`, `needsApproval`, `needsInput`, `onInputAvailable`, `toModelOutput`, `execute`) for `defineAgentTool` |
+| `AgentToolInputPromptSchema` / `AgentToolInputPrompt` / `AgentInputQuestion` / `AgentInputOption` / `AgentInputAnswer` | schema / _types_ | peer-free structured user-input prompt schema and shared question/option/answer types returned by `AgentTool.needsInput` and delivered on `AgentToolCall.userInput` ([ADR 0351](../decisions/0351-headless-agent-harness-respond-input.md)) |
+| `AgentTool` / `AgentToolSet` / `AgentToolCall` / `AgentToolParseResult` / `AgentToolInputAvailableOptions` / `AgentToolToModelOutputOptions` | _types_ | peer-free executable agent tool contract, map, invocation context (`toolCallId`, `messages`, `abortSignal`, `durability`, `reportProgress`, `userInput`), parse verdict and callback option shapes |
 | `AgentMountConfig` / `AgentContext` | _types_ | configuration and context map shared by `mountAgentTools` and `mountAgent` |
 | `AgentToolModelOutput` | _type_ | peer-free model-facing text/JSON/content output returned by `present.agent` and `AgentTool.toModelOutput` (non-deprecated `{ type: 'file', data, mediaType }` parts) |
 | `defineRuntimeTool` | function | define one validated pathless operation for explicit MCP, Agent and/or CLI surfaces — [guide](../guide/mcp-and-agents.md#pathless-runtime-tools-and-multimodal-results) |
@@ -2436,7 +2450,7 @@ and approval path.
 | `ConnectionAuthorizationRequiredError` | class | typed reauthorization signal raised on `401` with credentials resolved again on the next call |
 | `ConnectionBudgetExceededError` | class | the mount would expose more foreign tools than its declared budget |
 | `ConnectionRequestError` | class | any non-`2xx` connection response other than the reauthorization signal |
-| `ConnectionUrlError` | class | a non-http(s) URL or a request host the SSRF fence refused |
+| `ConnectionUrlError` | class | an invalid URL, non-http(s) scheme, embedded URL credential, refused redirect, or disallowed request host caught by the SSRF fence; `.url` is sanitized to strip credentials, query parameters, and fragments |
 | `ConnectionTokenProvider` | _type_ | `() => string \| undefined \| Promise<string \| undefined>` — the lazily resolved credential |
 | `ConnectionBudget` | _type_ | `{ maxTools? }` ceiling on one `mountConnections` call |
 | `ConnectionDefinition` | _type_ | either a defined MCP client or OpenAPI connection |
@@ -2656,13 +2670,13 @@ Peer-free server-only host supervision primitives built on `stitchkit/files` and
 
 ## `stitchkit/service-host/macos`
 
-Peer-free server-only evolving entrypoint for macOS signed `.app` launcher bundles, LaunchServices maintenance, and TCC responsibility inspection (→ [ADR 0313](../decisions/0313-service-host-macos-signed-bundles-and-launch-services.md)).
+Peer-free server-only evolving entrypoint for macOS signed `.app` launcher bundles, LaunchServices maintenance, and TCC responsibility inspection (→ [ADR 0313](../decisions/0313-service-host-macos-signed-bundles-and-launch-services.md), [ADR 0352](../decisions/0352-macos-bundle-swap-launchservices-and-test-isolation.md)).
 
 ### Code signing & verification
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `findDeveloperIds` / `resolveSigningIdentity` / `signBundle` / `verifySignedBundle` | function | fail-closed Developer ID Application discovery, signing (hardened runtime + timestamp by default, refusing ad-hoc `'-'`), and full-chain `codesign --verify --strict` + `-dvvv` verification |
+| `findDeveloperIds` / `resolveSigningIdentity` / `signBundle` / `verifySignedBundle` | function | fail-closed Developer ID Application discovery, optional `teamId` filtering/pinning, signing (hardened runtime + timestamp by default, refusing ad-hoc `'-'`), and full-chain `codesign --verify --strict` + `-dvvv` verification |
 | `parseDeveloperIdsOutput` / `parseCodesignDetails` | function | pure parsers for `security find-identity` and `codesign -dvvv` stderr metadata |
 | `MacosCodesignError` / `MacosCodesignErrorCode` | class / _type_ | typed signing and verification error |
 | `DeveloperIdIdentity` / `ParsedCodesignDetails` / `VerifiedBundleSignature` / `FindDeveloperIdsOptions` / `ResolveSigningIdentityOptions` / `SignBundleOptions` / `VerifySignedBundleOptions` | _types_ | identity, parsed details, verified signature and options |
@@ -2675,8 +2689,8 @@ Peer-free server-only evolving entrypoint for macOS signed `.app` launcher bundl
 | `LAUNCHER_EXIT_NOT_LAUNCHD` / `MacosLauncherConfigSchema` / `MacosLauncherConfig` / `MacosLauncherError` / `MacosLauncherErrorCode` / `CompileMacosLauncherOptions` / `CompileMacosLauncherResult` | const / schema / class / _types_ | exit code `78`, launcher config schema, error and compiler options/result |
 | `renderBundleInfoPlist` / `computeBundleSpecDigest` / `BUNDLE_SPEC_DIGEST_PLIST_KEY` | function / const | render bundle `Contents/Info.plist` with canonical `StitchkitBundleSpecDigest` for drift detection |
 | `MacosBundleInfoPlistConfigSchema` / `MacosBundleInfoPlistConfig` / `MacosBundleDigestInput` | schema / _types_ | strict bundle Info.plist schema and digest input |
-| `ensureSignedBundle` / `swapDirectoriesDarwin` / `createDefaultMacosBundleHostAdapter` | function | idempotent signed `.app` staging in `*.install.noindex`, pre-swap verification, atomic `renameatx_np(..., RENAME_SWAP)` via Darwin N-API, and rollback preserving the previous bundle on rollback failure |
-| `MacosBundleInstallError` / `MacosBundleInstallErrorCode` / `MacosBundleHostAdapter` / `EnsureSignedBundleOptions` / `EnsureSignedBundleResult` | class / _types_ | install/rollback error, injectable adapter, options and result |
+| `ensureSignedBundle` / `replaceAppBundle` / `resolveMacosBundleStagingRoot` / `swapDirectoriesDarwin` / `createDefaultMacosBundleHostAdapter` / `createDefaultMacosBundleSwapAdapter` | function | off-Applications same-volume staging (`~/Library/Caches/<bundleId>/install.noindex` with sibling fallback), composable `.app` replacement with canonical LaunchServices ordering, APFS case-only rename, `RECOVERY` marker refusal, atomic `renameatx_np(..., RENAME_SWAP)` via Darwin N-API, same-team pinning, and idempotent signed launcher installation (→ [ADR 0352](../decisions/0352-macos-bundle-swap-launchservices-and-test-isolation.md)) |
+| `MACOS_BUNDLE_RECOVERY_MARKER` / `MacosBundleInstallError` / `MacosBundleInstallErrorCode` / `MacosBundleHostAdapter` / `MacosBundleSwapAdapter` / `ResolveMacosBundleStagingRootOptions` / `MacosBundleStagingRoot` / `ReplaceAppBundlePhase` / `ReplaceAppBundleOptions` / `ReplaceAppBundleResult` / `EnsureSignedBundleOptions` / `EnsureSignedBundleResult` | const / class / _types_ | recovery marker filename (`'RECOVERY'`), install/rollback error (with `RECOVERY_REQUIRED` and `recoveryMarkerPath`), injectable adapters, staging/swap options, and results |
 
 ### Apple squircle `AppIcon.icns`
 
@@ -2690,8 +2704,8 @@ Peer-free server-only evolving entrypoint for macOS signed `.app` launcher bundl
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `registerBundle` / `forgetRegistration` / `scanLsregisterDump` / `forgetStaleRegistrations` / `forgetBuildTree` / `createLsregisterDumpParser` / `parseLsregisterDump` | function | `lsregister` registration, `-10814`-aware unregistration, streaming O(1)-RAM dump scanning, and protected stale/build-tree cleanup |
-| `LSREGISTER_PATH` / `KLS_APPLICATION_NOT_FOUND_ERR` / `DEFAULT_LSREGISTER_DUMP_MAX_BYTES` / `DEFAULT_MAX_UNREGISTRATIONS` | const | `lsregister` binary path, `-10814` code and safety ceilings |
+| `registerBundle` / `forgetRegistration` / `isHostLaunchServicesDisabled` / `scanLsregisterDump` / `forgetStaleRegistrations` / `forgetBuildTree` / `createLsregisterDumpParser` / `parseLsregisterDump` | function | `lsregister` registration, `-10814`-aware unregistration, host `lsregister` test-isolation predicate (`STITCHKIT_DISABLE_HOST_LSREGISTER`), streaming O(1)-RAM dump scanning, and protected stale/build-tree cleanup |
+| `LSREGISTER_PATH` / `MACOS_DISABLE_LSREGISTER_ENV` / `KLS_APPLICATION_NOT_FOUND_ERR` / `DEFAULT_LSREGISTER_DUMP_MAX_BYTES` / `DEFAULT_MAX_UNREGISTRATIONS` | const | `lsregister` binary path, host-isolation env var name, `-10814` code and safety ceilings |
 | `LsregisterBundleRecord` / `ForgetRegistrationResult` / `ForgetStaleRegistrationsResult` / `LaunchServicesBundleOptions` / `ScanLsregisterDumpOptions` / `ForgetStaleRegistrationsOptions` / `ForgetBuildTreeOptions` / `MacosLaunchServicesError` / `MacosLaunchServicesErrorCode` | class / _types_ | LaunchServices record, options, results and errors |
 | `inspectResponsibleProcess` / `verifyProcessSubtreeResponsibility` / `collectProcessSubtreePids` / `parsePsPidPpidTable` / `isExecutableInsideBundle` / `createDefaultMacosResponsibilityAdapter` | function | macOS TCC responsibility inspection via Darwin N-API (`responsibility_get_pid_responsible_for_pid` + `proc_pidpath`) with `observeProcessInstance` TOCTOU re-check and BFS process subtree verification |
 | `PsProcessEntry` / `MacosResponsibilityStatus` / `MacosResponsibilityReason` / `ResponsibleProcessInspection` / `SubtreeResponsibilityVerification` / `MacosResponsibilityAdapter` / `InspectResponsibleProcessOptions` / `VerifyProcessSubtreeResponsibilityOptions` | _types_ | responsibility inspection and subtree verification contracts |
@@ -3241,6 +3255,7 @@ runtime-agnostic pieces of `stitchkit/server` and the error helpers.
 | `UnixClientTransportConfig` / `UnixClientRequestOptions` / `UnixClientTransport` | _type_ | Unix socket bounds, optional `expectedOwnerUid` / `rejectWorldAccessible`, per-request limit overrides (`withOptions`), explicit response-body mode and owned Fetch-compatible handle |
 | `UnixResponseBodyMode` | _type_ | finite cumulative `bounded` mode or explicit pull-driven `streaming` mode |
 | `UnixClientTransportError` / `UnixClientTransportErrorCode` / `UnixClientDeliveryState` | class / _type_ | stable failure plus dispatch certainty; no cross-transport fallback |
+| `createSafeFetch` / `SafeFetch` / `SafeFetchOptions` / `SafeFetchLookup` / `SafeFetchError` / `SafeFetchErrorReason` | function / class / _types_ | the same SSRF-guarded, DNS-pinned outbound `fetch` primitive, options, lookup seam and typed refusal class exported by `stitchkit/server` — [ADR 0349](../decisions/0349-public-ssrf-safe-fetch-primitive.md) |
 | `AppError` + `badRequest` / `unauthorized` / `forbidden` / `notFound` / `conflict` / `rateLimited` | — | error helpers (same as `/contract`) |
 
 ---
@@ -3500,10 +3515,24 @@ observe it; StrictMode and unmount release only the component's own subscription
 
 ## `stitchkit/process`
 
-Native POSIX Bun/Node one-shot command execution. See [native IO](../guide/native-io.md).
+Native POSIX Bun/Node command execution and in-process managed sidecar subprocesses. See [native IO](../guide/native-io.md).
 
 | Export | Kind | Purpose |
 |---|---|---|
+| `managedSubprocessResource` | function | `ManagedResource` for `createApplication` supervising one in-process sidecar subprocess over `streamNativeCommand` with mandatory `ownerLoss: 'terminate'`, `group: 'own'`, `envPolicy: 'declared-only'` default, concurrent `stdout`/`stderr` drain, readiness gating before downstream `start()`/`activate()`, exponential backoff, crash-loop breaker (`windowMs` + `consecutiveFailures`), optional `ActivityProjection` publication, and deadline-clamped process-group stop ([ADR 0350](../decisions/0350-managed-subprocess-resource-supervisor.md)) |
+| `ManagedSubprocessResource` | type | `ManagedResource` returned by `managedSubprocessResource`, publishing `ManagedSubprocessHandle` from `start()` for typed `context.use(...)` |
+| `ManagedSubprocessResourceConfig` | type | configuration for `managedSubprocessResource` (`id`, static or factory `command`, `dependsOn`, `required`, `readiness`, `backoff`, `crashLoop`, `stop`, `drainTimeoutMs`, `cleanupTimeoutMs`, `activity`, `onOutput`, `onStateChange`, `onError`) |
+| `ManagedSubprocessCommandSpec` / `ManagedSubprocessCommandSpecSchema` | type / schema | strict command spec (`executable`, `args`, `cwd`, `env`, `envPolicy`) refusing supervisor-owned keys by name |
+| `ManagedSubprocessReadinessConfig` / `ManagedSubprocessReadinessProbeContext` | type | sequential readiness probe configuration (`probe`, `timeoutMs`, `intervalMs`, `probeTimeoutMs`) and per-attempt context (`pid`, `generation`, `attempt`, `signal`) |
+| `ManagedSubprocessCrashLoopPolicy` / `ManagedSubprocessCrashLoopPolicySchema` | type / schema | crash-loop thresholds (`maxRestarts`, monotonic `windowMs`, `stableAfterMs`) |
+| `ManagedSubprocessStopPolicy` / `ManagedSubprocessStopPolicySchema` | type / schema | graceful stop policy (`target` defaulting to `'leader'` to keep the owner-loss guard alive through grace, `signal`, `graceMs`) |
+| `ManagedSubprocessHandle` | type | published handle (`id`, `getSnapshot()`, `subscribe()`) read by dependants via `context.use(...)` |
+| `ManagedSubprocessSnapshot` / `ManagedSubprocessSnapshotSchema` | type / schema | frozen observable snapshot (`id`, `state`, group-leader `pid`, `generation`, `restarts`, `consecutiveFailures`, `breakerOpen`, `startedAt`, `readyAt`, `lastExit`) |
+| `ManagedSubprocessState` / `ManagedSubprocessStateSchema` | type / schema | closed lifecycle state union (`idle`, `starting`, `running`, `restarting`, `stopping`, `stopped`, `failed`) |
+| `ManagedSubprocessExit` / `ManagedSubprocessExitSchema` | type / schema | observed exit record (`exitCode`, `signal`, `at`) captured from `onLeaderSettled` |
+| `ManagedSubprocessOutputChunk` | type | binary output chunk (`stream`, `bytes`, `generation`, `attempt`) delivered to `onOutput` |
+| `MANAGED_SUBPROCESS_ACTIVITY_STAGES` / `ManagedSubprocessActivityStage` / `ManagedSubprocessActivityStages` / `ManagedSubprocessActivityConfig` | const / type | default `ActivityProjection` stage tuple (`['starting', 'running', 'restarting']`) and custom stage mapping config |
+| `ManagedSubprocessError` / `ManagedSubprocessErrorCode` / `ManagedSubprocessErrorCodeSchema` | class / type / schema | cross-chunk branded error (`STARTUP_EXITED`, `READINESS_TIMEOUT`, `CRASH_LOOP_OPEN`, `ALREADY_STARTED`, `COMMAND_FAILED`) with `static is` and `Symbol.hasInstance` |
 | `runNativeCommand` | function | caller-lifetime streaming or explicitly bounded binary capture |
 | `createOperationProcesses` | function | run contract operations in one-call child processes: `unary` / `stream` return contract handlers bounded by `maxConcurrent`, `maxResponseBytes` and `timeoutMs` — [guide](../guide/native-io.md#a-contract-operation-in-a-process-of-its-own) |
 | `runOperationProcess` | function | the child side: read one call from stdin, run it against `implement(contract, handlers)` services, write the answer |

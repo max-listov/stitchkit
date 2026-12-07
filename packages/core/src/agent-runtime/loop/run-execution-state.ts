@@ -146,6 +146,8 @@ export interface RunExecutionState {
   readonly textPartIndexes: Map<string, number>;
   /** Set when `protocol.acceptTerminal` already settled acceptance inside the step loop. */
   terminalDecision: 'accepted' | 'rejected' | undefined;
+  /** Set when continuation execution paused awaiting further approval or user input. */
+  pausedForInteraction?: boolean;
   firstOutputAt: number | undefined;
   terminalPolicyName: string | undefined;
   // The prompt size of the last completed step — the one number that says

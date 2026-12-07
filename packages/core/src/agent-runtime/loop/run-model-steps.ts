@@ -36,6 +36,8 @@ import {
   TOOL_STATUS_PARTS,
 } from './run-stream-parts';
 import { executeApprovalContinuations } from './run-tool-approval-flow';
+import { hasUnsettledAssistantInteraction } from './run-tool-continuation';
+import { executeInputContinuations } from './run-tool-input-flow';
 import type { PreparedTurn } from './run-turn-preparation';
 
 const DEFAULT_MAX_CONTINUATIONS = 3;
@@ -236,14 +238,36 @@ export async function runModelSteps<CONTEXT, TOOLS extends AgentToolSet>(
     ledger,
     providerAttempt: 1,
   };
-  await executeApprovalContinuations({
+  const emitContinuation = (event: AgentLoopEvent) =>
+    dispatchLoopEvent(execution, continuationScope, event);
+  const approvalOutcome = await executeApprovalContinuations({
     execution,
     tools: turn.tools,
     toolApproval: turn.toolApproval,
     messages: baseMessages,
     signal: execution.executionSignal,
-    emit: (event) => dispatchLoopEvent(execution, continuationScope, event),
+    emit: emitContinuation,
   });
+  const inputOutcome = await executeInputContinuations({
+    execution,
+    tools: turn.tools,
+    toolApproval: turn.toolApproval,
+    messages: baseMessages,
+    signal: execution.executionSignal,
+    emit: emitContinuation,
+  });
+  const continuedAssistantIndices = new Set<number>([
+    ...approvalOutcome.assistantIndices,
+    ...inputOutcome.assistantIndices,
+  ]);
+  if (
+    approvalOutcome.pausedForInteraction ||
+    hasUnsettledAssistantInteraction(baseMessages, continuedAssistantIndices)
+  ) {
+    execution.state.pausedForInteraction = true;
+    execution.state.terminalReason = 'provider_stop';
+    return;
+  }
   const { port, emit } = createRuntimeStepPort(execution, turn, ledger, baseMessages);
   const state = initialStepLoopState(baseMessages, port.initialInstructions);
   if ((await runModelStepLoop(port, state)) === 'ended') return;

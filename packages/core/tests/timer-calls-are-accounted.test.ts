@@ -193,6 +193,14 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 4,
     delays: 'graceMs by schema; a capped poll; the deadline steps through scheduleAt',
   },
+  'process/managed-subprocess-readiness.ts': {
+    calls: 1,
+    delays: 'intervalMs clamped to remaining timeoutMs, both by schema with MAX_TIMER_MS',
+  },
+  'process/managed-subprocess-supervisor.ts': {
+    calls: 2,
+    delays: 'retry by BackoffPolicySchema; stableAfterMs by schema with MAX_TIMER_MS',
+  },
   'react/cache-bridge.ts': { calls: 1, delays: `freshWindow: ${RULE}` },
   'release/watcher.ts': { calls: 4, delays: `maxDeferMs: ${RULE}; the host seam` },
   'server/bun.ts': { calls: 2, delays: 'constant' },

@@ -3,8 +3,9 @@ title: "ADR 0275: A guarded fetch pins the address it validated"
 description: The SSRF guard resolves each hop once, checks every answer and opens the socket to that exact address; a resolver cannot answer public for the check and private for the connection.
 type: decision
 status: accepted
+amendedBy: ["0349"]
 created: 2026-10-31
-updated: 2026-10-31
+updated: 2026-12-06 20:37 +04:00
 ---
 
 # ADR 0275 — A guarded fetch pins the address it validated
@@ -52,7 +53,10 @@ diverging guards is how one of them silently loses a check.
 **The resolver is a seam.** `GuardedFetchOptions.dns` and `.transport` exist for
 tests: a controlled resolver proves which address the socket went to, and a
 transport stub proves a redirect hop is validated before any socket for it is
-opened. Neither seam is exported from a public entrypoint.
+opened. Neither seam is exported from a public entrypoint (amended by ADR 0349:
+`createSafeFetch` is now exported on `stitchkit/server` and `stitchkit/node` with
+a public `lookup` DNS seam whose returned IP literals remain unconditionally
+validated and pinned, while `transport` stays internal-only).
 
 ## Alternatives
 

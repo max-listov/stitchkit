@@ -8,6 +8,7 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test';
 import { SQL } from 'bun';
+import { z } from 'zod';
 import { AgentMessageSchema, AgentRunSchema } from '../src/agent-runtime/schemas';
 import {
   createPostgresAgentRuntimeStore,
@@ -21,8 +22,23 @@ import {
 } from '../src/agent-runtime/stores/postgres-schema';
 import type { AgentSqlSession } from '../src/agent-runtime/stores/sql-session';
 import { createAgentRuntimeStore } from '../src/agent-runtime/stores/store-create';
+import { defineAgentProtocol } from '../src/entrypoints/agent-runtime';
+import {
+  createAgentControlView,
+  deriveAgentConversationActivity,
+  deriveAgentPendingInputs,
+  reduceAgentControlSnapshot,
+} from '../src/entrypoints/agent-runtime/browser';
+import {
+  AgentHarnessInputRejectedError,
+  createHeadlessAgentHarness,
+} from '../src/entrypoints/agent-runtime/harness';
 import * as agentRuntimePostgresEntrypoint from '../src/entrypoints/agent-runtime/postgres';
-import { runAgentStoreConformance } from '../src/entrypoints/agent-runtime/testing';
+import {
+  createScriptedModelDriver,
+  runAgentStoreConformance,
+} from '../src/entrypoints/agent-runtime/testing';
+import { type AgentInputAnswer, defineAgentTool } from '../src/entrypoints/tools';
 import type { PostgresSqlParameter } from '../src/internal/postgres-query';
 
 const url = Bun.env.AGENT_STORE_DATABASE_URL;
@@ -679,5 +695,270 @@ describe.skipIf(!sql)('the Postgres agent store', () => {
 
     const remaining = await store.purgeExpiredPayloads?.({ before: futureCutoff, limit: 10 });
     expect(remaining?.purged).toBe(1);
+  }, 30_000);
+
+  test('persists tool-input-request across process restart, enforces negative controls, supports cancellation, and branches cleanly in Postgres', async () => {
+    const sharedPrefix = prefix();
+    const sharedSecret = 'pg-restart-input-hmac-secret';
+    const ContextSchema = z.object({ owner: z.string() });
+    const receivedAnswers: AgentInputAnswer[] = [];
+    let cancelledExecutions = 0;
+
+    const makeTools = () => ({
+      ask_user: defineAgentTool({
+        description: 'Ask structured question',
+        input: z.object({ topic: z.string() }),
+        needsInput: ({ topic }) => ({
+          prompt: `Clarify ${topic}`,
+          questions: [
+            {
+              id: 'env',
+              prompt: 'Target environment',
+              header: 'Environment',
+              options: [
+                { id: 'dev', label: 'Dev', description: 'Development cluster' },
+                { id: 'prod', label: 'Prod', description: 'Production cluster' },
+              ],
+            },
+          ],
+        }),
+        execute: ({ topic }, call) => {
+          if (topic === 'cancel-me') {
+            cancelledExecutions += 1;
+          }
+          if (call.userInput) receivedAnswers.push(call.userInput);
+          return { topic, env: call.userInput?.answers?.env ?? '' };
+        },
+      }),
+    });
+
+    const buildHarness = (driver: ReturnType<typeof createScriptedModelDriver>) => {
+      const pgStore = createPostgresAgentRuntimeStore(
+        bunConfig(database, { prefix: sharedPrefix }),
+      ).store;
+      const harness = createHeadlessAgentHarness({
+        store: pgStore,
+        protocol: defineAgentProtocol({
+          context: ContextSchema,
+          inputMetadata: z.object({}),
+          terminalAcceptance: 'require-output',
+        }),
+        models: {
+          resolve: () => ({
+            descriptor: {
+              provider: 'scripted',
+              modelId: 'pg-input-model',
+              contextWindow: 32_000,
+              capabilities: ['tools'],
+            },
+            driver,
+          }),
+        },
+        resources: { load: () => ({ resources: [], diagnostics: [] }) },
+        promptBudget: ({ contextWindow }) => ({
+          contextWindow,
+          reservedOutput: 512,
+          toolSchemas: { value: 100, provenance: 'measured' },
+          attachments: { value: 0, provenance: 'measured' },
+          providerOverhead: { provenance: 'unavailable' },
+        }),
+        tools: makeTools,
+        loop: { toolApprovalSecret: sharedSecret },
+        authorizeInputResponse: ({ responder }) =>
+          ContextSchema.safeParse(responder).data?.owner === 'alice'
+            ? { status: 'allowed' }
+            : { status: 'rejected', reason: 'not owner' },
+      });
+      return { pgStore, harness };
+    };
+
+    const usage = {
+      inputTokens: { value: 3, provenance: 'provider-reported' as const },
+      outputTokens: { value: 2, provenance: 'provider-reported' as const },
+    };
+    // Process 1: starts two conversations (one to answer, one to cancel) and pauses both, then shuts down completely.
+    const process1Driver = createScriptedModelDriver({
+      steps: [
+        [
+          {
+            type: 'tool-call',
+            toolCallId: 'pg-call-1',
+            toolName: 'ask_user',
+            input: JSON.stringify({ topic: 'release' }),
+          },
+          { type: 'finish', finishReason: 'tool-calls', usage },
+        ],
+        [
+          {
+            type: 'tool-call',
+            toolCallId: 'pg-call-cancel',
+            toolName: 'ask_user',
+            input: JSON.stringify({ topic: 'cancel-me' }),
+          },
+          { type: 'finish', finishReason: 'tool-calls', usage },
+        ],
+      ],
+    });
+    const proc1 = buildHarness(process1Driver);
+    try {
+      const r1 = await proc1.harness.submit({
+        conversationId: 'pg-input-conv',
+        idempotencyKey: 'turn-1',
+        context: { owner: 'alice' },
+        parts: [{ type: 'text', text: 'Prepare release' }],
+        metadata: {},
+      }).result;
+      expect(r1.run.terminalReason).toBe('provider_stop');
+
+      const r2 = await proc1.harness.submit({
+        conversationId: 'pg-input-cancel',
+        idempotencyKey: 'turn-cancel-1',
+        context: { owner: 'alice' },
+        parts: [{ type: 'text', text: 'Prepare cancel' }],
+        metadata: {},
+      }).result;
+      expect(r2.run.terminalReason).toBe('provider_stop');
+    } finally {
+      await proc1.harness.close();
+    }
+
+    // Process 2: fresh store + fresh harness over the same Postgres prefix recovers both conversations cleanly.
+    const process2Driver = createScriptedModelDriver({
+      steps: [
+        [
+          { type: 'text-start', id: 't1' },
+          { type: 'text-delta', id: 't1', delta: 'Deployed to dev.' },
+          { type: 'text-end', id: 't1' },
+          { type: 'finish', finishReason: 'stop', usage },
+        ],
+        [
+          { type: 'text-start', id: 't2' },
+          { type: 'text-delta', id: 't2', delta: 'Cancelled per user request.' },
+          { type: 'text-end', id: 't2' },
+          { type: 'finish', finishReason: 'stop', usage },
+        ],
+      ],
+    });
+    const proc2 = buildHarness(process2Driver);
+    try {
+      const restored = await proc2.harness.pendingInputs('pg-input-conv');
+      expect(restored).toHaveLength(1);
+      const [item] = restored;
+      if (!item) throw new Error('Expected restored pending input');
+      expect(item.prompt).toBe('Clarify release');
+      expect(item.questions?.[0]?.header).toBe('Environment');
+      expect(item.questions?.[0]?.options?.[0]?.description).toBe('Development cluster');
+      expect(item.signature).toBeDefined();
+
+      const snap = await proc2.harness.snapshot('pg-input-conv');
+      const view = reduceAgentControlSnapshot(createAgentControlView(), snap);
+      expect(deriveAgentPendingInputs(view.conversations['pg-input-conv'])).toHaveLength(1);
+      expect(deriveAgentConversationActivity(view.conversations['pg-input-conv'])).toBe(
+        'waiting-input',
+      );
+
+      // Negative controls on the restored instance: wrong inputId, unauthorized responder, invalid answer.
+      await expect(
+        proc2.harness.respondToInput({
+          conversationId: 'pg-input-conv',
+          inputId: 'wrong-id',
+          answer: { answers: { env: 'dev' } },
+          context: { owner: 'alice' },
+          metadata: {},
+        }),
+      ).rejects.toThrow('missing, stale or already answered');
+      await expect(
+        proc2.harness.respondToInput({
+          conversationId: 'pg-input-conv',
+          inputId: item.inputId,
+          answer: { answers: { env: 'dev' } },
+          context: { owner: 'mallory' },
+          metadata: {},
+        }),
+      ).rejects.toThrow(AgentHarnessInputRejectedError);
+      await expect(
+        proc2.harness.respondToInput({
+          conversationId: 'pg-input-conv',
+          inputId: item.inputId,
+          answer: { answers: { env: 'invalid-env' } },
+          context: { owner: 'alice' },
+          metadata: {},
+        }),
+      ).rejects.toThrow();
+
+      // Valid response resumes and finishes turn after restart.
+      const resumed = await (
+        await proc2.harness.respondToInput({
+          conversationId: 'pg-input-conv',
+          inputId: item.inputId,
+          answer: { answers: { env: 'dev' } },
+          context: { owner: 'alice' },
+          metadata: {},
+        })
+      ).result;
+      expect(resumed.run.terminalReason).toBe('success');
+      expect(receivedAnswers).toEqual([{ answers: { env: 'dev' } }]);
+      expect(await proc2.harness.pendingInputs('pg-input-conv')).toEqual([]);
+
+      // Cancellation after restart skips tool.execute and preserves reason.
+      const [cancelItem] = await proc2.harness.pendingInputs('pg-input-cancel');
+      if (!cancelItem) throw new Error('Expected restored cancel input');
+      const cancelResumed = await (
+        await proc2.harness.respondToInput({
+          conversationId: 'pg-input-cancel',
+          inputId: cancelItem.inputId,
+          answer: { cancelled: true, text: 'Hold off' },
+          context: { owner: 'alice' },
+          metadata: {},
+        })
+      ).result;
+      expect(cancelResumed.run.terminalReason).toBe('success');
+      expect(cancelledExecutions).toBe(0);
+      const cancelSnap = await proc2.harness.snapshot('pg-input-cancel');
+      expect(
+        cancelSnap.messages
+          .flatMap((m) => m.parts)
+          .find((p) => p.type === 'tool-result' && p.callId === 'pg-call-cancel'),
+      ).toMatchObject({
+        outcome: 'error',
+        output: { message: 'Hold off' },
+      });
+
+      // Branching over Postgres rekeys inputId, strips signature, and rekeys input/response-rejected.
+      const branched = await proc2.pgStore.branchConversation({
+        requestKey: 'pg-branch-input-1',
+        destinationConversationId: 'pg-input-conv-branch',
+        source: {
+          kind: 'conversation',
+          conversationId: 'pg-input-conv',
+          throughRunId: resumed.run.id,
+        },
+      });
+      expect(branched.outcome).toBe('created');
+      const branchSnap = await proc2.pgStore.loadSnapshot('pg-input-conv-branch');
+      const reqPart = branchSnap.messages
+        .flatMap((m) => m.parts)
+        .find((p) => p.type === 'tool-input-request');
+      expect(reqPart?.type).toBe('tool-input-request');
+      if (reqPart?.type === 'tool-input-request') {
+        expect(reqPart.inputId).not.toBe(item.inputId);
+        expect(reqPart.signature).toBeUndefined();
+      }
+      const branchEvents = await proc2.pgStore.readEvents({
+        conversationId: 'pg-input-conv-branch',
+        limit: 100,
+      });
+      expect(
+        branchEvents.items.some(
+          (e) =>
+            e.kind === 'runtime/branch-observation' &&
+            typeof e.payload === 'object' &&
+            e.payload !== null &&
+            Reflect.get(e.payload, 'sourceKind') === 'input/response-rejected',
+        ),
+      ).toBe(true);
+    } finally {
+      await proc2.harness.close();
+    }
   }, 30_000);
 });

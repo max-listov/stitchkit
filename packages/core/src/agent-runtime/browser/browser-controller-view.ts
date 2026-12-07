@@ -1,7 +1,7 @@
+import type { AgentInputAnswer } from '../../agent-parts/input';
 import type { AgentSnapshot } from '../schemas';
 import type { AgentBrowserRequest } from './browser-control-contract';
 import type {
-  AgentInputAnswer,
   AgentPendingDelivery,
   AgentPermissionMode,
   AgentWriteOperation,

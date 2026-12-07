@@ -434,6 +434,7 @@ describe('createCli — --wait polling', () => {
 describe('createCli — --output-dir download', () => {
   test('downloads several media through the guarded fetcher and contains every filename', async () => {
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: (req) => {
         const name = new URL(req.url).pathname;
@@ -468,6 +469,7 @@ describe('createCli — --output-dir download', () => {
 
   test('a failed media is not a full success: the error names the URL and the exit is non-zero', async () => {
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: (req) =>
         new URL(req.url).pathname === '/gone.png'

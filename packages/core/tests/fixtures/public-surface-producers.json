@@ -190,6 +190,7 @@
     "RealtimeServer": ["bindRealtimeServer"],
     "ReportedClient": ["extractReportedClient"],
     "RequestIngress": ["defineRequestIngress"],
+    "SafeFetch": ["createSafeFetch"],
     "ScopedAuthHook": ["composeAuthHooks", "createAuthHook"],
     "ServiceDef": ["implement", "implementRegistry", "withContractIdentity"],
     "SignedLinkVerdict": ["verifySignedLink"],
@@ -388,6 +389,7 @@
     "ToolSurfaceRatchetSnapshot": ["computeToolSurfaceRatchet"]
   },
   "stitchkit/process": {
+    "ManagedSubprocessResource": ["managedSubprocessResource"],
     "NativeCommandStream": ["streamNativeCommand"],
     "OperationProcesses": ["createOperationProcesses"]
   },
@@ -439,10 +441,13 @@
     "GenerateAppIconIcnsResult": ["generateAppIconIcns"],
     "LsregisterBundleRecord": ["parseLsregisterDump"],
     "MacosBundleHostAdapter": ["createDefaultMacosBundleHostAdapter"],
+    "MacosBundleStagingRoot": ["resolveMacosBundleStagingRoot"],
+    "MacosBundleSwapAdapter": ["createDefaultMacosBundleSwapAdapter"],
     "MacosCommandRunner": ["createDefaultMacosCommandRunner"],
     "MacosResponsibilityAdapter": ["createDefaultMacosResponsibilityAdapter"],
     "ParsedCodesignDetails": ["parseCodesignDetails"],
     "PsProcessEntry": ["parsePsPidPpidTable"],
+    "ReplaceAppBundleResult": ["replaceAppBundle"],
     "ResponsibleProcessInspection": ["inspectResponsibleProcess"],
     "SubtreeResponsibilityVerification": ["verifyProcessSubtreeResponsibility"],
     "VerifiedBundleSignature": ["verifySignedBundle"]
@@ -552,6 +557,7 @@
     "RealtimeServer": ["bindRealtimeServer"],
     "ReportedClient": ["extractReportedClient"],
     "RequestIngress": ["defineRequestIngress"],
+    "SafeFetch": ["createSafeFetch"],
     "ServiceDef": ["implement", "implementRegistry"],
     "UnixClientTransport": ["createUnixClientTransport"]
   }

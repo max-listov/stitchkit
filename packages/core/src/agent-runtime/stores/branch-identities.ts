@@ -12,6 +12,7 @@ export type IdentityKind =
   | 'message'
   | 'call'
   | 'approval'
+  | 'input'
   | 'operation'
   | 'spill'
   | 'event'
@@ -174,6 +175,7 @@ export class BranchIdentities {
     for (const part of message.parts) {
       if (part.type === 'tool-call') this.define('call', part.callId);
       if (part.type === 'tool-approval-request') this.define('approval', part.approvalId);
+      if (part.type === 'tool-input-request') this.define('input', part.inputId);
     }
   }
   collectRun(run: AgentRun): void {

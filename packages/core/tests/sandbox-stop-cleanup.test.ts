@@ -1,9 +1,8 @@
-import { expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sandboxProcessOwner } from '../src/agent-runtime/sandbox/sandbox-process-owner';
 import { reapAfterEachTest } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -25,27 +24,51 @@ const supported =
     '/usr/bin/true',
   ]).status === 0;
 
-// Captured before mock.module rebinds the export, so the wrapper delegates to the real owner.
-const realOwner = sandboxProcessOwner;
 const unprovenCleanup = new Error('process group death not proven');
+let active = false;
 let failProcessStop = false;
-mock.module('../src/agent-runtime/sandbox/sandbox-process-owner', () => ({
-  sandboxProcessOwner(assertActive: () => void, maximum: number) {
-    const owner = realOwner(assertActive, maximum);
-    return {
-      admit: owner.admit,
-      track: owner.track,
-      spawn: owner.spawn,
-      get size() {
-        return owner.size;
-      },
-      async stop() {
-        await owner.stop();
-        if (failProcessStop) throw unprovenCleanup;
-      },
-    };
-  },
-}));
+type OwnerModule = typeof import('../src/agent-runtime/sandbox/sandbox-process-owner');
+let realOwnerModule: OwnerModule | undefined;
+
+if (supported) {
+  // Capture the real module namespace dynamically before mock.module rebinds its exports.
+  const captured: OwnerModule = {
+    ...(await import('../src/agent-runtime/sandbox/sandbox-process-owner')),
+  };
+  realOwnerModule = captured;
+  mock.module('../src/agent-runtime/sandbox/sandbox-process-owner', () => ({
+    ...captured,
+    sandboxProcessOwner(assertActive: () => void, maximum: number) {
+      const owner = captured.sandboxProcessOwner(assertActive, maximum);
+      if (!active) return owner;
+      return new Proxy(owner, {
+        get(target, prop, receiver) {
+          if (prop === 'stop') {
+            return async () => {
+              await target.stop();
+              if (failProcessStop) throw unprovenCleanup;
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+    },
+  }));
+}
+
+afterEach(() => {
+  active = false;
+  failProcessStop = false;
+});
+
+afterAll(() => {
+  active = false;
+  failProcessStop = false;
+  if (realOwnerModule !== undefined) {
+    const restored = realOwnerModule;
+    mock.module('../src/agent-runtime/sandbox/sandbox-process-owner', () => ({ ...restored }));
+  }
+});
 
 test.skipIf(!supported)(
   'stop closes the broker, removes its socket directory and releases the lease when process cleanup fails',
@@ -56,6 +79,7 @@ test.skipIf(!supported)(
     const root = await mkdtemp(join(tmpdir(), 'sk-sandbox-stop-cleanup-'));
     const brokerTmp = join(root, 'tmp');
     const previousTmp = process.env.TMPDIR;
+    active = true;
     try {
       await mkdir(brokerTmp);
       process.env.TMPDIR = brokerTmp;
@@ -98,6 +122,7 @@ test.skipIf(!supported)(
       '../src/entrypoints/agent-runtime/sandbox'
     );
     const root = await mkdtemp(join(tmpdir(), 'sk-sandbox-probe-cleanup-'));
+    active = true;
     try {
       const stateDirectory = join(root, 'state');
       // `/usr/bin/false` stands in for a Bubblewrap that cannot establish isolation.

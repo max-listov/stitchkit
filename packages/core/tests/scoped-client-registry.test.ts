@@ -31,6 +31,7 @@ describe('createScopedClients', () => {
   test('routes by scope and composes namespaces', async () => {
     const seen: Array<{ path: string; body: unknown }> = [];
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       async fetch(req) {
         seen.push({

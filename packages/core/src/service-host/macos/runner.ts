@@ -1,5 +1,6 @@
-import { realpath } from 'node:fs/promises';
-import { posix } from 'node:path';
+import { lstat, realpath } from 'node:fs/promises';
+import { basename, dirname, join, posix } from 'node:path';
+import { errnoOf } from '../../internal/errno';
 import { runNativeCommand } from '../../process/command';
 
 /** Absolute path to macOS `codesign`. */
@@ -188,15 +189,58 @@ export function macosPathKey(targetPath: string): string {
   return normalizeMacosSyntheticPath(targetPath).toLowerCase();
 }
 
-/** Canonicalize a macOS path via `realpath` when present, falling back to symlink-prefix normalization. */
+/** Fail-closed existence check via `lstat`: only `ENOENT` / `ENOTDIR` proves absence. */
+export async function macosPathExists(targetPath: string): Promise<boolean> {
+  try {
+    await lstat(targetPath);
+    return true;
+  } catch (cause) {
+    const code = errnoOf(cause);
+    return code !== 'ENOENT' && code !== 'ENOTDIR';
+  }
+}
+
+/** Error thrown by {@link canonicalizeMacosPath} when a dangling symlink is rejected. */
+export class DanglingMacosSymlinkError extends Error {
+  constructor(readonly targetPath: string) {
+    super(`Refusing to traverse dangling symlink: ${targetPath}`);
+    this.name = 'DanglingMacosSymlinkError';
+  }
+}
+
+/**
+ * Canonicalize a macOS path by resolving the nearest existing ancestor via `realpathFn`
+ * when trailing segments do not exist yet, with optional dangling-symlink and fail-closed guards.
+ */
 export async function canonicalizeMacosPath(
   targetPath: string,
   realpathFn: (path: string) => Promise<string> = realpath,
+  options?: { rejectDanglingSymlink?: boolean; failClosedOnError?: boolean },
 ): Promise<string> {
-  try {
-    return normalizeMacosSyntheticPath(await realpathFn(targetPath));
-  } catch {
-    return normalizeMacosSyntheticPath(targetPath);
+  const normalized = posix.normalize(targetPath).replace(/\/+$/, '') || '/';
+  const missingSegments: string[] = [];
+  let current = normalized;
+  for (;;) {
+    try {
+      const resolved = await realpathFn(current);
+      const joined =
+        missingSegments.length > 0 ? join(resolved, ...missingSegments.reverse()) : resolved;
+      return normalizeMacosSyntheticPath(joined);
+    } catch (cause) {
+      const code = errnoOf(cause);
+      if (code === 'ENOENT' && options?.rejectDanglingSymlink) {
+        const entry = await lstat(current).catch(() => null);
+        if (entry?.isSymbolicLink()) throw new DanglingMacosSymlinkError(current);
+      }
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+        if (options?.failClosedOnError) throw cause;
+        return normalizeMacosSyntheticPath(normalized);
+      }
+      const parent = dirname(current);
+      if (parent === current) return normalizeMacosSyntheticPath(normalized);
+      missingSegments.push(basename(current));
+      current = parent;
+    }
   }
 }
 

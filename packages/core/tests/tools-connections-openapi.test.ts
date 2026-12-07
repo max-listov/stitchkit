@@ -85,6 +85,7 @@ function callRaw(
 function startApiServer() {
   const requests: CapturedRequest[] = [];
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: async (request) => {
       const url = new URL(request.url);
@@ -281,6 +282,7 @@ describe('OpenAPI connections', () => {
   test('a 403 propagates unchanged from an OpenAPI operation', async () => {
     let issued = 0;
     const forbidden = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () =>
         new Response(JSON.stringify({ error: 'forbidden' }), {
@@ -314,6 +316,7 @@ describe('OpenAPI connections', () => {
 
   test('a hung spec URL is aborted by the timeout and surfaces a typed error', async () => {
     const hung = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: async () => {
         await Bun.sleep(10_000);
@@ -333,6 +336,7 @@ describe('OpenAPI connections', () => {
 
   test('an oversized OpenAPI response body is refused', async () => {
     const big = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () =>
         new Response(JSON.stringify({ ok: true, blob: 'x'.repeat(4096) }), {

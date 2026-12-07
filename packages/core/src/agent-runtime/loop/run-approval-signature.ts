@@ -7,22 +7,30 @@ import { recordedJson } from '../../internal/json-stringify';
 
 const encoder = new TextEncoder();
 
-/** Refuse an empty or non-byte/non-string `loop.toolApprovalSecret` before any signing happens. */
-export function assertToolApprovalSecret(secret: string | Uint8Array | undefined): void {
+/** Refuse an empty or non-byte/non-string HMAC secret option before any signing happens. */
+export function assertHmacSecret(
+  secret: string | Uint8Array | undefined,
+  optionName = 'loop.toolApprovalSecret',
+): void {
   if (secret === undefined) return;
   if (typeof secret === 'string') {
     if (secret.length === 0) {
-      throw new TypeError('loop.toolApprovalSecret must not be empty');
+      throw new TypeError(`${optionName} must not be empty`);
     }
     return;
   }
   if (secret instanceof Uint8Array) {
     if (secret.byteLength === 0) {
-      throw new TypeError('loop.toolApprovalSecret must not be empty');
+      throw new TypeError(`${optionName} must not be empty`);
     }
     return;
   }
-  throw new TypeError('loop.toolApprovalSecret must be a non-empty string or Uint8Array');
+  throw new TypeError(`${optionName} must be a non-empty string or Uint8Array`);
+}
+
+/** Refuse an empty or non-byte/non-string `loop.toolApprovalSecret` before any signing happens. */
+export function assertToolApprovalSecret(secret: string | Uint8Array | undefined): void {
+  assertHmacSecret(secret, 'loop.toolApprovalSecret');
 }
 
 /**
@@ -90,8 +98,11 @@ export function comparableApprovalJson(value: unknown): string {
   return canonicalApprovalJson(value);
 }
 
-async function importHmacKey(secret: string | Uint8Array): Promise<CryptoKey> {
-  assertToolApprovalSecret(secret);
+async function importHmacKey(
+  secret: string | Uint8Array,
+  optionName = 'loop.toolApprovalSecret',
+): Promise<CryptoKey> {
+  assertHmacSecret(secret, optionName);
   const raw = typeof secret === 'string' ? encoder.encode(secret) : secret;
   const keyBytes = new Uint8Array(raw.byteLength);
   keyBytes.set(raw);
@@ -101,21 +112,53 @@ async function importHmacKey(secret: string | Uint8Array): Promise<CryptoKey> {
   ]);
 }
 
-async function inputDigest(input: unknown): Promise<string> {
+/** Compute base64url SHA-256 digest of a canonical JSON payload (shared by approval and input HMACs). */
+export async function hashCanonicalJsonPayload(input: unknown): Promise<string> {
   const encoded = input === undefined ? '' : canonicalApprovalJson(input);
   const hash = await crypto.subtle.digest('SHA-256', encoder.encode(encoded));
   return bytesToBase64Url(new Uint8Array(hash));
 }
 
-function v1Payload(
+/** Sign an arbitrary UTF-8 payload with WebCrypto HMAC-SHA256 and base64url encoding. */
+export async function signHmacUtf8Payload(
+  secret: string | Uint8Array,
+  payloadText: string,
+  optionName?: string,
+): Promise<string> {
+  const key = await importHmacKey(secret, optionName);
+  const payload = encoder.encode(payloadText);
+  const signature = await crypto.subtle.sign('HMAC', key, new Uint8Array(payload));
+  return bytesToBase64Url(new Uint8Array(signature));
+}
+
+/** Constant-time WebCrypto HMAC-SHA256 verification for a base64url signature over a UTF-8 payload. */
+export async function verifyHmacUtf8Payload(
+  secret: string | Uint8Array,
+  payloadText: string,
+  signature: string | undefined,
+  optionName?: string,
+): Promise<boolean> {
+  if (!signature) return false;
+  const sigBytes = base64UrlToBytes(signature);
+  if (!sigBytes) return false;
+  const key = await importHmacKey(secret, optionName);
+  const sigCopy = new Uint8Array(sigBytes.byteLength);
+  sigCopy.set(sigBytes);
+  const payload = encoder.encode(payloadText);
+  return crypto.subtle.verify('HMAC', key, sigCopy, new Uint8Array(payload));
+}
+
+async function inputDigest(input: unknown): Promise<string> {
+  return hashCanonicalJsonPayload(input);
+}
+
+function v1PayloadText(
   approvalId: string,
   toolCallId: string,
   toolName: string,
   digest: string,
-): Uint8Array {
-  return encoder.encode(
-    JSON.stringify(['ai-sdk-tool-approval-v1', approvalId, toolCallId, toolName, digest]),
-  );
+): string {
+  return JSON.stringify(['ai-sdk-tool-approval-v1', approvalId, toolCallId, toolName, digest]);
 }
 
 function legacyPayload(
@@ -138,13 +181,11 @@ export async function signToolApproval(input: {
   toolName: string;
   toolInput: unknown;
 }): Promise<string> {
-  const [key, digest] = await Promise.all([
-    importHmacKey(input.secret),
-    inputDigest(input.toolInput),
-  ]);
-  const payload = v1Payload(input.approvalId, input.toolCallId, input.toolName, digest);
-  const signature = await crypto.subtle.sign('HMAC', key, new Uint8Array(payload));
-  return bytesToBase64Url(new Uint8Array(signature));
+  const digest = await inputDigest(input.toolInput);
+  return signHmacUtf8Payload(
+    input.secret,
+    v1PayloadText(input.approvalId, input.toolCallId, input.toolName, digest),
+  );
 }
 
 /** Verify one tool-approval signature via constant-time `crypto.subtle.verify` (v1 + legacy). */
@@ -165,7 +206,9 @@ export async function verifyToolApprovalSignature(input: {
   ]);
   const sigCopy = new Uint8Array(sigBytes.byteLength);
   sigCopy.set(sigBytes);
-  const primary = v1Payload(input.approvalId, input.toolCallId, input.toolName, digest);
+  const primary = encoder.encode(
+    v1PayloadText(input.approvalId, input.toolCallId, input.toolName, digest),
+  );
   if (await crypto.subtle.verify('HMAC', key, sigCopy, new Uint8Array(primary))) return true;
   const legacy = legacyPayload(input.approvalId, input.toolCallId, input.toolName, digest);
   if (!legacy) return false;

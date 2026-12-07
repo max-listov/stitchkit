@@ -15,6 +15,58 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Add harness respond-input, createSafeFetch, managedSubprocessResource, and race-free macOS bundle replacement.
+
+### ⚠️ Breaking changes
+
+**Who must act:** applications or test doubles implementing `HeadlessAgentHarness` directly, code switching exhaustively over `AgentMessagePart` / `AgentModelAssistantContentPart` / `AgentModelToolContentPart` / `AgentStepContentPart` / `AgentStoreEventKind` / `MacosBundleInstallErrorCode`, or tests asserting cloud `respond-input` returns `UNSUPPORTED_OPERATION` ([migration guide](./docs/guide/upgrading.md)).
+
+- `stitchkit/service-host/macos` — **add `'RECOVERY_REQUIRED'` to `MacosBundleInstallErrorCode`** so `replaceAppBundle` and `ensureSignedBundle` fail closed when an unrecovered `RECOVERY` marker sits in staging ([ADR 0352](./docs/decisions/0352-macos-bundle-swap-launchservices-and-test-isolation.md)).
+  - Exhaustive switches or `Record<MacosBundleInstallErrorCode, ...>` maps must handle `'RECOVERY_REQUIRED'`.
+  ```ts
+  // before: MacosBundleInstallErrorCode had 5 codes
+  // after: handle 'RECOVERY_REQUIRED' and inspect error.recoveryMarkerPath
+  if (error.code === 'RECOVERY_REQUIRED') handleUnrecoveredBundle(error.recoveryMarkerPath);
+  ```
+  **Affects:** `stitchkit/service-host/macos` MacosBundleInstallErrorCode, MacosBundleInstallError, ensureSignedBundle
+
+- `stitchkit/agent-runtime`, `stitchkit/agent-runtime/harness`, `stitchkit/agent-runtime/browser` — **add native structured user-input members and route cloud `respond-input` through the harness** ([ADR 0351](./docs/decisions/0351-headless-agent-harness-respond-input.md)).
+  - Widens message, model, step, and store-event unions with `tool-input-request`, `tool-input-response`, and `'input/response-rejected'`, adds `pendingInputs` and `respondToInput` to `HeadlessAgentHarness`, and handles `respond-input` natively instead of returning `UNSUPPORTED_OPERATION`.
+  ```ts
+  // before: HeadlessAgentHarness stub had only pendingApprovals / respondToApproval,
+  // and cloud respond-input returned UNSUPPORTED_OPERATION
+  // after: implement pendingInputs + respondToInput and handle tool-input-* / 'input/response-rejected'
+  const harness: HeadlessAgentHarness<Ctx> = { ...base, pendingInputs: async () => [], respondToInput: async () => ticket };
+  ```
+  **Affects:** `stitchkit/agent-runtime` AgentMessagePart, AgentMessagePartSchema, AgentModelAssistantContentPart, AgentModelAssistantContentPartSchema, AgentModelToolContentPart, AgentModelToolContentPartSchema, AgentStepContentPart, AgentStoreEventKind, AgentStoreEventKindSchema; `stitchkit/agent-runtime/harness` HeadlessAgentHarness, createHeadlessAgentHarness, createAgentHarnessControlServer; `stitchkit/agent-runtime/browser` AgentMessagePart, AgentMessagePartSchema, deriveAgentConversationActivity, deriveAgentConversationState
+
+### Added
+
+- `stitchkit/agent-runtime`, `stitchkit/agent-runtime/harness`, `stitchkit/agent-runtime/browser`, `stitchkit/tools` — support native `waiting-input` and `respond-input` in `createHeadlessAgentHarness` ([ADR 0351](./docs/decisions/0351-headless-agent-harness-respond-input.md)).
+  - Adds `AgentTool.needsInput` + `AgentToolCall.userInput` and exports `AgentToolInputPromptSchema` / `AgentToolInputPrompt` / `AgentInputQuestion` / `AgentInputOption` / `AgentInputAnswer` from `stitchkit/tools` over one peer-free schema owner (`agent-parts/input.ts`).
+  - Signs durable `tool-input-request` records with domain-separated WebCrypto HMAC-SHA256 (`loop.toolInputSecret ?? loop.toolApprovalSecret`), fails closed on `secret: true`, skips `tool.execute` on `answer.cancelled: true` while preserving the cancellation reason, enforces I12 `authorizeInputResponse` (`AgentHarnessInputRejectedError` + `'input/response-rejected'` audit event) before prompt-question validation, and exposes browser-safe `deriveAgentPendingInputs(conversation)` without mutating `AgentConversationView`.
+  - Persists and restores pending input requests across restarts in Memory, SQLite, and `createPostgresAgentRuntimeStore` with zero SQL migrations, rekeys `inputId` and strips HMAC signatures on `branchConversation`, and fails closed with `AgentToolInputError(..., { reason: 'input-unsupported' })` in stateless `completeText`/`completeObject`/`streamComplete`.
+- `stitchkit/server`, `stitchkit/node` — export `createSafeFetch` (`SafeFetch`, `SafeFetchOptions`, `SafeFetchLookup`, `SafeFetchError`, `SafeFetchErrorReason`) for SSRF-guarded, DNS-pinned outbound HTTP/HTTPS requests ([ADR 0349](./docs/decisions/0349-public-ssrf-safe-fetch-primitive.md)).
+  - Validates every A/AAAA DNS record against the unified `isPublicIp` classifier, refuses URL credentials, non-`http(s)` schemes, `::ffff:0:0/96` IPv4-mapped IPv6, NAT64 `64:ff9b::/96`, and internal suffixes on every redirect hop (`301`/`302`/`303`/`307`/`308` up to `maxRedirects`), preserves RFC 6066 TLS SNI and `Host`, transparently decompresses `gzip`/`x-gzip`/`deflate`/`br` under finite wire, intermediate-layer, and decoded `maxResponseBytes` ceilings (16 MiB default), and supports opt-in `allowPrivateHosts` (`boolean` or monotonic `host`/`host:port` allowlist).
+- `stitchkit/process` — export `managedSubprocessResource` and its schemas/types for supervising an in-process sidecar subprocess inside `createApplication` ([ADR 0350](./docs/decisions/0350-managed-subprocess-resource-supervisor.md)).
+  - Built over `streamNativeCommand` with mandatory `ownerLoss: 'terminate'` and `group: 'own'`, `envPolicy: 'declared-only'` default, concurrent `stdout`/`stderr` draining past the 1 MiB queue, `start().ready` probe gating, exponential backoff with monotonic sliding-window + `consecutiveFailures` crash-loop breaker, `ActivityProjection` publication, and deadline-clamped process-group stop (`stitchkit/application` stays browser-safe).
+- `stitchkit/service-host/macos` — export composable macOS `.app` bundle replacement primitives, same-team identity pinning, and host `lsregister` test isolation ([ADR 0352](./docs/decisions/0352-macos-bundle-swap-launchservices-and-test-isolation.md)).
+  - Adds `resolveMacosBundleStagingRoot`, `replaceAppBundle`, `createDefaultMacosBundleSwapAdapter`, `MACOS_BUNDLE_RECOVERY_MARKER`, `ResolveSigningIdentityOptions.teamId`, `MACOS_DISABLE_LSREGISTER_ENV`, and `isHostLaunchServicesDisabled`.
+  - Stages replacements for `~/Applications` and `/Applications` (and their subdirectories) under `~/Library/Caches/<bundleIdentifier>/install.noindex` on matching `st_dev` without pre-creating directories, handles APFS case-only renames with isolated backup directories, writes `0o600` `RECOVERY` markers on double failure, and allows test suites to suppress default host `lsregister` mutations via `STITCHKIT_DISABLE_HOST_LSREGISTER=1`.
+
+### Fixed
+
+- `stitchkit/tools/connections` — stop treating `304 Not Modified` as a redirect, reject embedded URL credentials fail-closed, and sanitize `ConnectionUrlError` URLs.
+  - `fetchConnection` refuses only real redirects (`301`/`302`/`303`/`307`/`308`, `opaqueredirect`, and other non-`304` `3xx` responses carrying `Location`) while returning `304 Not Modified` cleanly to callers (mapped to `ConnectionRequestError` with `upstreamStatus: 304` instead of a false redirect refusal).
+  - `assertConnectionUrl` (wired across `defineMcpClientConnection`, `defineOpenApiConnection`, `mountConnections`, OpenAPI operation `servers`, `McpHttpClient`, and SSE `endpoint` frames) rejects embedded `username`/`password` and raw `@` authority delimiters before any network request, and strips userinfo, query parameters, and fragments from `ConnectionUrlError.url` and error messages.
+  **Affects:** `stitchkit/tools/connections` defineMcpClientConnection, defineOpenApiConnection, mountConnections, ConnectionUrlError, ConnectionRequestError
+- `stitchkit/server`, `stitchkit/tools`, `stitchkit/cli` — unify internal SSRF IP classification onto `isPublicIp` and harden pinned HTTP/HTTPS transport across OAuth CIMD, media tools, and CLI updaters.
+  - Closes RFC 6052 NAT64 (`64:ff9b::/96`), `2002::/16`, `3fff::/20`, `192.31.196.0/24`, `192.52.193.0/24`, `192.175.48.0/24`, RFC 4007 zone-scoped IPv6, trailing-dot internal hostnames, and RFC 6066 IP-literal TLS SNI gaps.
+  **Affects:** `stitchkit/server` isPublicIp; `stitchkit/tools` createSecureClientMetadataFetcher, mountViewFile, defineViewFileTool, mountDownload, defineDownloadTool; `stitchkit/cli` createCli, createCliInvoker, checkCliUpdate, applyCliUpdate
+- `stitchkit/service-host/macos` — eliminate LaunchServices (`lsd`) ghost-registration races in `ensureSignedBundle`, enforce same-team pinning on rebuilds, and isolate default host `lsregister` calls in tests ([ADR 0352](./docs/decisions/0352-macos-bundle-swap-launchservices-and-test-isolation.md)).
+  - Moves staging out of LaunchServices-watched `~/Applications` and `/Applications` into `~/Library/Caches/<bundleIdentifier>/install.noindex` on matching `st_dev`, unregisters the installed bundle before `RENAME_SWAP` or case-normalizing rename, unregisters and removes the displaced bundle before `lsregister -f` on both success and rollback (keeping rollback recovery best-effort outside the file-rollback `try`), detects APFS case mismatches and unrecovered `RECOVERY` markers before returning `state: 'current'`, and defaults `STITCHKIT_DISABLE_HOST_LSREGISTER=1` in StitchKit's own test runner gate.
+  **Affects:** `stitchkit/service-host/macos` ensureSignedBundle, createDefaultMacosBundleHostAdapter, resolveSigningIdentity, registerBundle, forgetRegistration
+
 ## [0.139.0] - 2026-12-06
 
 Record lifecycle ledger readiness after application admission opens via the new ManagedResource afterActivate lifecycle phase.

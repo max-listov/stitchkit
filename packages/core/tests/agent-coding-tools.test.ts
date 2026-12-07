@@ -1061,7 +1061,7 @@ describe('host-authorized Agent coding tools', () => {
         runtimeTools: createAgentCodingTools({
           root,
           authorize: () => true,
-          executables: { printf: '/usr/bin/printf', sleep: '/usr/bin/sleep' },
+          executables: { printf: '/usr/bin/printf', sleep: '/bin/sleep' },
           limits: { maxShellOutputBytes: 8, shellTimeoutMs },
         }),
       });

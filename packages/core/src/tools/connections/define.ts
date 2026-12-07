@@ -25,6 +25,10 @@ export function defineOpenApiConnection(config: OpenApiConnectionConfig): OpenAp
   assertNoLegacyTransports(config, `defineOpenApiConnection("${config.name}")`);
   if (!config.name.trim()) throw new Error('OpenAPI connection requires a name');
   if (config.baseUrl) assertConnectionUrl(config.baseUrl, config.name);
+  if (typeof config.spec === 'string') {
+    const text = config.spec.trim();
+    if (!text.startsWith('{')) assertConnectionUrl(text, config.name);
+  }
   connectionTimeoutMs(config.timeoutMs);
   connectionMaxResponseBytes(config.maxResponseBytes);
   return { ...config, kind: 'openapi' };

@@ -100,9 +100,21 @@ function parseSubmittedInput<CONTEXT, TOOLS extends AgentToolSet>(
   if (
     input.role === 'tool' &&
     (input.parts.length === 0 ||
-      input.parts.some((part) => part.type !== 'tool-approval-response'))
+      input.parts.some(
+        (part) =>
+          part.type !== 'tool-approval-response' && part.type !== 'tool-input-response',
+      ))
   ) {
-    throw new TypeError('Tool-role Agent input only accepts approval responses');
+    throw new TypeError('Tool-role Agent input only accepts approval or input responses');
+  }
+  if (
+    input.role === 'user' &&
+    (input.idempotencyKey.startsWith('tool-approval:') ||
+      input.idempotencyKey.startsWith('tool-input:'))
+  ) {
+    throw new TypeError(
+      'User-role Agent input cannot use reserved "tool-approval:" or "tool-input:" idempotency keys',
+    );
   }
   return input;
 }
@@ -115,10 +127,12 @@ function createSubmission<CONTEXT, TOOLS extends AgentToolSet>(
 ): Submission<CONTEXT> {
   const { config, generateId } = state;
   const key = config.runs?.key?.(input) ?? input.conversationId;
-  const policy =
-    typeof config.runs?.inputPolicy === 'function'
-      ? config.runs.inputPolicy(input)
-      : (config.runs?.inputPolicy ?? 'queue');
+  const policy: AgentInputPolicy =
+    input.role === 'tool'
+      ? 'queue'
+      : typeof config.runs?.inputPolicy === 'function'
+        ? config.runs.inputPolicy(input)
+        : (config.runs?.inputPolicy ?? 'queue');
   const nowIso = state.now().toISOString();
   const inputMessageId = rawInput.recordIds?.inputMessageId ?? generateId();
   const runId = rawInput.recordIds?.runId ?? generateId();
@@ -154,7 +168,7 @@ function createSubmission<CONTEXT, TOOLS extends AgentToolSet>(
   void outerAdmission.promise.catch(() => undefined);
   const outerResult = Promise.withResolvers<AgentRuntimeResult>();
   const reservation =
-    config.runs?.coalescePending && policy !== 'interrupt-next'
+    input.role !== 'tool' && config.runs?.coalescePending && policy !== 'interrupt-next'
       ? state.admissionLanes.reserve(key, runId)
       : undefined;
   const previousAcceptance = reservation?.lane.acceptanceTail ?? Promise.resolve();

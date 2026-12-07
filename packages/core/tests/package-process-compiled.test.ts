@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createNativePackaging } from '../src/entrypoints/files/packaging';
 import { runNativeCommand } from '../src/entrypoints/process';
 import { WORK_ORIGIN_ENV, WorkOriginSchema } from '../src/entrypoints/service-host/work';
+import { nativePlugin } from '../src/files/native-packaging-plugin';
 import {
   OWNER_LOSS_GUARD_FLAG,
   ownerLossGuardCommand,
@@ -32,7 +35,78 @@ import {
 import { processAlive } from './support/process-state';
 import { observe, until } from './support/until';
 
-const SRC = join(import.meta.dir, '../src/entrypoints');
+const PACKAGE_ROOT = join(import.meta.dir, '..');
+const SRC = join(PACKAGE_ROOT, 'src/entrypoints');
+
+function darwinEmbeddedPlugins(): Bun.BunPlugin[] {
+  if (process.platform !== 'darwin') return [];
+  const architecture = process.arch;
+  const manifestPath = join(PACKAGE_ROOT, 'native-assets.json');
+  let missingCode = 'NATIVE_ASSET_MISSING';
+  if (existsSync(manifestPath)) {
+    const packaged = createNativePackaging({
+      platform: 'darwin',
+      architecture,
+      delivery: 'embedded',
+    });
+    if (packaged.state === 'ready') return [packaged.plugin];
+    if (packaged.state === 'unsupported') {
+      throw new Error(
+        `Darwin native target unsupported (${packaged.code}): ${packaged.architecture}`,
+      );
+    }
+    if (packaged.state === 'mismatch') {
+      throw new Error(
+        `Darwin native asset digest mismatch (${packaged.code}): expected ${JSON.stringify(packaged.expected)}, actual ${JSON.stringify(packaged.actual)}`,
+      );
+    }
+    missingCode = packaged.code;
+  }
+  const rawLayout: unknown = JSON.parse(
+    readFileSync(join(PACKAGE_ROOT, 'native-layout.json'), 'utf8'),
+  );
+  const loaderName =
+    typeof rawLayout === 'object' &&
+    rawLayout !== null &&
+    'loader' in rawLayout &&
+    typeof rawLayout.loader === 'string'
+      ? rawLayout.loader
+      : undefined;
+  const assets =
+    typeof rawLayout === 'object' &&
+    rawLayout !== null &&
+    'assets' in rawLayout &&
+    typeof rawLayout.assets === 'object' &&
+    rawLayout.assets !== null
+      ? rawLayout.assets
+      : undefined;
+  const assetEntry =
+    assets !== undefined && architecture in assets
+      ? Reflect.get(assets, architecture)
+      : undefined;
+  if (!loaderName || typeof assetEntry !== 'string') {
+    throw new Error(`Unsupported Darwin architecture in native-layout.json: ${architecture}`);
+  }
+  const addonPath = join(PACKAGE_ROOT, assetEntry);
+  if (!existsSync(addonPath)) {
+    throw new Error(
+      `Darwin native addon missing for compiled test (${missingCode}): run bun --filter stitchkit build:native-contained-files`,
+    );
+  }
+  return [
+    nativePlugin(
+      {
+        root: PACKAGE_ROOT,
+        version: '0.0.0-source',
+        loaderPath: join(PACKAGE_ROOT, loaderName),
+        loaderName,
+      },
+      { [architecture]: addonPath },
+      new Map([[addonPath, new Uint8Array(readFileSync(addonPath))]]),
+      undefined,
+    ),
+  ];
+}
 const POSIX = process.platform === 'linux' || process.platform === 'darwin';
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
@@ -356,6 +430,19 @@ describe.skipIf(!POSIX)('bun build --compile package process integration', () =>
     const entry = join(root, `${name}.ts`);
     const outfile = join(root, name);
     await writeFile(entry, source);
+    if (process.platform === 'darwin') {
+      const built = await Bun.build({
+        entrypoints: [entry],
+        target: 'bun',
+        plugins: darwinEmbeddedPlugins(),
+        compile: { outfile },
+        ...(options?.bytecode ? { bytecode: true } : {}),
+      });
+      if (!built.success) {
+        throw new Error(`Bun.build compile failed: ${JSON.stringify(built.logs)}`);
+      }
+      return outfile;
+    }
     const compiled = await runNativeCommand({
       executable: process.execPath,
       args: [

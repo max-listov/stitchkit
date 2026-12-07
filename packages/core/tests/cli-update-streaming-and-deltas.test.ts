@@ -39,7 +39,7 @@ import {
 } from '../src/entrypoints/cli/publish';
 import { createHandler } from '../src/entrypoints/handler';
 import { isAtomicStagingName } from '../src/internal/atomic-staging';
-import { PrivateAddressRefusal } from '../src/internal/secure-fetch';
+import { SafeFetchError } from '../src/internal/safe-fetch-error';
 import {
   encodeZstdDelta,
   ZSTD_DELTA_CONTENT_TYPE,
@@ -1576,21 +1576,21 @@ describe('applyCliUpdate binary deltas and negative-control fallbacks', () => {
     }
 
     // 7. SSRF refusal is NEVER swallowed by delta fallback: asset.url uses ftp:// (outside signing payload),
-    // so if delta swallowed PrivateAddressRefusal, fallback would throw non-http(s) instead of PrivateAddressRefusal.
+    // so if delta swallowed SafeFetchError('private-address'), fallback would throw non-http(s) instead.
     const ssrfDir = makeTempDir('stitchkit-delta-ssrf-');
     const ssrfTarget = join(ssrfDir, 'app');
     writeFileSync(ssrfTarget, v1);
     requests.length = 0;
-    await expect(
-      applyCliUpdate({
-        asset: { ...asset, url: 'ftp://example.invalid/app.gz' },
-        manifest,
-        trust,
-        targetPath: ssrfTarget,
-        allowPrivateHosts: false,
-        delta: { deltaUrl: 'http://127.0.0.1:9/delta' },
-      }),
-    ).rejects.toThrow(PrivateAddressRefusal);
+    const ssrfErr = await applyCliUpdate({
+      asset: { ...asset, url: 'ftp://example.invalid/app.gz' },
+      manifest,
+      trust,
+      targetPath: ssrfTarget,
+      allowPrivateHosts: false,
+      delta: { deltaUrl: 'http://127.0.0.1:9/delta' },
+    }).catch((error: unknown) => error);
+    expect(ssrfErr).toBeInstanceOf(SafeFetchError);
+    expect(ssrfErr).toMatchObject({ reason: 'private-address' });
     expect(requests).toEqual([]);
   });
 

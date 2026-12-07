@@ -140,8 +140,14 @@ async function fetchDownload(
   maxBytes: number,
   timeoutMs: number | undefined,
 ): Promise<Buffer> {
-  const res = await fetchGuarded(new URL(url), allowPrivateHosts, { timeoutMs });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const res = await fetchGuarded(url, allowPrivateHosts, {
+    timeoutMs,
+    maxResponseBytes: maxBytes,
+  });
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new Error(`HTTP ${res.status}`);
+  }
   const bytes = await readCapped(res, maxBytes);
   if (!bytes) throw new Error(`file exceeds the ${maxBytes}-byte cap`);
   return bytes;

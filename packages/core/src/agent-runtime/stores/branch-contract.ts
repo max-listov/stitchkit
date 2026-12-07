@@ -45,6 +45,7 @@ export const BRANCH_RUNTIME_REFERENCE_KEYS = [
   'callId',
   'toolCallId',
   'approvalId',
+  'inputId',
   'operationId',
   'artifactId',
 ] as const;

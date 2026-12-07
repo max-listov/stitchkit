@@ -5,11 +5,18 @@ import { composeAgentPrompt } from '../prompt';
 import type { AgentMessage, AgentSnapshot } from '../schemas';
 import {
   type AgentHarnessPendingApproval,
+  type AgentHarnessPendingInput,
   AgentHarnessProfileEventSchema,
   type HarnessPendingProfile,
   type HeadlessAgentHarness,
   type HeadlessAgentHarnessConfig,
 } from './harness-contract';
+import {
+  listPendingApprovals,
+  listPendingInputs,
+  submitHarnessApprovalResponse,
+  submitHarnessInputResponse,
+} from './harness-interactions';
 import {
   renderHarnessResources,
   resolveHarnessLimits,
@@ -18,19 +25,6 @@ import {
 
 export * from './harness-contract';
 export * from './harness-file-resources';
-
-/**
- * The response-time policy refused this responder. The pending request is left
- * in place, so a different responder may still answer it. → ADR 0177
- */
-export class AgentHarnessApprovalRejectedError extends Error {
-  readonly reason: string;
-  constructor(reason: string) {
-    super(`Approval response rejected: ${reason}`);
-    this.name = 'AgentHarnessApprovalRejectedError';
-    this.reason = reason;
-  }
-}
 
 function activeRunId(snapshot: AgentSnapshot): string {
   const active = snapshot.runs.filter(
@@ -42,51 +36,6 @@ function activeRunId(snapshot: AgentSnapshot): string {
   const run = active[0];
   if (!run) throw new Error('Agent harness active run is unavailable');
   return run.id;
-}
-
-/**
- * Compose the public AgentRuntime into a resource-aware process-local harness.
- * The caller still owns supervision, model/provider policy, permissions and
- * idempotency of effects outside the runtime store.
- */
-/** Every approval request in the conversation that no response has answered yet. */
-function listPendingApprovals(
-  snapshot: AgentSnapshot,
-  conversationId: string,
-): readonly AgentHarnessPendingApproval[] {
-  const responded = new Set(
-    snapshot.messages.flatMap((message) =>
-      message.parts
-        .filter((part) => part.type === 'tool-approval-response')
-        .map((part) => part.approvalId),
-    ),
-  );
-  const pendingApprovals: AgentHarnessPendingApproval[] = [];
-  for (const message of snapshot.messages) {
-    const calls = new Map(
-      message.parts
-        .filter((part) => part.type === 'tool-call')
-        .map((part) => [part.callId, part]),
-    );
-    for (const request of message.parts.filter(
-      (part) => part.type === 'tool-approval-request',
-    )) {
-      if (responded.has(request.approvalId)) continue;
-      const call = calls.get(request.callId);
-      if (!call || !message.runId) continue;
-      pendingApprovals.push({
-        conversationId,
-        runId: message.runId,
-        messageId: message.id,
-        approvalId: request.approvalId,
-        callId: request.callId,
-        toolName: call.toolName,
-        input: call.input,
-        ...(request.signature && { signature: request.signature }),
-      });
-    }
-  }
-  return pendingApprovals;
 }
 
 /** The profile a run was given: model, resources with provenance, diagnostics, tools. */
@@ -112,42 +61,10 @@ function profileEventOf(
 }
 
 /**
- * Ask the response-time policy about this responder. A refusal is recorded and
- * thrown, and the request stays pending for a responder the policy accepts.
+ * Compose the public AgentRuntime into a resource-aware process-local harness.
+ * The caller still owns supervision, model/provider policy, permissions and
+ * idempotency of effects outside the runtime store.
  */
-async function authorizeApprovalResponder<CONTEXT, TOOLS extends AgentToolSet>(
-  config: HeadlessAgentHarnessConfig<CONTEXT, TOOLS>,
-  input: Parameters<HeadlessAgentHarness<CONTEXT>['respondToApproval']>[0],
-  request: AgentHarnessPendingApproval,
-): Promise<void> {
-  if (!config.authorizeApprovalResponse) return;
-  const authorization = await config.authorizeApprovalResponse({
-    responder: input.context,
-    conversationId: input.conversationId,
-    request: {
-      approvalId: request.approvalId,
-      callId: request.callId,
-      toolName: request.toolName,
-      input: request.input,
-    },
-    approved: input.approved,
-  });
-  if (authorization.status !== 'rejected') return;
-  // The policy judged the responder, not the approval: record the refusal
-  // and leave the request pending so a valid responder can still answer.
-  await config.store.appendEvent({
-    conversationId: input.conversationId,
-    kind: 'approval/response-rejected',
-    payload: {
-      approvalId: request.approvalId,
-      callId: request.callId,
-      toolName: request.toolName,
-      reason: authorization.reason,
-    },
-  });
-  throw new AgentHarnessApprovalRejectedError(authorization.reason);
-}
-
 export function createHeadlessAgentHarness<CONTEXT, TOOLS extends AgentToolSet>(
   config: HeadlessAgentHarnessConfig<CONTEXT, TOOLS>,
 ): HeadlessAgentHarness<CONTEXT> {
@@ -193,7 +110,10 @@ export function createHeadlessAgentHarness<CONTEXT, TOOLS extends AgentToolSet>(
     blockingPresentation === 'parent'
       ? {
           ...message,
-          parts: message.parts.filter((part) => part.type !== 'tool-approval-request'),
+          parts: message.parts.filter(
+            (part) =>
+              part.type !== 'tool-approval-request' && part.type !== 'tool-input-request',
+          ),
         }
       : message;
   const publish: AgentRuntimePublisher = async (rawEvent) => {
@@ -273,6 +193,11 @@ export function createHeadlessAgentHarness<CONTEXT, TOOLS extends AgentToolSet>(
   ): Promise<readonly AgentHarnessPendingApproval[]> =>
     listPendingApprovals(await config.store.loadSnapshot(conversationId), conversationId);
 
+  const pendingInputs = async (
+    conversationId: string,
+  ): Promise<readonly AgentHarnessPendingInput[]> =>
+    listPendingInputs(await config.store.loadSnapshot(conversationId), conversationId);
+
   return {
     ...runtime,
     snapshot: async (conversationId) => {
@@ -284,49 +209,9 @@ export function createHeadlessAgentHarness<CONTEXT, TOOLS extends AgentToolSet>(
       return () => subscribers.delete(listener);
     },
     pendingApprovals,
-    async respondToApproval(input) {
-      const pending = (await pendingApprovals(input.conversationId)).filter(
-        (approval) => approval.approvalId === input.approvalId,
-      );
-      if (pending.length !== 1) {
-        throw new Error('Approval request is missing, stale or already answered');
-      }
-      const request = pending[0];
-      if (!request) {
-        throw new Error('Approval request is missing, stale or already answered');
-      }
-      await authorizeApprovalResponder(config, input, request);
-      const ticket = runtime.submit({
-        conversationId: input.conversationId,
-        idempotencyKey: `tool-approval:${input.approvalId}`,
-        context: input.context,
-        role: 'tool',
-        ...(input.metadata !== undefined && { metadata: input.metadata }),
-        parts: [
-          {
-            type: 'tool-approval-response',
-            approvalId: input.approvalId,
-            approved: input.approved,
-            ...(input.reason && { reason: input.reason }),
-          },
-        ],
-      });
-      const checkedAdmission = ticket.admission.then(async (admission) => {
-        const response = admission.input.parts.find(
-          (part) => part.type === 'tool-approval-response',
-        );
-        if (
-          !response ||
-          response.approvalId !== input.approvalId ||
-          response.approved !== input.approved ||
-          response.reason !== input.reason
-        ) {
-          throw new Error('Approval decision conflicts with the durable decision');
-        }
-        return admission;
-      });
-      return { ...ticket, admission: checkedAdmission };
-    },
+    respondToApproval: (input) => submitHarnessApprovalResponse(config, runtime, input),
+    pendingInputs,
+    respondToInput: (input) => submitHarnessInputResponse(config, runtime, input),
   };
 }
 

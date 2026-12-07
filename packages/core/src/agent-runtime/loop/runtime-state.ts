@@ -7,7 +7,7 @@ import { createRuntimeAdmissionLanes, type RuntimeAdmissionLanes } from './admis
 import { type AgentSessionCoordinator, createAgentSessionCoordinator } from './coordinator';
 import { type AgentInjectionRegistry, createAgentInjectionRegistry } from './injection';
 import { assertAgentRetryPolicy } from './retry-policy';
-import { assertToolApprovalSecret } from './run-approval-signature';
+import { assertHmacSecret, assertToolApprovalSecret } from './run-approval-signature';
 import { createRunExecutor } from './run-execution';
 import type { RunExecutionInput } from './run-execution-state';
 import { assertStepBarriers } from './run-step-barriers';
@@ -74,6 +74,7 @@ function resolveLoopLimits<CONTEXT, TOOLS extends AgentToolSet>(
   if (config.loop?.retry) assertAgentRetryPolicy('loop.retry', config.loop.retry);
   assertStepBarriers(config.loop?.stepBarriers);
   assertToolApprovalSecret(config.loop?.toolApprovalSecret);
+  assertHmacSecret(config.loop?.toolInputSecret, 'loop.toolInputSecret');
   const policyNames = new Set<string>(['max-steps']);
   for (const policy of config.loop?.stopPolicies ?? []) {
     if (!policy.name || policyNames.has(policy.name)) {

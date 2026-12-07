@@ -1,3 +1,4 @@
+import { AgentInputAnswerSchema, AgentInputQuestionSchema } from '../agent-parts/input';
 import {
   type AgentModelFileData,
   type AgentModelJsonValue,
@@ -300,6 +301,27 @@ function adaptAiSdkAssistantPart(raw: unknown): unknown {
       ...(typeof raw.reason === 'string' && { reason: raw.reason }),
     };
   }
+  if (
+    raw.type === 'tool-input-request' &&
+    typeof raw.inputId === 'string' &&
+    typeof raw.toolCallId === 'string' &&
+    typeof raw.prompt === 'string'
+  ) {
+    let questions: ReturnType<typeof AgentInputQuestionSchema.parse>[] | undefined;
+    if (raw.questions !== undefined) {
+      const parsedQuestions = AgentInputQuestionSchema.array().safeParse(raw.questions);
+      if (!parsedQuestions.success) return undefined;
+      questions = parsedQuestions.data;
+    }
+    return {
+      type: 'tool-input-request',
+      inputId: raw.inputId,
+      toolCallId: raw.toolCallId,
+      prompt: raw.prompt,
+      ...(questions !== undefined && { questions }),
+      ...(typeof raw.signature === 'string' && { signature: raw.signature }),
+    };
+  }
   return raw.type === 'custom' && typeof raw.kind === 'string'
     ? { type: 'custom', kind: raw.kind, ...opt }
     : undefined;
@@ -322,6 +344,19 @@ function adaptAiSdkToolPart(raw: unknown): unknown {
       ...(typeof raw.providerExecuted === 'boolean' && {
         providerExecuted: raw.providerExecuted,
       }),
+    };
+  }
+  if (
+    raw.type === 'tool-input-response' &&
+    typeof raw.inputId === 'string' &&
+    isRecord(raw.answer)
+  ) {
+    const parsedAnswer = AgentInputAnswerSchema.safeParse(raw.answer);
+    if (!parsedAnswer.success) return undefined;
+    return {
+      type: 'tool-input-response',
+      inputId: raw.inputId,
+      answer: parsedAnswer.data,
     };
   }
   return undefined;

@@ -2,19 +2,34 @@ import type { AgentMessagePart } from './schemas';
 
 interface CallState {
   toolName: string;
-  phase: 'called' | 'requested' | 'approved' | 'denied' | 'result';
+  phase:
+    | 'called'
+    | 'requested'
+    | 'approved'
+    | 'denied'
+    | 'input-requested'
+    | 'input-responded'
+    | 'input-cancelled'
+    | 'result';
 }
 
-/** Ephemeral call/approval validation state, never execution authority. */
+/** Ephemeral call/approval/input validation state, never execution authority. */
 export interface ToolChronology {
   calls: ReadonlyMap<string, CallState>;
   approvals: ReadonlyMap<string, string>;
+  inputs: ReadonlyMap<string, string>;
   pending: number;
   resultsStarted: boolean;
 }
 
 export function createToolChronology(): ToolChronology {
-  return { calls: new Map(), approvals: new Map(), pending: 0, resultsStarted: false };
+  return {
+    calls: new Map(),
+    approvals: new Map(),
+    inputs: new Map(),
+    pending: 0,
+    resultsStarted: false,
+  };
 }
 
 /** Return a new state only if every part is valid; an omitted record changes nothing. */
@@ -24,10 +39,11 @@ export function advanceToolChronology(
 ): ToolChronology | undefined {
   const calls = new Map(previous.calls);
   const approvals = new Map(previous.approvals);
+  const inputs = new Map(previous.inputs);
   let { pending, resultsStarted } = previous;
   for (const part of parts) {
     if (part.type === 'tool-call') {
-      // Parallel calls may precede their approval requests. A dependent round
+      // Parallel calls may precede their approval/input requests. A dependent round
       // cannot begin while a returning round still owes any result.
       if (calls.has(part.callId) || (resultsStarted && pending > 0)) return undefined;
       if (pending === 0) resultsStarted = false;
@@ -43,6 +59,25 @@ export function advanceToolChronology(
       const call = callId === undefined ? undefined : calls.get(callId);
       if (callId === undefined || !call || call.phase !== 'requested') return undefined;
       calls.set(callId, { ...call, phase: part.approved ? 'approved' : 'denied' });
+    } else if (part.type === 'tool-input-request') {
+      const call = calls.get(part.callId);
+      if (
+        !call ||
+        (call.phase !== 'called' && call.phase !== 'approved') ||
+        inputs.has(part.inputId)
+      ) {
+        return undefined;
+      }
+      inputs.set(part.inputId, part.callId);
+      calls.set(part.callId, { ...call, phase: 'input-requested' });
+    } else if (part.type === 'tool-input-response') {
+      const callId = inputs.get(part.inputId);
+      const call = callId === undefined ? undefined : calls.get(callId);
+      if (callId === undefined || !call || call.phase !== 'input-requested') return undefined;
+      calls.set(callId, {
+        ...call,
+        phase: part.answer.cancelled === true ? 'input-cancelled' : 'input-responded',
+      });
     } else if (part.type === 'tool-result') {
       const call = calls.get(part.callId);
       if (
@@ -50,7 +85,9 @@ export function advanceToolChronology(
         call.toolName !== part.toolName ||
         call.phase === 'result' ||
         call.phase === 'requested' ||
-        (call.phase === 'denied' && part.outcome === 'success')
+        call.phase === 'input-requested' ||
+        ((call.phase === 'denied' || call.phase === 'input-cancelled') &&
+          part.outcome === 'success')
       )
         return undefined;
       calls.set(part.callId, { ...call, phase: 'result' });
@@ -58,10 +95,10 @@ export function advanceToolChronology(
       resultsStarted = true;
     }
   }
-  return { calls, approvals, pending, resultsStarted };
+  return { calls, approvals, inputs, pending, resultsStarted };
 }
 
-/** Only approvals may suspend a projected record with a result still outstanding. */
+/** Only approvals and input requests may suspend a projected record with a result still outstanding. */
 export function canProjectToolChronology(state: ToolChronology): boolean {
   return [...state.calls.values()].every(({ phase }) => phase !== 'called');
 }

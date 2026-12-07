@@ -2,7 +2,7 @@
  * Client-side opt-in `zstd --patch-from` delta fetch and patch application for `applyCliUpdate`.
  *
  * Resolves the existing binary through `realpath`, streams its SHA-256, fetches the delta with
- * SSRF protection (`PrivateAddressRefusal` is never swallowed), enforces window-log, shared
+ * SSRF protection (`SafeFetchError` security refusals are never swallowed), enforces window-log, shared
  * timeout, and digest bounds before invoking `zstd`, verifies the patched output against the
  * signed manifest, and falls back transparently to a full download on any delta error.
  */
@@ -15,7 +15,8 @@ import { stagingOpenFlags } from '../../internal/atomic-file-owner';
 import { stagingName, stagingPath } from '../../internal/atomic-staging';
 import { closeAfter } from '../../internal/close-after';
 import { assertTimerMs } from '../../internal/deadline';
-import { fetchGuarded, PrivateAddressRefusal } from '../../internal/secure-fetch';
+import { isSafeFetchSecurityRefusal } from '../../internal/safe-fetch-error';
+import { fetchGuarded } from '../../internal/secure-fetch';
 import { isRecord } from '../../internal/typed';
 import type { CliBuildAsset } from './manifest';
 import { hashFileStreaming, type StagedCliBinary } from './streaming-stage';
@@ -257,11 +258,13 @@ export async function tryApplyCliUpdateDelta(
       response = await fetchGuarded(url, allowPrivateHosts, {
         timeoutMs: deltaConfig.timeoutMs,
         bodyTimeoutMs: deltaConfig.timeoutMs,
+        maxResponseBytes: Math.min(maxBytes, ZSTD_MAX_PATCH_BYTES),
+        decompress: false,
         signal: deadlineController.signal,
         ...(idleTimeoutMs !== undefined && { idleTimeoutMs }),
       });
     } catch (error) {
-      if (error instanceof PrivateAddressRefusal) throw error;
+      if (isSafeFetchSecurityRefusal(error)) throw error;
       return undefined;
     }
 
@@ -309,7 +312,7 @@ export async function tryApplyCliUpdateDelta(
       zstdPath: deltaConfig.zstdPath,
     });
   } catch (error) {
-    if (error instanceof PrivateAddressRefusal) throw error;
+    if (isSafeFetchSecurityRefusal(error)) throw error;
     return undefined;
   } finally {
     clearTimeout(timer);

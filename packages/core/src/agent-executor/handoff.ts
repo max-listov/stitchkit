@@ -70,6 +70,8 @@ function projectParts(parts: readonly AgentMessagePart[]): string {
       case 'source':
       case 'tool-approval-request':
       case 'tool-approval-response':
+      case 'tool-input-request':
+      case 'tool-input-response':
       case 'control':
         break;
     }

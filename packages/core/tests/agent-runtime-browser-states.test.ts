@@ -16,6 +16,7 @@ import {
   createAgentControlView,
   deriveAgentConversationActivity,
   deriveAgentConversationState,
+  deriveAgentPendingInputs,
   reduceAgentControlDelivery,
   reduceAgentControlSnapshot,
 } from '../src/entrypoints/agent-runtime/browser';
@@ -539,7 +540,8 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
     expect(conv?.pendingDelivery).toBeUndefined();
     expect(deriveAgentConversationState(conv)).toBe('idle');
 
-    // Cloud harness control server refuses respond-input and set-permission-mode cleanly.
+    // Cloud harness control server handles respond-input natively (rejecting unknown inputId)
+    // and continues refusing unsupported native-only set-permission-mode cleanly.
     const harness = compositionHarness();
     const server = createAgentHarnessControlServer(harness);
     const conn = server.connect({
@@ -568,7 +570,7 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
       });
       expect(inputRefused).toMatchObject({
         outcome: 'error',
-        error: { code: 'UNSUPPORTED_OPERATION' },
+        error: { code: 'REQUEST_REJECTED' },
       });
 
       const modeRefused = await conn.request({
@@ -588,5 +590,185 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
       server.close();
       await harness.close();
     }
+  });
+
+  test('deriveAgentPendingInputs and deriveAgentConversationActivity derive waiting-input from durable cloud snapshots without mutating AgentConversationView', () => {
+    const viewWithInput = reduceAgentControlSnapshot(createAgentControlView(), {
+      schemaVersion: 1,
+      conversationId: 'cloud-2',
+      version: 3,
+      runs: [],
+      messages: [
+        {
+          schemaVersion: 1,
+          id: 'm1',
+          conversationId: 'cloud-2',
+          runId: 'run-1',
+          role: 'assistant',
+          status: 'committed',
+          createdAt: '2026-12-06T10:00:00.000Z',
+          updatedAt: '2026-12-06T10:00:00.000Z',
+          parts: [
+            {
+              type: 'tool-call',
+              callId: 'call-1',
+              toolName: 'ask_user',
+              input: { topic: 'env' },
+            },
+            { type: 'tool-approval-request', approvalId: 'apr-1', callId: 'call-1' },
+          ],
+        },
+        {
+          schemaVersion: 1,
+          id: 'm2',
+          conversationId: 'cloud-2',
+          runId: 'run-1',
+          role: 'tool',
+          status: 'committed',
+          createdAt: '2026-12-06T10:00:01.000Z',
+          updatedAt: '2026-12-06T10:00:01.000Z',
+          parts: [{ type: 'tool-approval-response', approvalId: 'apr-1', approved: true }],
+        },
+        {
+          schemaVersion: 1,
+          id: 'm3',
+          conversationId: 'cloud-2',
+          runId: 'run-2',
+          role: 'assistant',
+          status: 'committed',
+          createdAt: '2026-12-06T10:00:02.000Z',
+          updatedAt: '2026-12-06T10:00:02.000Z',
+          parts: [
+            {
+              type: 'tool-input-request',
+              inputId: 'inp-1',
+              callId: 'call-1',
+              prompt: 'Pick target',
+              questions: [
+                {
+                  id: 'env',
+                  prompt: 'Target environment?',
+                  options: [
+                    { id: 'dev', label: 'Dev' },
+                    { id: 'prod', label: 'Prod' },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          schemaVersion: 1,
+          id: 'm4',
+          conversationId: 'cloud-2',
+          runId: 'run-3',
+          role: 'assistant',
+          status: 'failed',
+          createdAt: '2026-12-06T10:00:03.000Z',
+          updatedAt: '2026-12-06T10:00:03.000Z',
+          parts: [
+            { type: 'tool-call', callId: 'call-failed', toolName: 'ask_user', input: {} },
+            {
+              type: 'tool-input-request',
+              inputId: 'inp-failed',
+              callId: 'call-failed',
+              prompt: 'Ignored failed prompt',
+            },
+          ],
+        },
+        {
+          schemaVersion: 1,
+          id: 'm4b',
+          conversationId: 'cloud-2',
+          runId: 'run-3b',
+          role: 'assistant',
+          status: 'superseded',
+          createdAt: '2026-12-06T10:00:03.200Z',
+          updatedAt: '2026-12-06T10:00:03.200Z',
+          parts: [
+            { type: 'tool-call', callId: 'call-superseded', toolName: 'ask_user', input: {} },
+            {
+              type: 'tool-input-request',
+              inputId: 'inp-superseded',
+              callId: 'call-superseded',
+              prompt: 'Ignored superseded prompt',
+            },
+          ],
+        },
+        {
+          schemaVersion: 1,
+          id: 'm4c',
+          conversationId: 'cloud-2',
+          runId: 'run-3c',
+          role: 'user',
+          status: 'committed',
+          createdAt: '2026-12-06T10:00:03.500Z',
+          updatedAt: '2026-12-06T10:00:03.500Z',
+          parts: [
+            {
+              type: 'tool-input-response',
+              inputId: 'inp-1',
+              answer: { answers: { env: 'prod' } },
+            },
+          ],
+        },
+      ],
+    });
+    const conv = viewWithInput.conversations['cloud-2'];
+    expect(conv?.pendingInputs).toBeUndefined();
+    expect(deriveAgentPendingInputs(conv)).toEqual([
+      {
+        inputId: 'inp-1',
+        runId: 'run-2',
+        callId: 'call-1',
+        toolName: 'ask_user',
+        prompt: 'Pick target',
+        questions: [
+          {
+            id: 'env',
+            prompt: 'Target environment?',
+            options: [
+              { id: 'dev', label: 'Dev' },
+              { id: 'prod', label: 'Prod' },
+            ],
+          },
+        ],
+        requestedAt: '2026-12-06T10:00:02.000Z',
+      },
+    ]);
+    expect(deriveAgentConversationActivity(conv)).toBe('waiting-input');
+    expect(deriveAgentConversationState(conv)).toBe('waiting-input');
+
+    // Once a non-user message answers `inp-1`, both pending inputs and waiting-input clear.
+    const viewAfterAnswer = reduceAgentControlSnapshot(createAgentControlView(), {
+      schemaVersion: 1,
+      conversationId: 'cloud-2',
+      version: 4,
+      runs: [],
+      messages: [
+        ...(conv?.snapshot?.messages ?? []),
+        {
+          schemaVersion: 1,
+          id: 'm5',
+          conversationId: 'cloud-2',
+          runId: 'run-4',
+          role: 'tool',
+          status: 'committed',
+          createdAt: '2026-12-06T10:00:04.000Z',
+          updatedAt: '2026-12-06T10:00:04.000Z',
+          parts: [
+            {
+              type: 'tool-input-response',
+              inputId: 'inp-1',
+              answer: { answers: { env: 'dev' } },
+            },
+          ],
+        },
+      ],
+    });
+    expect(deriveAgentPendingInputs(viewAfterAnswer.conversations['cloud-2'])).toEqual([]);
+    expect(deriveAgentConversationActivity(viewAfterAnswer.conversations['cloud-2'])).toBe(
+      'idle',
+    );
   });
 });

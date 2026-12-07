@@ -172,7 +172,11 @@ describe('both transports tell the same story about one failure', () => {
 
 describe('an ApiError admits when nothing explained it', () => {
   async function errorFor(body: unknown): Promise<ApiError> {
-    const origin = Bun.serve({ port: 0, fetch: () => Response.json(body, { status: 400 }) });
+    const origin = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => Response.json(body, { status: 400 }),
+    });
     try {
       const api = createClient(
         unreachable,
@@ -255,6 +259,7 @@ describe('a refusal that never left the process', () => {
   /** Every request that reaches a real server. A refusal that sends anyway would otherwise pass. */
   let contacted = 0;
   const origin = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: () => {
       contacted += 1;

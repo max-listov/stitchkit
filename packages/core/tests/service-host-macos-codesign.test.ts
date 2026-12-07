@@ -109,6 +109,79 @@ describe('service-host/macos codesign identity resolution', () => {
     ).rejects.toMatchObject({ code: 'INVALID_IDENTITY' });
   });
 
+  test('resolveSigningIdentity filters and validates Developer ID identities by teamId', async () => {
+    const securityCalls: number[] = [];
+    const twoRunner: MacosCommandRunner = {
+      async runCommand() {
+        securityCalls.push(1);
+        return {
+          exitCode: 0,
+          stdout: [
+            `  1) ${VALID_SHA1} "${VALID_DEV_ID}"`,
+            `  2) ${SECOND_SHA1} "Developer ID Application: Second Corp (Z9Y8X7W6V5)"`,
+          ].join('\n'),
+          stderr: '',
+        };
+      },
+    };
+
+    // Multi-team keychain disambiguated by teamId
+    expect(await resolveSigningIdentity({ teamId: 'A1B2C3D4E5', runner: twoRunner })).toBe(
+      VALID_DEV_ID,
+    );
+    expect(await resolveSigningIdentity({ teamId: 'Z9Y8X7W6V5', runner: twoRunner })).toBe(
+      'Developer ID Application: Second Corp (Z9Y8X7W6V5)',
+    );
+    await expect(
+      resolveSigningIdentity({ teamId: 'Q1W2E3R4T5', runner: twoRunner }),
+    ).rejects.toMatchObject({ code: 'NO_DEVELOPER_ID' });
+    await expect(
+      resolveSigningIdentity({ teamId: 'bad-team', runner: twoRunner }),
+    ).rejects.toMatchObject({ code: 'INVALID_IDENTITY' });
+
+    // Explicit CN with (TEAMID) validates directly without invoking /usr/bin/security
+    const callsBeforeCn = securityCalls.length;
+    expect(
+      await resolveSigningIdentity({
+        identity: VALID_DEV_ID,
+        teamId: 'A1B2C3D4E5',
+        runner: twoRunner,
+      }),
+    ).toBe(VALID_DEV_ID);
+    await expect(
+      resolveSigningIdentity({
+        identity: VALID_DEV_ID,
+        teamId: 'Z9Y8X7W6V5',
+        runner: twoRunner,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_IDENTITY' });
+    // Explicit CN without (TEAMID) suffix fails closed immediately when teamId is required (no /usr/bin/security call)
+    await expect(
+      resolveSigningIdentity({
+        identity: 'Developer ID Application: Example Corp Without Suffix',
+        teamId: 'A1B2C3D4E5',
+        runner: twoRunner,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_IDENTITY' });
+    expect(securityCalls.length).toBe(callsBeforeCn);
+
+    // Explicit SHA-1 checks teamId against keychain identity
+    expect(
+      await resolveSigningIdentity({
+        identity: VALID_SHA1,
+        teamId: 'A1B2C3D4E5',
+        runner: twoRunner,
+      }),
+    ).toBe(VALID_SHA1);
+    await expect(
+      resolveSigningIdentity({
+        identity: VALID_SHA1,
+        teamId: 'Z9Y8X7W6V5',
+        runner: twoRunner,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_IDENTITY' });
+  });
+
   test('findDeveloperIds passes optional keychain argument to /usr/bin/security', async () => {
     const calls: Array<{ exe: string; args: readonly string[] }> = [];
     const runner: MacosCommandRunner = {
@@ -172,7 +245,7 @@ describe('service-host/macos codesign verification and signing', () => {
       }),
     ).rejects.toMatchObject({ code: 'VERIFICATION_FAILED' });
     expect(requirements.at(-1)).toBe(
-      '-R=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "ABCDE12345"',
+      '-R=identifier "com.stitchkit.fixture.ensure" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "ABCDE12345"',
     );
 
     const chrome = await verifySignedBundle({
@@ -181,7 +254,23 @@ describe('service-host/macos codesign verification and signing', () => {
       runner: runnerFor(fixture('real-developer-id.google-chrome'), true),
     });
     expect(chrome.teamIdentifier).toBe('EQHXZ8M8AV');
+    expect(requirements.at(-1)).toStartWith('-R=identifier "com.google.Chrome" and ');
     expect(requirements.at(-1)).toEndWith('leaf[subject.OU] = "EQHXZ8M8AV"');
+
+    let called = false;
+    await expect(
+      verifySignedBundle({
+        bundlePath: '/Applications/Google Chrome.app',
+        expectedBundleId: 'com.example." or true',
+        runner: {
+          async runCommand() {
+            called = true;
+            return { exitCode: 0, stdout: '', stderr: '' };
+          },
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'VERIFICATION_FAILED' });
+    expect(called).toBe(false);
   });
 
   test('parseCodesignDetails parses stderr metadata including hardened runtime and Authority chain', () => {

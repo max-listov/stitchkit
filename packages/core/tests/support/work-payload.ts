@@ -20,10 +20,26 @@ printf '%s' "$STITCHKIT_WORK_ORIGIN" > "$dir/origin"
 sleep 300 &
 echo $! > "$dir/child.pid"
 sh -c 'sleep 300 & echo $! > "$0/grandchild.pid"; wait' "$dir" &
-setsid sh -c 'echo $$ > "$0/detached.pid"; exec sleep 300' "$dir" &
+"$3" "$dir/detached.ts" "$dir" &
 "$3" "$dir/inherited.ts" > "$dir/inherited.json"
 echo $$ > "$dir/root.pid"
 wait
+`;
+
+/** Spawns a new-session descendant (setsid(2)) on Linux and macOS while keeping ancestry until stop(). */
+const DETACHED_SCRIPT = `
+const dir = process.argv[2];
+if (!dir) process.exit(2);
+const child = Bun.spawn(
+  [
+    '/bin/sh',
+    '-c',
+    'echo $$ > "$0/detached.pid.tmp" && mv "$0/detached.pid.tmp" "$0/detached.pid" && exec /bin/sleep 300',
+    dir,
+  ],
+  { detached: true, stdio: ['ignore', 'ignore', 'ignore'] },
+);
+await child.exited;
 `;
 
 /** Prints what `inheritedWork()` answers for the process that runs it. */
@@ -74,6 +90,7 @@ export async function createWorkPayload(argument = 'plain'): Promise<WorkPayload
   const dir = await createWorkDirectory();
   const inheritedScript = join(dir, 'inherited.ts');
   await writeFile(inheritedScript, INHERITED_SCRIPT);
+  await writeFile(join(dir, 'detached.ts'), DETACHED_SCRIPT);
   for (const member of TREE_MEMBERS) trackPidFile(join(dir, `${member}.pid`));
   const read = (name: string) =>
     observe(

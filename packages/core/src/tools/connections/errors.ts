@@ -1,4 +1,5 @@
 import { AppError, isRetryableStatus, STITCH_ERROR_STATUS } from '../../contract/errors';
+import { sanitizeHttpUrl } from '../../internal/http-url';
 import {
   TOOL_ERROR_PROJECTION,
   type ToolErrorProjection,
@@ -111,14 +112,14 @@ export class ConnectionRequestError extends Error implements ToolErrorProjection
   }
 }
 
-/** A URL the SSRF guard refused before any request left the process. */
+/** A URL, embedded credential, redirect, or foreign host the connection SSRF guard refused. */
 export class ConnectionUrlError extends Error implements ToolErrorProjection {
   readonly url: string;
 
   constructor(message: string, url: string) {
     super(message);
     this.name = 'ConnectionUrlError';
-    this.url = url;
+    this.url = sanitizeHttpUrl(url);
   }
 
   [TOOL_ERROR_PROJECTION](): AppError {

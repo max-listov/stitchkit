@@ -59,6 +59,7 @@ const contract = defineContract(
 
 let flakyAttempts = 0;
 const server = Bun.serve({
+  hostname: '127.0.0.1',
   port: 0,
   async fetch(request) {
     const path = new URL(request.url).pathname;

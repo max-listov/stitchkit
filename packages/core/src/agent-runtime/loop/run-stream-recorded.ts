@@ -37,6 +37,8 @@ export async function applyRecordedPart<CONTEXT, TOOLS extends AgentToolSet>(
         | 'reasoning-file'
         | 'tool-approval-request'
         | 'tool-approval-response'
+        | 'tool-input-request'
+        | 'tool-input-response'
         | 'custom'
         | 'raw';
     }
@@ -90,6 +92,26 @@ export async function applyRecordedPart<CONTEXT, TOOLS extends AgentToolSet>(
         approvalId: part.approvalId,
         approved: part.approved,
         ...(part.reason && { reason: part.reason }),
+      }),
+    );
+  } else if (part.type === 'tool-input-request') {
+    execution.state.stepGuard.toolFailed = true;
+    parts.push(
+      AgentMessagePartSchema.parse({
+        type: 'tool-input-request',
+        inputId: part.inputId,
+        callId: part.toolCall.toolCallId,
+        prompt: part.prompt,
+        ...(part.questions !== undefined && { questions: part.questions }),
+        ...(part.signature && { signature: part.signature }),
+      }),
+    );
+  } else if (part.type === 'tool-input-response') {
+    parts.push(
+      AgentMessagePartSchema.parse({
+        type: 'tool-input-response',
+        inputId: part.inputId,
+        answer: part.answer,
       }),
     );
   } else if (part.type === 'custom') {

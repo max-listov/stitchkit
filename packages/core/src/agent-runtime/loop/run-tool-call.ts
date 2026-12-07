@@ -1,3 +1,4 @@
+import type { AgentInputAnswer } from '../../agent-parts/input';
 import type {
   AgentModelAssistantContentPart,
   AgentModelMessage,
@@ -9,12 +10,8 @@ import type { LocalStepDurability } from '../../durability/contract';
 import { createLocalStepDurability } from '../../durability/engine';
 import type { JsonValue } from '../../internal/json-stringify';
 import { isAsyncIterable } from '../../internal/typed';
-import {
-  type AgentTool,
-  type AgentToolCall,
-  type AgentToolSet,
-  finalizeAgentToolOutput,
-} from '../../tools/agent-tools';
+import type { AgentTool, AgentToolCall, AgentToolSet } from '../../tools/agent-tools';
+import { finalizeAgentToolOutput } from '../../tools/define-agent-tool';
 import { isToolExecutionControlError } from '../../tools/execute';
 import type {
   AgentStepContentPart,
@@ -34,6 +31,7 @@ import { failureThisRuntimeOwns } from './run-failure';
 import type { AgentLoopEvent } from './run-loop-events';
 import type { RawProviderToolCall } from './run-tool-call-input';
 import { safeToolErrorMessage } from './run-tool-errors';
+import { AgentToolInputError, evaluateToolNeedsInput } from './run-tool-input';
 import { createToolProgressReporter } from './run-tool-progress';
 
 /** Deterministic per-call result slot assembled in original tool-call order. */
@@ -124,6 +122,7 @@ interface SingleToolExecutionBaseInput {
   readonly toolName: string;
   readonly toolCallId: string;
   readonly parsedInput: unknown;
+  readonly userInput?: AgentInputAnswer;
   readonly messages: readonly AgentModelMessage[];
   readonly signal: AbortSignal;
   readonly waitAhead?: () => Promise<void>;
@@ -154,7 +153,7 @@ function resolveSingleToolHooks<CONTEXT, TOOLS extends AgentToolSet>(
   input: SingleToolExecutionInput<CONTEXT, TOOLS>,
 ): SingleToolExecutionHooks {
   if (input.hooks !== undefined) return input.hooks;
-  const { execution, toolName, toolCallId, parsedInput, emit } = input;
+  const { execution, toolName, toolCallId, parsedInput, userInput, emit } = input;
   return {
     createCallContext: ({ messages, signal }) => {
       const durability = buildToolDurability(execution, toolName, toolCallId, signal);
@@ -164,6 +163,7 @@ function resolveSingleToolHooks<CONTEXT, TOOLS extends AgentToolSet>(
         abortSignal: signal,
         ...(durability !== undefined && { durability }),
         reportProgress: createToolProgressReporter(execution, toolName, toolCallId, signal),
+        ...(userInput !== undefined && { userInput }),
       };
     },
     isFatalError: (error) => failureThisRuntimeOwns(error) !== undefined,
@@ -340,6 +340,21 @@ export async function preflightStandaloneApprovals(input: {
       throw new AgentToolApprovalError(
         `Tool "${entry.toolName}" requires approval, which is not supported in stateless completion; use createAgentRuntime`,
         { reason: 'approval-unsupported' },
+      );
+    }
+    const inputPrompt = await evaluateToolNeedsInput({
+      tool: entry.tool,
+      toolName: entry.toolName,
+      toolCallId: entry.raw.toolCallId,
+      toolInput: entry.parsedInput,
+      messages,
+      abortSignal: signal,
+    });
+    signal.throwIfAborted();
+    if (inputPrompt !== undefined) {
+      throw new AgentToolInputError(
+        `Tool "${entry.toolName}" requires user input, which is not supported in stateless completion; use createAgentRuntime`,
+        { reason: 'input-unsupported' },
       );
     }
   }

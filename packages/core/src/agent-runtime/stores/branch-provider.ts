@@ -187,6 +187,21 @@ export class BranchProvider {
         approvalId: this.ids.reference('approval', base.approvalId),
       };
     }
+    if (base.type === 'tool-input-request') {
+      return {
+        type: base.type,
+        inputId: this.ids.reference('input', base.inputId),
+        toolCallId: this.ids.reference('call', base.toolCallId),
+        prompt: base.prompt,
+        ...(base.questions !== undefined && { questions: base.questions }),
+      };
+    }
+    if (base.type === 'tool-input-response') {
+      return {
+        ...base,
+        inputId: this.ids.reference('input', base.inputId),
+      };
+    }
     return base;
   }
 

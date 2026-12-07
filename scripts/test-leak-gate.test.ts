@@ -1,7 +1,14 @@
 import { expect, test } from 'bun:test';
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isMissingProcess, parseGateArguments, parseProcessStat } from './test-leak-gate';
+import { MACOS_DISABLE_LSREGISTER_ENV as CORE_MACOS_DISABLE_LSREGISTER_ENV } from '../packages/core/src/service-host/macos/launch-services';
+import {
+  buildGateEnv,
+  isMissingProcess,
+  MACOS_DISABLE_LSREGISTER_ENV,
+  parseGateArguments,
+  parseProcessStat,
+} from './test-leak-gate';
 import { describeTempResidue, RUN_TEMP_PREFIX, runTempBase } from './test-temp-residue';
 
 const GATE = join(import.meta.dir, 'test-leak-gate.ts');
@@ -242,4 +249,40 @@ test('residue is described by kind and capped, so a large leak stays readable', 
   expect(
     report.split('\n').filter((line) => line.startsWith('  stitchkit-spool-')),
   ).toHaveLength(40);
+});
+
+test('the gate defaults STITCHKIT_DISABLE_HOST_LSREGISTER=1 when unset and preserves an explicit opt-in', async () => {
+  expect(MACOS_DISABLE_LSREGISTER_ENV).toBe(CORE_MACOS_DISABLE_LSREGISTER_ENV);
+  expect(buildGateEnv({})[MACOS_DISABLE_LSREGISTER_ENV]).toBe('1');
+  expect(
+    buildGateEnv({ [MACOS_DISABLE_LSREGISTER_ENV]: '0' })[MACOS_DISABLE_LSREGISTER_ENV],
+  ).toBe('0');
+
+  const cleanEnv = { ...process.env };
+  delete cleanEnv[MACOS_DISABLE_LSREGISTER_ENV];
+  const defaulted = Bun.spawn(
+    ['bun', GATE, 'sh', '-c', `printf '%s' "$${MACOS_DISABLE_LSREGISTER_ENV}"`],
+    { stdout: 'pipe', stderr: 'pipe', env: cleanEnv },
+  );
+  const [defaultOut, defaultCode] = await Promise.all([
+    new Response(defaulted.stdout).text(),
+    defaulted.exited,
+  ]);
+  expect(defaultCode).toBe(0);
+  expect(defaultOut).toBe('1');
+
+  const explicit = Bun.spawn(
+    ['bun', GATE, 'sh', '-c', `printf '%s' "$${MACOS_DISABLE_LSREGISTER_ENV}"`],
+    {
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...cleanEnv, [MACOS_DISABLE_LSREGISTER_ENV]: '0' },
+    },
+  );
+  const [explicitOut, explicitCode] = await Promise.all([
+    new Response(explicit.stdout).text(),
+    explicit.exited,
+  ]);
+  expect(explicitCode).toBe(0);
+  expect(explicitOut).toBe('0');
 });

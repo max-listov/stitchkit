@@ -23,6 +23,7 @@ import { readRegularFileSync } from '../../files/regular-file';
 import { writeAllBytes, writeFileAtomicSync } from '../../internal/atomic-file';
 import { stagingOpenFlags } from '../../internal/atomic-file-owner';
 import { stagingName } from '../../internal/atomic-staging';
+import { SafeFetchError } from '../../internal/safe-fetch-error';
 import { fetchGuarded } from '../../internal/secure-fetch';
 import { ExclusiveLockError, withExclusiveLock } from '../../internal/with-exclusive-lock';
 
@@ -151,7 +152,10 @@ async function downloadToEphemeralFile<T>(
   } catch (error) {
     await response.body?.cancel().catch(() => undefined);
     await out?.close().catch(() => undefined);
-    if (error instanceof SizeCeilingError) {
+    if (
+      error instanceof SizeCeilingError ||
+      (SafeFetchError.is(error) && error.reason === 'response-too-large')
+    ) {
       throw new Error('[stitchkit] update download exceeded the size ceiling');
     }
     throw error;
@@ -164,6 +168,8 @@ function fetchOptions(config: CliAssetDownload, headers?: Record<string, string>
   return {
     timeoutMs: config.timeoutMs,
     bodyTimeoutMs: config.timeoutMs,
+    maxResponseBytes: config.maxBytes,
+    decompress: false,
     ...(config.idleTimeoutMs !== undefined && { idleTimeoutMs: config.idleTimeoutMs }),
     ...(headers && { headers }),
   };
@@ -332,7 +338,10 @@ async function appendBody(
   } catch (error) {
     await response.body?.cancel().catch(() => undefined);
     await out?.close().catch(() => undefined);
-    if (error instanceof SizeCeilingError) {
+    if (
+      error instanceof SizeCeilingError ||
+      (SafeFetchError.is(error) && error.reason === 'response-too-large')
+    ) {
       forgetPart(partialPath);
       throw new Error('[stitchkit] update download exceeded the size ceiling');
     }

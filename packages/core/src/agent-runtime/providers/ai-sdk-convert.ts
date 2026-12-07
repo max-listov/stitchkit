@@ -219,6 +219,7 @@ function convertAssistantParts(
         if (isCustomKind(part.kind)) out.push({ type: 'custom', kind: part.kind, ...opt });
         break;
       case 'tool-approval-request':
+      case 'tool-input-request':
         break;
     }
   }
@@ -240,7 +241,10 @@ function convertToolParts(
         output: toV4ToolOutput(part.output),
         ...(providerOptions && { providerOptions }),
       });
-    } else if (includeClientApprovals || part.providerExecuted === true) {
+    } else if (
+      part.type === 'tool-approval-response' &&
+      (includeClientApprovals || part.providerExecuted === true)
+    ) {
       out.push({
         type: 'tool-approval-response',
         approvalId: part.approvalId,
@@ -306,16 +310,15 @@ export function toAiSdkModelMessages(messages: readonly AgentModelMessage[]): Mo
         ...opt,
       });
     } else if (message.role === 'assistant') {
-      out.push({
-        role: 'assistant',
-        content:
-          typeof message.content === 'string'
-            ? message.content
-            : convertAssistantParts(message.content),
-        ...opt,
-      });
+      if (typeof message.content === 'string') {
+        out.push({ role: 'assistant', content: message.content, ...opt });
+      } else {
+        const content = convertAssistantParts(message.content);
+        if (content.length > 0) out.push({ role: 'assistant', content, ...opt });
+      }
     } else {
-      out.push({ role: 'tool', content: convertToolParts(message.content, true), ...opt });
+      const content = convertToolParts(message.content, true);
+      if (content.length > 0) out.push({ role: 'tool', content, ...opt });
     }
   }
   return out;

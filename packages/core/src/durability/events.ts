@@ -48,6 +48,7 @@ export const AgentStoreEventKindSchema = z.enum([
   'retry/started',
   'sandbox/probed',
   'approval/response-rejected',
+  'input/response-rejected',
   'durability/step',
   'durability/park',
   'durability/event',

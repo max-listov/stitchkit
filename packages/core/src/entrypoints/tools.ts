@@ -6,6 +6,13 @@
 // database it already has and gets replay, absolute deadlines, park/deliver
 // and decode refusal, instead of writing them beside its tools. → ADR 0187.
 
+export {
+  type AgentInputAnswer,
+  type AgentInputOption,
+  type AgentInputQuestion,
+  type AgentToolInputPrompt,
+  AgentToolInputPromptSchema,
+} from '../agent-parts/input';
 export type { AgentToolModelOutput } from '../agent-parts/model';
 export {
   createLocalStepDurability,
@@ -68,10 +75,12 @@ export {
   type AgentToolParseResult,
   type AgentToolSet,
   type AgentToolToModelOutputOptions,
-  type DefineAgentToolConfig,
-  defineAgentTool,
   mountAgentTools,
 } from '../tools/agent-tools';
+export {
+  type DefineAgentToolConfig,
+  defineAgentTool,
+} from '../tools/define-agent-tool';
 export type {
   DurableJsonValue,
   ToolDurability,

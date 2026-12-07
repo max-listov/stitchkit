@@ -75,7 +75,7 @@ emptyNull.handler = () => null;
 leaked.handler = () => ({ leaked: true });
 
 const handler = createHandler({ services: [service] });
-const bunServer = Bun.serve({ port: 0, fetch: handler });
+const bunServer = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: handler });
 const bunBase = `http://localhost:${bunServer.port}`;
 const nodeServer = await serveNode({ services: [service], port: 0 });
 const malformedContract = defineContract(
@@ -96,6 +96,7 @@ const malformedContract = defineContract(
   },
 );
 const malformedServer = Bun.serve({
+  hostname: '127.0.0.1',
   port: 0,
   fetch(req) {
     return new URL(req.url).pathname.endsWith('/missing-body')

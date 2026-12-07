@@ -213,6 +213,23 @@ export async function projectAssistantMessages(
         ...(part.reason && { reason: part.reason }),
       });
       rendered.add('tool-approval-response');
+    } else if (part.type === 'tool-input-request') {
+      append('assistant', {
+        type: 'tool-input-request',
+        inputId: part.inputId,
+        toolCallId: part.callId,
+        prompt: part.prompt,
+        ...(part.questions !== undefined && { questions: part.questions }),
+        ...(part.signature && { signature: part.signature }),
+      });
+      rendered.add('tool-input-request');
+    } else if (part.type === 'tool-input-response') {
+      append('tool', {
+        type: 'tool-input-response',
+        inputId: part.inputId,
+        answer: part.answer,
+      });
+      rendered.add('tool-input-response');
     }
   }
   // An opted-in failure is evidence even when the provider produced no content.

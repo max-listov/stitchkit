@@ -214,6 +214,7 @@ describe('committed surface snapshot', () => {
 
   test('a broken /mcp endpoint rejects discovery even when zero tools are expected', async () => {
     const broken = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () => new Response('not the MCP endpoint', { status: 404 }),
     });

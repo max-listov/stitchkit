@@ -1,5 +1,5 @@
 /**
- * POSIX Node/Bun finite native commands, independent of the agent runtime, and contract
+ * POSIX Node/Bun native commands, in-process managed sidecar subprocess resources, and contract
  * operations executed in one-call child processes on top of them.
  */
 
@@ -21,6 +21,34 @@ export {
   type NativeCommandSettlement,
   type NativeCommandStopPolicy,
 } from '../process/contract';
+export { managedSubprocessResource } from '../process/managed-subprocess';
+export {
+  MANAGED_SUBPROCESS_ACTIVITY_STAGES,
+  type ManagedSubprocessActivityConfig,
+  type ManagedSubprocessActivityStage,
+  type ManagedSubprocessActivityStages,
+  type ManagedSubprocessCommandSpec,
+  ManagedSubprocessCommandSpecSchema,
+  type ManagedSubprocessCrashLoopPolicy,
+  ManagedSubprocessCrashLoopPolicySchema,
+  ManagedSubprocessError,
+  type ManagedSubprocessErrorCode,
+  ManagedSubprocessErrorCodeSchema,
+  type ManagedSubprocessExit,
+  ManagedSubprocessExitSchema,
+  type ManagedSubprocessHandle,
+  type ManagedSubprocessOutputChunk,
+  type ManagedSubprocessReadinessConfig,
+  type ManagedSubprocessReadinessProbeContext,
+  type ManagedSubprocessResource,
+  type ManagedSubprocessResourceConfig,
+  type ManagedSubprocessSnapshot,
+  ManagedSubprocessSnapshotSchema,
+  type ManagedSubprocessState,
+  ManagedSubprocessStateSchema,
+  type ManagedSubprocessStopPolicy,
+  ManagedSubprocessStopPolicySchema,
+} from '../process/managed-subprocess-contract';
 export {
   createOperationProcesses,
   type OperationCallContext,

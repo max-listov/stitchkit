@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AgentInputAnswerSchema, AgentInputQuestionSchema } from './input';
 import { AgentRecordedToolModelOutputSchema } from './model';
 
 /**
@@ -86,6 +87,23 @@ export const AgentToolApprovalResponsePartSchema = z.object({
   reason: z.string().min(1).optional(),
 });
 
+/** Durable assistant part pausing a tool call until the user answers a structured prompt. */
+export const AgentToolInputRequestPartSchema = z.object({
+  type: z.literal('tool-input-request'),
+  inputId: z.string().min(1),
+  callId: z.string().min(1),
+  prompt: z.string().min(1),
+  questions: z.array(AgentInputQuestionSchema).optional(),
+  signature: z.string().min(1).optional(),
+});
+
+/** Durable tool-role part delivering a validated user answer for a pending `tool-input-request`. */
+export const AgentToolInputResponsePartSchema = z.object({
+  type: z.literal('tool-input-response'),
+  inputId: z.string().min(1),
+  answer: AgentInputAnswerSchema,
+});
+
 export const AgentOpaquePartSchema = z.object({
   type: z.literal('provider'),
   envelope: AgentProviderEnvelopeSchema,
@@ -105,6 +123,8 @@ export const AgentMessagePartSchema = z.discriminatedUnion('type', [
   AgentToolResultPartSchema,
   AgentToolApprovalRequestPartSchema,
   AgentToolApprovalResponsePartSchema,
+  AgentToolInputRequestPartSchema,
+  AgentToolInputResponsePartSchema,
   AgentOpaquePartSchema,
   AgentControlPartSchema,
 ]);

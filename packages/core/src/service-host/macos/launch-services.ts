@@ -1,7 +1,6 @@
-import { lstat, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
-import { errnoOf } from '../../internal/errno';
 import { NativeCommandError } from '../../process/contract';
 import {
   canonicalizeMacosPath,
@@ -10,7 +9,9 @@ import {
   isPathWithinDirectory,
   isProtectedMacosSystemPath,
   type MacosCommandRunner,
+  macosPathExists,
   macosPathKey,
+  normalizeMacosSyntheticPath,
 } from './runner';
 
 /** Absolute path to the macOS CoreServices LaunchServices CLI (`lsregister`). */
@@ -103,11 +104,10 @@ function failOptions(message: string): never {
 }
 
 function assertAbsolutePath(label: string, targetPath: string): void {
-  if (!targetPath.startsWith('/') || targetPath.includes('\0') || targetPath.length === 0) {
+  if (!targetPath.startsWith('/') || targetPath.includes('\0') || targetPath.length === 0)
     failOptions(
       `${label} must be an absolute path without NUL bytes: ${JSON.stringify(targetPath)}`,
     );
-  }
 }
 
 function assertPositiveLimit(
@@ -120,37 +120,55 @@ function assertPositiveLimit(
   return limit;
 }
 
+/** Environment variable that suppresses default host `lsregister` mutations during tests. */
+export const MACOS_DISABLE_LSREGISTER_ENV = 'STITCHKIT_DISABLE_HOST_LSREGISTER';
+
+/** Return `true` when `STITCHKIT_DISABLE_HOST_LSREGISTER` disables default host `lsregister` mutations. */
+export function isHostLaunchServicesDisabled(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  const raw = env[MACOS_DISABLE_LSREGISTER_ENV]?.trim().toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'yes';
+}
+
 /** Register an installed `.app` bundle with macOS LaunchServices (`lsregister -f`). */
 export async function registerBundle(options: LaunchServicesBundleOptions): Promise<void> {
   assertAbsolutePath('bundlePath', options.bundlePath);
+  if (options.runner === undefined && isHostLaunchServicesDisabled()) return;
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const result = await runner.runCommand(LSREGISTER_PATH, ['-f', options.bundlePath], {
     timeoutMs: options.timeoutMs,
   });
-  if (result.exitCode !== 0) {
+  if (result.exitCode !== 0)
     throw new MacosLaunchServicesError(
       'COMMAND_FAILED',
       `lsregister -f failed for ${options.bundlePath} (exit ${result.exitCode}): ${(result.stderr || result.stdout).trim()}`,
     );
-  }
 }
 
-/**
- * Unregister a single bundle via `lsregister -u`. Returns `'not-registered'`
- * ONLY on `kLSApplicationNotFoundErr` (`-10814`); other errors throw.
- */
+/** Unregister a bundle via `lsregister -u` (`-10814` maps to `'not-registered'`; other errors throw). */
 export async function forgetRegistration(
   options: LaunchServicesBundleOptions,
 ): Promise<ForgetRegistrationResult> {
   assertAbsolutePath('bundlePath', options.bundlePath);
+  if (options.runner === undefined && isHostLaunchServicesDisabled()) return 'not-registered';
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const result = await runner.runCommand(LSREGISTER_PATH, ['-u', options.bundlePath], {
     timeoutMs: options.timeoutMs,
   });
   if (result.exitCode === 0) return 'unregistered';
   const combined = `${result.stderr}\n${result.stdout}`;
-  // Strip bundlePath before matching -10814 so paths containing "-10814" never fake not-registered.
-  const sanitized = combined.replaceAll(options.bundlePath, '');
+  // Strip raw, /private, and URI-encoded path variants so "-10814" in a path never fakes not-registered.
+  const norm = normalizeMacosSyntheticPath(options.bundlePath);
+  let sanitized = combined;
+  for (const token of [
+    options.bundlePath,
+    norm,
+    encodeURI(options.bundlePath),
+    encodeURI(norm),
+  ]) {
+    sanitized = sanitized.replaceAll(token, '');
+  }
   if (NOT_FOUND_ERR_PATTERN.test(sanitized)) return 'not-registered';
   throw new MacosLaunchServicesError(
     'COMMAND_FAILED',
@@ -158,9 +176,8 @@ export async function forgetRegistration(
   );
 }
 
-function stripHexId(raw: string): string {
-  return raw.trim().replace(TRAILING_HEX_ID_PATTERN, '').trim();
-}
+const stripHexId = (raw: string): string =>
+  raw.trim().replace(TRAILING_HEX_ID_PATTERN, '').trim();
 
 /** Create an O(1)-memory incremental line parser for `lsregister -dump` output. */
 export function createLsregisterDumpParser(
@@ -211,28 +228,17 @@ export function createLsregisterDumpParser(
       const chunk = start > 0 ? text.slice(start) : text;
       const combined = pending.length > 0 ? pending + chunk : chunk;
       let cursor = 0;
-      for (
-        let nl = combined.indexOf('\n', cursor);
-        nl >= 0;
-        nl = combined.indexOf('\n', cursor)
-      ) {
-        if (nl - cursor <= MAX_DUMP_LINE_CHARS) {
-          processLine(combined.slice(cursor, nl));
-        }
+      for (let nl = combined.indexOf('\n'); nl >= 0; nl = combined.indexOf('\n', cursor)) {
+        if (nl - cursor <= MAX_DUMP_LINE_CHARS) processLine(combined.slice(cursor, nl));
         cursor = nl + 1;
       }
-      const remainderLen = combined.length - cursor;
-      if (remainderLen > MAX_DUMP_LINE_CHARS) {
+      if (combined.length - cursor > MAX_DUMP_LINE_CHARS) {
         pending = '';
         discardingLongLine = true;
-      } else {
-        pending = cursor > 0 ? combined.slice(cursor) : combined;
-      }
+      } else pending = cursor > 0 ? combined.slice(cursor) : combined;
     },
     flush() {
-      if (!discardingLongLine && pending.length > 0) {
-        processLine(pending);
-      }
+      if (!discardingLongLine && pending.length > 0) processLine(pending);
       pending = '';
       discardingLongLine = false;
       emitSection();
@@ -269,10 +275,8 @@ export async function scanLsregisterDump(
     queuedRecords.push(record);
   });
   const drainQueued = async (): Promise<void> => {
-    while (queuedRecords.length > 0) {
-      const next = queuedRecords.shift();
-      if (next !== undefined) await options.onRecord(next);
-    }
+    for (let next = queuedRecords.shift(); next !== undefined; next = queuedRecords.shift())
+      await options.onRecord(next);
   };
   const addBytes = (count: number): void => {
     totalBytes += count;
@@ -307,12 +311,11 @@ export async function scanLsregisterDump(
     }
     throw cause;
   }
-  if (result.exitCode !== 0) {
+  if (result.exitCode !== 0)
     throw new MacosLaunchServicesError(
       'COMMAND_FAILED',
       `lsregister -dump failed (exit ${result.exitCode}): ${result.stderr.trim()}`,
     );
-  }
   if (!receivedStreamChunk && result.stdout.length > 0) {
     addBytes(new TextEncoder().encode(result.stdout).byteLength);
     parser.push(result.stdout);
@@ -338,15 +341,28 @@ function matchesBundleFilter(
   );
 }
 
-async function defaultPathExists(targetPath: string): Promise<boolean> {
+const STRICT_CANON = { rejectDanglingSymlink: true, failClosedOnError: true } as const;
+
+async function canonicalizeSweepTarget(
+  label: string,
+  targetPath: string,
+  realpathFn: (path: string) => Promise<string>,
+): Promise<string> {
   try {
-    await lstat(targetPath);
-    return true;
+    return await canonicalizeMacosPath(targetPath, realpathFn, STRICT_CANON);
   } catch (cause) {
-    const code = errnoOf(cause);
-    // Fail-closed on EACCES/EPERM: only ENOENT or ENOTDIR proves absence.
-    return code !== 'ENOENT' && code !== 'ENOTDIR';
+    failOptions(
+      `Unable to resolve canonical path for ${label} (${targetPath}): ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
   }
+}
+
+function isProtectedCanonical(rawPath: string, canonical: string | null): boolean {
+  return (
+    canonical === null ||
+    isProtectedMacosSystemPath(rawPath) ||
+    isProtectedMacosSystemPath(canonical)
+  );
 }
 
 async function sweepRegistrations(
@@ -358,6 +374,8 @@ async function sweepRegistrations(
     config.maxUnregistrations,
     DEFAULT_MAX_UNREGISTRATIONS,
   );
+  if (config.runner === undefined && isHostLaunchServicesDisabled())
+    return { scanned: 0, unregistered: [], skippedProtected: [], alreadyAbsent: [] };
   const candidates = new Set<string>();
   const skippedProtected = new Set<string>();
   let scanned = 0;
@@ -375,12 +393,11 @@ async function sweepRegistrations(
     },
   });
 
-  if (candidates.size > maxUnregistrations) {
+  if (candidates.size > maxUnregistrations)
     throw new MacosLaunchServicesError(
       'LIMIT_EXCEEDED',
       `Refusing to unregister ${candidates.size} LaunchServices entries (maxUnregistrations=${maxUnregistrations})`,
     );
-  }
   const unregistered: string[] = [];
   const alreadyAbsent: string[] = [];
   for (const candidate of candidates) {
@@ -389,8 +406,7 @@ async function sweepRegistrations(
       runner: config.runner,
       timeoutMs: config.timeoutMs,
     });
-    if (outcome === 'unregistered') unregistered.push(candidate);
-    else alreadyAbsent.push(candidate);
+    (outcome === 'unregistered' ? unregistered : alreadyAbsent).push(candidate);
   }
   return { scanned, unregistered, skippedProtected: [...skippedProtected], alreadyAbsent };
 }
@@ -401,32 +417,26 @@ export async function forgetStaleRegistrations(
 ): Promise<ForgetStaleRegistrationsResult> {
   const bundleId = options.bundleId?.trim();
   const bundleIdPrefix = options.bundleIdPrefix?.trim();
-  if (
-    (!bundleId || bundleId.length === 0) &&
-    (!bundleIdPrefix || bundleIdPrefix.length === 0)
-  ) {
+  if (!bundleId && !bundleIdPrefix)
     failOptions('forgetStaleRegistrations requires a non-empty bundleId or bundleIdPrefix');
-  }
-  if (bundleId?.includes('*') || bundleIdPrefix?.includes('*')) {
+  if (bundleId?.includes('*') || bundleIdPrefix?.includes('*'))
     failOptions('Wildcards are not permitted in bundleId or bundleIdPrefix');
-  }
   const realpathFn = options.realpathFn ?? realpath;
-  const pathExists = options.pathExists ?? defaultPathExists;
+  const pathExists = options.pathExists ?? macosPathExists;
   const keepCanonical = new Set<string>();
   for (const keep of options.keepPaths ?? []) {
     assertAbsolutePath('keepPaths[]', keep);
-    keepCanonical.add(macosPathKey(await canonicalizeMacosPath(keep, realpathFn)));
+    keepCanonical.add(
+      macosPathKey(await canonicalizeSweepTarget('keepPaths[]', keep, realpathFn)),
+    );
   }
 
   return sweepRegistrations({ ...options, bundleId, bundleIdPrefix }, async (record) => {
-    const canonicalRecord = await canonicalizeMacosPath(record.path, realpathFn);
-    if (
-      isProtectedMacosSystemPath(record.path) ||
-      isProtectedMacosSystemPath(canonicalRecord)
-    ) {
-      return 'protected';
-    }
-    if (keepCanonical.has(macosPathKey(canonicalRecord))) return 'skip';
+    const canon = await canonicalizeMacosPath(record.path, realpathFn, STRICT_CANON).catch(
+      () => null,
+    );
+    if (canon === null || isProtectedCanonical(record.path, canon)) return 'protected';
+    if (keepCanonical.has(macosPathKey(canon))) return 'skip';
     if ((await pathExists(record.path)) && !options.removeExistingOutsideKeep) return 'skip';
     return 'unregister';
   });
@@ -450,12 +460,15 @@ export async function forgetBuildTree(
   options: ForgetBuildTreeOptions,
 ): Promise<ForgetStaleRegistrationsResult> {
   assertAbsolutePath('buildDir', options.buildDir);
-  if (options.buildDir.split('/').includes('..')) {
+  if (options.buildDir.split('/').includes('..'))
     failOptions(`buildDir must not contain '..' segments: ${options.buildDir}`);
-  }
   const rawNormalized = posix.normalize(options.buildDir).replace(/\/+$/, '') || '/';
   const realpathFn = options.realpathFn ?? realpath;
-  const canonicalBuildDir = await canonicalizeMacosPath(rawNormalized, realpathFn);
+  const canonicalBuildDir = await canonicalizeSweepTarget(
+    'buildDir',
+    rawNormalized,
+    realpathFn,
+  );
   const forbiddenHomes = await resolveForbiddenHomes(realpathFn);
 
   if (
@@ -463,21 +476,17 @@ export async function forgetBuildTree(
     isMacosForbiddenBuildRoot(canonicalBuildDir) ||
     forbiddenHomes.has(macosPathKey(rawNormalized)) ||
     forbiddenHomes.has(macosPathKey(canonicalBuildDir))
-  ) {
+  )
     failOptions(
       `Refusing to sweep LaunchServices entries for root, home, or system directory: ${options.buildDir}`,
     );
-  }
 
   return sweepRegistrations(options, async (record) => {
-    const canonicalRecord = await canonicalizeMacosPath(record.path, realpathFn);
-    if (!isPathWithinDirectory(canonicalRecord, canonicalBuildDir)) return 'skip';
-    if (
-      isProtectedMacosSystemPath(record.path) ||
-      isProtectedMacosSystemPath(canonicalRecord)
-    ) {
-      return 'protected';
-    }
-    return 'unregister';
+    const canon = await canonicalizeMacosPath(record.path, realpathFn, STRICT_CANON).catch(
+      () => null,
+    );
+    if (canon === null) return 'protected';
+    if (!isPathWithinDirectory(canon, canonicalBuildDir)) return 'skip';
+    return isProtectedCanonical(record.path, canon) ? 'protected' : 'unregister';
   });
 }

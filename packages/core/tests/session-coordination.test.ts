@@ -28,6 +28,7 @@ test('published-client transport path fences HTTP, relogin and final success/err
   const release = deferred<void>();
   let requests = 0;
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     async fetch() {
       requests++;
@@ -209,6 +210,7 @@ test('an explicit single auth retry uses refreshed credentials through a real HT
   let refreshes = 0;
   let requests = 0;
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch(request) {
       if (new URL(request.url).pathname === '/refresh') {

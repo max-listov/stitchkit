@@ -428,7 +428,11 @@ describe('a tool discovered from a server', () => {
       services: [service],
       ...(serverDepth !== undefined && { inputRecursionDepth: serverDepth }),
     });
-    const server = Bun.serve({ port: 0, fetch: (request) => handler.fetch(request) });
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request) => handler.fetch(request),
+    });
     stops.push(async () => {
       await server.stop(true);
       await handler.close();

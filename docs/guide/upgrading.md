@@ -1,5 +1,62 @@
 # Upgrading stitchkit
 
+## Unreleased migration: headless-agent-harness-respond-input
+
+**Who must act:** applications or tests implementing `HeadlessAgentHarness` directly as a custom stub/mock, switching exhaustively over `AgentMessagePart`, `AgentModelAssistantContentPart`, `AgentModelToolContentPart`, `AgentStepContentPart`, or `AgentStoreEventKind`, or asserting that cloud `createAgentHarnessControlServer` returns `UNSUPPORTED_OPERATION` for `respond-input`.
+
+`createHeadlessAgentHarness` (`stitchkit/agent-runtime/harness`) and `createAgentHarnessControlServer` now support native structured user input (`waiting-input` / `respond-input`) via `pendingInputs`, `respondToInput`, `tool-input-request`, `tool-input-response`, and `'input/response-rejected'` (ADR 0351).
+
+1. Custom `HeadlessAgentHarness` stubs or test doubles must implement `pendingInputs` and `respondToInput`:
+
+```ts
+// Before — missing pendingInputs and respondToInput fails tsc
+const stubHarness: HeadlessAgentHarness<MyCtx> = {
+  // ...existing methods...
+  pendingApprovals: async () => [],
+  respondToApproval: async () => { throw new Error('unused'); },
+};
+
+// After — add pendingInputs and respondToInput
+const stubHarness: HeadlessAgentHarness<MyCtx> = {
+  // ...existing methods...
+  pendingApprovals: async () => [],
+  respondToApproval: async () => { throw new Error('unused'); },
+  pendingInputs: async () => [],
+  respondToInput: async () => { throw new Error('unused'); },
+};
+```
+
+2. Exhaustive switches over `AgentMessagePart`, `AgentModelAssistantContentPart`, `AgentModelToolContentPart`, `AgentStepContentPart`, or `AgentStoreEventKind` must handle `'tool-input-request'`, `'tool-input-response'`, and `'input/response-rejected'`.
+
+3. Cloud `createAgentHarnessControlServer` now routes `operation: 'respond-input'` through `harness.respondToInput(...)` (returning `REQUEST_REJECTED` on an unknown/stale `inputId` instead of `UNSUPPORTED_OPERATION`). Only `set-permission-mode` remains `UNSUPPORTED_OPERATION` on cloud harnesses.
+
+## Unreleased migration: macos-bundle-recovery-required-error-code
+
+**Who must act:** applications or tests switching exhaustively over `MacosBundleInstallErrorCode` or keeping a `Record<MacosBundleInstallErrorCode, ...>` map (`stitchkit/service-host/macos`).
+
+`replaceAppBundle` and `ensureSignedBundle` now fail closed with `MacosBundleInstallError('RECOVERY_REQUIRED')` when an unrecovered `RECOVERY` marker exists in the bundle's staging or legacy fallback root ([ADR 0352](../decisions/0352-macos-bundle-swap-launchservices-and-test-isolation.md)). Add `'RECOVERY_REQUIRED'` to exhaustive error-code switches and maps:
+
+```ts
+// Before — exhaustive map missing 'RECOVERY_REQUIRED' fails tsc
+const labels: Record<MacosBundleInstallErrorCode, string> = {
+  INVALID_PATH: 'Invalid path',
+  STAGING_FAILED: 'Staging failed',
+  VERIFICATION_FAILED: 'Verification failed',
+  SWAP_FAILED: 'Swap failed',
+  ROLLBACK_FAILED: 'Rollback failed',
+};
+
+// After — include 'RECOVERY_REQUIRED'
+const labels: Record<MacosBundleInstallErrorCode, string> = {
+  INVALID_PATH: 'Invalid path',
+  RECOVERY_REQUIRED: 'Manual bundle recovery required',
+  STAGING_FAILED: 'Staging failed',
+  VERIFICATION_FAILED: 'Verification failed',
+  SWAP_FAILED: 'Swap failed',
+  ROLLBACK_FAILED: 'Rollback failed',
+};
+```
+
 ## Released migration: 0.139.0
 
 ### lifecycle-ledger-after-activate

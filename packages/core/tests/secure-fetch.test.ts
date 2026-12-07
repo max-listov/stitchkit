@@ -6,11 +6,11 @@
  * or a `file:` scheme), plus the body size cap.
  */
 import { describe, expect, test } from 'bun:test';
+import { isPrivateIp } from '../src/internal/safe-fetch-policy';
 import {
   assertPublicUrl,
   fetchGuarded,
   fetchPinnedDocument,
-  isPrivateIp,
   readCapped,
 } from '../src/internal/secure-fetch';
 import { ViewFileInputSchema } from '../src/tools/transfer/view-file-contract';
@@ -146,6 +146,7 @@ describe('assertPublicUrl — SSRF guard', () => {
 describe('fetchGuarded — per-redirect-hop re-validation', () => {
   test('aborts a non-responsive fetch at the configured timeout', async () => {
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () => new Promise<Response>(() => undefined),
     });
@@ -164,6 +165,7 @@ describe('fetchGuarded — per-redirect-hop re-validation', () => {
     // budget a per-hop timer would happily walk all six hops (~480 ms+), while
     // a single shared deadline must abort near 150 ms.
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: async (req) => {
         const hop = Number(new URL(req.url).searchParams.get('hop') ?? 0);
@@ -191,6 +193,7 @@ describe('fetchGuarded — per-redirect-hop re-validation', () => {
     // Headers arrive instantly, the body drips past the 100 ms header deadline
     // — the download must NOT be killed by the connection budget.
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () =>
         new Response(
@@ -216,6 +219,7 @@ describe('fetchGuarded — per-redirect-hop re-validation', () => {
 
   test('a drip-feed body is still bounded by the body deadline', async () => {
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () =>
         new Response(
@@ -287,7 +291,11 @@ describe('fetchGuarded — per-redirect-hop re-validation', () => {
   });
 
   test('allowPrivate bypasses the host guard (trusted-network opt-in)', async () => {
-    const server = Bun.serve({ port: 0, fetch: () => new Response('ok') });
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => new Response('ok'),
+    });
     try {
       const res = await fetchGuarded(new URL(`http://127.0.0.1:${server.port}/`), true);
       expect(res.status).toBe(200);
@@ -311,6 +319,46 @@ describe('fetchGuarded — per-redirect-hop re-validation', () => {
       }),
     ).rejects.toThrow(/credentials/);
   });
+
+  test('monotonic allowlist ratchet blocks public→allowlisted and allowlisted→public→allowlisted pivots', async () => {
+    // 1. Public hop redirecting to an allowlisted private host is refused (`redirect-pivot`).
+    const pivot1 = await fetchGuarded(new URL('http://1.1.1.1/start'), ['adapter.lan'], {
+      transport: async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: 'http://adapter.lan/admin' },
+        }),
+    }).catch((error: unknown) => error);
+    expect(pivot1).toMatchObject({ name: 'SafeFetchError', reason: 'redirect-pivot' });
+
+    // 2. Allowlisted private → public → allowlisted private is also refused once it leaves the allowlist.
+    let hop = 0;
+    const pivot2 = await fetchGuarded(new URL('http://adapter.lan/start'), ['adapter.lan'], {
+      lookup: async () => ['127.0.0.1'],
+      transport: async () => {
+        hop += 1;
+        return new Response(null, {
+          status: 302,
+          headers: {
+            location: hop === 1 ? 'http://1.1.1.1/bounce' : 'http://adapter.lan/admin',
+          },
+        });
+      },
+    }).catch((error: unknown) => error);
+    expect(hop).toBe(2);
+    expect(pivot2).toMatchObject({ name: 'SafeFetchError', reason: 'redirect-pivot' });
+
+    // 3. requireHttps refuses an https → http downgrade on a redirect hop.
+    const downgrade = await fetchGuarded(new URL('https://1.1.1.1/start'), false, {
+      requireHttps: true,
+      transport: async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: 'http://1.1.1.1/plain' },
+        }),
+    }).catch((error: unknown) => error);
+    expect(downgrade).toMatchObject({ name: 'SafeFetchError', reason: 'https-required' });
+  });
 });
 
 describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
@@ -323,9 +371,7 @@ describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
       },
       lookup: async (_host: string) => {
         calls += 1;
-        return calls === 1
-          ? [{ address: publicAddress, family: 4 }]
-          : [{ address: '127.0.0.1', family: 4 }];
+        return calls === 1 ? [publicAddress] : ['127.0.0.1'];
       },
     };
   }
@@ -335,7 +381,7 @@ describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
     const seen: string[] = [];
     await expect(
       fetchGuarded(new URL('http://rebind.test/asset.png'), false, {
-        dns: resolver.lookup,
+        lookup: resolver.lookup,
         transport: async (_url, resolved) => {
           seen.push(`${resolved.address}/${resolved.family}`);
           throw new Error('stop: the address is what this test asserts');
@@ -349,6 +395,7 @@ describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
   test('a rebinding answer cannot open a private socket: no second lookup, nothing reaches the loopback server', async () => {
     let connections = 0;
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () => {
         connections += 1;
@@ -359,7 +406,7 @@ describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
     try {
       await expect(
         fetchGuarded(new URL(`http://rebind.test:${server.port}/asset.png`), false, {
-          dns: resolver.lookup,
+          lookup: resolver.lookup,
           timeoutMs: 250,
         }),
       ).rejects.toThrow();
@@ -376,6 +423,7 @@ describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
     // not a server nothing could have touched.
     let connections = 0;
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () => {
         connections += 1;
@@ -386,12 +434,10 @@ describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
     try {
       const [validated] = await resolver.lookup('rebind.test');
       const [connected] = await resolver.lookup('rebind.test');
-      expect(isPrivateIp(validated?.address ?? '')).toBe(false);
-      expect(isPrivateIp(connected?.address ?? '')).toBe(true);
+      expect(isPrivateIp(validated ?? '')).toBe(false);
+      expect(isPrivateIp(connected ?? '')).toBe(true);
       await expect(
-        fetch(`http://${connected?.address}:${server.port}/asset.png`).then((res) =>
-          res.text(),
-        ),
+        fetch(`http://${connected}:${server.port}/asset.png`).then((res) => res.text()),
       ).resolves.toBe('secret');
       expect(connections).toBe(1);
     } finally {
@@ -402,6 +448,7 @@ describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
   test('every redirect hop is validated and pinned on its own', async () => {
     let connections = 0;
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () => {
         connections += 1;
@@ -412,7 +459,7 @@ describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
     try {
       await expect(
         fetchGuarded(new URL('http://first.test/start'), false, {
-          dns: resolver.lookup,
+          lookup: resolver.lookup,
           transport: async () =>
             new Response(null, {
               status: 302,
@@ -430,7 +477,11 @@ describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
   });
 
   test('TLS is still verified: a pinned https URL does not accept a plain-HTTP peer', async () => {
-    const server = Bun.serve({ port: 0, fetch: () => new Response('plain') });
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => new Response('plain'),
+    });
     try {
       await expect(
         fetchGuarded(new URL(`https://127.0.0.1:${server.port}/`), true, { timeoutMs: 1_000 }),

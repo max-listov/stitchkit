@@ -3323,6 +3323,52 @@
     },
     "signingIdentity": {
       "test": "validates signingIdentity BEFORE current short-circuit, hashes entitlements/arch/identity drift, handles SWAP_FAILED and fresh-install rollback"
+    },
+    "staging": {
+      "test": "ensureSignedBundle enforces same-team pinning, refuses RECOVERY before current short-circuit, normalizes casing, and forwards staging options"
+    }
+  },
+  "ResolveMacosBundleStagingRootOptions": {
+    "bundleIdentifier": {
+      "test": "selects caches root for watched Applications (including subdirectories) on matching st_dev without creating directories, and falls back on mismatch or unwatched dirs"
+    },
+    "bundlePath": {
+      "test": "selects caches root for watched Applications (including subdirectories) on matching st_dev without creating directories, and falls back on mismatch or unwatched dirs"
+    },
+    "cachesDir": {
+      "test": "selects caches root for watched Applications (including subdirectories) on matching st_dev without creating directories, and falls back on mismatch or unwatched dirs"
+    },
+    "deviceId": {
+      "test": "selects caches root for watched Applications (including subdirectories) on matching st_dev without creating directories, and falls back on mismatch or unwatched dirs"
+    },
+    "realpathFn": {
+      "test": "selects caches root for watched Applications (including subdirectories) on matching st_dev without creating directories, and falls back on mismatch or unwatched dirs"
+    },
+    "watchedDirs": {
+      "test": "selects caches root for watched Applications (including subdirectories) on matching st_dev without creating directories, and falls back on mismatch or unwatched dirs"
+    }
+  },
+  "ReplaceAppBundleOptions": {
+    "adapter": {
+      "test": "stages outside watched Applications, enforces canonical LaunchServices order, and cleans empty staging roots without touching sibling candidates"
+    },
+    "bundleIdentifier": {
+      "test": "stages outside watched Applications, enforces canonical LaunchServices order, and cleans empty staging roots without touching sibling candidates"
+    },
+    "bundlePath": {
+      "test": "stages outside watched Applications, enforces canonical LaunchServices order, and cleans empty staging roots without touching sibling candidates"
+    },
+    "registerWithLaunchServices": {
+      "test": "stages outside watched Applications, enforces canonical LaunchServices order, and cleans empty staging roots without touching sibling candidates"
+    },
+    "stage": {
+      "test": "stages outside watched Applications, enforces canonical LaunchServices order, and cleans empty staging roots without touching sibling candidates"
+    },
+    "staging": {
+      "test": "stages outside watched Applications, enforces canonical LaunchServices order, and cleans empty staging roots without touching sibling candidates"
+    },
+    "verify": {
+      "test": "stages outside watched Applications, enforces canonical LaunchServices order, and cleans empty staging roots without touching sibling candidates"
     }
   },
   "ForgetStaleRegistrationsOptions": {
@@ -3887,6 +3933,9 @@
     },
     "runner": {
       "test": "resolveSigningIdentity is strictly fail-closed on null, empty, whitespace, ad-hoc \"-\", CSSMERR, non-Developer-ID, 0 certs, and >1 certs"
+    },
+    "teamId": {
+      "test": "resolveSigningIdentity filters and validates Developer ID identities by teamId"
     },
     "timeoutMs": {
       "exempt": "forwarded unchanged to findDeveloperIds -> runner.runCommand / runNativeCommand, whose timeout tests prove deadline enforcement"
@@ -4643,6 +4692,9 @@
     },
     "needsApproval": {
       "test": "toolDependencies + tool.needsApproval returning true settles barrier immediately without hanging"
+    },
+    "needsInput": {
+      "test": "defineAgentTool needsInput pauses in waiting-input, delivers verified userInput to execute, and continues the turn cleanly"
     },
     "onInputAvailable": {
       "test": "runStandaloneClientTools handles empty AsyncIterable, invokes onInputAvailable, and ignores aborted settlements"
@@ -6214,6 +6266,140 @@
   "SqliteSearchIndexOptimizeOptions": {
     "maxPages": {
       "test": "optimizeSearchIndex compacts FTS5 segments in full or bounded maxPages steps and validates options"
+    }
+  },
+  "SafeFetchOptions": {
+    "allowPrivateHosts": {
+      "test": "enforces allowPrivateHosts host, host:port, default port, IPv6 and uppercase/trailing-dot matching"
+    },
+    "bodyTimeoutMs": {
+      "test": "supports POST/302 downgrade, HEAD/303 preservation, streaming redirect unlock, Content-Length strip, irreversible cross-origin header strip and deadlines"
+    },
+    "decompress": {
+      "test": "decompresses gzip/deflate/br, handles 0-byte/204/304/HEAD, blocks zip bombs, stacked amplification and wire bombs, and respects Range"
+    },
+    "idleTimeoutMs": {
+      "test": "supports POST/302 downgrade, HEAD/303 preservation, streaming redirect unlock, Content-Length strip, irreversible cross-origin header strip and deadlines"
+    },
+    "lookup": {
+      "test": "pins each hop to one lookup so a rebinding resolver never opens a loopback socket"
+    },
+    "maxRedirects": {
+      "test": "blocks 302 redirects to 127.0.0.1 and 169.254.169.254 and enforces maxRedirects"
+    },
+    "maxResponseBytes": {
+      "test": "decompresses gzip/deflate/br, handles 0-byte/204/304/HEAD, blocks zip bombs, stacked amplification and wire bombs, and respects Range"
+    },
+    "requireHttps": {
+      "test": "enforces requireHttps on initial hop"
+    },
+    "timeoutMs": {
+      "test": "enforces timeoutMs with SafeFetchError(\"timeout\") when a server stalls before headers"
+    }
+  },
+  "ManagedSubprocessResourceConfig": {
+    "id": {
+      "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
+    },
+    "command": {
+      "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
+    },
+    "dependsOn": {
+      "test": "forwards dependsOn, supports envPolicy ambient, default ActivityProjection stages, and maxRestarts: 0 immediate breaker"
+    },
+    "required": {
+      "test": "restarts on crash with exponential backoff, resets after stableAfterMs, opens crash-loop breaker (window & consecutiveFailures), and recovers via application.restart"
+    },
+    "readiness": {
+      "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
+    },
+    "backoff": {
+      "test": "enforces exponential backoff growth, treats unexpected exitCode 0 as crash, counts respawn command() errors toward breaker, and preserves lastExit.at on close"
+    },
+    "crashLoop": {
+      "test": "crashLoop.windowMs opens breaker after stableAfterMs resets consecutiveFailures and expires older crashes outside the window"
+    },
+    "stop": {
+      "test": "honours unclamped stop.graceMs, distinguishes stop.target leader vs group, clamps direct close(deadlineAt), supports standalone force(), and shuts down when onOutput hangs"
+    },
+    "drainTimeoutMs": {
+      "test": "bounds held pipes with drainTimeoutMs preserving onLeaderSettled exitCode and propagates COMMAND_CLEANUP past cleanupTimeoutMs"
+    },
+    "cleanupTimeoutMs": {
+      "test": "bounds held pipes with drainTimeoutMs preserving onLeaderSettled exitCode and propagates COMMAND_CLEANUP past cleanupTimeoutMs"
+    },
+    "activity": {
+      "test": "restarts on crash with exponential backoff, resets after stableAfterMs, opens crash-loop breaker (window & consecutiveFailures), and recovers via application.restart"
+    },
+    "onOutput": {
+      "test": "drains >2 MiB concurrently on both stdout and stderr without stalling (with onOutput, without onOutput, and when onOutput throws)"
+    },
+    "onStateChange": {
+      "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
+    },
+    "onError": {
+      "test": "enforces exponential backoff growth, treats unexpected exitCode 0 as crash, counts respawn command() errors toward breaker, and preserves lastExit.at on close"
+    }
+  },
+  "ManagedSubprocessCommandSpec": {
+    "executable": {
+      "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
+    },
+    "args": {
+      "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
+    },
+    "cwd": {
+      "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
+    },
+    "env": {
+      "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
+    },
+    "envPolicy": {
+      "test": "forwards dependsOn, supports envPolicy ambient, default ActivityProjection stages, and maxRestarts: 0 immediate breaker"
+    }
+  },
+  "ManagedSubprocessReadinessConfig": {
+    "probe": {
+      "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
+    },
+    "timeoutMs": {
+      "test": "fails startup cleanly on early exit, missing executable, readiness timeout/probeTimeoutMs, hung command() or shutdown during readiness"
+    },
+    "intervalMs": {
+      "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
+    },
+    "probeTimeoutMs": {
+      "test": "fails startup cleanly on early exit, missing executable, readiness timeout/probeTimeoutMs, hung command() or shutdown during readiness"
+    }
+  },
+  "ManagedSubprocessCrashLoopPolicy": {
+    "maxRestarts": {
+      "test": "forwards dependsOn, supports envPolicy ambient, default ActivityProjection stages, and maxRestarts: 0 immediate breaker"
+    },
+    "windowMs": {
+      "test": "crashLoop.windowMs opens breaker after stableAfterMs resets consecutiveFailures and expires older crashes outside the window"
+    },
+    "stableAfterMs": {
+      "test": "crashLoop.windowMs opens breaker after stableAfterMs resets consecutiveFailures and expires older crashes outside the window"
+    }
+  },
+  "ManagedSubprocessStopPolicy": {
+    "target": {
+      "test": "honours unclamped stop.graceMs, distinguishes stop.target leader vs group, clamps direct close(deadlineAt), supports standalone force(), and shuts down when onOutput hangs"
+    },
+    "signal": {
+      "test": "keeps sidecar alive during stopAdmission/dependant drain, honours custom stop signal/target, and clamps close(context) to deadlineAt"
+    },
+    "graceMs": {
+      "test": "honours unclamped stop.graceMs, distinguishes stop.target leader vs group, clamps direct close(deadlineAt), supports standalone force(), and shuts down when onOutput hangs"
+    }
+  },
+  "ManagedSubprocessActivityConfig": {
+    "projection": {
+      "test": "restarts on crash with exponential backoff, resets after stableAfterMs, opens crash-loop breaker (window & consecutiveFailures), and recovers via application.restart"
+    },
+    "stages": {
+      "test": "restarts on crash with exponential backoff, resets after stableAfterMs, opens crash-loop breaker (window & consecutiveFailures), and recovers via application.restart"
     }
   }
 }

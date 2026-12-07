@@ -63,6 +63,7 @@ const WebRequest = Request;
 const WebHeaders = Headers;
 const binary = new Uint8Array([0, 255, 195, 40, 128]);
 const server = Bun.serve({
+  hostname: '127.0.0.1',
   port: 0,
   async fetch(request) {
     const path = new URL(request.url).pathname;

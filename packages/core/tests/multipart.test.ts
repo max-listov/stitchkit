@@ -26,6 +26,7 @@ describe('multipart parsing', () => {
 
   test('setup server', () => {
     server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       async fetch(req) {
         try {
@@ -121,6 +122,7 @@ describe('multipart field typing', () => {
 
   test('setup server', () => {
     server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       async fetch(req) {
         try {
@@ -170,6 +172,7 @@ describe('multipart field typing', () => {
     // No schema — the fields are exactly the decoded strings, nothing coerced or
     // sniffed. Served over HTTP so the multipart boundary is real.
     const rawServer = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       async fetch(req) {
         const result = await parseMultipart(req, { files: { file: {} } });
@@ -264,7 +267,11 @@ describe('multipart — platform file descriptor (React Native)', () => {
   // it from disk). Bun's `FormData` has no notion of that, so this asserts the
   // *client* no longer rejects a non-`Blob` file and still sends the request —
   // not RN's on-device streaming, which only a device can exercise.
-  const server = Bun.serve({ port: 0, fetch: () => Response.json({ ok: true }) });
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => Response.json({ ok: true }),
+  });
   const base = `http://localhost:${server.port}`;
   afterAll(() => server.stop(true));
 

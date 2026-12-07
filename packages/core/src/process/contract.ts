@@ -29,14 +29,28 @@ export type NativeCommandSettlement = z.infer<typeof NativeCommandSettlementSche
  */
 export const COMMAND_CLEANUP_TIMEOUT_MS = 2000;
 
+/** Maximum cleanup timeout accepted by native command runners (30 s). */
+export const MAX_COMMAND_CLEANUP_TIMEOUT_MS = 30_000;
+
 /** The longest grace a stop gives before KILL: one hour, well inside the native timer range. */
 export const MAX_COMMAND_STOP_GRACE_MS = 3_600_000;
 
+/** Shared stop-signal vocabulary across `runNativeCommand`, `streamNativeCommand`, and `managedSubprocessResource`. */
+export const NATIVE_COMMAND_STOP_SIGNALS = [
+  'SIGTERM',
+  'SIGINT',
+  'SIGHUP',
+  'SIGQUIT',
+  'SIGUSR1',
+  'SIGUSR2',
+] as const;
+
+/** Shared environment-policy vocabulary across native command runners. */
+export const NATIVE_COMMAND_ENV_POLICIES = ['declared-only', 'ambient'] as const;
+
 const NativeCommandStopPolicySchema = z.strictObject({
   target: z.enum(['group', 'leader']),
-  signal: z
-    .enum(['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT', 'SIGUSR1', 'SIGUSR2'])
-    .default('SIGTERM'),
+  signal: z.enum(NATIVE_COMMAND_STOP_SIGNALS).default('SIGTERM'),
   graceMs: z.number().int().nonnegative().max(MAX_COMMAND_STOP_GRACE_MS),
   killOn: z.custom<AbortSignal>((v) => v instanceof AbortSignal).optional(),
 });
@@ -87,7 +101,7 @@ export const NativeCommandOptionsSchema = z
       args: z.array(z.string()).default([]),
       cwd: z.string().optional(),
       env: z.record(z.string(), z.string()).optional(),
-      envPolicy: z.enum(['declared-only', 'ambient']).default('declared-only'),
+      envPolicy: z.enum(NATIVE_COMMAND_ENV_POLICIES).default('declared-only'),
       signal: z.custom<AbortSignal>((v) => v instanceof AbortSignal).optional(),
       timeoutMs: z.number().int().positive().max(MAX_TIMER_MS).optional(),
       maxOutputBytes: z.number().int().positive().optional(),
@@ -149,7 +163,7 @@ export const NativeCommandOptionsSchema = z
         .number()
         .int()
         .positive()
-        .max(30_000)
+        .max(MAX_COMMAND_CLEANUP_TIMEOUT_MS)
         .default(COMMAND_CLEANUP_TIMEOUT_MS),
     },
     {

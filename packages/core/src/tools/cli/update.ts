@@ -12,7 +12,8 @@ import { unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { assertTimerMs } from '../../internal/deadline';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
-import { fetchGuarded, PrivateAddressRefusal, readCapped } from '../../internal/secure-fetch';
+import { isSafeFetchPrivacyRefusal } from '../../internal/safe-fetch-error';
+import { fetchGuarded, readCapped } from '../../internal/secure-fetch';
 import {
   type CliBuildAsset,
   type CliBuildManifest,
@@ -163,15 +164,18 @@ export async function checkCliUpdate(config: CliUpdateCheckConfig): Promise<CliU
   }
   try {
     const response = await fetchGuarded(
-      new URL(config.manifestUrl),
+      config.manifestUrl,
       config.allowPrivateHosts ?? false,
       {
         timeoutMs: config.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS,
         bodyTimeoutMs: config.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS,
+        maxResponseBytes: MANIFEST_MAX_BYTES,
       },
     );
-    if (!response.ok)
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       return { status: 'unknown', reason: `manifest responded ${response.status}` };
+    }
     const body = await readCapped(response, MANIFEST_MAX_BYTES);
     if (!body) return { status: 'unknown', reason: 'manifest is larger than expected' };
     const parsed = CliBuildManifestSchema.safeParse(JSON.parse(body.toString('utf8')));
@@ -208,7 +212,7 @@ export async function checkCliUpdate(config: CliUpdateCheckConfig): Promise<CliU
     // "could not ask", and only one of them has a switch. Relaying the guard's
     // own sentence made a self-hosted endpoint look like a timeout, so the
     // remedy is named here, where the field that holds it is declared.
-    if (error instanceof PrivateAddressRefusal) {
+    if (isSafeFetchPrivacyRefusal(error)) {
       return {
         status: 'unknown',
         reason:

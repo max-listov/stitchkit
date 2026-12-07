@@ -103,7 +103,7 @@ export const SUBPART_ALLOWED: Readonly<Record<string, readonly string[]>> = {
   conversations: ['schemas'],
   deferred: ['context'],
   event: ['agent', 'context', 'schemas', 'store'],
-  harness: ['browser', 'contained', 'control', 'event', 'models', 'prompt', 'run'],
+  harness: ['browser', 'contained', 'control', 'event', 'models', 'prompt', 'run', 'schemas'],
   invocation: ['owned', 'provider', 'schemas'],
   observability: ['models', 'run', 'schemas'],
   openai: ['provider'],

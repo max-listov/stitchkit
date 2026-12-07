@@ -79,7 +79,7 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   primitives: ['contract', 'internal'],
   files: ['contract', 'internal', 'process'],
   spend: ['internal', 'observability'],
-  process: ['contract', 'internal'],
+  process: ['application', 'contract', 'internal'],
   'service-host': ['files', 'internal', 'process'],
   voice: ['internal'],
   sync: ['internal'],

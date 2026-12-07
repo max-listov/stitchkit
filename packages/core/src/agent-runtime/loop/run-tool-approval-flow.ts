@@ -6,14 +6,13 @@ import type {
   AgentStepToolCall,
   AgentToolApprovalConfiguration,
 } from '../providers/models-driver-step';
-import { collectApprovalContinuations, evaluateToolApprovalPolicy } from './run-approval';
+import {
+  collectApprovalContinuationsWithIndices,
+  evaluateToolApprovalPolicy,
+} from './run-approval';
 import type { RunExecution } from './run-execution-state';
 import type { AgentLoopEvent } from './run-loop-events';
-import {
-  createStepCallScheduler,
-  type StepCallSlot,
-  stepToolCallLimitRefusal,
-} from './run-step-barriers';
+import { createStepCallScheduler, type StepCallSlot } from './run-step-barriers';
 import {
   recordAutomaticApproval,
   recordAutomaticDenial,
@@ -25,6 +24,13 @@ import {
   type StepExecutionCollector,
 } from './run-tool-call';
 import type { RawProviderToolCall } from './run-tool-call-input';
+import {
+  appendToolResultsToTail,
+  emitContinuationDenial,
+  runContinuationToolCall,
+} from './run-tool-continuation';
+import { evaluateToolNeedsInput } from './run-tool-input';
+import { recordUserInputRequest } from './run-tool-input-flow';
 import { recordToolExecutionOutcome } from './run-tool-slots';
 
 function dependencyEntities<CONTEXT, TOOLS extends AgentToolSet>(
@@ -64,6 +70,12 @@ function isAwaitingApprovalPredecessor<CONTEXT, TOOLS extends AgentToolSet>(
   );
 }
 
+export interface ApprovalContinuationsOutcome {
+  readonly ran: boolean;
+  readonly pausedForInteraction: boolean;
+  readonly assistantIndices: ReadonlySet<number>;
+}
+
 /**
  * Resolve any pending `tool-approval-response` entries in the tail `role: 'tool'`
  * message before step 0, re-evaluating policy and executing approved calls in
@@ -79,18 +91,21 @@ export async function executeApprovalContinuations<
   messages: AgentModelMessage[];
   signal: AbortSignal;
   emit: (event: AgentLoopEvent) => Promise<void>;
-}): Promise<boolean> {
+}): Promise<ApprovalContinuationsOutcome> {
   const { execution, tools, toolApproval, messages, signal, emit } = input;
   const { config } = execution.dependencies;
-  const continuations = await collectApprovalContinuations({
+  const { continuations, assistantIndices } = await collectApprovalContinuationsWithIndices({
     messages,
     tools,
     secret: config.loop?.toolApprovalSecret,
   });
-  if (continuations.length === 0) return false;
+  if (continuations.length === 0) {
+    return { ran: false, pausedForInteraction: false, assistantIndices };
+  }
 
   const scheduler = createStepCallScheduler(config.loop?.stepBarriers);
   const appended: AgentModelToolContentPart[] = [];
+  let pausedForInteraction = false;
   execution.idleDeadline.suspend();
   try {
     for (const item of continuations) {
@@ -115,91 +130,66 @@ export async function executeApprovalContinuations<
         }
       }
       if (!approved) {
-        scheduler.recordFailedPredecessor(item.toolName, item.input);
-        await emit({
-          type: 'tool-output-denied',
+        await emitContinuationDenial({
+          scheduler,
           toolCallId: item.toolCallId,
           toolName: item.toolName,
-          input: item.input,
+          toolInput: item.input,
           ...(reason !== undefined && { reason }),
-        });
-        appended.push({
-          type: 'tool-result',
-          toolCallId: item.toolCallId,
-          toolName: item.toolName,
-          output: { type: 'execution-denied', ...(reason !== undefined && { reason }) },
+          emit,
+          appended,
         });
         continue;
       }
-      if (!tool || typeof tool.execute !== 'function') {
-        scheduler.recordFailedPredecessor(item.toolName, item.input);
-        const error = new Error(`Approved tool "${item.toolName}" is not executable`);
-        await emit({
-          type: 'tool-error',
-          toolCallId: item.toolCallId,
+      if (tool && typeof tool.execute === 'function') {
+        const inputPrompt = await evaluateToolNeedsInput({
+          tool,
           toolName: item.toolName,
-          input: item.input,
-          error,
-        });
-        appended.push({
-          type: 'tool-result',
           toolCallId: item.toolCallId,
-          toolName: item.toolName,
-          output: { type: 'error-text', value: error.message },
+          toolInput: item.input,
+          messages,
+          abortSignal: signal,
         });
-        continue;
+        if (inputPrompt !== undefined) {
+          pausedForInteraction = true;
+          scheduler.recordFailedPredecessor(item.toolName, item.input);
+          await recordUserInputRequest({
+            execution,
+            callId: item.toolCallId,
+            toolName: item.toolName,
+            parsedInput: item.input,
+            callRecord: {
+              type: 'tool-call',
+              toolCallId: item.toolCallId,
+              toolName: item.toolName,
+              input: item.input,
+            },
+            prompt: inputPrompt,
+            emit,
+          });
+          continue;
+        }
       }
-      const slot = scheduler.enter(item.toolName, item.input);
-      if (slot.refused) {
-        scheduler.recordFailedPredecessor(item.toolName, item.input);
-        const refusal = stepToolCallLimitRefusal(slot.limit ?? 0);
-        await emit({
-          type: 'tool-error',
-          toolCallId: item.toolCallId,
-          toolName: item.toolName,
-          input: item.input,
-          error: refusal,
-        });
-        appended.push({
-          type: 'tool-result',
-          toolCallId: item.toolCallId,
-          toolName: item.toolName,
-          output: { type: 'error-text', value: refusal.message },
-        });
-        continue;
-      }
-      const outcome = await runSingleToolExecution({
+      await runContinuationToolCall({
         execution,
+        scheduler,
         tool,
-        toolName: item.toolName,
         toolCallId: item.toolCallId,
-        parsedInput: item.input,
+        toolName: item.toolName,
+        toolInput: item.input,
+        notExecutableMessage: `Approved tool "${item.toolName}" is not executable`,
         messages,
         signal,
-        waitAhead: () => slot.waitAhead(signal),
-        settle: (ok) => slot.settle(ok),
         emit,
-      });
-      appended.push({
-        type: 'tool-result',
-        toolCallId: item.toolCallId,
-        toolName: item.toolName,
-        output: outcome.wireOutput,
+        appended,
       });
     }
   } finally {
     execution.idleDeadline.resume();
   }
 
-  if (appended.length > 0) {
-    const tail = messages.at(-1);
-    if (tail && tail.role === 'tool') {
-      messages[messages.length - 1] = { ...tail, content: [...tail.content, ...appended] };
-    } else {
-      messages.push({ role: 'tool', content: appended });
-    }
-  }
-  return true;
+  appendToolResultsToTail(messages, appended);
+  return { ran: true, pausedForInteraction, assistantIndices };
 }
 
 export async function authorizeAndScheduleCall<CONTEXT, TOOLS extends AgentToolSet>(input: {
@@ -295,6 +285,27 @@ export async function authorizeAndScheduleCall<CONTEXT, TOOLS extends AgentToolS
     }
   }
 
+  try {
+    const inputPrompt = await evaluateToolNeedsInput({
+      tool,
+      toolName,
+      toolCallId: raw.toolCallId,
+      toolInput: parsedInput,
+      messages,
+      abortSignal: signal,
+    });
+    if (inputPrompt !== undefined) {
+      recordEntities(execution, collector.awaitingApprovalEntities, toolName, parsedInput);
+      slot.settle(false);
+      await recordUserInputRequest({ ...shared, prompt: inputPrompt });
+      return;
+    }
+  } catch (error) {
+    recordEntities(execution, collector.failedEntities, toolName, parsedInput);
+    slot.settle(false);
+    throw error;
+  }
+
   let refusedForAwaitingApproval = false;
   const task = runSingleToolExecution({
     execution,
@@ -319,7 +330,7 @@ export async function authorizeAndScheduleCall<CONTEXT, TOOLS extends AgentToolS
             {
               code: 'STEP_PREDECESSOR_AWAITING_APPROVAL',
               message:
-                'Refused: an earlier tool call on the same entity is awaiting approval in this step',
+                'Refused: an earlier tool call on the same entity is awaiting approval or user input in this step',
             },
             error,
           );

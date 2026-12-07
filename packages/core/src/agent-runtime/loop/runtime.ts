@@ -74,7 +74,7 @@ export interface AgentRuntimeInput {
   parts: readonly AgentMessagePart[];
   metadata?: unknown;
   recordIds?: AgentRuntimeRecordIds;
-  /** Tool-role input is reserved for a durable approval continuation. */
+  /** Tool-role input is reserved for durable approval or user-input continuations. */
   role?: 'user' | 'tool';
 }
 
@@ -277,6 +277,11 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
     toolApproval?: AgentToolApprovalConfiguration<NoInfer<TOOLS>, NoInfer<CONTEXT>>;
     /** Enables WebCrypto HMAC-SHA256 binding between approval request and exact tool call/input. */
     toolApprovalSecret?: string | Uint8Array;
+    /**
+     * Enables WebCrypto HMAC-SHA256 binding between `tool-input-request` and the exact tool call,
+     * input, prompt, and questions. Defaults to `toolApprovalSecret` when omitted.
+     */
+    toolInputSecret?: string | Uint8Array;
     /** Retry provider stream failures only before any tool call in that attempt. */
     retry?: AgentRetryPolicy;
     /** Guards on each model step: call count, call order by entity, reasoning, text after tools. */

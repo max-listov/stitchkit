@@ -67,6 +67,7 @@ async function withDeadline<T>(promise: Promise<T>, label: string): Promise<T> {
 
 async function reserveClosedPort(): Promise<number> {
   const reservation = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: () => new Response('reserved'),
   });
@@ -101,7 +102,11 @@ async function lateServerProbe() {
         `Expected Bun connection refusal, received ${String(ownCode(firstError))}`,
       );
     }
-    server = Bun.serve({ port, fetch: () => Response.json({ ok: true }) });
+    server = Bun.serve({
+      hostname: '127.0.0.1',
+      port,
+      fetch: () => Response.json({ ok: true }),
+    });
     const result = await withDeadline(pending, 'late-server retry');
     return { attempts: probe.attempts(), signals: probe.signals(), events, result };
   } finally {
@@ -277,6 +282,7 @@ async function cancellationProbe() {
     const attemptsAfterAlreadyAborted = probe.attempts();
 
     server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       async fetch() {
         await Bun.sleep(250);
@@ -327,6 +333,7 @@ async function responseSemanticsProbe() {
   let unauthorizedCalls = 0;
   let statusCalls = 0;
   const unauthorizedServer = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch() {
       unauthorizedCalls += 1;
@@ -337,6 +344,7 @@ async function responseSemanticsProbe() {
     },
   });
   const statusServer = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch() {
       statusCalls += 1;

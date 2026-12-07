@@ -175,6 +175,10 @@ export {
   AgentUnknownToolError,
 } from '../agent-runtime/loop/run-tool-errors';
 export {
+  AgentToolInputError,
+  type AgentToolInputErrorReason,
+} from '../agent-runtime/loop/run-tool-input';
+export {
   type AgentContextUsage,
   type AgentRuntime,
   type AgentRuntimeAbandonInput,

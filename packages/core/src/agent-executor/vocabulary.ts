@@ -20,7 +20,10 @@ const ExecutorToolResultPartSchema = AgentToolResultPartSchema.omit({ modelOutpu
 
 /**
  * A message part as it crosses the executor ↔ server wire: every block of
- * `AgentMessagePartSchema`, the tool result without `modelOutput`.
+ * `AgentMessagePartSchema` except runtime-only `tool-result.modelOutput`,
+ * `tool-input-request`, and `tool-input-response` (executors carry interactive input
+ * via `ExecutorRequestDeltaSchema(kind: 'input')` and `InteractionReplySchema(kind: 'input')`,
+ * preserving wire compatibility with `0.134.0+` executors per ADR 0334 / ADR 0342 / ADR 0351).
  */
 export const ExecutorMessagePartSchema = z.discriminatedUnion('type', [
   AgentTextPartSchema,

@@ -65,6 +65,7 @@ const contract = defineContract(
 
 const requestsByPath = new Map<string, number>();
 const server = Bun.serve({
+  hostname: '127.0.0.1',
   port: 0,
   async fetch(request) {
     const path = new URL(request.url).pathname;

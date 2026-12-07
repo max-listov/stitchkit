@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+Render native structured user-input prompts and responses in the agent TUI transcript.
+
+### Added
+
+- `stitchkit-tui` — `projectAgentTuiTranscript` renders durable `tool-input-request` prompts and `tool-input-response` answers or cancellations alongside approval entries.
+
 ## [0.5.13] - 2026-12-06
 
 Align stitchkit-tui peer compatibility with stitchkit 0.139.0.

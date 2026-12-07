@@ -78,6 +78,8 @@ export const STRUCTURAL_BOUNDARY_PARTS: readonly string[] = [
   ...TOOL_STATUS_PARTS,
   'tool-approval-request',
   'tool-approval-response',
+  'tool-input-request',
+  'tool-input-response',
   'finish-step',
 ];
 
@@ -267,20 +269,21 @@ async function applyToolPart<CONTEXT, TOOLS extends AgentToolSet>(
   } else if (part.type === 'tool-output-denied') {
     state.settledToolCalls.add(part.toolCallId);
     state.stepGuard.toolFailed = true;
+    const output = { message: part.reason?.trim() || 'Tool output denied' };
     state.parts.push(
       AgentMessagePartSchema.parse({
         type: 'tool-result',
         callId: part.toolCallId,
         toolName: part.toolName,
         outcome: 'error',
-        output: { message: 'Tool output denied' },
+        output,
       }),
     );
     await checkpoint(execution, {
       callId: part.toolCallId,
       toolName: part.toolName,
       status: 'failed',
-      output: { message: 'Tool output denied' },
+      output,
     });
   }
 }
@@ -354,6 +357,8 @@ export async function applyStreamPart<CONTEXT, TOOLS extends AgentToolSet>(
     case 'reasoning-file':
     case 'tool-approval-request':
     case 'tool-approval-response':
+    case 'tool-input-request':
+    case 'tool-input-response':
     case 'custom':
     case 'raw':
       await applyRecordedPart(execution, part);

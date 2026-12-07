@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AgentInputAnswer, AgentInputQuestion } from '../../agent-parts/input';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type { AgentRuntimeEvent } from '../events';
 import type {
@@ -98,7 +99,7 @@ export interface HeadlessAgentHarnessConfig<CONTEXT, TOOLS extends AgentToolSet 
     contextWindow: number;
   }): AgentPromptBudget | Promise<AgentPromptBudget>;
   estimateResourceTokens?(text: string): AgentTokenCount | Promise<AgentTokenCount>;
-  /** Parent-owned children expose requests through pendingApprovals only, not presentation events/snapshots. */
+  /** Parent-owned children expose requests through pendingApprovals and pendingInputs only, not presentation events/snapshots. */
   blockingPresentation?: 'local' | 'parent';
   limits?: Partial<AgentHarnessLimits>;
   onProfile?(event: AgentHarnessProfileEvent): void | Promise<void>;
@@ -117,6 +118,15 @@ export interface HeadlessAgentHarnessConfig<CONTEXT, TOOLS extends AgentToolSet 
   ):
     | AgentHarnessApprovalAuthorizationResult
     | Promise<AgentHarnessApprovalAuthorizationResult>;
+  /**
+   * Response-time authorization for structured user-input answers (`respondToInput` / `respond-input`).
+   * Runs before prompt-question validation and before any durable write; returning `rejected` appends
+   * an `input/response-rejected` audit event, throws `AgentHarnessInputRejectedError`, and leaves
+   * the pending input request open for an authorized responder. → ADR 0351
+   */
+  authorizeInputResponse?(
+    input: AgentHarnessInputAuthorization,
+  ): AgentHarnessInputAuthorizationResult | Promise<AgentHarnessInputAuthorizationResult>;
 }
 
 export interface HeadlessAgentHarness<CONTEXT> extends AgentRuntime<CONTEXT> {
@@ -125,6 +135,12 @@ export interface HeadlessAgentHarness<CONTEXT> extends AgentRuntime<CONTEXT> {
   pendingApprovals(conversationId: string): Promise<readonly AgentHarnessPendingApproval[]>;
   respondToApproval(
     input: AgentHarnessApprovalDecision<CONTEXT>,
+  ): Promise<ReturnType<AgentRuntime<CONTEXT>['submit']>>;
+  /** List unresolved durable `tool-input-request` entries awaiting user input in this conversation. */
+  pendingInputs(conversationId: string): Promise<readonly AgentHarnessPendingInput[]>;
+  /** Submit a validated user answer (or cancellation) for a pending `tool-input-request`. */
+  respondToInput(
+    input: AgentHarnessInputDecision<CONTEXT>,
   ): Promise<ReturnType<AgentRuntime<CONTEXT>['submit']>>;
 }
 
@@ -173,6 +189,80 @@ export interface AgentHarnessApprovalAuthorization {
  * the request stays pending and another responder may still answer it.
  */
 export type AgentHarnessApprovalAuthorizationResult =
+  | { status: 'allowed' }
+  | { status: 'rejected'; reason: string };
+
+/**
+ * The response-time policy refused this responder. The pending request is left
+ * in place, so a different responder may still answer it. → ADR 0177
+ */
+export class AgentHarnessApprovalRejectedError extends Error {
+  readonly reason: string;
+  constructor(reason: string) {
+    super(`Approval response rejected: ${reason}`);
+    this.name = 'AgentHarnessApprovalRejectedError';
+    this.reason = reason;
+  }
+}
+
+/**
+ * The response-time policy refused this input responder. The pending input request
+ * stays in place so an authorized responder can still answer it. → ADR 0351
+ */
+export class AgentHarnessInputRejectedError extends Error {
+  readonly reason: string;
+  constructor(reason: string) {
+    super(`Input response rejected: ${reason}`);
+    this.name = 'AgentHarnessInputRejectedError';
+    this.reason = reason;
+  }
+}
+
+/** One unresolved structured user-input request in a conversation snapshot. */
+export interface AgentHarnessPendingInput {
+  conversationId: string;
+  runId: string;
+  messageId: string;
+  inputId: string;
+  callId: string;
+  toolName: string;
+  input: unknown;
+  prompt: string;
+  questions?: readonly AgentInputQuestion[];
+  requestedAt: string;
+  signature?: string;
+}
+
+/** Answer decision submitted to `HeadlessAgentHarness.respondToInput`. */
+export interface AgentHarnessInputDecision<_CONTEXT = unknown> {
+  conversationId: string;
+  inputId: string;
+  answer: AgentInputAnswer;
+  context: unknown;
+  metadata?: unknown;
+}
+
+/** Pending user-input request descriptor handed to `authorizeInputResponse`. */
+export interface AgentHarnessInputRequest {
+  inputId: string;
+  callId: string;
+  toolName: string;
+  input: unknown;
+  prompt: string;
+  questions?: readonly AgentInputQuestion[];
+}
+
+/** Input handed to `HeadlessAgentHarnessConfig.authorizeInputResponse`. */
+export interface AgentHarnessInputAuthorization {
+  /** Verified responder principal supplied by the host/transport (never raw browser body). */
+  responder: unknown;
+  conversationId: string;
+  request: AgentHarnessInputRequest;
+  answer: AgentInputAnswer;
+}
+
+/** Result of `HeadlessAgentHarnessConfig.authorizeInputResponse`. */
+export type AgentHarnessInputAuthorizationResult =
   | { status: 'allowed' }
   | { status: 'rejected'; reason: string };
 

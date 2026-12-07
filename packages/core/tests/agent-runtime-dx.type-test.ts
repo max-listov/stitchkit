@@ -53,6 +53,7 @@ import type { ProcessSandbox } from '../src/entrypoints/agent-runtime/sandbox';
 import type { DeviceRelayAgent } from '../src/entrypoints/device-relay';
 import type { DevicePresenceRelayAdapterConfig } from '../src/entrypoints/realtime';
 import {
+  type AgentToolInputPrompt,
   type AgentToolSet,
   type DefineAgentToolConfig,
   defineAgentTool,
@@ -771,3 +772,122 @@ createHeadlessAgentHarness({
     compact: sharedCompactor,
   },
 });
+
+// 16. defineAgentTool({ needsInput }) + call.userInput + createHeadlessAgentHarness({ authorizeInputResponse }).
+const askUserWithOutput = defineAgentTool({
+  description: 'Ask the user a structured question',
+  input: z.object({
+    prompt: z.string().min(1),
+    allowCustom: z.boolean().default(false),
+  }),
+  output: z.object({ answer: z.string() }),
+  needsInput: (input) => {
+    const prompt: string = input.prompt;
+    const allowCustom: boolean = input.allowCustom;
+    // @ts-expect-error — nonexistent field on inferred needsInput input.
+    const missing = input.nonexistent;
+    void missing;
+    return {
+      prompt,
+      questions: [
+        {
+          id: 'choice',
+          prompt,
+          allowFreeText: allowCustom,
+          options: [{ id: 'a', label: 'A' }],
+        },
+      ],
+    };
+  },
+  execute: ({ prompt }, call) => {
+    const text: string | undefined = call.userInput?.text;
+    const picked = call.userInput?.answers?.choice;
+    return { answer: `${prompt}:${text ?? String(picked ?? '')}` };
+  },
+});
+
+const askUserNoOutput = defineAgentTool({
+  description: 'Ask a free-text question without output schema',
+  input: z.object({ question: z.string() }),
+  needsInput: ({ question }) => ({ prompt: question }),
+  execute: (_input, call) => ({ text: call.userInput?.text ?? '' }),
+});
+
+// biome-ignore lint/suspicious/noConfusingVoidType: verifies caller-typed `AgentToolInputPrompt | void` assignability (ADR 0351)
+function maybeAskVoid(input: { ask: boolean }): AgentToolInputPrompt | void {
+  if (input.ask) return { prompt: 'Clarify' };
+}
+async function maybeAskAsync(input: {
+  ask: boolean;
+}): Promise<AgentToolInputPrompt | undefined> {
+  if (input.ask) return { prompt: 'Async clarify' };
+  return undefined;
+}
+async function skipAskAsync(): Promise<void> {
+  return;
+}
+
+const askUserVoidHelper = defineAgentTool({
+  input: z.object({ ask: z.boolean() }),
+  needsInput: maybeAskVoid,
+  execute: () => ({ ok: true }),
+});
+const askUserAsyncHelper = defineAgentTool({
+  input: z.object({ ask: z.boolean() }),
+  needsInput: maybeAskAsync,
+  execute: () => ({ ok: true }),
+});
+const askUserAsyncVoidHelper = defineAgentTool({
+  input: z.object({ ask: z.boolean() }),
+  needsInput: skipAskAsync,
+  execute: () => ({ ok: true }),
+});
+
+const interactiveToolSet: AgentToolSet = {
+  askUserWithOutput,
+  askUserNoOutput,
+  askUserVoidHelper,
+  askUserAsyncHelper,
+  askUserAsyncVoidHelper,
+};
+void interactiveToolSet;
+
+const interactiveHarness = createHeadlessAgentHarness({
+  protocol: defineAgentProtocol({
+    context: z.object({ userId: z.string() }),
+    inputMetadata: z.object({}),
+  }),
+  store: createMemoryAgentRuntimeStore(),
+  models: {
+    resolve: () => ({
+      descriptor: {
+        provider: 'test',
+        modelId: 'm',
+        contextWindow: 128_000,
+        capabilities: ['tools'],
+      },
+      driver,
+    }),
+  },
+  resources: { load: () => ({ resources: [], diagnostics: [] }) },
+  promptBudget: ({ contextWindow }) => ({
+    contextWindow,
+    reservedOutput: 512,
+    toolSchemas: { provenance: 'unavailable' },
+    attachments: { provenance: 'unavailable' },
+    providerOverhead: { provenance: 'unavailable' },
+  }),
+  tools: () => ({ askUserWithOutput, askUserNoOutput }),
+  loop: {
+    toolInputSecret: 'typed-input-secret',
+  },
+  authorizeInputResponse: ({ responder, conversationId, request, answer }) => {
+    const id: string = request.inputId;
+    const prompt: string = request.prompt;
+    const cancelled: boolean | undefined = answer.cancelled;
+    void [responder, conversationId, id, prompt, cancelled];
+    return { status: 'allowed' };
+  },
+});
+void interactiveHarness.pendingInputs;
+void interactiveHarness.respondToInput;

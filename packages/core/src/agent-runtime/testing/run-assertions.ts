@@ -1,5 +1,6 @@
 import { advanceToolChronology, createToolChronology } from '../history-chronology';
 import { type AgentRun, type AgentSnapshot, AgentSnapshotSchema } from '../schemas';
+import { hasPendingInteractionParts } from '../schemas-pending-interactions';
 
 /** Approval continuations carry their authorization as one of this run's exact input records. */
 function continuedCalls(snapshot: AgentSnapshot, run: AgentRun) {
@@ -17,11 +18,17 @@ function continuedCalls(snapshot: AgentSnapshot, run: AgentRun) {
     if (!next) continue;
     if (message.role === 'tool' && run.inputMessageIds.includes(message.id)) {
       for (const part of message.parts) {
-        if (part.type !== 'tool-approval-response' || !part.approved) continue;
-        const callId = next.approvals.get(part.approvalId);
-        const call = callId === undefined ? undefined : next.calls.get(callId);
-        if (callId !== undefined && call?.phase === 'approved')
-          calls.push({ callId, toolName: call.toolName });
+        if (part.type === 'tool-approval-response' && part.approved) {
+          const callId = next.approvals.get(part.approvalId);
+          const call = callId === undefined ? undefined : next.calls.get(callId);
+          if (callId !== undefined && call?.phase === 'approved')
+            calls.push({ callId, toolName: call.toolName });
+        } else if (part.type === 'tool-input-response' && part.answer.cancelled !== true) {
+          const callId = next.inputs.get(part.inputId);
+          const call = callId === undefined ? undefined : next.calls.get(callId);
+          if (callId !== undefined && call?.phase === 'input-responded')
+            calls.push({ callId, toolName: call.toolName });
+        }
       }
     }
     chronology = next;
@@ -54,18 +61,10 @@ export function inspectAgentRun(rawSnapshot: AgentSnapshot, runId: string) {
   return {
     run,
     completed() {
-      const pending = parts.some(
-        (part) =>
-          part.type === 'tool-approval-request' &&
-          !parts.some(
-            (response) =>
-              response.type === 'tool-approval-response' &&
-              response.approvalId === part.approvalId,
-          ),
-      );
+      const pending = hasPendingInteractionParts(parts);
       if (run.state !== 'completed' || run.terminalReason !== 'success' || pending)
         fail(
-          `expected completed output; received ${run.state}/${run.terminalReason ?? 'pending'}${pending ? ' with pending approval' : ''}`,
+          `expected completed output; received ${run.state}/${run.terminalReason ?? 'pending'}${pending ? ' with pending approval or input' : ''}`,
         );
     },
     calledTool(name: string) {

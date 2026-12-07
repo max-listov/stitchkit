@@ -42,6 +42,15 @@ function partText(part: AgentMessagePart): { text: string; failed?: boolean } | 
       text: part.approved ? 'Approved.' : `Denied${part.reason ? `: ${part.reason}` : '.'}`,
     };
   }
+  if (part.type === 'tool-input-request') return { text: `Input required: ${part.prompt}` };
+  if (part.type === 'tool-input-response') {
+    const trimmed = part.answer.text?.trim();
+    return {
+      text: part.answer.cancelled
+        ? `Input cancelled${trimmed ? `: ${trimmed}` : '.'}`
+        : `Input provided${trimmed ? `: ${trimmed}` : '.'}`,
+    };
+  }
   if (part.type === 'file') return { text: `File · ${part.filename ?? part.reference}` };
   if (part.type === 'source')
     return { text: `Source · ${part.title ?? part.url ?? part.sourceId}` };

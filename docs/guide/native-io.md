@@ -4,7 +4,7 @@ description: Native IO for Bun and Node with an explicitly chosen durability, sa
 type: guide
 status: active
 created: 2026-10-01 20:44 +07:00
-updated: 2026-12-05 09:46 +04:00
+updated: 2026-12-06 21:45 +04:00
 ---
 
 # Native IO
@@ -277,9 +277,45 @@ yet. The retry is bounded by `cleanupTimeoutMs`; success needs a delivered signa
 permanent refusal is kept in the cause. The close of every owned pipe and the leader's exit are
 observed separately, including the absence of a shared `child.close` during teardown. The caller or
 sink cause is kept; a cleanup failure is a `NativeCommandError` with `COMMAND_CLEANUP` and an
-`AggregateError` cause. Even an exited parent does not exclude a helper that holds a pipe. Windows
-refuses with `COMMAND_UNAVAILABLE`; a descendant that has left the group on its own with `setsid` is
-outside this capability. This is one-shot execution, not a PTY, a supervisor or a daemon host.
+`AggregateError` cause. Even an exited parent does not exclude a helper that holds a pipe. Windows refuses with `COMMAND_UNAVAILABLE`; a descendant that has left the group on its own with `setsid` is outside this capability. `runNativeCommand` and `streamNativeCommand` provide one-shot execution, not a PTY or an OS daemon host; for an in-process sidecar child tied to a `createApplication` lifecycle, compose `managedSubprocessResource` below (OS-level supervision stays in `stitchkit/service-host`).
+
+### Managed in-process sidecar subprocess (`managedSubprocessResource`)
+
+`managedSubprocessResource` composes `streamNativeCommand` into a `ManagedResource` for `createApplication` while keeping `stitchkit/application` browser-safe ([ADR 0156](../decisions/0156-a-schema-a-browser-cannot-import-is-not-a-contract.md), [ADR 0350](../decisions/0350-managed-subprocess-resource-supervisor.md)):
+
+- Enforces `group: 'own'`, `ownerLoss: 'terminate'` (an abrupt `SIGKILL` of the parent kills the child process group with zero orphans), `descendants: 'terminate-after-leader'`, and `envPolicy: 'declared-only'` by default.
+- Actively drains both `stdout` and `stderr` concurrently from spawn (cancelling both streams immediately when `onOutput` is absent, or delivering raw `Uint8Array` chunks with isolated error handling when present) so multi-megabyte log streams never stall on the 1 MiB pipe buffer.
+- Gates `start().ready` (and therefore downstream `dependsOn` resources and `activate()`) on an optional sequential `readiness.probe` (for example connecting to a Unix domain socket), reporting `degraded` until ready and `healthy` once ready.
+- Restarts unexpected exits under exponential `backoff` (`createBackoff`), resets backoff and `consecutiveFailures` only after `crashLoop.stableAfterMs`, and opens the crash-loop breaker (`state: 'failed'`, `breakerOpen: true`, `health: 'unhealthy'`, rejecting `completion` with `ManagedSubprocessError('CRASH_LOOP_OPEN')`) when either the monotonic `windowMs` count or `consecutiveFailures` exceeds `maxRestarts`.
+- Publishes lifecycle state to an optional `ActivityProjection` (directly with `MANAGED_SUBPROCESS_ACTIVITY_STAGES` or via `{ projection, stages }`), keeps the running sidecar alive during `stopAdmission` while dependants drain, and clamps `close(context)` grace to `context.deadlineAt` before escalating to process-group `SIGKILL`.
+- Reports `pid` from `onLeaderStarted` (the package owner-loss guard / group-leader PID under `ownerLoss: 'terminate'`).
+
+```ts
+import { createActivityProjection, createApplication } from 'stitchkit/application'
+import {
+  MANAGED_SUBPROCESS_ACTIVITY_STAGES,
+  managedSubprocessResource,
+} from 'stitchkit/process'
+
+const activity = createActivityProjection({
+  id: 'worker-sidecar',
+  stages: MANAGED_SUBPROCESS_ACTIVITY_STAGES,
+})
+
+const sidecar = managedSubprocessResource({
+  id: 'worker',
+  command: { executable: '/usr/local/bin/worker-daemon', args: ['--socket', '/tmp/worker.sock'] },
+  readiness: {
+    timeoutMs: 10_000,
+    intervalMs: 100,
+    probe: async ({ signal }) => probeSocket('/tmp/worker.sock', signal),
+  },
+  activity,
+})
+
+const app = createApplication({ id: 'desktop-head', resources: [sidecar] })
+await app.start()
+```
 
 `ownerLoss: 'terminate'` binds the command group to this JavaScript process even when it cannot run
 cleanup. A package-owned guard becomes the process-group leader, starts the requested executable in

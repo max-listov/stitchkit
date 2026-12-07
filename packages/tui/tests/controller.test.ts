@@ -127,6 +127,12 @@ function fakeHarness(input?: {
       approvalDecisions.push(value);
       throw new Error('fixture stopped after capturing approval');
     },
+    async pendingInputs() {
+      return [];
+    },
+    async respondToInput() {
+      throw new Error('fixture does not handle input responses');
+    },
   };
   return { harness, submissions, approvalDecisions };
 }

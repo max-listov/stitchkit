@@ -1,3 +1,4 @@
+import { hasRawAuthorityAtSign, sanitizeHttpUrl } from '../../internal/http-url';
 import { ConnectionUrlError } from './errors';
 
 /**
@@ -6,21 +7,32 @@ import { ConnectionUrlError } from './errors';
  * then has to name a host the connection already declared.
  */
 
-/** Parse and require an absolute `http(s)` URL. */
-export function assertConnectionUrl(rawUrl: string, connectionName: string): URL {
+/** Parse and require an `http(s)` URL without embedded credentials or raw authority `@`. */
+export function assertConnectionUrl(
+  rawUrl: string,
+  connectionName: string,
+  baseUrl?: string | URL,
+): URL {
   let url: URL;
   try {
-    url = new URL(rawUrl);
+    url = baseUrl === undefined ? new URL(rawUrl) : new URL(rawUrl, baseUrl);
   } catch {
+    // Do not attach the caught TypeError as cause — Node's URL TypeError retains `input` verbatim.
     throw new ConnectionUrlError(
-      `Connection "${connectionName}" has an unparseable URL: ${rawUrl}`,
-      rawUrl,
+      `Connection "${connectionName}" has an unparseable URL`,
+      '[invalid-url]',
     );
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new ConnectionUrlError(
       `Connection "${connectionName}" must use http(s), got "${url.protocol}"`,
-      rawUrl,
+      sanitizeHttpUrl(url),
+    );
+  }
+  if (url.username !== '' || url.password !== '' || hasRawAuthorityAtSign(rawUrl, baseUrl)) {
+    throw new ConnectionUrlError(
+      `Connection "${connectionName}" URL must not contain embedded credentials`,
+      sanitizeHttpUrl(url),
     );
   }
   return url;
@@ -48,7 +60,7 @@ export function assertAllowedHost(
   if (!allowedHosts.has(url.host.toLowerCase())) {
     throw new ConnectionUrlError(
       `Connection "${connectionName}" refused request to host "${url.host}": not the connection host or an allowed host`,
-      url.toString(),
+      sanitizeHttpUrl(url),
     );
   }
 }

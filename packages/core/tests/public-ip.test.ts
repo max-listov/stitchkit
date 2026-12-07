@@ -34,8 +34,11 @@ describe('public IPv4', () => {
       '172.16.0.1',
       '172.31.255.255',
       '192.0.2.1',
+      '192.31.196.1',
+      '192.52.193.1',
       '192.88.99.1',
       '192.168.1.1',
+      '192.175.48.1',
       '198.18.0.1',
       '198.51.100.1',
       '203.0.113.1',
@@ -72,8 +75,15 @@ describe('public IPv6', () => {
       'fd12:3456::1',
       'ff02::1',
       '100::1',
+      '64:ff9b::127.0.0.1', // RFC 6052 well-known NAT64
+      '64:ff9b::8.8.8.8', // RFC 6052 well-known NAT64
+      '64:ff9b:1::1', // RFC 8215 local-use NAT64
       '2001:db8::1', // documentation
       '2001::1', // IETF assignments, inside global unicast and still not public
+      '2002::1', // 6to4 (RFC 3056)
+      '3fff::1', // documentation (RFC 9637)
+      '2606:4700:4700::1111%eth0', // zone-scoped IPv6 is interface-local (RFC 4007)
+      '::ffff:8.8.8.8%lo0',
     ]) {
       expect(isPublicIp(address)).toBe(false);
     }
@@ -112,6 +122,8 @@ describe('what it will not affirm', () => {
       ':::',
       'gggg::1',
       '2606:4700:4700::11111',
+      '2606:4700:8.8.8.8::1', // embedded IPv4 outside trailing 32 bits
+      '2606:4700::1:2:3:4:5:6', // :: compressing zero groups
     ]) {
       expect(isPublicIp(value)).toBe(false);
     }

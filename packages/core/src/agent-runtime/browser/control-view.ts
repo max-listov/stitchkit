@@ -1,6 +1,10 @@
 import { isDurableAgentRuntimeEvent } from '../event-durability';
 import { type AgentRuntimeEvent, AgentRuntimeEventSchema } from '../event-schema';
 import { type AgentSnapshot, AgentSnapshotSchema } from '../schemas';
+import {
+  scanSnapshotPendingApprovals,
+  scanSnapshotPendingInputs,
+} from '../schemas-pending-interactions';
 import type {
   AgentConversationActivity,
   AgentConversationState,
@@ -64,17 +68,32 @@ export interface AgentControlView {
 const EMPTY_TRANSIENT: AgentRunTransient = { text: '', reasoning: '', tools: {} };
 const ACTIVE_RUN_STATES = new Set(['queued', 'running', 'interrupt_requested']);
 
-function hasSnapshotPendingApproval(snapshot: AgentSnapshot | undefined): boolean {
-  if (!snapshot) return false;
-  const answered = new Set<string>();
-  const requested: string[] = [];
-  for (const message of snapshot.messages) {
-    for (const part of message.parts) {
-      if (part.type === 'tool-approval-response') answered.add(part.approvalId);
-      else if (part.type === 'tool-approval-request') requested.push(part.approvalId);
-    }
-  }
-  return requested.some((id) => !answered.has(id));
+function snapshotPendingInputs(
+  snapshot: AgentSnapshot | undefined,
+): readonly AgentPendingInput[] {
+  return scanSnapshotPendingInputs(snapshot).map((entry) => ({
+    inputId: entry.inputId,
+    runId: entry.runId,
+    callId: entry.callId,
+    toolName: entry.toolName,
+    prompt: entry.prompt,
+    ...(entry.questions !== undefined && { questions: entry.questions }),
+    requestedAt: entry.requestedAt,
+    ...(entry.signature !== undefined && { signature: entry.signature }),
+  }));
+}
+
+/**
+ * Derive every pending structured input prompt for a conversation across native `input-state`
+ * deliveries and durable cloud `tool-input-request` snapshot parts without mutating
+ * `AgentConversationView.pendingInputs`.
+ */
+export function deriveAgentPendingInputs(
+  conversation: AgentConversationView | undefined,
+): readonly AgentPendingInput[] {
+  if (!conversation) return [];
+  if (conversation.pendingInputs !== undefined) return conversation.pendingInputs;
+  return snapshotPendingInputs(conversation.snapshot);
 }
 
 /**
@@ -87,11 +106,11 @@ export function deriveAgentConversationActivity(
   if (!conversation) return 'idle';
   if (
     (conversation.pendingApprovals && conversation.pendingApprovals.length > 0) ||
-    hasSnapshotPendingApproval(conversation.snapshot)
+    scanSnapshotPendingApprovals(conversation.snapshot).length > 0
   ) {
     return 'waiting-approval';
   }
-  if (conversation.pendingInputs && conversation.pendingInputs.length > 0) {
+  if (deriveAgentPendingInputs(conversation).length > 0) {
     return 'waiting-input';
   }
   const hasActiveRun =

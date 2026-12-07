@@ -1,12 +1,18 @@
 import { describe, expect, test } from 'bun:test';
-import { homedir } from 'node:os';
+import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
+  createDefaultMacosBundleHostAdapter,
+  createDefaultMacosBundleSwapAdapter,
   forgetBuildTree,
   forgetRegistration,
   forgetStaleRegistrations,
+  isHostLaunchServicesDisabled,
   isPathWithinDirectory,
   KLS_APPLICATION_NOT_FOUND_ERR,
   LSREGISTER_PATH,
+  MACOS_DISABLE_LSREGISTER_ENV,
   type MacosCommandRunner,
   normalizeMacosSyntheticPath,
   parseLsregisterDump,
@@ -417,5 +423,176 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
         forgetBuildTree({ buildDir: forbidden, runner, realpathFn: async (p) => p }),
       ).rejects.toMatchObject({ code: 'INVALID_OPTIONS' });
     }
+  });
+
+  test('STITCHKIT_DISABLE_HOST_LSREGISTER isolates default host lsregister without affecting injected runners or path validation', async () => {
+    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: '1' })).toBe(true);
+    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: ' true ' })).toBe(
+      true,
+    );
+    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: 'YES' })).toBe(true);
+    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: '0' })).toBe(false);
+    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: 'false' })).toBe(
+      false,
+    );
+    expect(isHostLaunchServicesDisabled({})).toBe(false);
+
+    const saved = process.env[MACOS_DISABLE_LSREGISTER_ENV];
+    try {
+      process.env[MACOS_DISABLE_LSREGISTER_ENV] = '1';
+
+      // Default host calls no-op cleanly without spawning /System/.../lsregister
+      await expect(
+        registerBundle({ bundlePath: '/Users/example-user/Applications/Isolated.app' }),
+      ).resolves.toBeUndefined();
+      await expect(
+        forgetRegistration({ bundlePath: '/Users/example-user/Applications/Isolated.app' }),
+      ).resolves.toBe('not-registered');
+
+      // Default bundle adapters honor the env guard when no custom runner/LS callback is supplied
+      const swapAdapter = createDefaultMacosBundleSwapAdapter();
+      const hostAdapter = createDefaultMacosBundleHostAdapter();
+      await expect(
+        swapAdapter.registerBundle('/Users/example-user/Applications/Isolated.app'),
+      ).resolves.toBeUndefined();
+      await expect(
+        hostAdapter.registerBundle('/Users/example-user/Applications/Isolated.app'),
+      ).resolves.toBeUndefined();
+      await expect(
+        hostAdapter.forgetRegistration('/Users/example-user/Applications/Isolated.app'),
+      ).resolves.toBeUndefined();
+
+      // Path validation still fails closed while disabled
+      await expect(registerBundle({ bundlePath: 'relative/Bad.app' })).rejects.toMatchObject({
+        code: 'INVALID_OPTIONS',
+      });
+      await expect(
+        forgetRegistration({ bundlePath: 'relative/Bad.app' }),
+      ).rejects.toMatchObject({
+        code: 'INVALID_OPTIONS',
+      });
+
+      // Explicit injected runner still executes
+      const calls: string[] = [];
+      const mockRunner: MacosCommandRunner = {
+        async runCommand(exe, args) {
+          calls.push(`${exe} ${args.join(' ')}`);
+          return { exitCode: 0, stdout: '', stderr: '' };
+        },
+      };
+      await registerBundle({
+        bundlePath: '/Users/example-user/Applications/Mocked.app',
+        runner: mockRunner,
+      });
+      expect(
+        await forgetRegistration({
+          bundlePath: '/Users/example-user/Applications/Mocked.app',
+          runner: mockRunner,
+        }),
+      ).toBe('unregistered');
+      expect(calls).toEqual([
+        `${LSREGISTER_PATH} -f /Users/example-user/Applications/Mocked.app`,
+        `${LSREGISTER_PATH} -u /Users/example-user/Applications/Mocked.app`,
+      ]);
+
+      const staleDisabled = await forgetStaleRegistrations({
+        bundleId: 'com.example.disabled',
+      });
+      expect(staleDisabled).toEqual({
+        scanned: 0,
+        unregistered: [],
+        skippedProtected: [],
+        alreadyAbsent: [],
+      });
+      const treeDisabled = await forgetBuildTree({
+        buildDir: '/tmp/stitchkit-disabled-build-tree',
+      });
+      expect(treeDisabled).toEqual({
+        scanned: 0,
+        unregistered: [],
+        skippedProtected: [],
+        alreadyAbsent: [],
+      });
+    } finally {
+      if (saved === undefined) delete process.env[MACOS_DISABLE_LSREGISTER_ENV];
+      else process.env[MACOS_DISABLE_LSREGISTER_ENV] = saved;
+    }
+  });
+
+  test('ancestor-walking canonicalization matches deleted records under symlinked buildDir and protects symlinked /Applications leaves', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sk-ls-symlink-canon-'));
+    try {
+      const realTarget = join(dir, 'target.noindex');
+      await mkdir(realTarget, { recursive: true });
+      const symlinkTarget = join(dir, 'target');
+      await symlink(realTarget, symlinkTarget);
+
+      const linkApps = join(dir, 'link-apps');
+      await symlink('/Applications', linkApps);
+
+      const deletedBuildApp = join(symlinkTarget, 'release', 'bundle', 'App.app');
+      const nonExistentSystemLeaf = join(linkApps, 'Missing.app');
+      const dump = [
+        '--------------------------------------------------------------------------------',
+        `path:             ${deletedBuildApp}`,
+        'identifier:       com.example.build',
+        '--------------------------------------------------------------------------------',
+        `path:             ${nonExistentSystemLeaf}`,
+        'identifier:       com.example.build',
+        '--------------------------------------------------------------------------------',
+      ].join('\n');
+
+      const unregisteredCalls: string[] = [];
+      const runner: MacosCommandRunner = {
+        async runCommand(_exe, args) {
+          if (args[0] === '-dump') return { exitCode: 0, stdout: dump, stderr: '' };
+          if (args[0] === '-u' && args[1]) {
+            unregisteredCalls.push(args[1]);
+            return { exitCode: 0, stdout: '', stderr: '' };
+          }
+          return { exitCode: 0, stdout: '', stderr: '' };
+        },
+      };
+
+      const treeRes = await forgetBuildTree({
+        buildDir: symlinkTarget,
+        runner,
+      });
+      expect(treeRes.unregistered).toEqual([deletedBuildApp]);
+      expect(unregisteredCalls).toEqual([deletedBuildApp]);
+
+      const staleRes = await forgetStaleRegistrations({
+        bundleId: 'com.example.build',
+        runner,
+      });
+      expect(staleRes.skippedProtected).toEqual([nonExistentSystemLeaf]);
+      expect(staleRes.unregistered).toEqual([deletedBuildApp]);
+
+      await expect(
+        forgetBuildTree({
+          buildDir: join(linkApps, 'SubDir'),
+          runner,
+        }),
+      ).rejects.toMatchObject({ code: 'INVALID_OPTIONS' });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('forgetRegistration strips /private and URI-encoded path variants before checking -10814', async () => {
+    const bundlePath = '/tmp/build-10814/My App.app';
+    const runner: MacosCommandRunner = {
+      async runCommand() {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr:
+            'Unable to unregister file:///private/tmp/build-10814/My%20App.app (error -50)',
+        };
+      },
+    };
+    await expect(forgetRegistration({ bundlePath, runner })).rejects.toMatchObject({
+      code: 'COMMAND_FAILED',
+    });
   });
 });

@@ -108,14 +108,14 @@ async function fetchSource(
   const extMime = EXT_MIME[extension.toLowerCase()];
 
   if (isHttpUrl(pathOrUrl)) {
-    const url = new URL(pathOrUrl);
-    const res = await fetchGuarded(url, options.allowPrivateHosts ?? false, {
+    const res = await fetchGuarded(pathOrUrl, options.allowPrivateHosts ?? false, {
       timeoutMs: options.timeoutMs,
+      maxResponseBytes: maxBytes,
       signal: options.signal,
     });
     if (!res.ok) {
       // Nothing of an error body is shown: release it, as the other refusals below do.
-      await res.body?.cancel();
+      await res.body?.cancel().catch(() => undefined);
       throw new AppError('VIEW_HTTP_ERROR', { message: `HTTP ${res.status}`, status: 502 });
     }
     const headerMime = mediaTypeEssence(res.headers.get('content-type'));

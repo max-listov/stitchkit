@@ -1,8 +1,4 @@
-import type {
-  AgentModelAssistantContentPart,
-  AgentModelMessage,
-  AgentModelToolContentPart,
-} from '../../agent-parts/model';
+import type { AgentModelMessage, AgentModelToolContentPart } from '../../agent-parts/model';
 import { isRecord } from '../../internal/typed';
 import type { AgentTool, AgentToolSet } from '../../tools/agent-tools';
 import type {
@@ -10,7 +6,11 @@ import type {
   AgentToolApprovalDecision,
   AgentToolApprovalToolRule,
 } from '../providers/models-driver-step';
-import { comparableApprovalJson, verifyToolApprovalSignature } from './run-approval-signature';
+import { verifyToolApprovalSignature } from './run-approval-signature';
+import {
+  indexToolInteractionHistory,
+  revalidateContinuationToolInput,
+} from './run-tool-continuation';
 
 /** Machine reason code describing why a tool-approval check or continuation failed. */
 export type AgentToolApprovalErrorReason =
@@ -166,90 +166,21 @@ export interface PendingApprovalContinuation {
   readonly reason?: string;
 }
 
-interface IndexedApprovalCall {
-  readonly part: Extract<AgentModelAssistantContentPart, { type: 'tool-call' }>;
-  readonly order: number;
-  readonly msgIndex: number;
-}
-
-function appendMsgIndex(map: Map<string, number[]>, key: string, msgIndex: number): void {
-  const indices = map.get(key);
-  if (!indices) map.set(key, [msgIndex]);
-  else if (indices.at(-1) !== msgIndex) indices.push(msgIndex);
-}
-
-function indexApprovalHistory(messages: readonly AgentModelMessage[]) {
-  const priorCallsById = new Map<string, IndexedApprovalCall>();
-  const callMsgIndices = new Map<string, number[]>();
-  const resultMsgIndices = new Map<string, number[]>();
-  const boundRequests = new Map<
-    string,
-    {
-      readonly request: Extract<
-        AgentModelAssistantContentPart,
-        { type: 'tool-approval-request' }
-      >;
-      readonly callEntry: IndexedApprovalCall | undefined;
-    }
-  >();
-  let order = 0;
-
-  for (let msgIndex = 0; msgIndex < messages.length; msgIndex += 1) {
-    const message = messages[msgIndex];
-    if (!message) continue;
-    if (message.role === 'tool') {
-      for (const part of message.content) {
-        if (part.type === 'tool-result') {
-          appendMsgIndex(resultMsgIndices, part.toolCallId, msgIndex);
-        }
-      }
-      continue;
-    }
-    if (message.role !== 'assistant' || typeof message.content === 'string') continue;
-
-    // Pass 1: collect this message's tool-calls before binding its approval requests.
-    const messageCallsById = new Map<string, IndexedApprovalCall>();
-    for (const part of message.content) {
-      if (part.type !== 'tool-call') continue;
-      messageCallsById.set(part.toolCallId, { part, order, msgIndex });
-      order += 1;
-      appendMsgIndex(callMsgIndices, part.toolCallId, msgIndex);
-    }
-    // Pass 2: bind each approval request to its same-message call or the latest prior call.
-    for (const part of message.content) {
-      if (part.type !== 'tool-approval-request' || boundRequests.has(part.approvalId)) {
-        continue;
-      }
-      const callEntry =
-        messageCallsById.get(part.toolCallId) ?? priorCallsById.get(part.toolCallId);
-      boundRequests.set(part.approvalId, { request: part, callEntry });
-    }
-    for (const [id, entry] of messageCallsById) priorCallsById.set(id, entry);
-  }
-
-  const isSettled = (callEntry: IndexedApprovalCall): boolean => {
-    const resultIndices = resultMsgIndices.get(callEntry.part.toolCallId);
-    if (!resultIndices) return false;
-    const nextReuse =
-      callMsgIndices.get(callEntry.part.toolCallId)?.find((idx) => idx > callEntry.msgIndex) ??
-      Number.POSITIVE_INFINITY;
-    return resultIndices.some((idx) => callEntry.msgIndex < idx && idx < nextReuse);
-  };
-  return { boundRequests, isSettled };
-}
-
 /**
  * Inspect the tail `role: 'tool'` message for unresolved `tool-approval-response` entries,
  * verify each against its matching `tool-approval-request`, signature and `tool-call`, and
- * return them in the assistant's original tool-call order.
+ * return them in the assistant's original tool-call order along with their assistant message indices.
  */
-export async function collectApprovalContinuations(input: {
+export async function collectApprovalContinuationsWithIndices(input: {
   messages: readonly AgentModelMessage[];
   tools: AgentToolSet;
   secret: string | Uint8Array | undefined;
-}): Promise<PendingApprovalContinuation[]> {
+}): Promise<{
+  readonly continuations: PendingApprovalContinuation[];
+  readonly assistantIndices: ReadonlySet<number>;
+}> {
   const last = input.messages.at(-1);
-  if (last?.role !== 'tool') return [];
+  if (last?.role !== 'tool') return { continuations: [], assistantIndices: new Set() };
   const responses: Extract<AgentModelToolContentPart, { type: 'tool-approval-response' }>[] =
     [];
   const seenApprovalIds = new Set<string>();
@@ -260,18 +191,20 @@ export async function collectApprovalContinuations(input: {
       responses.push(part);
     }
   }
-  if (responses.length === 0) return [];
+  if (responses.length === 0) return { continuations: [], assistantIndices: new Set() };
 
-  const { boundRequests, isSettled } = indexApprovalHistory(input.messages);
+  const { approvalRequests, isSettled } = indexToolInteractionHistory(input.messages);
   const seenCallOrders = new Set<number>();
+  const assistantIndices = new Set<number>();
   const resolved: { item: PendingApprovalContinuation; order: number }[] = [];
   for (const response of responses) {
-    const bound = boundRequests.get(response.approvalId);
+    const bound = approvalRequests.get(response.approvalId);
     if (!bound?.callEntry)
       throw new AgentToolCallNotFoundForApprovalError(response.approvalId);
     const { request, callEntry } = bound;
     if (isSettled(callEntry) || seenCallOrders.has(callEntry.order)) continue;
     seenCallOrders.add(callEntry.order);
+    assistantIndices.add(callEntry.msgIndex);
     const call = callEntry.part;
     if (input.secret !== undefined) {
       const valid = await verifyToolApprovalSignature({
@@ -284,33 +217,23 @@ export async function collectApprovalContinuations(input: {
       });
       if (!valid) throw new AgentInvalidToolApprovalSignatureError(response.approvalId);
     }
-    let validatedInput: unknown = call.input;
-    if (response.approved) {
-      const tool = Object.hasOwn(input.tools, call.toolName)
-        ? input.tools[call.toolName]
-        : undefined;
-      if (tool?.parseInput) {
-        const invalid = (cause: unknown) =>
-          new AgentToolApprovalError(
-            `Approved tool call "${call.toolName}" failed input validation`,
-            { reason: 'input-validation-failed', cause },
-          );
-        let parsed: Awaited<ReturnType<NonNullable<AgentTool['parseInput']>>>;
-        try {
-          parsed = await tool.parseInput(structuredClone(call.input));
-        } catch (error) {
-          throw invalid(error);
-        }
-        if (!parsed.ok) throw invalid(parsed.error);
-        if (comparableApprovalJson(parsed.value) !== comparableApprovalJson(call.input)) {
-          throw new AgentToolApprovalError(
-            `Approved tool call "${call.toolName}" input changed after validation`,
-            { reason: 'input-mutated' },
-          );
-        }
-        validatedInput = parsed.value;
-      }
-    }
+    const validatedInput = response.approved
+      ? await revalidateContinuationToolInput({
+          tools: input.tools,
+          toolName: call.toolName,
+          rawInput: call.input,
+          onValidationError: (cause) =>
+            new AgentToolApprovalError(
+              `Approved tool call "${call.toolName}" failed input validation`,
+              { reason: 'input-validation-failed', cause },
+            ),
+          onMutationError: () =>
+            new AgentToolApprovalError(
+              `Approved tool call "${call.toolName}" input changed after validation`,
+              { reason: 'input-mutated' },
+            ),
+        })
+      : call.input;
     resolved.push({
       order: callEntry.order,
       item: {
@@ -324,5 +247,18 @@ export async function collectApprovalContinuations(input: {
     });
   }
   resolved.sort((left, right) => left.order - right.order);
-  return resolved.map((entry) => entry.item);
+  return { continuations: resolved.map((entry) => entry.item), assistantIndices };
+}
+
+/**
+ * Inspect the tail `role: 'tool'` message for unresolved `tool-approval-response` entries,
+ * verify each against its matching `tool-approval-request`, signature and `tool-call`, and
+ * return them in the assistant's original tool-call order.
+ */
+export async function collectApprovalContinuations(input: {
+  messages: readonly AgentModelMessage[];
+  tools: AgentToolSet;
+  secret: string | Uint8Array | undefined;
+}): Promise<PendingApprovalContinuation[]> {
+  return (await collectApprovalContinuationsWithIndices(input)).continuations;
 }

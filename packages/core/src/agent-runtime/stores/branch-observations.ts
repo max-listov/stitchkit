@@ -61,6 +61,9 @@ const Schedule = z
 const Rejection = z
   .object({ approvalId: Id, callId: Id, toolName: Id, reason: z.string() })
   .strict();
+const InputRejection = z
+  .object({ inputId: Id, callId: Id, toolName: Id, reason: z.string() })
+  .strict();
 
 type Json = z.infer<ReturnType<typeof z.json>>;
 
@@ -239,6 +242,14 @@ const OBSERVATION_RULES = {
     return {
       ...value,
       approvalId: ids.reference('approval', value.approvalId),
+      callId: ids.reference('call', value.callId),
+    };
+  },
+  'input/response-rejected': (ids, raw) => {
+    const value = InputRejection.parse(raw);
+    return {
+      ...value,
+      inputId: ids.reference('input', value.inputId),
       callId: ids.reference('call', value.callId),
     };
   },

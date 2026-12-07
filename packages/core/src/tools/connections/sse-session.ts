@@ -234,8 +234,9 @@ export class SseSession {
       )) {
         if (frame.event === 'endpoint') {
           const url = assertConnectionUrl(
-            new URL(frame.data, this.options.baseUrl).toString(),
+            frame.data,
             this.connectionName,
+            this.options.baseUrl,
           );
           assertAllowedHost(url, this.options.allowedHosts, this.connectionName);
           this.endpointReady = true;

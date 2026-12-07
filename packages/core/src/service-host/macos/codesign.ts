@@ -10,6 +10,7 @@ const DEVELOPER_ID_INTERMEDIATE_AUTHORITY = 'Developer ID Certification Authorit
 const APPLE_ROOT_AUTHORITY = 'Apple Root CA';
 const SHA1_PATTERN = /^[0-9A-Fa-f]{40}$/;
 const TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/;
+const SAFE_REQUIREMENT_BUNDLE_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 const CDHASH_PATTERN = /^[0-9a-fA-F]{40,64}$/;
 const HARDENED_RUNTIME_FLAG = 0x10000;
 const IDENTITY_LINE_PATTERN = /^\s*\d+\)\s+([0-9A-Fa-f]{40})\s+"([^"]+)"(.*)$/;
@@ -74,6 +75,8 @@ export interface FindDeveloperIdsOptions {
 export interface ResolveSigningIdentityOptions extends FindDeveloperIdsOptions {
   /** Explicit Developer ID Application identity (common name or 40-hex SHA-1). */
   identity?: string | null;
+  /** Optional 10-character Apple TeamIdentifier used to pin identity selection and refuse team changes. */
+  teamId?: string;
 }
 
 /** Options for {@link verifySignedBundle}. */
@@ -161,11 +164,16 @@ function failIdentity(message: string): never {
 /**
  * Fail-closed resolution of a `Developer ID Application` signing identity.
  * Refuses `null`, empty/whitespace, ad-hoc `'-'`, `CSSMERR_*`, non-Developer-ID,
- * zero (`NO_DEVELOPER_ID`), and >1 (`AMBIGUOUS_IDENTITY`) certificates.
+ * mismatched `teamId`, zero (`NO_DEVELOPER_ID`), and >1 (`AMBIGUOUS_IDENTITY`) certificates.
  */
 export async function resolveSigningIdentity(
   options?: ResolveSigningIdentityOptions,
 ): Promise<string> {
+  const teamId = options?.teamId;
+  if (teamId !== undefined && !TEAM_ID_PATTERN.test(teamId)) {
+    failIdentity(`Invalid signing teamId: ${JSON.stringify(teamId)}`);
+  }
+
   if (options?.identity !== undefined) {
     if (options.identity === null) {
       failIdentity('Signing identity must not be null; ad-hoc signing is forbidden');
@@ -185,6 +193,11 @@ export async function resolveSigningIdentity(
           `Signing certificate SHA-1 ${upper} is not a valid Developer ID Application identity`,
         );
       }
+      if (teamId !== undefined && matched.teamId !== teamId) {
+        failIdentity(
+          `Signing certificate SHA-1 ${upper} belongs to team ${matched.teamId ?? 'unknown'}, expected ${teamId}`,
+        );
+      }
       return matched.sha1;
     }
     if (
@@ -195,14 +208,33 @@ export async function resolveSigningIdentity(
         `Signing identity must start with "${DEVELOPER_ID_PREFIX}" and name a subject (got ${JSON.stringify(trimmed)})`,
       );
     }
+    if (teamId !== undefined) {
+      const suffixTeam = TEAM_SUFFIX_PATTERN.exec(trimmed)?.[1];
+      if (suffixTeam === undefined) {
+        failIdentity(
+          `Signing identity ${JSON.stringify(trimmed)} lacks a (TEAMID) suffix matching required team ${teamId}`,
+        );
+      }
+      if (suffixTeam !== teamId) {
+        failIdentity(
+          `Signing identity ${JSON.stringify(trimmed)} belongs to team ${suffixTeam}, expected ${teamId}`,
+        );
+      }
+    }
     return trimmed;
   }
 
-  const identities = await findDeveloperIds(options);
+  const allIdentities = await findDeveloperIds(options);
+  const identities =
+    teamId !== undefined
+      ? allIdentities.filter((entry) => entry.teamId === teamId)
+      : allIdentities;
   if (identities.length === 0) {
     throw new MacosCodesignError(
       'NO_DEVELOPER_ID',
-      'No valid Developer ID Application certificate found in keychain',
+      teamId !== undefined
+        ? `No valid Developer ID Application certificate found for team ${teamId}`
+        : 'No valid Developer ID Application certificate found in keychain',
     );
   }
   if (identities.length > 1) {
@@ -278,10 +310,14 @@ function failVerify(message: string): never {
  * with Apple's names satisfies a string comparison of `Authority=` lines and its
  * own designated requirement, never this.
  */
-function developerIdRequirement(teamId: string): string {
+function developerIdRequirement(teamId: string, expectedBundleId: string): string {
   if (!TEAM_ID_PATTERN.test(teamId))
     failVerify(`Invalid TeamIdentifier: ${JSON.stringify(teamId)}`);
-  return `anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "${teamId}"`;
+  if (!SAFE_REQUIREMENT_BUNDLE_ID_PATTERN.test(expectedBundleId))
+    failVerify(
+      `Invalid expectedBundleId for code requirement: ${JSON.stringify(expectedBundleId)}`,
+    );
+  return `identifier "${expectedBundleId}" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "${teamId}"`;
 }
 
 function assertValidAuthorityChain(authorities: readonly string[]): void {
@@ -310,6 +346,11 @@ export async function verifySignedBundle(
 ): Promise<VerifiedBundleSignature> {
   if (!options.bundlePath.startsWith('/') || /[\0\r\n]/.test(options.bundlePath)) {
     failVerify(`Invalid bundlePath: ${JSON.stringify(options.bundlePath)}`);
+  }
+  if (!SAFE_REQUIREMENT_BUNDLE_ID_PATTERN.test(options.expectedBundleId)) {
+    failVerify(
+      `Invalid expectedBundleId for code requirement: ${JSON.stringify(options.expectedBundleId)}`,
+    );
   }
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const cmdOpts = { timeoutMs: options.timeoutMs };
@@ -370,7 +411,7 @@ export async function verifySignedBundle(
       '--deep',
       '--strict',
       '--verbose=2',
-      `-R=${developerIdRequirement(details.teamIdentifier)}`,
+      `-R=${developerIdRequirement(details.teamIdentifier, options.expectedBundleId)}`,
       options.bundlePath,
     ],
     cmdOpts,

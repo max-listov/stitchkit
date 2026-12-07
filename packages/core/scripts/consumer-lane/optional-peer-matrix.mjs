@@ -922,9 +922,10 @@ console.log('service-host: ok');`,
     fixture: 'minimal',
     installedPeers: FIXTURE_PEERS.minimal,
     target: 'node',
-    source: `import { renderMacosLauncherSource, parseCodesignDetails, parseLsregisterDump } from 'stitchkit/service-host/macos';
+    source: `import { renderMacosLauncherSource, parseCodesignDetails, parseLsregisterDump, resolveMacosBundleStagingRoot, replaceAppBundle, isHostLaunchServicesDisabled } from 'stitchkit/service-host/macos';
 const src = renderMacosLauncherSource({ targetExecutable: '/usr/bin/true' });
-if (!src.includes('posix_spawn') || parseCodesignDetails('').authorities.length !== 0 || parseLsregisterDump('').length !== 0) {
+const staging = await resolveMacosBundleStagingRoot({ bundlePath: '/tmp/Example.app' });
+if (!src.includes('posix_spawn') || parseCodesignDetails('').authorities.length !== 0 || parseLsregisterDump('').length !== 0 || staging.kind !== 'sibling' || typeof replaceAppBundle !== 'function' || isHostLaunchServicesDisabled({}) !== false) {
   throw new Error('service-host/macos execution failed');
 }
 console.log('service-host/macos: ok');`,

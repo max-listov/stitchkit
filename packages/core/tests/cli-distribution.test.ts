@@ -54,6 +54,7 @@ function scratch(): string {
 function startDistribution(overrides: Partial<CliBuildManifest> = {}) {
   const target = currentCliBuildTarget();
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: (request) => {
       const { pathname } = new URL(request.url);
@@ -250,7 +251,11 @@ describe('generated installer', () => {
 
   test('the dispatching script installs the target it is run on', async () => {
     const directory = scratch();
-    const assets = Bun.serve({ port: 0, fetch: () => new Response(GZIPPED) });
+    const assets = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => new Response(GZIPPED),
+    });
     servers.push(assets);
     const here = currentCliBuildTarget();
     const manifest: CliBuildManifest = {
@@ -306,6 +311,7 @@ describe('generated installer', () => {
   test('it actually installs, run by a real shell', async () => {
     const directory = scratch();
     const assets = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () => new Response(GZIPPED),
     });
@@ -347,6 +353,7 @@ describe('generated installer', () => {
   test('a tampered asset is refused and nothing is installed', async () => {
     const directory = scratch();
     const assets = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () => new Response(gzipSync(Buffer.from('evil'))),
     });

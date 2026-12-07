@@ -1,13 +1,30 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { randomBytes } from 'node:crypto';
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   assertValidIcnsBytes,
   compileMacosLauncher,
+  createDefaultMacosCommandRunner,
+  forgetRegistration,
   generateAppIconIcns,
   inspectResponsibleProcess,
   LAUNCHER_EXIT_NOT_LAUNCHD,
+  MACOS_DISABLE_LSREGISTER_ENV,
+  registerBundle,
+  renderBundleInfoPlist,
+  replaceAppBundle,
+  scanLsregisterDump,
   swapDirectoriesDarwin,
 } from '../src/entrypoints/service-host/macos';
 import { runNativeCommand } from '../src/process/command';
@@ -132,6 +149,121 @@ describe.skipIf(process.platform !== 'darwin')(
         assertValidIcnsBytes(new Uint8Array(await readFile(icnsPath)));
       } finally {
         await rm(dir, { recursive: true, force: true });
+      }
+    }, 30_000);
+
+    test('replaceAppBundle stages outside ~/Applications, leaves LIVE=1 DEAD=0 in lsregister -dump across repeated swaps and APFS case rename, and respects test LS isolation', async () => {
+      const token = randomBytes(6).toString('hex');
+      const bundleId = `com.stitchkit.darwin-test-${token}`;
+      const appsDir = join(homedir(), 'Applications');
+      const lowerAppPath = join(appsDir, `stitchkit-swap-${token}.app`);
+      const canonicalAppPath = join(appsDir, `Stitchkit-Swap-${token}.app`);
+      const hostRunner = createDefaultMacosCommandRunner();
+      const liveLsAdapter = {
+        registerBundle: (appPath: string) =>
+          registerBundle({ bundlePath: appPath, runner: hostRunner }),
+        forgetRegistration: async (appPath: string) => {
+          await forgetRegistration({ bundlePath: appPath, runner: hostRunner });
+        },
+      };
+
+      const buildMinimalBundle = async (stagedApp: string, version: string) => {
+        const macosDir = join(stagedApp, 'Contents', 'MacOS');
+        await mkdir(macosDir, { recursive: true });
+        const execPath = join(macosDir, 'test-bin');
+        await writeFile(execPath, '#!/bin/sh\nexit 0\n', 'utf8');
+        await chmod(execPath, 0o755);
+        await writeFile(
+          join(stagedApp, 'Contents', 'Info.plist'),
+          renderBundleInfoPlist({
+            bundleIdentifier: bundleId,
+            bundleName: `Stitchkit Swap ${token}`,
+            executableName: 'test-bin',
+            bundleVersion: version,
+            specDigest: version.padStart(64, '0'),
+          }),
+          'utf8',
+        );
+      };
+
+      await mkdir(appsDir, { recursive: true });
+      try {
+        // 1. Fresh install + 3 repeated swaps in ~/Applications (staged in ~/Library/Caches/<bundleId>/install.noindex)
+        for (const version of ['1', '2', '3', '4']) {
+          const result = await replaceAppBundle({
+            bundlePath: lowerAppPath,
+            bundleIdentifier: bundleId,
+            stage: (stagedApp) => buildMinimalBundle(stagedApp, version),
+            adapter: liveLsAdapter,
+          });
+          expect(result.stagingRoot.kind).toBe('caches');
+        }
+
+        // 2. APFS case-only rename (stitchkit-swap-... -> Stitchkit-Swap-...)
+        const renamed = await replaceAppBundle({
+          bundlePath: canonicalAppPath,
+          bundleIdentifier: bundleId,
+          stage: (stagedApp) => buildMinimalBundle(stagedApp, '5'),
+          adapter: liveLsAdapter,
+        });
+        expect(renamed.mode).toBe('case-renamed');
+        expect(await readdir(appsDir)).toContain(`Stitchkit-Swap-${token}.app`);
+
+        // 3. Positive & negative control in live lsregister -dump: exact 1 live canonical path && DEAD === 0
+        const livePaths: string[] = [];
+        let deadCount = 0;
+        await scanLsregisterDump({
+          runner: hostRunner,
+          async onRecord(record) {
+            if (record.bundleIdentifier !== bundleId) return;
+            const onDisk = await lstat(record.path).then(
+              () => true,
+              () => false,
+            );
+            if (onDisk) livePaths.push(record.path);
+            else deadCount += 1;
+          },
+        });
+        expect(livePaths).toEqual([canonicalAppPath]);
+        expect(deadCount).toBe(0);
+
+        // 4. Isolated tmpdir run under STITCHKIT_DISABLE_HOST_LSREGISTER=1 leaves 0 host lsd records
+        const tmpDir = await mkdtemp(join(tmpdir(), 'stitchkit-ls-isolated-'));
+        const tmpBundleId = `com.stitchkit.darwin-isolated-${token}`;
+        const saved = process.env[MACOS_DISABLE_LSREGISTER_ENV];
+        try {
+          process.env[MACOS_DISABLE_LSREGISTER_ENV] = '1';
+          await replaceAppBundle({
+            bundlePath: join(tmpDir, 'Isolated.app'),
+            bundleIdentifier: tmpBundleId,
+            stage: (stagedApp) => buildMinimalBundle(stagedApp, '1'),
+          });
+        } finally {
+          if (saved === undefined) delete process.env[MACOS_DISABLE_LSREGISTER_ENV];
+          else process.env[MACOS_DISABLE_LSREGISTER_ENV] = saved;
+          await rm(tmpDir, { recursive: true, force: true });
+        }
+        let leakedTmpCount = 0;
+        await scanLsregisterDump({
+          runner: hostRunner,
+          onRecord(record) {
+            if (record.bundleIdentifier === tmpBundleId) leakedTmpCount += 1;
+          },
+        });
+        expect(leakedTmpCount).toBe(0);
+      } finally {
+        await forgetRegistration({ bundlePath: canonicalAppPath, runner: hostRunner }).catch(
+          () => undefined,
+        );
+        await forgetRegistration({ bundlePath: lowerAppPath, runner: hostRunner }).catch(
+          () => undefined,
+        );
+        await rm(canonicalAppPath, { recursive: true, force: true }).catch(() => undefined);
+        await rm(lowerAppPath, { recursive: true, force: true }).catch(() => undefined);
+        await rm(join(homedir(), 'Library', 'Caches', bundleId), {
+          recursive: true,
+          force: true,
+        }).catch(() => undefined);
       }
     }, 30_000);
   },

@@ -1,3 +1,4 @@
+import type { AgentInputAnswer, AgentInputQuestion } from '../../agent-parts/input';
 import type {
   AgentCacheControl,
   AgentGeneratedFileData,
@@ -73,6 +74,19 @@ export type AgentStepContentPart =
       readonly approvalId: string;
       readonly approved: boolean;
       readonly reason?: string;
+    }
+  | {
+      readonly type: 'tool-input-request';
+      readonly inputId: string;
+      readonly toolCall: AgentStepToolCall;
+      readonly prompt: string;
+      readonly questions?: readonly AgentInputQuestion[];
+      readonly signature?: string;
+    }
+  | {
+      readonly type: 'tool-input-response';
+      readonly inputId: string;
+      readonly answer: AgentInputAnswer;
     }
   | {
       readonly type: 'file';

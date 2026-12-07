@@ -27,6 +27,7 @@ const errorProbeContract = defineContract(
 );
 
 const server = Bun.serve({
+  hostname: '127.0.0.1',
   port: 0,
   fetch(request) {
     const path = new URL(request.url).pathname;
@@ -163,6 +164,7 @@ describe('ApiError response trace correlation', () => {
     // Regression: `return response.json()` without `await` inside the try —
     // a broken body resolved outside the catch and bypassed ApiError entirely.
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () =>
         new Response('{"broken": tru', {

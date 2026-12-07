@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { base64ToBytes, bytesToBase64 } from '../internal/base64';
+import { AgentInputAnswerSchema, AgentInputQuestionSchema } from './input';
 
 /**
  * Neutral model-exchange shapes shared by `tools/` and `agent-runtime/`.
@@ -266,6 +267,14 @@ export const AgentModelAssistantContentPartSchema = z.discriminatedUnion('type',
     reason: z.string().optional(),
   }),
   z.object({
+    type: z.literal('tool-input-request'),
+    inputId: z.string(),
+    toolCallId: z.string(),
+    prompt: z.string(),
+    questions: z.array(AgentInputQuestionSchema).optional(),
+    signature: z.string().optional(),
+  }),
+  z.object({
     type: z.literal('custom'),
     kind: z.string(),
     ...ProviderOptionsField,
@@ -290,6 +299,11 @@ export const AgentModelToolContentPartSchema = z.discriminatedUnion('type', [
     approved: z.boolean(),
     reason: z.string().optional(),
     providerExecuted: z.boolean().optional(),
+  }),
+  z.object({
+    type: z.literal('tool-input-response'),
+    inputId: z.string(),
+    answer: AgentInputAnswerSchema,
   }),
 ]);
 

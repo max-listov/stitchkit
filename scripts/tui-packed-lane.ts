@@ -123,7 +123,7 @@ try {
   );
   const ptyFixture = `import { defineAgentTui } from 'stitchkit-tui';
 import { AgentSnapshotSchema, type AgentRuntimeInput } from 'stitchkit/agent-runtime';
-import type { AgentHarnessApprovalDecision, HeadlessAgentHarness } from 'stitchkit/agent-runtime/harness';
+import type { AgentHarnessApprovalDecision, AgentHarnessInputDecision, HeadlessAgentHarness } from 'stitchkit/agent-runtime/harness';
 const at = new Date().toISOString();
 const snapshot = (conversationId: string) => AgentSnapshotSchema.parse({ schemaVersion: 1, conversationId, version: 0, messages: [], runs: [] });
 const harness: HeadlessAgentHarness<Record<string, never>> = {
@@ -137,6 +137,8 @@ const harness: HeadlessAgentHarness<Record<string, never>> = {
   subscribe() { return () => undefined; },
   async pendingApprovals() { return []; },
   async respondToApproval(_input: AgentHarnessApprovalDecision<Record<string, never>>) { throw new Error('PTY fixture has no approvals'); },
+  async pendingInputs() { return []; },
+  async respondToInput(_input: AgentHarnessInputDecision<Record<string, never>>) { throw new Error('PTY fixture has no inputs'); },
 };
 export default defineAgentTui({
   title: 'PTY fixture', workspace: process.cwd(), context: () => ({}),

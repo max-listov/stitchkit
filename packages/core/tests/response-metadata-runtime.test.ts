@@ -8,7 +8,11 @@ import {
   responseMetadataService,
 } from './response-metadata.fixture';
 
-const bunServer = Bun.serve({ port: 0, fetch: createResponseMetadataTestHandler() });
+const bunServer = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  fetch: createResponseMetadataTestHandler(),
+});
 const bunBase = `http://localhost:${bunServer.port}`;
 const nodeServer = await serveNode({ services: [responseMetadataService], port: 0 });
 

@@ -10,7 +10,7 @@ import {
   createMemoryAgentRuntimeStore,
   defineAgentProtocol,
 } from '../src/entrypoints/agent-runtime';
-import { defineAgentTool } from '../src/tools/agent-tools';
+import { defineAgentTool } from '../src/tools/define-agent-tool';
 
 function sseResponse(frames: readonly string[]): Response {
   const body = new ReadableStream<Uint8Array>({

@@ -306,6 +306,7 @@ function startMcpWithSchema(
   outputSchema?: Record<string, unknown>,
 ): string {
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: async (request) => {
       if (request.method === 'GET') return new Response('', { status: 404 });

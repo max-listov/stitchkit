@@ -9,12 +9,12 @@
     "stitchkit/agent-executor/codex": 134,
     "stitchkit/agent-executor/testing": 45,
     "stitchkit/agent-executor/testing/claude-sdk": 7,
-    "stitchkit/agent-runtime": 512,
+    "stitchkit/agent-runtime": 516,
     "stitchkit/agent-runtime/ai-sdk": 3,
     "stitchkit/agent-runtime/anthropic": 8,
-    "stitchkit/agent-runtime/browser": 128,
+    "stitchkit/agent-runtime/browser": 131,
     "stitchkit/agent-runtime/coding-tools": 10,
-    "stitchkit/agent-runtime/harness": 31,
+    "stitchkit/agent-runtime/harness": 37,
     "stitchkit/agent-runtime/openai": 8,
     "stitchkit/agent-runtime/openrouter": 123,
     "stitchkit/agent-runtime/postgres": 7,
@@ -42,7 +42,7 @@
     "stitchkit/xlsx": 8,
     "stitchkit/google": 11,
     "stitchkit/live": 49,
-    "stitchkit/node": 109,
+    "stitchkit/node": 115,
     "stitchkit/oauth": 12,
     "stitchkit/voice": 6,
     "stitchkit/observability": 81,
@@ -52,14 +52,14 @@
     "stitchkit/react/keyboard/testing": 16,
     "stitchkit/release": 17,
     "stitchkit/remote": 2,
-    "stitchkit/server": 270,
+    "stitchkit/server": 276,
     "stitchkit/telegram": 119,
     "stitchkit/telegram/grammy": 9,
     "stitchkit/telegram/html": 24,
     "stitchkit/telegram/voice": 9,
     "stitchkit/telegram/screens": 77,
     "stitchkit/testing": 117,
-    "stitchkit/tools": 186,
+    "stitchkit/tools": 191,
     "stitchkit/tools/connections": 30,
     "stitchkit/tools/contract": 16,
     "stitchkit/tools/invoker": 4,
@@ -67,7 +67,7 @@
     "stitchkit/tracking/server": 29,
     "stitchkit/tracking/contract": 32,
     "stitchkit/tracking/performance": 8,
-    "stitchkit/process": 22,
+    "stitchkit/process": 48,
     "stitchkit/process/bootstrap": 1,
     "stitchkit/tools/mcp": 48,
     "stitchkit/tools/agent": 3,
@@ -80,7 +80,7 @@
     "stitchkit/sync/postgres": 25,
     "stitchkit/postgres": 12,
     "stitchkit/service-host": 104,
-    "stitchkit/service-host/macos": 103,
+    "stitchkit/service-host/macos": 115,
     "stitchkit/service-host/work": 31
   },
   "overlaps": [
@@ -343,6 +343,8 @@
         "AgentToolApprovalRequestPartSchema",
         "AgentToolApprovalResponsePartSchema",
         "AgentToolCallPartSchema",
+        "AgentToolInputRequestPartSchema",
+        "AgentToolInputResponsePartSchema",
         "AgentToolResultPartSchema",
         "AgentToolStatusEventSchema",
         "AgentToolProgressEventSchema",
@@ -533,6 +535,11 @@
         "ReportedClientOptions",
         "RequestIngress",
         "RequestIngressSource",
+        "SafeFetch",
+        "SafeFetchError",
+        "SafeFetchErrorReason",
+        "SafeFetchLookup",
+        "SafeFetchOptions",
         "ScopeContexts",
         "ScopedHandlers",
         "ScopedImplementationRegistry",
@@ -574,6 +581,7 @@
         "createLocalHostClients",
         "createLocalHostGuard",
         "createMultipartStream",
+        "createSafeFetch",
         "createScopedImplement",
         "createScopedImplementRegistry",
         "createSocketIOServer",
@@ -847,6 +855,11 @@
       ],
       "reason": "Both Claude executor leaves expose the single offline transcript reconciliation and usage plan-limit helpers without forcing callers to instantiate a dummy driver or cross-import the sibling leaf.",
       "names": ["claudeTranscriptHasUuid", "claudeUsagePlanLimits", "findTranscriptInput"]
+    },
+    {
+      "entrypoints": ["stitchkit/agent-runtime/browser", "stitchkit/tools"],
+      "reason": "structured user-input question, option, and answer types have one neutral peer-free owner shared by tool authors (defineAgentTool.needsInput) and browser controllers (respond-input) (ADR 0351)",
+      "names": ["AgentInputAnswer", "AgentInputOption", "AgentInputQuestion"]
     }
   ],
   "reviewed": [
@@ -1632,6 +1645,24 @@
         "postgresConnectionConfig"
       ],
       "reason": "Three peer-free PostgreSQL connection configuration names safely merge URL ?options= with enforced TimeZone=UTC, search_path and custom parameters for PrismaPg and pg.Pool without adding pg as a peer (I7, I8)."
+    },
+    {
+      "entrypoint": "stitchkit/service-host/macos",
+      "names": [
+        "MACOS_BUNDLE_RECOVERY_MARKER",
+        "MACOS_DISABLE_LSREGISTER_ENV",
+        "MacosBundleStagingRoot",
+        "MacosBundleSwapAdapter",
+        "ReplaceAppBundleOptions",
+        "ReplaceAppBundlePhase",
+        "ReplaceAppBundleResult",
+        "ResolveMacosBundleStagingRootOptions",
+        "createDefaultMacosBundleSwapAdapter",
+        "isHostLaunchServicesDisabled",
+        "replaceAppBundle",
+        "resolveMacosBundleStagingRoot"
+      ],
+      "reason": "Export off-Applications macOS bundle staging, composable replaceAppBundle with APFS case normalization and RECOVERY markers, and host lsregister test isolation on the existing peer-free stitchkit/service-host/macos leaf (ADR 0352)."
     }
   ]
 }

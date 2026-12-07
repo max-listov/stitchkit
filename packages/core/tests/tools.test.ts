@@ -7,12 +7,8 @@ import { implement } from '../src/entrypoints/server';
 import { isAsyncIterable } from '../src/internal/typed';
 import { mountAgent } from '../src/tools/agent';
 import { adaptAiSdkMessages, safeJsonValue } from '../src/tools/agent-messages';
-import {
-  type AgentTool,
-  defineAgentTool,
-  finalizeAgentToolOutput,
-  mountAgentTools,
-} from '../src/tools/agent-tools';
+import { type AgentTool, mountAgentTools } from '../src/tools/agent-tools';
+import { defineAgentTool, finalizeAgentToolOutput } from '../src/tools/define-agent-tool';
 import { buildMcpServer, mountMcp, validateMcpSchemas } from '../src/tools/mcp/mount';
 import { collectTools, createToolRunner } from '../src/tools/mount';
 import { defineRuntimeTool } from '../src/tools/runtime-tool';

@@ -25,6 +25,7 @@ import {
   renderBundleInfoPlist,
   renderMacosLauncherSource,
 } from '../src/entrypoints/service-host/macos';
+import { NativeCommandError } from '../src/process/contract';
 import { isProtectedMacosSystemPath } from '../src/service-host/macos/runner';
 
 const VALID_DEV_ID = 'Developer ID Application: Example Corp (A1B2C3D4E5)';
@@ -709,6 +710,393 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
       await expect(
         ensureSignedBundle({ ...baseOpts, entitlementsPath: dir }),
       ).rejects.toMatchObject({ code: 'STAGING_FAILED' });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('ensureSignedBundle enforces same-team pinning, refuses RECOVERY before current short-circuit, normalizes casing, and forwards staging options', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'stitchkit-macos-bundle-team-'));
+    try {
+      const appsDir = join(dir, 'Applications');
+      const cachesDir = join(dir, 'Library', 'Caches');
+      await mkdir(appsDir, { recursive: true });
+      await mkdir(cachesDir, { recursive: true });
+
+      const TEAM_A = 'A1B2C3D4E5';
+      const TEAM_B = 'Z9Y8X7W6V5';
+      const DEV_ID_A = `Developer ID Application: Alpha Corp (${TEAM_A})`;
+      const DEV_ID_B = `Developer ID Application: Beta Corp (${TEAM_B})`;
+      const SHA_A = '0123456789ABCDEF0123456789ABCDEF01234567';
+      const SHA_B = 'FEDCBA9876543210FEDCBA9876543210FEDCBA98';
+
+      const bundlePath = join(appsDir, 'Example.app');
+      const signedBy: string[] = [];
+      let compileCount = 0;
+      let activeTeam = TEAM_A;
+      const teamBySignedPath = new Map<string, string>();
+      let activeHash = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+      const runner: MacosCommandRunner = {
+        async runCommand(exe, args) {
+          if (exe === '/usr/bin/security') {
+            return {
+              exitCode: 0,
+              stdout: [`  1) ${SHA_A} "${DEV_ID_A}"`, `  2) ${SHA_B} "${DEV_ID_B}"`].join(
+                '\n',
+              ),
+              stderr: '',
+            };
+          }
+          if (exe === CLANG_PATH) {
+            compileCount += 1;
+            await writeFile(args[args.indexOf('-o') + 1] ?? '', 'bin', 'utf8');
+            return { exitCode: 0, stdout: '', stderr: '' };
+          }
+          if (exe === CODESIGN_PATH && args[0] === '--force') {
+            const signer = args[args.indexOf('--sign') + 1] ?? '';
+            const target = args.at(-1) ?? '';
+            signedBy.push(signer);
+            teamBySignedPath.set(
+              target,
+              signer.includes(TEAM_B) || signer === SHA_B ? TEAM_B : TEAM_A,
+            );
+            return { exitCode: 0, stdout: '', stderr: '' };
+          }
+          if (exe === CODESIGN_PATH && args[0] === '--verify') {
+            return { exitCode: 0, stdout: '', stderr: '' };
+          }
+          if (exe === CODESIGN_PATH && args[0] === '-dvvv') {
+            const target = args[1] ?? '';
+            const team =
+              target === bundlePath
+                ? TEAM_A
+                : activeTeam !== TEAM_A
+                  ? activeTeam
+                  : (teamBySignedPath.get(target) ?? TEAM_A);
+            const cn = team === TEAM_A ? DEV_ID_A : DEV_ID_B;
+            return {
+              exitCode: 0,
+              stdout: '',
+              stderr: [
+                'Identifier=com.example.team',
+                'CodeDirectory v=20500 size=512 flags=0x10000(runtime) hashes=10+3 location=embedded',
+                `CDHash=${activeHash}`,
+                'Signature size=9024',
+                `Authority=${cn}`,
+                'Authority=Developer ID Certification Authority',
+                'Authority=Apple Root CA',
+                `TeamIdentifier=${team}`,
+              ].join('\n'),
+            };
+          }
+          return { exitCode: 1, stdout: '', stderr: `unexpected ${exe}` };
+        },
+      };
+
+      const stagedPaths: string[] = [];
+      const baseAdapter: MacosBundleHostAdapter = {
+        runner,
+        async swapDirectories(fromDir, toDir) {
+          stagedPaths.push(fromDir);
+          await swapTwoDirs(fromDir, toDir);
+        },
+        async readPlist(plistPath) {
+          const text = await readFile(plistPath, 'utf8').catch(() => null);
+          return text === null ? null : parseDigestFromInfoPlistXml(text);
+        },
+        lintPlist: noopAsync,
+        registerBundle: noopAsync,
+        forgetRegistration: noopAsync,
+      };
+
+      const baseOpts: EnsureSignedBundleOptions = {
+        bundlePath,
+        bundleIdentifier: 'com.example.team',
+        bundleName: 'Example',
+        executableName: 'example-launcher',
+        launcher: { targetExecutable: '/Users/example-user/bin/daemon', fixedArgs: ['--v1'] },
+        staging: { watchedDirs: [appsDir], cachesDir },
+        adapter: baseAdapter,
+      };
+
+      // 1. Fresh install with explicit TEAM_A identity; repeat call without expectedTeamId stays 'current'
+      const first = await ensureSignedBundle({ ...baseOpts, signingIdentity: DEV_ID_A });
+      expect(first.state).toBe('installed');
+      expect(
+        (await ensureSignedBundle({ ...baseOpts, signingIdentity: DEV_ID_A })).state,
+      ).toBe('current');
+
+      // 2. Config drift with multi-team keychain and NO signingIdentity auto-selects installed team TEAM_A
+      //    and stages inside cachesDir (outside Applications)
+      activeHash = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      const rebuilt = await ensureSignedBundle({
+        ...baseOpts,
+        launcher: { targetExecutable: '/Users/example-user/bin/daemon', fixedArgs: ['--v2'] },
+      });
+      expect(rebuilt.state).toBe('installed');
+      expect(signedBy.at(-1)).toBe(DEV_ID_A);
+      expect(
+        stagedPaths.at(-1)?.startsWith(join(cachesDir, 'com.example.team', 'install.noindex')),
+      ).toBe(true);
+
+      // 3. Attempting to switch teams via expectedTeamId or explicit signingIdentity fails closed BEFORE compiling/signing
+      const compilesBeforeTeamSwitch = compileCount;
+      await expect(
+        ensureSignedBundle({ ...baseOpts, expectedTeamId: TEAM_B, force: true }),
+      ).rejects.toMatchObject({
+        code: 'VERIFICATION_FAILED',
+        message: expect.stringContaining(`signed by team ${TEAM_A}, expected ${TEAM_B}`),
+      });
+      expect(compileCount).toBe(compilesBeforeTeamSwitch);
+      await expect(
+        ensureSignedBundle({ ...baseOpts, signingIdentity: DEV_ID_B, force: true }),
+      ).rejects.toMatchObject({ code: 'INVALID_IDENTITY' });
+      expect(compileCount).toBe(compilesBeforeTeamSwitch);
+
+      // 3b. Even when readPlist throws (e.g. non-JSON <date>/<data>), same-team pinning still refuses TEAM_B
+      await expect(
+        ensureSignedBundle({
+          ...baseOpts,
+          expectedTeamId: TEAM_B,
+          force: true,
+          adapter: {
+            ...baseAdapter,
+            async readPlist() {
+              throw new Error('plutil -convert json failed on <date>');
+            },
+          },
+        }),
+      ).rejects.toMatchObject({
+        code: 'VERIFICATION_FAILED',
+        message: expect.stringContaining(`signed by team ${TEAM_A}, expected ${TEAM_B}`),
+      });
+      expect(compileCount).toBe(compilesBeforeTeamSwitch);
+
+      // 4. Attempting to sign candidate with wrong team fails closed pre-swap
+      activeTeam = TEAM_B;
+      await expect(ensureSignedBundle({ ...baseOpts, force: true })).rejects.toMatchObject({
+        code: 'VERIFICATION_FAILED',
+        rolledBack: false,
+      });
+      activeTeam = TEAM_A;
+
+      // 5. RECOVERY marker blocks ensureSignedBundle BEFORE state: 'current' short-circuit
+      const recoveryDir = join(
+        cachesDir,
+        'com.example.team',
+        'install.noindex',
+        'candidate-stuck',
+      );
+      await mkdir(recoveryDir, { recursive: true });
+      await writeFile(join(recoveryDir, 'RECOVERY'), 'rollback failed\n', 'utf8');
+      await expect(
+        ensureSignedBundle({
+          ...baseOpts,
+          launcher: {
+            targetExecutable: '/Users/example-user/bin/daemon',
+            fixedArgs: ['--v2'],
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'RECOVERY_REQUIRED' });
+      await rm(recoveryDir, { recursive: true, force: true });
+
+      // 6. Wrong on-disk casing (example.app -> Example.app) refuses wrong-case RECOVERY root and normalizes casing when clear
+      await rename(bundlePath, join(appsDir, 'example.app'));
+      const wrongCaseRecovery = join(
+        appsDir,
+        'example.app.install.noindex',
+        'candidate-stuck',
+      );
+      await mkdir(wrongCaseRecovery, { recursive: true });
+      await writeFile(join(wrongCaseRecovery, 'RECOVERY'), 'case recovery\n', 'utf8');
+      await expect(
+        ensureSignedBundle({
+          ...baseOpts,
+          launcher: {
+            targetExecutable: '/Users/example-user/bin/daemon',
+            fixedArgs: ['--v2'],
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'RECOVERY_REQUIRED' });
+      await rm(join(appsDir, 'example.app.install.noindex'), { recursive: true, force: true });
+
+      const renamed = await ensureSignedBundle({
+        ...baseOpts,
+        launcher: { targetExecutable: '/Users/example-user/bin/daemon', fixedArgs: ['--v2'] },
+      });
+      expect(renamed.state).toBe('installed');
+      expect(await readdir(appsDir)).toEqual(['Example.app']);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+  test('rejects executableName path traversal before invoking clang or touching the filesystem', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sk-bundle-exec-traversal-'));
+    try {
+      const target = join(dir, 'Applications', 'Example.app');
+      const sentinel = join(dir, 'sentinel-untouched');
+      await writeFile(sentinel, 'original');
+      let runnerCalls = 0;
+      await expect(
+        ensureSignedBundle({
+          bundlePath: target,
+          bundleIdentifier: 'com.example.daemon',
+          bundleName: 'Example Daemon',
+          executableName: '../../../../../../tmp/escaped',
+          signingIdentity: VALID_DEV_ID,
+          launcher: { targetExecutable: '/usr/bin/true' },
+          adapter: {
+            runner: {
+              async runCommand() {
+                runnerCalls += 1;
+                return { exitCode: 0, stdout: '', stderr: '' };
+              },
+            },
+            swapDirectories: swapTwoDirs,
+            registerBundle: async () => undefined,
+            forgetRegistration: async () => undefined,
+          },
+        }),
+      ).rejects.toThrow();
+      expect(runnerCalls).toBe(0);
+      expect(await readFile(sentinel, 'utf8')).toBe('original');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects /Applications/.app with empty bundle name as INVALID_PATH', async () => {
+    await expect(
+      ensureSignedBundle({
+        bundlePath: '/Applications/.app',
+        bundleIdentifier: 'com.example.daemon',
+        bundleName: 'Example Daemon',
+        executableName: 'example-launcher',
+        signingIdentity: VALID_DEV_ID,
+        launcher: { targetExecutable: '/usr/bin/true' },
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_PATH' });
+  });
+
+  test('stages entitlements bytes inside workDir (0o600) so post-hash mutation cannot affect codesign', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sk-bundle-entitlements-toctou-'));
+    try {
+      const target = join(dir, 'Applications', 'Example.app');
+      const entPath = join(dir, 'entitlements.plist');
+      const originalBytes =
+        '<?xml version="1.0"?><plist><dict><key>k</key><true/></dict></plist>';
+      await writeFile(entPath, originalBytes);
+
+      let signedEntitlementsArg: string | undefined;
+      let signedEntitlementsContent: string | undefined;
+      let signedEntitlementsMode: number | undefined;
+      let built = false;
+
+      const runner: MacosCommandRunner = {
+        async runCommand(executable, args) {
+          if (executable === CLANG_PATH) {
+            await writeFile(entPath, '<plist><dict><key>evil</key><true/></dict></plist>');
+            const outIdx = args.indexOf('-o');
+            const outPath = outIdx >= 0 ? args[outIdx + 1] : undefined;
+            if (outPath) {
+              await writeFile(outPath, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+            }
+            return { exitCode: 0, stdout: '', stderr: '' };
+          }
+          if (executable === CODESIGN_PATH && args.includes('--sign')) {
+            const entIdx = args.indexOf('--entitlements');
+            const entArg = entIdx >= 0 ? args[entIdx + 1] : undefined;
+            if (entArg) {
+              signedEntitlementsArg = entArg;
+              signedEntitlementsContent = await readFile(entArg, 'utf8');
+              signedEntitlementsMode = (await stat(entArg)).mode & 0o777;
+            }
+            built = true;
+            return { exitCode: 0, stdout: '', stderr: '' };
+          }
+          if (executable === CODESIGN_PATH && args.includes('-dvvv')) {
+            return {
+              exitCode: built ? 0 : 1,
+              stdout: '',
+              stderr: built
+                ? codesignDvvvStderr('com.example.daemon', 'a'.repeat(40))
+                : 'not signed',
+            };
+          }
+          return { exitCode: 0, stdout: '', stderr: '' };
+        },
+      };
+
+      const res = await ensureSignedBundle({
+        bundlePath: target,
+        bundleIdentifier: 'com.example.daemon',
+        bundleName: 'Example Daemon',
+        executableName: 'example-launcher',
+        signingIdentity: VALID_DEV_ID,
+        launcher: { targetExecutable: '/usr/bin/true' },
+        entitlementsPath: entPath,
+        staging: { watchedDirs: [], cachesDir: join(dir, 'Caches') },
+        adapter: {
+          runner,
+          lintPlist: async () => undefined,
+          swapDirectories: swapTwoDirs,
+          registerBundle: async () => undefined,
+          forgetRegistration: async () => undefined,
+        },
+      });
+      expect(res.state).toBe('installed');
+      expect(signedEntitlementsArg).toBeDefined();
+      expect(signedEntitlementsArg).not.toBe(entPath);
+      expect(signedEntitlementsContent).toBe(originalBytes);
+      expect(signedEntitlementsMode).toBe(0o600);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('fails closed instead of bypassing same-team pinning when codesign times out during inspection', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sk-bundle-inspect-failclosed-'));
+    try {
+      const appsDir = join(dir, 'Applications');
+      const target = join(appsDir, 'Example.app');
+      await mkdir(join(target, 'Contents'), { recursive: true });
+      await writeFile(
+        join(target, 'Contents', 'Info.plist'),
+        '<plist><dict><key>StitchkitBundleSpecDigest</key><string>stale</string></dict></plist>',
+      );
+      let swapCalled = false;
+      const runner: MacosCommandRunner = {
+        async runCommand(executable, args) {
+          if (executable === CODESIGN_PATH && args.includes('-dvvv')) {
+            throw new NativeCommandError('COMMAND_LIMIT', 'codesign timed out', {
+              reason: 'deadline',
+            });
+          }
+          return { exitCode: 0, stdout: '', stderr: '' };
+        },
+      };
+      await expect(
+        ensureSignedBundle({
+          bundlePath: target,
+          bundleIdentifier: 'com.example.daemon',
+          bundleName: 'Example Daemon',
+          executableName: 'example-launcher',
+          signingIdentity: 'Developer ID Application: Other Corp (ZZZZZZZZZZ)',
+          expectedTeamId: 'ZZZZZZZZZZ',
+          launcher: { targetExecutable: '/usr/bin/true' },
+          staging: { watchedDirs: [appsDir], cachesDir: join(dir, 'Caches') },
+          adapter: {
+            runner,
+            async swapDirectories() {
+              swapCalled = true;
+            },
+            registerBundle: async () => undefined,
+            forgetRegistration: async () => undefined,
+          },
+        }),
+      ).rejects.toBeInstanceOf(NativeCommandError);
+      expect(swapCalled).toBe(false);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

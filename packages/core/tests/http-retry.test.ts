@@ -165,7 +165,11 @@ test('Bun classifier is exact, own-property-only and leaves Ky semantics untouch
     shouldRetryBunNetworkError(new DOMException('cancelled', 'AbortError')),
   ).toBeUndefined();
 
-  const server = Bun.serve({ port: 0, fetch: () => new Response('down', { status: 503 }) });
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => new Response('down', { status: 503 }),
+  });
   try {
     let httpError: unknown;
     try {

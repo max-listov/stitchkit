@@ -3,6 +3,7 @@ import type { ManagedFileRef } from '../../contract/file-ref';
 import type { ManagedFileBoundary } from '../../files/boundary';
 import { mediaExtension } from '../../internal/media-extension';
 import { mediaTypeEssence } from '../../internal/media-type';
+import { SafeFetchError } from '../../internal/safe-fetch-error';
 import { fetchGuarded } from '../../internal/secure-fetch';
 
 /** Default memory cap for a download — overridable per operation. */
@@ -62,20 +63,22 @@ export interface DownloadOperationConfig {
 export async function runDownloadOperation(
   config: DownloadOperationConfig,
 ): Promise<ManagedFileRef> {
-  const res = await fetchGuarded(new URL(config.url), config.allowPrivateHosts ?? false, {
+  const max = config.maxBytes ?? DEFAULT_MAX_BYTES;
+  const res = await fetchGuarded(config.url, config.allowPrivateHosts ?? false, {
     timeoutMs: config.timeoutMs,
+    maxResponseBytes: max,
     signal: config.signal,
   });
   if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined);
     throw new DownloadOperationError('DOWNLOAD_HTTP_ERROR', `HTTP ${res.status}`, 502);
   }
 
   const mimeType =
     mediaTypeEssence(res.headers.get('content-type')) || 'application/octet-stream';
-  const max = config.maxBytes ?? DEFAULT_MAX_BYTES;
   const declared = Number(res.headers.get('content-length') ?? 0);
   if (declared > max) {
-    await res.body?.cancel();
+    await res.body?.cancel().catch(() => undefined);
     throw new DownloadOperationError(
       'DOWNLOAD_TOO_LARGE',
       `file exceeds the ${max}-byte cap`,
@@ -83,9 +86,23 @@ export async function runDownloadOperation(
     );
   }
   const path = config.path ?? downloadFileName(config.url, mimeType);
-  return config.files.write(path, res.body ?? new Uint8Array(), {
-    maxBytes: max,
-    mediaType: mimeType,
-    signal: config.signal,
-  });
+  try {
+    return await config.files.write(path, res.body ?? new Uint8Array(), {
+      maxBytes: max,
+      mediaType: mimeType,
+      signal: config.signal,
+    });
+  } catch (error) {
+    if (res.body && !res.body.locked) {
+      await res.body.cancel().catch(() => undefined);
+    }
+    if (SafeFetchError.is(error) && error.reason === 'response-too-large') {
+      throw new DownloadOperationError(
+        'DOWNLOAD_TOO_LARGE',
+        `file exceeds the ${max}-byte cap`,
+        413,
+      );
+    }
+    throw error;
+  }
 }

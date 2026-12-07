@@ -79,6 +79,7 @@ export function startMcp(
   envelope: McpCallEnvelope = defaultEnvelope,
 ): { url: string; stop: () => Promise<void> } {
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: async (req) => {
       if (req.method === 'GET') return new Response('', { status: 404 });
@@ -170,6 +171,7 @@ function startLiveMcp(
   });
   let lists = 0;
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: async (req) => {
       if (req.method === 'POST') {
@@ -194,6 +196,7 @@ async function mountOpenApi(
 ): Promise<MountedOperationOrigin> {
   const byPath = new Map(specs.map((s) => [`/${s.name}`, s]));
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: async (req) => {
       const url = new URL(req.url);

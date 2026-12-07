@@ -39,7 +39,11 @@ const contract = defineContract(
   },
 );
 
-const server = Bun.serve({ port: 0, fetch: () => Response.json({ ok: true }) });
+const server = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  fetch: () => Response.json({ ok: true }),
+});
 const baseUrl = `http://localhost:${server.port}`;
 
 afterAll(() => void server.stop(true));

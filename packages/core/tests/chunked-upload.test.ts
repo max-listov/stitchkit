@@ -108,7 +108,7 @@ const service = implement(contract, {
 });
 
 const handler = createHandler({ services: [service] });
-const server = Bun.serve({ port: 0, fetch: handler });
+const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: handler });
 const baseUrl = `http://localhost:${server.port}`;
 afterAll(() => {
   server.stop(true);

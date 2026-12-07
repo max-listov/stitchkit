@@ -130,7 +130,7 @@ export function normalizeProviderHistory(
         if (part.type === 'tool-result') {
           settledIds.add(part.toolCallId);
           cleanedContent.push({ ...part, output: normalizeToolOutput(part.output) });
-        } else if (part.providerExecuted === true) {
+        } else if (part.type === 'tool-approval-response' && part.providerExecuted === true) {
           cleanedContent.push(part);
         }
       }
@@ -143,15 +143,17 @@ export function normalizeProviderHistory(
       continue;
     }
 
-    flushOrphans();
-
     if (message.role === 'system') {
       const clean = sanitizeSurrogates(message.content);
-      if (clean.length > 0) result.push({ ...message, content: clean });
+      if (clean.length > 0) {
+        flushOrphans();
+        result.push({ ...message, content: clean });
+      }
       continue;
     }
 
     if (message.role === 'user') {
+      flushOrphans();
       if (typeof message.content === 'string') {
         result.push({ ...message, content: sanitizeSurrogates(message.content) });
       } else {
@@ -170,13 +172,16 @@ export function normalizeProviderHistory(
     }
 
     if (typeof message.content === 'string') {
+      flushOrphans();
       result.push({ ...message, content: sanitizeSurrogates(message.content) });
       continue;
     }
 
     const parts: AgentModelAssistantContentPart[] = [];
+    const nextClientCalls: Array<{ toolCallId: string; toolName: string }> = [];
     for (const part of message.content) {
-      if (part.type === 'tool-approval-request') continue;
+      if (part.type === 'tool-approval-request' || part.type === 'tool-input-request')
+        continue;
       if (part.type === 'text') {
         parts.push({ ...part, text: sanitizeSurrogates(part.text) });
         continue;
@@ -187,7 +192,7 @@ export function normalizeProviderHistory(
       }
       if (part.type === 'tool-call') {
         if (part.providerExecuted !== true) {
-          pendingClientCalls.push({ toolCallId: part.toolCallId, toolName: part.toolName });
+          nextClientCalls.push({ toolCallId: part.toolCallId, toolName: part.toolName });
         }
         parts.push({ ...part, input: safeToolCallInput(part.input) });
         continue;
@@ -199,6 +204,8 @@ export function normalizeProviderHistory(
       parts.push(part);
     }
     if (parts.length > 0) {
+      flushOrphans();
+      pendingClientCalls.push(...nextClientCalls);
       result.push({ ...message, content: parts });
     }
   }

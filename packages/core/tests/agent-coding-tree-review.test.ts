@@ -179,10 +179,12 @@ for (const tool of ['list_directory', 'glob']) {
 
 test('mounted glob enforces its CPU deadline and rejects oversized patterns before policy', async () => {
   const root = await workspace();
+  // Single file ensures only the in-matcher CPU checkpoint (not between-file walk checks) can abort in time.
   await writeFile(path.join(root, 'a'.repeat(200)), 'x');
   const run = mounted({ root, authorize: () => true, limits: { searchTimeoutMs: 5 } });
-  const result = await run('glob', { pattern: '*a'.repeat(2000) });
+  const result = await run('glob', { pattern: '*'.repeat(4000) });
   expect(result.coverage.reasons).toContain('timeout');
+  expect(result.paths).toEqual([]);
   let called = false;
   const bounded = mounted({
     root,
@@ -200,19 +202,39 @@ test('mounted glob enforces its CPU deadline and rejects oversized patterns befo
 for (const tool of ['list_directory', 'glob'])
   test(`${tool} charges canonical spelling enumeration to the same entry budget`, async () => {
     const root = await workspace();
-    for (const name of ['plain', 'foo', 'FOO']) await mkdir(path.join(root, name));
+    for (const name of ['123', 'plain', 'foo']) await mkdir(path.join(root, name));
+    let caseFolding = false;
+    await mkdir(path.join(root, 'FOO')).catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+        caseFolding = true;
+        return;
+      }
+      throw error;
+    });
     for (let i = 0; i < 16; i++) await writeFile(path.join(root, `noise-${i}`), 'x');
     const run = mounted({
       root,
       authorize: () => true,
       limits: { maxSearchEntries: 1, maxSearchDirectories: 10 },
     });
-    const control = await run(
+    const digitControl = await run(
+      tool,
+      tool === 'glob' ? { path: '123', pattern: '**' } : { path: '123' },
+    );
+    expect(digitControl.coverage.complete).toBe(true);
+    expect(digitControl.coverage.visitedEntries).toBe(0);
+    const plain = await run(
       tool,
       tool === 'glob' ? { path: 'plain', pattern: '**' } : { path: 'plain' },
     );
-    expect(control.coverage.complete).toBe(true);
-    expect(control.coverage.visitedEntries).toBe(0);
+    if (caseFolding) {
+      expect(plain.coverage.visitedEntries).toBe(1);
+      expect(plain.coverage.complete).toBe(false);
+      expect(plain.coverage.reasons).toContain('max-entries');
+    } else {
+      expect(plain.coverage.complete).toBe(true);
+      expect(plain.coverage.visitedEntries).toBe(0);
+    }
     const folded = await run(
       tool,
       tool === 'glob' ? { path: 'foo', pattern: '**' } : { path: 'foo' },

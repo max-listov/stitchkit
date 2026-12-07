@@ -156,7 +156,7 @@ export function createRunHistoryProjection<CONTEXT, TOOLS extends AgentToolSet>(
           )
         ) {
           throw new Error(
-            `Invalid approval continuation ${decision.messageId}: ${decision.reason}`,
+            `Invalid tool continuation ${decision.messageId}: ${decision.reason}`,
           );
         }
       }

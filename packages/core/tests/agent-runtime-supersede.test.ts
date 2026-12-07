@@ -516,6 +516,18 @@ describe('a superseded record is not conversation, in every walker that reads hi
         approvalId: 'approval-1',
         approved: true,
       },
+      'tool-input-request': {
+        type: 'tool-input-request',
+        inputId: 'input-1',
+        callId: 'c3',
+        prompt: 'Confirm?',
+        signature: 'signed',
+      },
+      'tool-input-response': {
+        type: 'tool-input-response',
+        inputId: 'input-1',
+        answer: { text: 'yes' },
+      },
       provider: {
         type: 'provider',
         envelope: { schemaVersion: 1, provider: 'p', data: {} },
@@ -531,9 +543,13 @@ describe('a superseded record is not conversation, in every walker that reads hi
       parts: types.flatMap((type) => {
         const part = sample[type];
         if (!part) throw new Error(`no sample for part type "${type}" — add one`);
-        return type === 'tool-approval-request'
-          ? [{ type: 'tool-call', callId: 'c2', toolName: 'approved', input: {} }, part]
-          : [part];
+        if (type === 'tool-approval-request') {
+          return [{ type: 'tool-call', callId: 'c2', toolName: 'approved', input: {} }, part];
+        }
+        if (type === 'tool-input-request') {
+          return [{ type: 'tool-call', callId: 'c3', toolName: 'input', input: {} }, part];
+        }
+        return [part];
       }),
       createdAt: at,
       updatedAt: at,

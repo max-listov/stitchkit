@@ -206,6 +206,32 @@ test('ownerLoss preserves command output, exit status, deadlines and caller canc
   // The guard's own start is not the command's time: a budget shorter than that start still
   // runs a command that finishes well within it. Only runs whose guard start outlasted the
   // budget prove it, so the check waits for one.
+  const measureGuardStart = async (): Promise<number> => {
+    let elapsed = 0;
+    const probeCreated = performance.now();
+    const probe = await runNativeCommand({
+      executable: '/usr/bin/true',
+      ownerLoss: 'terminate',
+      timeoutMs: 2_000,
+      onLeaderStarted: () => {
+        elapsed = performance.now() - probeCreated;
+      },
+    });
+    expect(probe.exitCode).toBe(0);
+    return elapsed;
+  };
+  await measureGuardStart();
+  const warmStarts = [
+    await measureGuardStart(),
+    await measureGuardStart(),
+    await measureGuardStart(),
+  ];
+  const minGuardStartMs = Math.min(...warmStarts);
+  expect(minGuardStartMs).toBeGreaterThanOrEqual(2);
+  const shortBudgetMs = Math.min(
+    40,
+    Math.max(1, Math.min(Math.floor(minGuardStartMs) - 1, Math.floor(minGuardStartMs * 0.6))),
+  );
   let informative = 0;
   for (let attempt = 0; attempt < 20 && informative < 2; attempt += 1) {
     const created = performance.now();
@@ -213,13 +239,13 @@ test('ownerLoss preserves command output, exit status, deadlines and caller canc
     const quick = await runNativeCommand({
       executable: '/usr/bin/true',
       ownerLoss: 'terminate',
-      timeoutMs: 40,
+      timeoutMs: shortBudgetMs,
       onLeaderStarted: () => {
         startedAfter = performance.now() - created;
       },
     });
     expect(quick.exitCode).toBe(0);
-    if (startedAfter > 40) informative += 1;
+    if (startedAfter > shortBudgetMs) informative += 1;
   }
   expect(informative).toBe(2);
 

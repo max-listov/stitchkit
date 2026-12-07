@@ -61,6 +61,25 @@ export function reportAgentControlError(
  * approval, submit — once the lease is proven. Each answers with the snapshot
  * the operation left behind.
  */
+async function admitControlTicket<CONTEXT>(
+  harness: HeadlessAgentHarness<CONTEXT>,
+  requestId: string,
+  conversationId: string,
+  ticket: ReturnType<HeadlessAgentHarness<CONTEXT>['submit']>,
+): Promise<AgentControlResponse> {
+  // The control reply waits for admission only; the run's own result is
+  // observed by subscribers, and an unobserved rejection must not escape.
+  void ticket.result.catch(() => undefined);
+  const admission = await ticket.admission;
+  return AgentControlResponseSchema.parse({
+    schemaVersion: 1,
+    requestId,
+    outcome: 'ok',
+    runId: admission.runId,
+    snapshot: await harness.snapshot(conversationId),
+  });
+}
+
 async function runControlledOperation<CONTEXT>(
   harness: HeadlessAgentHarness<CONTEXT>,
   request: Extract<
@@ -75,7 +94,7 @@ async function runControlledOperation<CONTEXT>(
     }
   >,
 ): Promise<AgentControlResponse> {
-  if (request.operation === 'respond-input' || request.operation === 'set-permission-mode') {
+  if (request.operation === 'set-permission-mode') {
     return controlFailure(
       request.requestId,
       'UNSUPPORTED_OPERATION',
@@ -94,43 +113,32 @@ async function runControlledOperation<CONTEXT>(
       snapshot: await harness.snapshot(request.conversationId),
     });
   }
-  if (request.operation === 'respond-approval') {
-    const ticket = await harness.respondToApproval({
-      conversationId: request.conversationId,
-      approvalId: request.approvalId,
-      approved: request.approved,
-      ...(request.reason && { reason: request.reason }),
-      context: request.context,
-      ...(request.metadata !== undefined && { metadata: request.metadata }),
-    });
-    // The control reply waits for admission only; the run's own result is
-    // observed by subscribers, and an unobserved rejection must not escape.
-    void ticket.result.catch(() => undefined);
-    const admission = await ticket.admission;
-    return AgentControlResponseSchema.parse({
-      schemaVersion: 1,
-      requestId: request.requestId,
-      outcome: 'ok',
-      runId: admission.runId,
-      snapshot: await harness.snapshot(request.conversationId),
-    });
-  }
-  const ticket = harness.submit({
-    conversationId: request.conversationId,
-    idempotencyKey: request.idempotencyKey,
-    context: request.context,
-    parts: request.parts,
-    ...(request.metadata !== undefined && { metadata: request.metadata }),
-  });
-  void ticket.result.catch(() => undefined);
-  const admission = await ticket.admission;
-  return AgentControlResponseSchema.parse({
-    schemaVersion: 1,
-    requestId: request.requestId,
-    outcome: 'ok',
-    runId: admission.runId,
-    snapshot: await harness.snapshot(request.conversationId),
-  });
+  const ticket =
+    request.operation === 'respond-approval'
+      ? await harness.respondToApproval({
+          conversationId: request.conversationId,
+          approvalId: request.approvalId,
+          approved: request.approved,
+          ...(request.reason && { reason: request.reason }),
+          context: request.context,
+          ...(request.metadata !== undefined && { metadata: request.metadata }),
+        })
+      : request.operation === 'respond-input'
+        ? await harness.respondToInput({
+            conversationId: request.conversationId,
+            inputId: request.inputId,
+            answer: request.answer,
+            context: request.context,
+            ...(request.metadata !== undefined && { metadata: request.metadata }),
+          })
+        : harness.submit({
+            conversationId: request.conversationId,
+            idempotencyKey: request.idempotencyKey,
+            context: request.context,
+            parts: request.parts,
+            ...(request.metadata !== undefined && { metadata: request.metadata }),
+          });
+  return admitControlTicket(harness, request.requestId, request.conversationId, ticket);
 }
 
 function controlFailure(

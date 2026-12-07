@@ -187,8 +187,11 @@ const IPV4_RESERVED: readonly (readonly [string, number])[] = [
   ['172.16.0.0', 12],
   ['192.0.0.0', 24],
   ['192.0.2.0', 24],
+  ['192.31.196.0', 24],
+  ['192.52.193.0', 24],
   ['192.88.99.0', 24],
   ['192.168.0.0', 16],
+  ['192.175.48.0', 24],
   ['198.18.0.0', 15],
   ['198.51.100.0', 24],
   ['203.0.113.0', 24],
@@ -222,10 +225,14 @@ function parseIpv6(value: string): Uint8Array | undefined {
   if (halves.length > 2) return undefined;
   const groups: number[] = [];
   const tail: number[] = [];
-  const push = (into: number[], text: string): boolean => {
+  const push = (into: number[], text: string, allowEmbeddedIpv4: boolean): boolean => {
     if (text === '') return true;
-    for (const piece of text.split(':')) {
+    const pieces = text.split(':');
+    for (let index = 0; index < pieces.length; index += 1) {
+      const piece = pieces[index] ?? '';
       if (piece.includes('.')) {
+        // RFC 4291: an embedded dotted-quad IPv4 may appear only as the trailing 32 bits.
+        if (!allowEmbeddedIpv4 || index !== pieces.length - 1) return false;
         const v4 = parseIpv4(piece);
         if (v4 === undefined) return false;
         into.push((v4 >>> 16) & 0xffff, v4 & 0xffff);
@@ -236,10 +243,11 @@ function parseIpv6(value: string): Uint8Array | undefined {
     }
     return true;
   };
-  if (!push(groups, halves[0] ?? '')) return undefined;
-  if (halves.length === 2 && !push(tail, halves[1] ?? '')) return undefined;
+  if (!push(groups, halves[0] ?? '', halves.length === 1)) return undefined;
+  if (halves.length === 2 && !push(tail, halves[1] ?? '', true)) return undefined;
   const missing = 8 - groups.length - tail.length;
-  if (halves.length === 2 ? missing < 0 : missing !== 0) return undefined;
+  // `::` must compress at least one all-zero 16-bit group.
+  if (halves.length === 2 ? missing < 1 : missing !== 0) return undefined;
   const words = [
     ...groups,
     ...Array<number>(halves.length === 2 ? missing : 0).fill(0),
@@ -264,6 +272,19 @@ function hasPrefix(bytes: Uint8Array, prefix: readonly number[], bits: number): 
   return true;
 }
 
+const IPV4_MAPPED_PREFIX: readonly number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff];
+
+/**
+ * True when `value` parses as an IPv6 literal inside IPv4-mapped `::ffff:0:0/96`
+ * (without zone index). Internal helper shared by the outbound safe-fetch boundary.
+ */
+export function isIpv4MappedIpv6(value: string): boolean {
+  const address = value.trim();
+  if (!address || address.includes('%')) return false;
+  const bytes = parseIpv6(address);
+  return bytes !== undefined && hasPrefix(bytes, IPV4_MAPPED_PREFIX, 96);
+}
+
 /**
  * Whether an address belongs to the public internet.
  *
@@ -285,6 +306,9 @@ function hasPrefix(bytes: Uint8Array, prefix: readonly number[], bits: number): 
 export function isPublicIp(value: string): boolean {
   const address = value.trim();
   if (!address) return false;
+  // RFC 4007 zone-scoped IPv6 addresses (`fe80::1%eth0`, `2606:4700::1%eth0`)
+  // are scoped to a local interface and are never globally routable.
+  if (address.includes('%')) return false;
 
   const v4 = parseIpv4(address);
   if (v4 !== undefined) {
@@ -301,16 +325,19 @@ export function isPublicIp(value: string): boolean {
   const bytes = parseIpv6(address);
   if (!bytes) return false;
   // IPv4-mapped: the last four bytes are the real address and answer for it.
-  if (hasPrefix(bytes, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff], 96)) {
+  if (hasPrefix(bytes, IPV4_MAPPED_PREFIX, 96)) {
     return isPublicIp(Array.from(bytes.slice(12)).join('.'));
   }
   // IPv6 states the rule the other way round: exactly one block, `2000::/3`, is
   // global unicast, and everything else — loopback, unique-local, link-local,
-  // multicast, the discard prefix — is outside it by construction. Enumerating
-  // the exclusions the way IPv4 forces would be a list that ages; this one
-  // cannot miss a range that has not been assigned yet.
+  // multicast, NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), the discard prefix —
+  // is outside it by construction. Enumerating the exclusions the way IPv4
+  // forces would be a list that ages; this one cannot miss a range that has not
+  // been assigned yet.
   if (!hasPrefix(bytes, [0x20], 3)) return false;
   if (hasPrefix(bytes, [0x20, 0x01, 0x00, 0x00], 23)) return false; // IETF assignments
   if (hasPrefix(bytes, [0x20, 0x01, 0x0d, 0xb8], 32)) return false; // documentation
+  if (hasPrefix(bytes, [0x20, 0x02], 16)) return false; // 6to4 (RFC 3056)
+  if (hasPrefix(bytes, [0x3f, 0xff, 0x00], 20)) return false; // documentation (RFC 9637)
   return true;
 }

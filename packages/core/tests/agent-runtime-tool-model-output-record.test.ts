@@ -244,13 +244,32 @@ describe('a record without the model output is replayed through toModelOutput', 
 });
 
 describe('the executor wire does not carry it', () => {
-  test('a wire part is every block of a message part, the tool result without modelOutput', () => {
+  test('a wire part is every block of a message part except runtime-only tool-input parts and tool-result modelOutput', () => {
     const types = (options: readonly { readonly shape: Record<string, unknown> }[]) =>
       options.map((option) => String(Reflect.get(Object(option.shape.type), 'value'))).sort();
+    const runtimeOnlyTypes = new Set(['tool-input-request', 'tool-input-response']);
     expect(types(ExecutorMessagePartSchema.options)).toEqual(
-      types(AgentMessagePartSchema.options),
+      types(AgentMessagePartSchema.options).filter((type) => !runtimeOnlyTypes.has(type)),
     );
     expect(types(AgentMessagePartSchema.options)).toContain('tool-result');
+    expect(types(AgentMessagePartSchema.options)).toContain('tool-input-request');
+    expect(types(AgentMessagePartSchema.options)).toContain('tool-input-response');
+
+    expect(
+      ExecutorMessagePartSchema.safeParse({
+        type: 'tool-input-request',
+        inputId: 'inp-1',
+        callId: 'call-1',
+        prompt: 'Confirm?',
+      }).success,
+    ).toBe(false);
+    expect(
+      ExecutorMessagePartSchema.safeParse({
+        type: 'tool-input-response',
+        inputId: 'inp-1',
+        answer: { text: 'yes' },
+      }).success,
+    ).toBe(false);
 
     const recorded = {
       type: 'tool-result',

@@ -26,7 +26,7 @@ import {
 } from './operation-limits';
 import { readSseFrames } from './sse-frames';
 import { SseSession } from './sse-session';
-import { assertAllowedHost } from './ssrf';
+import { assertAllowedHost, assertConnectionUrl } from './ssrf';
 import type { McpConnectionLimits } from './types';
 
 /**
@@ -175,7 +175,7 @@ export class McpHttpClient {
     token: string | undefined,
     context: ConnectionReadContext,
   ): Promise<unknown> {
-    const target = new URL(this.options.transport.url);
+    const target = assertConnectionUrl(this.options.transport.url, this.connectionName);
     assertAllowedHost(target, this.options.allowedHosts, this.connectionName);
     context.signal?.throwIfAborted();
     const response = await fetchConnection(

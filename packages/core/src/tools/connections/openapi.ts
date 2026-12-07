@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { HttpMethod } from '../../contract/define';
+import { sanitizeHttpUrl } from '../../internal/http-url';
 import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 import { assertNoLegacyTransports } from '../internal/expose';
@@ -55,12 +56,10 @@ export async function mountOpenApiConnection(
   const baseUrl = resolveBaseUrl(connection, document, loaded.url);
   const baseHost = assertConnectionUrl(baseUrl, connection.name);
   const allowedHosts = connectionAllowedHosts(
-    loaded.url && !connection.baseUrl ? new URL(loaded.url) : baseHost,
-    loaded.url
-      ? [...(connection.allowHosts ?? []), new URL(loaded.url).host]
-      : connection.allowHosts,
+    loaded.url && !connection.baseUrl ? loaded.url : baseHost,
+    loaded.url ? [...(connection.allowHosts ?? []), loaded.url.host] : connection.allowHosts,
   );
-  assertAllowedHost(new URL(baseUrl), allowedHosts, connection.name);
+  assertAllowedHost(baseHost, allowedHosts, connection.name);
 
   const operations = collectOperations(document);
   const names = new Set<string>();
@@ -100,7 +99,7 @@ export async function mountOpenApiConnection(
             { instanceId, provider: connection.token, context },
             async (token) => {
               const args = isRecord(context.input) ? context.input : {};
-              const url = buildOperationUrl(baseUrl, entry, args);
+              const url = buildOperationUrl(baseUrl, entry, args, connection.name);
               assertAllowedHost(url, allowedHosts, connection.name);
               const headers: Record<string, string> = { accept: 'application/json' };
               for (const parameter of operationParameters(entry)) {
@@ -110,8 +109,9 @@ export async function mountOpenApiConnection(
                 if (value === undefined) continue;
                 if (parameter.in === 'query')
                   url.searchParams.set(parameter.name, String(value));
-                else if (parameter.in === 'header') headers[parameter.name] = String(value);
-                else if (parameter.in === 'cookie') {
+                else if (parameter.in === 'header') {
+                  headers[parameter.name.toLowerCase()] = String(value);
+                } else if (parameter.in === 'cookie') {
                   const cookie = `${parameter.name}=${encodeURIComponent(String(value))}`;
                   headers.cookie = headers.cookie ? `${headers.cookie}; ${cookie}` : cookie;
                 }
@@ -145,7 +145,7 @@ export async function mountOpenApiConnection(
                     connection.name,
                   );
                   if (response.status === 401) {
-                    await response.body?.cancel();
+                    await response.body?.cancel().catch(() => undefined);
                     throw new ConnectionAuthorizationRequiredError(
                       connection.name,
                       instanceId,
@@ -177,7 +177,7 @@ async function loadOpenApiDocument(
   connection: OpenApiConnection,
   timeoutMs: number,
   maxResponseBytes: number,
-): Promise<{ document: Record<string, unknown>; url?: string }> {
+): Promise<{ document: Record<string, unknown>; url?: URL }> {
   if (typeof connection.spec === 'object' && connection.spec !== null) {
     if (!isRecord(connection.spec)) {
       throw new Error(`OpenAPI spec of "${connection.name}" is not an object`);
@@ -218,14 +218,16 @@ async function loadOpenApiDocument(
       return readBoundedJson(response, maxResponseBytes, connection.name, scoped);
     },
   );
-  if (!isRecord(parsed)) throw new Error(`OpenAPI spec at ${url} is not an object`);
-  return { document: parsed, url: url.toString() };
+  if (!isRecord(parsed)) {
+    throw new Error(`OpenAPI spec at ${sanitizeHttpUrl(url)} is not an object`);
+  }
+  return { document: parsed, url };
 }
 
 function resolveBaseUrl(
   connection: OpenApiConnection,
   document: Record<string, unknown>,
-  specUrl: string | undefined,
+  specUrl: URL | undefined,
 ): string {
   if (connection.baseUrl) return connection.baseUrl;
   const servers = document.servers;
@@ -234,7 +236,7 @@ function resolveBaseUrl(
       if (isRecord(server) && typeof server.url === 'string' && server.url) return server.url;
     }
   }
-  if (specUrl) return specUrl;
+  if (specUrl) return specUrl.toString();
   throw new Error(`OpenAPI connection "${connection.name}" declares no baseUrl or server`);
 }
 
@@ -426,6 +428,7 @@ function buildOperationUrl(
   baseUrl: string,
   entry: OpenApiOperation,
   args: Record<string, unknown>,
+  connectionName: string,
 ): URL {
   let path = entry.path;
   for (const parameter of operationParameters(entry)) {
@@ -436,7 +439,7 @@ function buildOperationUrl(
   }
   const origin = operationServerUrl(entry) ?? baseUrl;
   const resolved = `${origin.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
-  return new URL(resolved);
+  return assertConnectionUrl(resolved, connectionName);
 }
 
 async function readResponse(

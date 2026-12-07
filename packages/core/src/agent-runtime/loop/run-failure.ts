@@ -10,6 +10,7 @@ import { AgentToolApprovalError } from './run-approval';
 import type { RunExecution } from './run-execution-state';
 import { AgentStepBarrierError } from './run-step-barriers';
 import { flushHeldStepText } from './run-stream-parts';
+import { AgentToolInputError } from './run-tool-input';
 
 /**
  * The terminal reason for a failure this runtime raises on its own behalf.
@@ -24,6 +25,7 @@ export function failureThisRuntimeOwns(error: unknown): AgentTerminalReason | un
   if (error instanceof AgentRuntimeConflictError) return 'storage_conflict';
   if (error instanceof AgentStepBarrierError) return 'policy_stop';
   if (error instanceof AgentToolApprovalError) return 'runtime_failure';
+  if (error instanceof AgentToolInputError) return 'runtime_failure';
   return undefined;
 }
 

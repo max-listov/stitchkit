@@ -117,6 +117,7 @@ function startJsonMcp(options: {
 }) {
   let sseOpens = 0;
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: async (request) => {
       if (request.method === 'GET') {
@@ -172,6 +173,7 @@ function startSseMcp(
   const senders: Array<(frame: string) => void> = [];
   let sseOpens = 0;
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: async (request) => {
       const url = new URL(request.url);
@@ -244,6 +246,7 @@ function startSseMcp(
 /** Streamable HTTP that answers every JSON-RPC request with a CRLF-framed SSE body. */
 function startStreamableSseMcp() {
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: async (request) => {
       if (request.method === 'GET') return new Response('', { status: 404 });
@@ -273,6 +276,7 @@ function startStreamableSseMcp() {
 /** A server that never answers, so the connection deadline is the only way out. */
 function startHungServer() {
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: async () => {
       await Bun.sleep(10_000);
@@ -290,6 +294,7 @@ function startHungServer() {
 /** A server whose JSON-RPC replies always exceed a tiny byte ceiling. */
 function startOversizedMcp() {
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: (request) => {
       if (request.method === 'GET') return new Response('', { status: 404 });
@@ -312,6 +317,7 @@ function startOversizedMcp() {
 function startRecordingServer() {
   const requests: Array<{ method: string; headers: Headers }> = [];
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: (request) => {
       requests.push({ method: request.method, headers: request.headers });
@@ -333,6 +339,7 @@ function startFlakySseMcp() {
   const senders: Array<(frame: string) => void> = [];
   let calls = 0;
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: async (request) => {
       const url = new URL(request.url);

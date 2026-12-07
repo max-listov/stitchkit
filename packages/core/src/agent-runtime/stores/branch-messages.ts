@@ -150,6 +150,16 @@ function branchPartAt(ids: BranchIdentities, part: AgentMessagePart): AgentMessa
       };
     case 'tool-approval-response':
       return { ...part, approvalId: ids.reference('approval', part.approvalId) };
+    case 'tool-input-request':
+      return {
+        type: part.type,
+        inputId: ids.reference('input', part.inputId),
+        callId: ids.reference('call', part.callId),
+        prompt: part.prompt,
+        ...(part.questions !== undefined && { questions: part.questions }),
+      };
+    case 'tool-input-response':
+      return { ...part, inputId: ids.reference('input', part.inputId) };
     case 'provider':
       throw new TypeError('Branch cannot rekey an opaque provider part');
     case 'reasoning':

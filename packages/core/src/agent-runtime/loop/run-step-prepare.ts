@@ -10,11 +10,8 @@ import type {
   AgentModelToolSpec,
 } from '../providers/models-driver';
 import type { AgentPrepareStepResult, AgentStepResult } from '../providers/models-driver-step';
-import {
-  type AgentMessagePart,
-  AgentMessageSchema,
-  type AgentTerminalReason,
-} from '../schemas';
+import { AgentMessageSchema, type AgentTerminalReason } from '../schemas';
+import { hasPendingInteractionParts } from '../schemas-pending-interactions';
 import { assistantStatus } from '../terminal-status';
 import type { RunExecution } from './run-execution-state';
 import { mergeStepCallSettings } from './run-step-helpers';
@@ -80,16 +77,6 @@ export async function evaluateStopPolicies<CONTEXT, TOOLS extends AgentToolSet>(
   return false;
 }
 
-function hasPendingApproval(parts: readonly AgentMessagePart[]): boolean {
-  const responded = new Set<string>();
-  for (const part of parts) {
-    if (part.type === 'tool-approval-response') responded.add(part.approvalId);
-  }
-  return parts.some(
-    (part) => part.type === 'tool-approval-request' && !responded.has(part.approvalId),
-  );
-}
-
 /** Evaluate `protocol.acceptTerminal` with bounded continuation support (B3). */
 export async function evaluateTerminalContinuation<
   CONTEXT,
@@ -113,7 +100,7 @@ export async function evaluateTerminalContinuation<
   const { config, now, maxSteps } = execution.dependencies;
   const { state } = execution;
   const acceptTerminal = config.protocol.acceptTerminal;
-  if (!acceptTerminal || attemptSignal.aborted || hasPendingApproval(state.parts)) {
+  if (!acceptTerminal || attemptSignal.aborted || hasPendingInteractionParts(state.parts)) {
     return { action: 'stop' };
   }
   const candidateReason: AgentTerminalReason =

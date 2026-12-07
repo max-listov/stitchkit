@@ -1,6 +1,14 @@
 /** Browser-safe canonical records and delivery cursor — no runtime execution or sinks. */
 
 export {
+  type AgentInputAnswer,
+  AgentInputAnswerSchema,
+  type AgentInputOption,
+  AgentInputOptionSchema,
+  type AgentInputQuestion,
+  AgentInputQuestionSchema,
+} from '../../agent-parts/input';
+export {
   type AgentBrowserRequest,
   AgentBrowserRequestSchema,
   agentControlRealtimeContract,
@@ -26,6 +34,7 @@ export {
   createAgentControlView,
   deriveAgentConversationActivity,
   deriveAgentConversationState,
+  deriveAgentPendingInputs,
   reduceAgentControlDelivery,
   reduceAgentControlEvent,
   reduceAgentControlSnapshot,

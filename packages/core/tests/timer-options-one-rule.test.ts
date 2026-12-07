@@ -27,8 +27,10 @@ import { defineContract } from '../src/entrypoints/contract';
 import { createManagedFileBoundary, waitForDirectory } from '../src/entrypoints/files';
 import { createGoogleOidcClient, GoogleOidcError } from '../src/entrypoints/google';
 import { defineEvents } from '../src/entrypoints/live';
+import { managedSubprocessResource } from '../src/entrypoints/process';
 import {
   createLocalConsentKeyIssuance,
+  createSafeFetch,
   ShutdownOptionsSchema,
 } from '../src/entrypoints/server';
 import { createTelegramBotTransport } from '../src/entrypoints/telegram';
@@ -103,6 +105,7 @@ describe('a timer option past the timer ceiling is refused where it is taken', (
 
   test('the guarded fetch refuses its deadlines before it opens a connection', async () => {
     for (const option of ['timeoutMs', 'bodyTimeoutMs', 'idleTimeoutMs'] as const) {
+      expectTimerRefusal(() => createSafeFetch({ [option]: PAST }), option, PAST);
       let opened = 0;
       await expectTimerRejection(
         fetchGuarded(new URL('http://127.0.0.1:9/never'), true, {
@@ -117,6 +120,73 @@ describe('a timer option past the timer ceiling is refused where it is taken', (
       );
       expect(opened).toBe(0);
     }
+  });
+
+  test('stitchkit/process: managedSubprocessResource timer options refuse values past MAX_TIMER_MS eagerly', () => {
+    const cmd = { executable: '/bin/true' };
+    expect(() =>
+      managedSubprocessResource({
+        id: 't1',
+        command: cmd,
+        readiness: { probe: () => true, timeoutMs: PAST },
+      }),
+    ).toThrow(z.ZodError);
+    expect(() =>
+      managedSubprocessResource({
+        id: 't2',
+        command: cmd,
+        readiness: { probe: () => true, intervalMs: PAST },
+      }),
+    ).toThrow(z.ZodError);
+    expect(() =>
+      managedSubprocessResource({
+        id: 't3',
+        command: cmd,
+        readiness: { probe: () => true, probeTimeoutMs: PAST },
+      }),
+    ).toThrow(z.ZodError);
+    expect(() =>
+      managedSubprocessResource({
+        id: 't4',
+        command: cmd,
+        crashLoop: { windowMs: PAST },
+      }),
+    ).toThrow(z.ZodError);
+    expect(() =>
+      managedSubprocessResource({
+        id: 't5',
+        command: cmd,
+        crashLoop: { stableAfterMs: PAST },
+      }),
+    ).toThrow(z.ZodError);
+    expect(() =>
+      managedSubprocessResource({
+        id: 't6',
+        command: cmd,
+        stop: { graceMs: PAST },
+      }),
+    ).toThrow(z.ZodError);
+    expect(() =>
+      managedSubprocessResource({
+        id: 't7',
+        command: cmd,
+        drainTimeoutMs: PAST,
+      }),
+    ).toThrow(z.ZodError);
+    expect(() =>
+      managedSubprocessResource({
+        id: 't8',
+        command: cmd,
+        cleanupTimeoutMs: PAST,
+      }),
+    ).toThrow(z.ZodError);
+    expect(() =>
+      managedSubprocessResource({
+        id: 't9',
+        command: cmd,
+        backoff: { minDelayMs: PAST, maxDelayMs: PAST, jitter: 0 },
+      }),
+    ).toThrow(z.ZodError);
   });
 
   test('stitchkit/contract: a stream endpoint lifetime and heartbeat', () => {

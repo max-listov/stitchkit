@@ -119,6 +119,124 @@ export async function readBoundedBody(
   return concatChunks(result.chunks, result.total);
 }
 
+export interface BoundedByteStreamOptions {
+  /** Maximum cumulative bytes allowed across the stream; crossing it errors and cancels upstream. */
+  readonly maxBytes: number;
+  /** Optional abort signal stopping the stream and cancelling upstream immediately. */
+  readonly signal?: AbortSignal;
+  /** Error emitted when the stream crosses `maxBytes`; `observedBytes` includes the crossing chunk. */
+  readonly limitError: (observedBytes: number) => unknown;
+  /** Optional error transform when `signal` aborts; defaults to `abortReason(signal)`. */
+  readonly abortError?: (reason: unknown) => unknown;
+  /** Called on each chunk before enqueueing (for example to refresh an idle timer). */
+  readonly onChunk?: (chunk: Uint8Array) => void;
+  /** Called exactly once when the stream closes, errors, or is cancelled. */
+  readonly onEnd?: () => void;
+}
+
+/**
+ * Wrap a `ReadableStream<Uint8Array>` with a pull-driven byte ceiling and abort cleanup,
+ * keeping memory O(1) while cancelling the upstream source the instant `maxBytes` is crossed.
+ */
+export function boundByteStream(
+  source: ReadableStream<Uint8Array>,
+  options: BoundedByteStreamOptions,
+): ReadableStream<Uint8Array> {
+  assertPositiveSafeInteger('maxBytes', options.maxBytes);
+  const reader = source.getReader();
+  let total = 0;
+  let ended = false;
+  let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+
+  const abortErr = (): unknown => {
+    const reason = options.signal ? abortReason(options.signal) : new Error('Stream aborted');
+    return options.abortError ? options.abortError(reason) : reason;
+  };
+
+  const finish = (): void => {
+    if (ended) return;
+    ended = true;
+    options.signal?.removeEventListener('abort', onAbort);
+    options.onEnd?.();
+  };
+
+  const onAbort = (): void => {
+    if (ended) return;
+    const error = abortErr();
+    finish();
+    void reader.cancel(error).catch(() => undefined);
+    try {
+      streamController?.error(error);
+    } catch {
+      // Stream already errored or closed.
+    }
+  };
+
+  if (options.signal) {
+    if (options.signal.aborted) {
+      const error = abortErr();
+      finish();
+      void reader.cancel(error).catch(() => undefined);
+      return new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.error(error);
+        },
+      });
+    }
+    options.signal.addEventListener('abort', onAbort, { once: true });
+  }
+
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      streamController = controller;
+    },
+    async pull(controller) {
+      if (ended) return;
+      if (options.signal?.aborted) {
+        onAbort();
+        return;
+      }
+      try {
+        const { done, value } = await reader.read();
+        if (ended) return;
+        if (done) {
+          finish();
+          controller.close();
+          return;
+        }
+        if (!(value instanceof Uint8Array)) {
+          const error = new TypeError(
+            'A bounded body source must yield bytes (Uint8Array chunks)',
+          );
+          finish();
+          await reader.cancel(error).catch(() => undefined);
+          controller.error(error);
+          return;
+        }
+        options.onChunk?.(value);
+        total += value.byteLength;
+        if (total > options.maxBytes) {
+          const error = options.limitError(total);
+          finish();
+          await reader.cancel(error).catch(() => undefined);
+          controller.error(error);
+          return;
+        }
+        controller.enqueue(value);
+      } catch (error) {
+        if (ended) return;
+        const reported = options.signal?.aborted ? abortErr() : error;
+        finish();
+        controller.error(reported);
+      }
+    },
+    cancel(reason) {
+      finish();
+      return reader.cancel(reason);
+    },
+  });
+}
+
 /** How a bounded UTF-8 text read of a `Request` or `Response` ended, other than by an abort. */
 export type BoundedTextResult =
   | { readonly kind: 'complete'; readonly text: string }

@@ -1,11 +1,11 @@
 import { z } from 'zod';
+import { AgentInputAnswerSchema } from '../../agent-parts/input';
 import { isDurableAgentRuntimeEvent } from '../event-durability';
 import { type AgentRuntimeEvent, AgentRuntimeEventSchema } from '../event-schema';
 import { AgentMessagePartSchema, AgentSnapshotSchema, AgentTimestampSchema } from '../schemas';
 import {
   AgentControlDeliveryOutcomeSchema,
   AgentHostStatusSchema,
-  AgentInputAnswerSchema,
   AgentPendingApprovalSchema,
   AgentPendingInputSchema,
   AgentPermissionModeSchema,

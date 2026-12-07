@@ -21,7 +21,12 @@ function databasePath(label: string): string {
 }
 
 afterEach(async () => {
-  await Promise.all(paths.splice(0).map((path) => rm(path, { force: true })));
+  await Promise.all(
+    paths
+      .splice(0)
+      .flatMap((path) => [path, `${path}-wal`, `${path}-shm`])
+      .map((path) => rm(path, { force: true })),
+  );
 });
 
 function input(conversationId: string, id: string) {

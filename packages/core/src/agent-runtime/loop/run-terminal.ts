@@ -8,6 +8,7 @@ import {
   type AgentTerminalReason,
   runStateForTerminalReason,
 } from '../schemas';
+import { hasPendingInteractionParts } from '../schemas-pending-interactions';
 import {
   AgentRuntimeConflictError,
   AgentRunUnsettledError,
@@ -34,21 +35,14 @@ export async function settleStreamOutcome<CONTEXT, TOOLS extends AgentToolSet>(
   );
   if (state.terminalPolicyName !== undefined) state.terminalReason = 'policy_stop';
   if (executionSignal.aborted) state.terminalReason = abortTerminalReason(executionSignal);
-  const respondedApprovals = new Set(
-    state.parts
-      .filter((part) => part.type === 'tool-approval-response')
-      .map((part) => part.approvalId),
-  );
-  const awaitsApproval = state.parts.some(
-    (part) =>
-      part.type === 'tool-approval-request' && !respondedApprovals.has(part.approvalId),
-  );
+  const awaitsInteraction =
+    state.pausedForInteraction === true || hasPendingInteractionParts(state.parts);
   if (state.terminalDecision === 'rejected' && !executionSignal.aborted) {
     state.terminalReason = 'output_rejected';
     state.internalCause ??= new Error('Agent terminal output was rejected by the protocol');
   } else if (
     state.terminalDecision === undefined &&
-    !awaitsApproval &&
+    !awaitsInteraction &&
     config.protocol.acceptTerminal &&
     (state.terminalReason === 'success' ||
       state.terminalReason === 'policy_stop' ||

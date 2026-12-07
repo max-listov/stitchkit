@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AgentInputQuestionSchema } from '../../agent-parts/input';
 import { AgentTimestampSchema } from '../schemas-records';
 
 /** Runtime permission mode advertised or selected for an interactive agent session. */
@@ -35,47 +36,19 @@ export const AgentPendingApprovalSchema = z.strictObject({
 /** Pending tool approval descriptor inferred from `AgentPendingApprovalSchema`. */
 export type AgentPendingApproval = z.infer<typeof AgentPendingApprovalSchema>;
 
-/** One selectable option inside a structured user-input question. */
-export const AgentInputOptionSchema = z.strictObject({
-  id: z.string().min(1),
-  label: z.string().min(1),
-  description: z.string().min(1).optional(),
-});
-/** Selectable input option inferred from `AgentInputOptionSchema`. */
-export type AgentInputOption = z.infer<typeof AgentInputOptionSchema>;
-
-/** One structured question inside a `waiting-input` prompt. */
-export const AgentInputQuestionSchema = z.strictObject({
-  id: z.string().min(1),
-  prompt: z.string().min(1),
-  header: z.string().min(1).optional(),
-  multiSelect: z.boolean().optional(),
-  allowFreeText: z.boolean().optional(),
-  secret: z.boolean().optional(),
-  options: z.array(AgentInputOptionSchema).optional(),
-});
-/** Structured input question inferred from `AgentInputQuestionSchema`. */
-export type AgentInputQuestion = z.infer<typeof AgentInputQuestionSchema>;
-
 /** Pending interactive input request awaiting a user answer. */
 export const AgentPendingInputSchema = z.strictObject({
   inputId: z.string().min(1),
   runId: z.string().min(1).optional(),
+  callId: z.string().min(1).optional(),
+  toolName: z.string().min(1).optional(),
   prompt: z.string().min(1),
   questions: z.array(AgentInputQuestionSchema).optional(),
   requestedAt: AgentTimestampSchema.optional(),
+  signature: z.string().min(1).optional(),
 });
 /** Pending interactive input request inferred from `AgentPendingInputSchema`. */
 export type AgentPendingInput = z.infer<typeof AgentPendingInputSchema>;
-
-/** Strict answer payload submitted for a pending interactive input request. */
-export const AgentInputAnswerSchema = z.strictObject({
-  text: z.string().optional(),
-  answers: z.record(z.string().min(1), z.union([z.string(), z.array(z.string())])).optional(),
-  cancelled: z.boolean().optional(),
-});
-/** Structured user-input answer inferred from `AgentInputAnswerSchema`. */
-export type AgentInputAnswer = z.infer<typeof AgentInputAnswerSchema>;
 
 /** Mutating browser control operations whose wire delivery may settle as `unknown` on drop. */
 export const AgentWriteOperationSchema = z.enum([

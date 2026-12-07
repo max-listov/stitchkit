@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AgentInputAnswerSchema, AgentInputQuestionSchema } from '../../agent-parts/input';
 import { AgentCacheControlSchema } from '../../agent-parts/model';
 
 /** JSON form after the ledger replaces binary content and URLs with durable evidence. */
@@ -165,6 +166,23 @@ export const ProviderJournalContentSchema = z.union([
       approved: z.boolean(),
       reason: z.string().optional(),
       providerExecuted: z.boolean().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('tool-input-request'),
+      inputId: z.string(),
+      toolCallId: z.string(),
+      prompt: z.string(),
+      questions: z.array(AgentInputQuestionSchema).optional(),
+      signature: z.string().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('tool-input-response'),
+      inputId: z.string(),
+      answer: AgentInputAnswerSchema,
     })
     .strict(),
 ]);

@@ -106,6 +106,7 @@ function startDistribution(shape: (assetUrl: string) => CliBuildManifest) {
   // checker cannot type.
   let port = 0;
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: (request): Response => {
       const { pathname } = new URL(request.url);
@@ -256,7 +257,11 @@ describe('a signature survives the schema and decides before the download', () =
     // The declared size is signed, so this ceiling is the publisher's own
     // number rather than a guess — and it is checked while expanding, not after.
     const big = Buffer.alloc(2 * 1024 * 1024, 0x41);
-    const server = Bun.serve({ port: 0, fetch: () => new Response(gzipSync(big)) });
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => new Response(gzipSync(big)),
+    });
     servers.push(server);
     await expect(
       applyCliUpdate({

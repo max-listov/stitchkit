@@ -138,6 +138,7 @@ describe('an OpenAPI operation', () => {
   async function mount() {
     const urls: URL[] = [];
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: (request) => {
         urls.push(new URL(request.url));

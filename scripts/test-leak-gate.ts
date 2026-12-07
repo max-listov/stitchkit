@@ -175,10 +175,26 @@ export function parseGateArguments(argv: readonly string[]): GateArguments {
   };
 }
 
+/** Default host LaunchServices isolation env key for test suites running on macOS. */
+export const MACOS_DISABLE_LSREGISTER_ENV = 'STITCHKIT_DISABLE_HOST_LSREGISTER';
+
+/** Build the child environment for a leak-checked test run without clobbering an explicit opt-in. */
+export function buildGateEnv(
+  baseEnv: Readonly<Record<string, string | undefined>>,
+  tempDir?: string,
+): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...baseEnv };
+  if (tempDir !== undefined) env.TMPDIR = tempDir;
+  if (env[MACOS_DISABLE_LSREGISTER_ENV] === undefined) {
+    env[MACOS_DISABLE_LSREGISTER_ENV] = '1';
+  }
+  return env;
+}
+
 if (import.meta.main) {
   const { tmpdir, noProcessCheck, command } = parseGateArguments(process.argv.slice(2));
   const temp = tmpdir ? createRunTempDir() : undefined;
-  const env = temp === undefined ? process.env : { ...process.env, TMPDIR: temp };
+  const env = buildGateEnv(process.env, temp);
   let exitCode: number;
   let leaked: ProcessInfo[] = [];
   try {

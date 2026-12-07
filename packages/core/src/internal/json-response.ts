@@ -11,7 +11,10 @@ export function jsonResponse(body: unknown, init?: ResponseInit): Response {
   if (json === undefined) {
     throw new TypeError('Value is not JSON serializable');
   }
-  const headers = new Headers(init?.headers);
+  const headers =
+    init?.headers !== undefined
+      ? new Response(null, { headers: init.headers }).headers
+      : new Headers();
   if (!headers.has('content-type')) {
     headers.set('content-type', 'application/json');
   }

@@ -214,6 +214,7 @@ describe('resolveMedia — local-file sandbox', () => {
 
   test('an inline block carries the file name of its source', async () => {
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () =>
         new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } }),
@@ -266,6 +267,7 @@ describe('resolveMedia — video bodies are never downloaded', () => {
     // The body drips forever — if the implementation read it before deciding
     // "video is a link, not an inline block", this would hang / buffer 20 MiB.
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: () =>
         new Response(

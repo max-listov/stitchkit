@@ -1,3 +1,4 @@
+import type { AgentInputAnswer, AgentInputQuestion } from '../../agent-parts/input';
 import type {
   AgentGeneratedFileData,
   AgentRecordedToolModelOutput,
@@ -102,6 +103,19 @@ export type AgentLoopEvent =
       readonly approvalId: string;
       readonly approved: boolean;
       readonly reason?: string;
+    }
+  | {
+      readonly type: 'tool-input-request';
+      readonly inputId: string;
+      readonly toolCall: AgentStepToolCall;
+      readonly prompt: string;
+      readonly questions?: readonly AgentInputQuestion[];
+      readonly signature?: string;
+    }
+  | {
+      readonly type: 'tool-input-response';
+      readonly inputId: string;
+      readonly answer: AgentInputAnswer;
     }
   | { readonly type: 'source'; readonly source: AgentSourcePart }
   | {

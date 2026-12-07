@@ -12,6 +12,7 @@ import { resolveMedia } from '../src/entrypoints/tools';
 test('an error status cancels the body it came with', async () => {
   let cancelled = false;
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: () =>
       new Response(
