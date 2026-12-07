@@ -20,6 +20,7 @@ export {
 } from '../internal/safe-fetch';
 export { SafeFetchError, type SafeFetchErrorReason } from '../internal/safe-fetch-error';
 export type { SafeFetchLookup } from '../internal/safe-fetch-policy';
+export { secretsEqual } from '../internal/secret-equal';
 // The containment check `serveFile` deliberately leaves to its caller — the guide
 // and ADRs 0023 / 0038 tell consumers to call it, so it has to be reachable.
 export { isWithinDir } from '../internal/within-dir';

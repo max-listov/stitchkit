@@ -925,6 +925,13 @@ sends `Authorization: Bearer <secret>` on every call (`headers` on `createClient
 constant time and a shorter or longer guess tells nothing about the real one. `stitchkit/node` exports
 the same guard for `serveNode`.
 
+For a native-only desktop menu bar or CLI control endpoint that accepts no browser origins at all,
+pass `origins: []` (`guard.cors` becomes `undefined`, and every request carrying an `Origin` header
+is refused with `origin-not-allowed`). Call `guard.check(request)` directly when layering custom
+loopback checks (such as rejecting proxy headers on a shared server), or import `secretsEqual`
+directly from `stitchkit/server` (or `stitchkit/node`) when comparing rotating file-backed tokens or
+custom secret headers in constant time.
+
 A call in flight when the host restarts never gets an answer. The typed client sends it again only
 when that is safe — see [calls that never got an answer](./client.md#calls-that-never-got-an-answer).
 

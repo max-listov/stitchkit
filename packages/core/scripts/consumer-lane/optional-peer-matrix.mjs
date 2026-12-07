@@ -922,10 +922,11 @@ console.log('service-host: ok');`,
     fixture: 'minimal',
     installedPeers: FIXTURE_PEERS.minimal,
     target: 'node',
-    source: `import { renderMacosLauncherSource, parseCodesignDetails, parseLsregisterDump, resolveMacosBundleStagingRoot, replaceAppBundle, isHostLaunchServicesDisabled } from 'stitchkit/service-host/macos';
+    source: `import { renderMacosLauncherSource, parseCodesignDetails, parseCodesignEntitlements, DEFAULT_FORBIDDEN_MACOS_ENTITLEMENTS, signMultiComponentAppBundle, verifyMultiComponentAppBundle, buildSignedDmg, verifySignedDmg, MACOS_DMG_FORMATS, HDIUTIL_PATH, parseLsregisterDump, resolveMacosBundleStagingRoot, replaceAppBundle, isHostLaunchServicesDisabled } from 'stitchkit/service-host/macos';
 const src = renderMacosLauncherSource({ targetExecutable: '/usr/bin/true' });
 const staging = await resolveMacosBundleStagingRoot({ bundlePath: '/tmp/Example.app' });
-if (!src.includes('posix_spawn') || parseCodesignDetails('').authorities.length !== 0 || parseLsregisterDump('').length !== 0 || staging.kind !== 'sibling' || typeof replaceAppBundle !== 'function' || isHostLaunchServicesDisabled({}) !== false) {
+const ent = parseCodesignEntitlements('<dict><key>com.apple.security.cs.allow-jit</key><true/></dict>');
+if (!src.includes('posix_spawn') || parseCodesignDetails('').authorities.length !== 0 || ent['com.apple.security.cs.allow-jit'] !== true || !DEFAULT_FORBIDDEN_MACOS_ENTITLEMENTS.includes('com.apple.security.cs.allow-dyld-environment-variables') || typeof signMultiComponentAppBundle !== 'function' || typeof verifyMultiComponentAppBundle !== 'function' || typeof buildSignedDmg !== 'function' || typeof verifySignedDmg !== 'function' || !MACOS_DMG_FORMATS.includes('UDZO') || HDIUTIL_PATH !== '/usr/bin/hdiutil' || parseLsregisterDump('').length !== 0 || staging.kind !== 'sibling' || typeof replaceAppBundle !== 'function' || isHostLaunchServicesDisabled({}) !== false) {
   throw new Error('service-host/macos execution failed');
 }
 console.log('service-host/macos: ok');`,

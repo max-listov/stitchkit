@@ -21,6 +21,9 @@ export const QLMANAGE_PATH = '/usr/bin/qlmanage';
 /** Absolute path to macOS `iconutil`. */
 export const ICONUTIL_PATH = '/usr/bin/iconutil';
 
+/** Absolute path to macOS `hdiutil`. */
+export const HDIUTIL_PATH = '/usr/bin/hdiutil';
+
 /** Absolute path to macOS `ps`. */
 export const PS_PATH = '/bin/ps';
 

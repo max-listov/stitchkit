@@ -433,6 +433,7 @@
     "VerifiedArtifact": ["verifyArtifactDirectory"]
   },
   "stitchkit/service-host/macos": {
+    "BuildSignedDmgResult": ["buildSignedDmg"],
     "CompileMacosLauncherResult": ["compileMacosLauncher"],
     "DeveloperIdIdentity": ["findDeveloperIds", "parseDeveloperIdsOutput"],
     "EnsureSignedBundleResult": ["ensureSignedBundle"],
@@ -449,8 +450,11 @@
     "PsProcessEntry": ["parsePsPidPpidTable"],
     "ReplaceAppBundleResult": ["replaceAppBundle"],
     "ResponsibleProcessInspection": ["inspectResponsibleProcess"],
+    "SignMultiComponentAppBundleResult": ["signMultiComponentAppBundle"],
     "SubtreeResponsibilityVerification": ["verifyProcessSubtreeResponsibility"],
-    "VerifiedBundleSignature": ["verifySignedBundle"]
+    "VerifiedBundleSignature": ["verifySignedBundle"],
+    "VerifiedDmgSignature": ["verifySignedDmg"],
+    "VerifyMultiComponentAppBundleResult": ["verifyMultiComponentAppBundle"]
   },
   "stitchkit/service-host/work": {
     "WorkBoundaryAvailability": ["probeWorkBoundary"],

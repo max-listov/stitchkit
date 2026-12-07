@@ -3,9 +3,9 @@ title: "ADR 0313: macOS service-host signed launcher bundles, LaunchServices and
 description: "Extends stitchkit/service-host launchd helpers and adds the peer-free evolving entrypoint stitchkit/service-host/macos for fail-closed Developer ID codesign, strict C11 launcher .app bundles with atomic RENAME_SWAP install/rollback, Apple squircle AppIcon.icns generation, streaming lsregister maintenance, and TCC responsibility inspection via the Darwin N-API addon."
 type: decision
 status: accepted
-amendedBy: ["0352"]
+amendedBy: ["0352", "0353"]
 created: 2026-11-23
-updated: 2026-12-07 00:39 +04:00
+updated: 2026-12-07 23:34 +04:00
 ---
 
 # ADR 0313: macOS service-host signed launcher bundles, LaunchServices and TCC responsibility
@@ -25,7 +25,7 @@ Background daemons on macOS require a signed `.app` launcher bundle managed by `
 ## Decision
 
 1. **Extend `stitchkit/service-host`** with missing `launchd` primitives shared across platforms: `lintLaunchdPlist`, `readLaunchdPlist` (guarding `plutil` permission errors such as `Code=257`), `bootoutLaunchdJob`, `validatePlist` before write/bootout, `AssociatedBundleIdentifiers`, and `LimitLoadToSessionType`, backed by a shared `plist-xml.ts` encoder.
-2. **Add peer-free evolving leaf `stitchkit/service-host/macos`** (`browser: false`, zero overlaps) exporting fail-closed `codesign`, C11 `launcher`, `icon`, `bundle` (`ensureSignedBundle` with `StitchkitBundleSpecDigest`), `launch-services` (streaming `lsregister -dump` with O(1) memory, `maxDumpBytes`, protected system-root guards and `/var`↔`/private/var` canonicalization), and `responsibility` (`inspectResponsibleProcess`, `verifyProcessSubtreeResponsibility` with `observeProcessInstance` TOCTOU re-check) (amended by ADR 0352: adds `resolveMacosBundleStagingRoot`, `replaceAppBundle`, `createDefaultMacosBundleSwapAdapter`, `MACOS_BUNDLE_RECOVERY_MARKER`, `MACOS_DISABLE_LSREGISTER_ENV`, `isHostLaunchServicesDisabled`, and `ResolveSigningIdentityOptions.teamId`).
+2. **Add peer-free evolving leaf `stitchkit/service-host/macos`** (`browser: false`, zero overlaps) exporting fail-closed `codesign`, C11 `launcher`, `icon`, `bundle` (`ensureSignedBundle` with `StitchkitBundleSpecDigest`), `launch-services` (streaming `lsregister -dump` with O(1) memory, `maxDumpBytes`, protected system-root guards and `/var`↔`/private/var` canonicalization), and `responsibility` (`inspectResponsibleProcess`, `verifyProcessSubtreeResponsibility` with `observeProcessInstance` TOCTOU re-check) (amended by ADR 0352: adds `resolveMacosBundleStagingRoot`, `replaceAppBundle`, `createDefaultMacosBundleSwapAdapter`, `MACOS_BUNDLE_RECOVERY_MARKER`, `MACOS_DISABLE_LSREGISTER_ENV`, `isHostLaunchServicesDisabled`, and `ResolveSigningIdentityOptions.teamId`; amended by ADR 0353: adds `signMultiComponentAppBundle`, `verifyMultiComponentAppBundle`, `parseCodesignEntitlements`, `readSignedEntitlements`, `DEFAULT_FORBIDDEN_MACOS_ENTITLEMENTS`, `buildSignedDmg`, `verifySignedDmg`, `MacosDmgError`, `MACOS_DMG_FORMATS`, `HDIUTIL_PATH`, and `SignBundleOptions.identifier`/`keychain`).
 3. **Extend the existing Darwin N-API addon (`#stitchkit-darwin-native`)** instead of using runtime-specific FFI (`bun:ffi`): add `renameSwapAt` (pinned `dirfd` + `renameatx_np(..., RENAME_SWAP)`), `responsiblePid` (dynamic `dlsym` lookup for `responsibility_get_pid_responsible_for_pid`), and `processPath` (`proc_pidpath`), keeping new native bindings optional at load time with explicit `EOPNOTSUPP` fallback until native `.node` binaries are rebuilt on macOS CI.
 
 ## Consequences

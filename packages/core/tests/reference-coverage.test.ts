@@ -495,6 +495,7 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'createLocalHostGuard',
     'createSafeFetch',
     'extractReportedClient',
+    'secretsEqual',
   ],
   'stitchkit/node': [
     'LocalConsentAuthorization',
@@ -524,6 +525,7 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'createLocalControlJournal',
     'createSafeFetch',
     'extractReportedClient',
+    'secretsEqual',
   ],
   'stitchkit/live': [
     'WatchAccepted',

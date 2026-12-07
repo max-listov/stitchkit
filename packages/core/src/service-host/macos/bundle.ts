@@ -33,13 +33,8 @@ import {
   type MacosBundleSwapAdapter,
   replaceAppBundle,
 } from './bundle-swap';
-import {
-  MacosCodesignError,
-  resolveSigningIdentity,
-  signBundle,
-  type VerifiedBundleSignature,
-  verifySignedBundle,
-} from './codesign';
+import { MacosCodesignError, resolveSigningIdentity, signBundle } from './codesign';
+import { type VerifiedBundleSignature, verifySignedBundle } from './codesign-verify';
 import { generateAppIconIcns } from './icon';
 import { forgetRegistration, registerBundle } from './launch-services';
 import {

@@ -15,6 +15,16 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Add inside-out multi-component macOS .app signing, atomic signed .dmg packaging, and public secretsEqual.
+
+### Added
+
+- `stitchkit/service-host/macos` — add inside-out multi-component `.app` signing, entitlements auditing, and atomic signed `.dmg` packaging ([ADR 0353](./docs/decisions/0353-macos-multi-component-signing-and-atomic-dmg-builder.md)).
+  - Exports `signMultiComponentAppBundle` and `verifyMultiComponentAppBundle` for explicit nested helper signing (deepest-first, outer `.app` last, never `--deep` during signing) with staged `0o600` per-helper entitlements, Apple-anchored Developer ID verification across the outer bundle (`--verify --deep --strict`) and every component, exact entitlements isolation audits (`parseCodesignEntitlements`, `readSignedEntitlements`, `DEFAULT_FORBIDDEN_MACOS_ENTITLEMENTS`), and optional post-sign execution smoke checks.
+  - Exports `buildSignedDmg` and `verifySignedDmg` (`MacosDmgError`, `MACOS_DMG_FORMATS`, `HDIUTIL_PATH`) to stage `.app` bundles inside a same-volume `*.noindex` directory with an optional `/Applications` symlink, run `/usr/bin/hdiutil create`, sign and verify the temporary `.dmg` before atomic `rename`, stream-hash SHA-256 in O(1) memory, and clean up temporary staging in `finally`.
+  - Extends `SignBundleOptions` with optional `identifier` (`--identifier`) and `keychain` forwarding.
+- `stitchkit/server`, `stitchkit/node` — export constant-time `secretsEqual(given, expected)` and document native-only `createLocalHostGuard({ secret, origins: [] })` usage ([server guide](./docs/guide/server.md#a-host-beside-its-own-window)).
+
 ## [0.140.1] - 2026-12-07
 
 Add multipart/form-data file upload support to callTelegramBotApi in stitchkit/telegram.

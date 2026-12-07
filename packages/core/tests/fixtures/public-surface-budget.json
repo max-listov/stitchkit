@@ -42,7 +42,7 @@
     "stitchkit/xlsx": 8,
     "stitchkit/google": 11,
     "stitchkit/live": 49,
-    "stitchkit/node": 115,
+    "stitchkit/node": 116,
     "stitchkit/oauth": 12,
     "stitchkit/voice": 6,
     "stitchkit/observability": 81,
@@ -52,7 +52,7 @@
     "stitchkit/react/keyboard/testing": 16,
     "stitchkit/release": 17,
     "stitchkit/remote": 2,
-    "stitchkit/server": 276,
+    "stitchkit/server": 277,
     "stitchkit/telegram": 120,
     "stitchkit/telegram/grammy": 9,
     "stitchkit/telegram/html": 24,
@@ -80,7 +80,7 @@
     "stitchkit/sync/postgres": 25,
     "stitchkit/postgres": 12,
     "stitchkit/service-host": 104,
-    "stitchkit/service-host/macos": 115,
+    "stitchkit/service-host/macos": 140,
     "stitchkit/service-host/work": 31
   },
   "overlaps": [
@@ -593,6 +593,7 @@
         "implementRegistry",
         "notFound",
         "rateLimited",
+        "secretsEqual",
         "unauthorized"
       ]
     },

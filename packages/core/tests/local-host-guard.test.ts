@@ -11,7 +11,8 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { createSocketIOClient } from '../src/browser/socket-io';
 import { defineContract } from '../src/entrypoints/contract';
-import { secretsEqual } from '../src/internal/secret-equal';
+import { secretsEqual as nodeSecretsEqual } from '../src/entrypoints/node';
+import { secretsEqual } from '../src/entrypoints/server';
 import { createServer } from '../src/server/bun';
 import { createHandler } from '../src/server/create';
 import { implement } from '../src/server/implement';
@@ -94,6 +95,7 @@ describe('the rules', () => {
   });
 
   test('secrets compare equal only when they are equal, whatever their lengths', () => {
+    expect(nodeSecretsEqual).toBe(secretsEqual);
     expect(secretsEqual(secret, secret)).toBe(true);
     expect(secretsEqual(`${secret}x`, secret)).toBe(false);
     expect(secretsEqual(secret.slice(0, -1), secret)).toBe(false);
@@ -101,6 +103,20 @@ describe('the rules', () => {
     // A tail of NUL characters is still a different secret.
     expect(secretsEqual('abc', 'abc\u0000')).toBe(false);
     expect(secretsEqual('', '')).toBe(true);
+    const nativeOnly = createLocalHostGuard({ secret, origins: [] });
+    expect(nativeOnly.cors).toBeUndefined();
+    expect(
+      nativeOnly.check(request({ host: '127.0.0.1:4100', authorization: `Bearer ${secret}` })),
+    ).toBeUndefined();
+    expect(
+      nativeOnly.check(
+        request({
+          host: '127.0.0.1:4100',
+          origin: 'http://127.0.0.1:4100',
+          authorization: `Bearer ${secret}`,
+        }),
+      ),
+    ).toBe('origin-not-allowed');
   });
 });
 

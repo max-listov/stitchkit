@@ -1,9 +1,10 @@
 /**
  * macOS service-host primitives: fail-closed Developer ID code signing and
- * verification, hardened C11 `.app` launcher generation/compilation, Apple
- * squircle `AppIcon.icns` generation, atomic signed `.app` bundle installation
- * with rollback, LaunchServices (`lsregister`) registration and cleanup, and
- * macOS TCC responsibility inspection.
+ * verification (including inside-out multi-component `.app` signing, entitlements
+ * isolation audits, and atomic signed `.dmg` packaging), hardened C11 `.app`
+ * launcher generation/compilation, Apple squircle `AppIcon.icns` generation,
+ * atomic signed `.app` bundle installation with rollback, LaunchServices
+ * (`lsregister`) registration and cleanup, and macOS TCC responsibility inspection.
  */
 
 export {
@@ -21,6 +22,19 @@ export {
   MacosBundleInfoPlistConfigSchema,
   renderBundleInfoPlist,
 } from '../../service-host/macos/bundle-plist';
+export {
+  type SignMultiComponentAppBundleOptions,
+  type SignMultiComponentAppBundleResult,
+  signMultiComponentAppBundle,
+  type VerifyMultiComponentAppBundleOptions,
+  type VerifyMultiComponentAppBundleResult,
+  verifyMultiComponentAppBundle,
+} from '../../service-host/macos/bundle-sign';
+export type {
+  AppBundleComponentSmoke,
+  AppBundleSigningComponent,
+  SignedAppBundleComponentResult,
+} from '../../service-host/macos/bundle-sign-plan';
 export {
   MACOS_BUNDLE_RECOVERY_MARKER,
   MacosBundleInstallError,
@@ -44,17 +58,40 @@ export {
   findDeveloperIds,
   MacosCodesignError,
   type MacosCodesignErrorCode,
-  type ParsedCodesignDetails,
-  parseCodesignDetails,
   parseDeveloperIdsOutput,
   type ResolveSigningIdentityOptions,
   resolveSigningIdentity,
   type SignBundleOptions,
   signBundle,
+} from '../../service-host/macos/codesign';
+export {
+  type ParsedCodesignDetails,
+  parseCodesignDetails,
   type VerifiedBundleSignature,
   type VerifySignedBundleOptions,
   verifySignedBundle,
-} from '../../service-host/macos/codesign';
+} from '../../service-host/macos/codesign-verify';
+export {
+  type BuildSignedDmgOptions,
+  type BuildSignedDmgResult,
+  buildSignedDmg,
+  MACOS_DMG_FORMATS,
+  MacosDmgError,
+  type MacosDmgErrorCode,
+  type MacosDmgFormat,
+  type VerifiedDmgSignature,
+  type VerifySignedDmgOptions,
+  verifySignedDmg,
+} from '../../service-host/macos/dmg';
+export {
+  DEFAULT_FORBIDDEN_MACOS_ENTITLEMENTS,
+  type ReadSignedEntitlementsOptions,
+  readSignedEntitlements,
+} from '../../service-host/macos/entitlements';
+export {
+  type CodesignEntitlementValue,
+  parseCodesignEntitlements,
+} from '../../service-host/macos/entitlements-xml';
 export {
   APPLE_ICON_CANVAS_PX,
   APPLE_ICON_CORNER_RADIUS_PX,
@@ -130,6 +167,7 @@ export {
   CODESIGN_PATH,
   canonicalizeMacosPath,
   createDefaultMacosCommandRunner,
+  HDIUTIL_PATH,
   ICONUTIL_PATH,
   isPathWithinDirectory,
   type MacosCommandOptions,

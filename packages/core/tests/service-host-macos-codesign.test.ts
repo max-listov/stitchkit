@@ -558,4 +558,57 @@ describe('service-host/macos codesign verification and signing', () => {
       bundlePath,
     ]);
   });
+
+  test('signBundle passes optional identifier and forwards keychain when resolving SHA-1 identities', async () => {
+    const calls: Array<{ exe: string; args: readonly string[] }> = [];
+    const runner: MacosCommandRunner = {
+      async runCommand(exe, args) {
+        calls.push({ exe, args });
+        if (exe === SECURITY_PATH) {
+          return { exitCode: 0, stdout: `  1) ${VALID_SHA1} "${VALID_DEV_ID}"\n`, stderr: '' };
+        }
+        return { exitCode: 0, stdout: '', stderr: '' };
+      },
+    };
+    const bundlePath = '/Users/example-user/Applications/Example.app';
+    await signBundle({
+      bundlePath,
+      identity: VALID_SHA1,
+      identifier: 'com.example.helper',
+      keychain: '/Users/example-user/Library/Keychains/custom.keychain-db',
+      runner,
+    });
+    expect(calls[0]).toEqual({
+      exe: SECURITY_PATH,
+      args: [
+        'find-identity',
+        '-v',
+        '-p',
+        'codesigning',
+        '/Users/example-user/Library/Keychains/custom.keychain-db',
+      ],
+    });
+    expect(calls[1]).toEqual({
+      exe: CODESIGN_PATH,
+      args: [
+        '--force',
+        '--sign',
+        VALID_SHA1,
+        '--options',
+        'runtime',
+        '--timestamp',
+        '--identifier',
+        'com.example.helper',
+        bundlePath,
+      ],
+    });
+    await expect(
+      signBundle({
+        bundlePath,
+        identity: VALID_DEV_ID,
+        identifier: 'bad id with spaces',
+        runner,
+      }),
+    ).rejects.toMatchObject({ code: 'COMMAND_FAILED' });
+  });
 });

@@ -12,6 +12,7 @@ export {
 } from '../internal/safe-fetch';
 export { SafeFetchError, type SafeFetchErrorReason } from '../internal/safe-fetch-error';
 export type { SafeFetchLookup } from '../internal/safe-fetch-policy';
+export { secretsEqual } from '../internal/secret-equal';
 export { createHandler } from '../server/create';
 export {
   createImplement,

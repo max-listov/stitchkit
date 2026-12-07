@@ -3977,8 +3977,14 @@
     "hardenedRuntime": {
       "test": "signBundle toggles --deep, --options runtime, and --timestamp according to deep, hardenedRuntime, and timestamp options"
     },
+    "identifier": {
+      "test": "signBundle passes optional identifier and forwards keychain when resolving SHA-1 identities"
+    },
     "identity": {
       "test": "signBundle refuses ad-hoc \"-\" and CR/LF paths, and passes hardened runtime + timestamp by default"
+    },
+    "keychain": {
+      "test": "signBundle passes optional identifier and forwards keychain when resolving SHA-1 identities"
     },
     "runner": {
       "test": "signBundle refuses ad-hoc \"-\" and CR/LF paths, and passes hardened runtime + timestamp by default"
@@ -3988,6 +3994,167 @@
     },
     "timestamp": {
       "test": "signBundle toggles --deep, --options runtime, and --timestamp according to deep, hardenedRuntime, and timestamp options"
+    }
+  },
+  "ReadSignedEntitlementsOptions": {
+    "runner": {
+      "test": "readSignedEntitlements invokes codesign -d --entitlements - --xml and honors targetPath, timeoutMs, and runner"
+    },
+    "targetPath": {
+      "test": "readSignedEntitlements invokes codesign -d --entitlements - --xml and honors targetPath, timeoutMs, and runner"
+    },
+    "timeoutMs": {
+      "test": "readSignedEntitlements invokes codesign -d --entitlements - --xml and honors targetPath, timeoutMs, and runner"
+    }
+  },
+  "AppBundleComponentSmoke": {
+    "args": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "env": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "expectedExitCode": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "expectedStdout": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "timeoutMs": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    }
+  },
+  "AppBundleSigningComponent": {
+    "entitlementsPath": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "hardenedRuntime": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "identifier": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "relativePath": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "smoke": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    }
+  },
+  "SignMultiComponentAppBundleOptions": {
+    "bundleEntitlementsPath": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "bundlePath": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "components": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "expectedBundleId": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "expectedTeamId": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "forbiddenEntitlements": {
+      "test": "refuses ad-hoc, missing Developer ID, forbidden entitlements, leaked JIT entitlements, forged chains, smoke failures, and path escapes"
+    },
+    "hardenedRuntime": {
+      "test": "refuses ad-hoc, missing Developer ID, forbidden entitlements, leaked JIT entitlements, forged chains, smoke failures, and path escapes"
+    },
+    "identity": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "keychain": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "runner": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "timeoutMs": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "timestamp": {
+      "test": "refuses ad-hoc, missing Developer ID, forbidden entitlements, leaked JIT entitlements, forged chains, smoke failures, and path escapes"
+    }
+  },
+  "VerifyMultiComponentAppBundleOptions": {
+    "bundleEntitlementsPath": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "bundlePath": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "components": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "expectedBundleId": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "expectedTeamId": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "forbiddenEntitlements": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "requireHardenedRuntime": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "runner": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    },
+    "timeoutMs": {
+      "test": "signMultiComponentAppBundle signs deepest-first without --deep, stages 0600 entitlements, audits isolation, runs smoke, and cleans staging"
+    }
+  },
+  "VerifySignedDmgOptions": {
+    "dmgPath": {
+      "test": "verifySignedDmg checks Developer ID chain, TeamIdentifier, Apple anchor -R=, and refuses ad-hoc or forged chains"
+    },
+    "expectedTeamId": {
+      "test": "verifySignedDmg checks Developer ID chain, TeamIdentifier, Apple anchor -R=, and refuses ad-hoc or forged chains"
+    },
+    "runner": {
+      "test": "verifySignedDmg checks Developer ID chain, TeamIdentifier, Apple anchor -R=, and refuses ad-hoc or forged chains"
+    },
+    "timeoutMs": {
+      "test": "verifySignedDmg checks Developer ID chain, TeamIdentifier, Apple anchor -R=, and refuses ad-hoc or forged chains"
+    }
+  },
+  "BuildSignedDmgOptions": {
+    "appPath": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "expectedTeamId": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "format": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "includeApplicationsSymlink": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "keychain": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "outputPath": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "runner": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "signingIdentity": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "timeoutMs": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "timestamp": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "volumeName": {
+      "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
     }
   },
   "RenderAppleSquircleSvgOptions": {
