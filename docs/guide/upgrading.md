@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: headless-agent-harness-respond-input
+## Released migration: 0.140.0
+
+### headless-agent-harness-respond-input
 
 **Who must act:** applications or tests implementing `HeadlessAgentHarness` directly as a custom stub/mock, switching exhaustively over `AgentMessagePart`, `AgentModelAssistantContentPart`, `AgentModelToolContentPart`, `AgentStepContentPart`, or `AgentStoreEventKind`, or asserting that cloud `createAgentHarnessControlServer` returns `UNSUPPORTED_OPERATION` for `respond-input`.
 
@@ -30,7 +32,7 @@ const stubHarness: HeadlessAgentHarness<MyCtx> = {
 
 3. Cloud `createAgentHarnessControlServer` now routes `operation: 'respond-input'` through `harness.respondToInput(...)` (returning `REQUEST_REJECTED` on an unknown/stale `inputId` instead of `UNSUPPORTED_OPERATION`). Only `set-permission-mode` remains `UNSUPPORTED_OPERATION` on cloud harnesses.
 
-## Unreleased migration: macos-bundle-recovery-required-error-code
+### macos-bundle-recovery-required-error-code
 
 **Who must act:** applications or tests switching exhaustively over `MacosBundleInstallErrorCode` or keeping a `Record<MacosBundleInstallErrorCode, ...>` map (`stitchkit/service-host/macos`).
 
