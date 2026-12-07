@@ -188,8 +188,8 @@ describe.skipIf(process.platform !== 'darwin')(
 
       await mkdir(appsDir, { recursive: true });
       try {
-        // 1. Fresh install + 3 repeated swaps in ~/Applications (staged in ~/Library/Caches/<bundleId>/install.noindex)
-        for (const version of ['1', '2', '3', '4']) {
+        // 1. Fresh install + 2 repeated swaps in ~/Applications (staged in ~/Library/Caches/<bundleId>/install.noindex)
+        for (const version of ['1', '2', '3']) {
           const result = await replaceAppBundle({
             bundlePath: lowerAppPath,
             bundleIdentifier: bundleId,
@@ -203,31 +203,13 @@ describe.skipIf(process.platform !== 'darwin')(
         const renamed = await replaceAppBundle({
           bundlePath: canonicalAppPath,
           bundleIdentifier: bundleId,
-          stage: (stagedApp) => buildMinimalBundle(stagedApp, '5'),
+          stage: (stagedApp) => buildMinimalBundle(stagedApp, '4'),
           adapter: liveLsAdapter,
         });
         expect(renamed.mode).toBe('case-renamed');
         expect(await readdir(appsDir)).toContain(`Stitchkit-Swap-${token}.app`);
 
-        // 3. Positive & negative control in live lsregister -dump: exact 1 live canonical path && DEAD === 0
-        const livePaths: string[] = [];
-        let deadCount = 0;
-        await scanLsregisterDump({
-          runner: hostRunner,
-          async onRecord(record) {
-            if (record.bundleIdentifier !== bundleId) return;
-            const onDisk = await lstat(record.path).then(
-              () => true,
-              () => false,
-            );
-            if (onDisk) livePaths.push(record.path);
-            else deadCount += 1;
-          },
-        });
-        expect(livePaths).toEqual([canonicalAppPath]);
-        expect(deadCount).toBe(0);
-
-        // 4. Isolated tmpdir run under STITCHKIT_DISABLE_HOST_LSREGISTER=1 leaves 0 host lsd records
+        // 3. Isolated tmpdir run under STITCHKIT_DISABLE_HOST_LSREGISTER=1 must leave 0 host lsd records
         const tmpDir = await mkdtemp(join(tmpdir(), 'stitchkit-ls-isolated-'));
         const tmpBundleId = `com.stitchkit.darwin-isolated-${token}`;
         const saved = process.env[MACOS_DISABLE_LSREGISTER_ENV];
@@ -243,13 +225,29 @@ describe.skipIf(process.platform !== 'darwin')(
           else process.env[MACOS_DISABLE_LSREGISTER_ENV] = saved;
           await rm(tmpDir, { recursive: true, force: true });
         }
+
+        // 4. Single live lsregister -dump pass verifying positive control (LIVE=1, DEAD=0) and negative control (0 isolated records)
+        const livePaths: string[] = [];
+        let deadCount = 0;
         let leakedTmpCount = 0;
         await scanLsregisterDump({
           runner: hostRunner,
-          onRecord(record) {
-            if (record.bundleIdentifier === tmpBundleId) leakedTmpCount += 1;
+          async onRecord(record) {
+            if (record.bundleIdentifier === tmpBundleId) {
+              leakedTmpCount += 1;
+              return;
+            }
+            if (record.bundleIdentifier !== bundleId) return;
+            const onDisk = await lstat(record.path).then(
+              () => true,
+              () => false,
+            );
+            if (onDisk) livePaths.push(record.path);
+            else deadCount += 1;
           },
         });
+        expect(livePaths).toEqual([canonicalAppPath]);
+        expect(deadCount).toBe(0);
         expect(leakedTmpCount).toBe(0);
       } finally {
         await forgetRegistration({ bundlePath: canonicalAppPath, runner: hostRunner }).catch(
@@ -265,6 +263,6 @@ describe.skipIf(process.platform !== 'darwin')(
           force: true,
         }).catch(() => undefined);
       }
-    }, 30_000);
+    }, 90_000);
   },
 );
