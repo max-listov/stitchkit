@@ -912,7 +912,7 @@ describe('managedSubprocessResource', () => {
             executable: process.execPath,
             args: [
               '-e',
-              `require('node:fs').writeFileSync(process.argv[1], process.env.STITCHKIT_AMBIENT_PASS_CHECK ?? ''); setTimeout(() => process.exit(2), 120);`,
+              `const fs = require('node:fs'); fs.writeFileSync(process.argv[1] + '.tmp', process.env.STITCHKIT_AMBIENT_PASS_CHECK ?? ''); fs.renameSync(process.argv[1] + '.tmp', process.argv[1]); setTimeout(() => process.exit(2), 120);`,
               seed.envOut,
             ],
             envPolicy: 'ambient',
