@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.140.2] - 2026-12-07
+
 Add inside-out multi-component macOS .app signing, atomic signed .dmg packaging, and public secretsEqual.
 
 ### Added
