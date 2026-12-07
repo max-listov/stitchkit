@@ -25,6 +25,7 @@ import type {
   SafeFetchOptions,
   UnixClientTransport,
 } from 'stitchkit/server';
+import type { TelegramBotApiCall, TelegramBotApiFile } from 'stitchkit/telegram';
 
 type Assert<T extends true> = T;
 type FetchInput = Parameters<ClientFetch>[0];
@@ -90,6 +91,23 @@ type PublicDeclarationControls = [
   Assert<'always' extends HttpCredentials ? false : true>,
   Assert<Record<string, string> extends HeaderInput ? true : false>,
   Assert<number extends HeaderInput ? false : true>,
+  Assert<Blob extends TelegramBotApiFile ? true : false>,
+  Assert<
+    {
+      readonly bytes: Uint8Array;
+      readonly filename: string;
+      readonly contentType?: string;
+    } extends TelegramBotApiFile
+      ? true
+      : false
+  >,
+  Assert<
+    NonNullable<TelegramBotApiCall['files']> extends Readonly<
+      Record<string, TelegramBotApiFile>
+    >
+      ? true
+      : false
+  >,
 ];
 
 declare const declarations: [
@@ -101,6 +119,8 @@ declare const declarations: [
   ManagedSubprocessResourceConfig,
   ManagedSubprocessHandle,
   ManagedSubprocessSnapshot,
+  TelegramBotApiCall,
+  TelegramBotApiFile,
   ClientConfig,
   HttpClientConfig,
   ApplicationConfig,

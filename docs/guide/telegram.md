@@ -383,6 +383,73 @@ round waits `connectAttemptMs`, default 2 s). The answer must arrive within `res
 `maxResponseBytes` (default 1 MiB). It speaks HTTP/1.1 over `https:`, and over `http:` for a
 local Bot API server, and it uses no proxy: where the network needs one, keep `fetch`.
 
+### Direct Bot API calls and file uploads
+
+`callTelegramBotApi` sends `application/json` when `files` is omitted or empty, and switches to
+`multipart/form-data` whenever `files` has at least one entry. Scalar values in `params` are
+stringified, plain objects and arrays (`media`, `reply_markup`) are JSON-encoded, `undefined`
+entries are omitted, and each entry in `files` is attached as a `Blob`/`File` or
+`{ bytes, filename, contentType? }`.
+
+Use the direct field name in `files` (without repeating it in `params`) for single-file methods
+such as `sendPhoto` or `sendDocument`, and `attach://<key>` inside `params.media` for albums:
+
+```ts
+import {
+  callTelegramBotApi,
+  createTelegramBotTransport,
+  telegramOutboundBudget,
+} from 'stitchkit/telegram'
+
+const transport = createTelegramBotTransport()
+const budget = telegramOutboundBudget({ token: env.BOT_TOKEN })
+
+// Direct file field: omit `photo` from `params` so the multipart field name never collides.
+await budget.run('sendPhoto', { chat_id: chatId }, signal, () =>
+  callTelegramBotApi({
+    token: env.BOT_TOKEN,
+    method: 'sendPhoto',
+    params: {
+      chat_id: chatId,
+      caption: 'Order confirmed',
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: [[{ text: 'Open', url: orderUrl }]] },
+    },
+    files: {
+      photo: { bytes: jpegBytes, filename: 'order.jpg', contentType: 'image/jpeg' },
+    },
+    fetch: transport,
+    signal,
+  }),
+)
+
+// Album with `attach://`: `telegramOutboundBudget` counts `params.media.length` messages.
+const albumParams = {
+  chat_id: chatId,
+  media: [
+    { type: 'photo', media: 'attach://photo0', caption: 'Items', parse_mode: 'HTML' },
+    { type: 'photo', media: 'attach://photo1' },
+  ],
+}
+await budget.run('sendMediaGroup', albumParams, signal, () =>
+  callTelegramBotApi({
+    token: env.BOT_TOKEN,
+    method: 'sendMediaGroup',
+    params: albumParams,
+    files: {
+      photo0: { bytes: firstJpeg, filename: '0.jpg', contentType: 'image/jpeg' },
+      photo1: { bytes: secondJpeg, filename: '1.jpg', contentType: 'image/jpeg' },
+    },
+    fetch: transport,
+    signal,
+  }),
+)
+```
+
+A key present in both defined `params` and `files`, a binary value nested inside `params`, or an
+unsafe filename, field name or MIME type is refused with a `TypeError` before the transport is
+called, and no error ever includes the bot token.
+
 ## Widgets
 
 A widget (Bot API 10.4) is HTML that the Telegram app runs and draws inside a message, with data

@@ -288,6 +288,29 @@
       "test": "maxAgeSeconds bounds a signature, and omitted it is one day"
     }
   },
+  "TelegramBotApiCall": {
+    "token": {
+      "test": "sendPhoto uploads raw bytes, scalar params and JSON objects as multipart/form-data over createTelegramBotTransport"
+    },
+    "method": {
+      "test": "sendPhoto uploads raw bytes, scalar params and JSON objects as multipart/form-data over createTelegramBotTransport"
+    },
+    "params": {
+      "test": "sendPhoto uploads raw bytes, scalar params and JSON objects as multipart/form-data over createTelegramBotTransport"
+    },
+    "files": {
+      "test": "sendPhoto uploads raw bytes, scalar params and JSON objects as multipart/form-data over createTelegramBotTransport"
+    },
+    "apiRoot": {
+      "test": "sendPhoto uploads raw bytes, scalar params and JSON objects as multipart/form-data over createTelegramBotTransport"
+    },
+    "fetch": {
+      "test": "sendPhoto uploads raw bytes, scalar params and JSON objects as multipart/form-data over createTelegramBotTransport"
+    },
+    "signal": {
+      "test": "an already aborted signal rejects before reading files or calling fetch"
+    }
+  },
   "DiagnosticJournalConfig": {
     "eventSchema": {
       "test": "invalid, oversized and byte-capacity refusals consume no sequence"

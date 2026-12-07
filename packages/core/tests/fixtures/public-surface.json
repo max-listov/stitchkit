@@ -3985,6 +3985,7 @@
     "TELEGRAM_WIDGET_LIMITS",
     "TelegramBotApiCall",
     "TelegramBotApiError",
+    "TelegramBotApiFile",
     "TelegramBotTransportOpen",
     "TelegramBotTransportOptions",
     "TelegramBotTransportResolve",

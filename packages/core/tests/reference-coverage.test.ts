@@ -856,6 +856,7 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
   ],
   'stitchkit/telegram': [
     'StoredTelegramUpdateExhaustion',
+    'TelegramBotApiFile',
     'TelegramBroadcastFailure',
     'TelegramBroadcastFailureSchema',
     'TelegramUpdateAttemptContext',

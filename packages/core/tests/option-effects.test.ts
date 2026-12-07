@@ -104,6 +104,7 @@ const COVERED: Record<string, string> = {
   EventTopicDeclaration: 'entrypoints/live.ts',
   WatchClientConfig: 'entrypoints/live.ts',
   VerifyTelegramInitDataOptions: 'entrypoints/telegram.ts',
+  TelegramBotApiCall: 'entrypoints/telegram.ts',
   TelegramBroadcastConfig: 'entrypoints/telegram.ts',
   TelegramOutboundBudgetConfig: 'entrypoints/telegram.ts',
   PerformanceCollectorConfig: 'entrypoints/tracking/performance.ts',

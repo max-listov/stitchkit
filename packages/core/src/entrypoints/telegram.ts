@@ -5,6 +5,7 @@ export {
   type TelegramBotApiCall,
   TelegramBotApiError,
 } from '../telegram/bot-api';
+export type { TelegramBotApiFile } from '../telegram/bot-api-multipart';
 export {
   runTelegramBroadcast,
   type TelegramBroadcastConfig,

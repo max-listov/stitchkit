@@ -15,6 +15,14 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Add multipart/form-data file upload support to callTelegramBotApi in stitchkit/telegram.
+
+### Added
+
+- `stitchkit/telegram` — add optional `files` (`TelegramBotApiFile`) to `callTelegramBotApi` for `multipart/form-data` uploads ([Telegram guide](./docs/guide/telegram.md#direct-bot-api-calls-and-file-uploads)).
+  - Accepts `Blob`/`File` or `{ bytes: Uint8Array, filename: string, contentType?: string }` parts (direct fields such as `photo`/`document` and `attach://<key>` attachments for `sendMediaGroup`), keeps `application/json` unchanged when `files` is omitted or empty, and works through `createTelegramBotTransport` and `telegramOutboundBudget` (weighted `sendMediaGroup` counts, per-chat `429` pauses, `TelegramBotApiError`, `TelegramNotDispatchedError`, and token redaction).
+  - Fails closed before dispatch on `params`/`files` key collisions, nested binary values in `params`, invalid part names or filenames, and invalid RFC 9110 media types, and emits explicit `'blob'` filenames for plain `Blob` values across Bun and Node.
+
 ## [0.140.0] - 2026-12-07
 
 Add harness respond-input, createSafeFetch, managedSubprocessResource, and race-free macOS bundle replacement.

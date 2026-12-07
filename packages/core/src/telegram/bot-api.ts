@@ -11,6 +11,7 @@
 import { abortReason } from '../internal/abort-race';
 import { BOT_TOKEN_SECRET } from '../internal/secret-shapes';
 import { isRecord } from '../internal/typed';
+import { buildTelegramMultipartBody, type TelegramBotApiFile } from './bot-api-multipart';
 import { isTelegramNotDispatchedError } from './not-dispatched';
 import type { TelegramFetch } from './transport';
 
@@ -59,6 +60,13 @@ export interface TelegramBotApiCall {
   readonly token: string;
   readonly method: string;
   readonly params?: Readonly<Record<string, unknown>>;
+  /**
+   * Optional binary file parts sent as `multipart/form-data`. Keys are either
+   * direct Bot API file field names (e.g. `photo`, `document`) or attachment
+   * names referenced by `attach://<key>` inside `params` (e.g. `sendMediaGroup`).
+   * Omitted or empty keeps the `application/json` request path.
+   */
+  readonly files?: Readonly<Record<string, TelegramBotApiFile>>;
   /** A local Bot API server, e.g. `http://127.0.0.1:8081`. Default: Telegram's. */
   readonly apiRoot?: string;
   readonly signal?: AbortSignal;
@@ -84,15 +92,28 @@ function numberField(value: unknown, key: string): number | undefined {
  * holds the token.
  */
 export async function callTelegramBotApi(call: TelegramBotApiCall): Promise<unknown> {
+  if (call.signal?.aborted) throw abortReason(call.signal);
+  const multipartBody = buildTelegramMultipartBody(call.method, call.params, call.files);
   const root = (call.apiRoot ?? DEFAULT_API_ROOT).replace(/\/+$/, '');
+  const requestInit: RequestInit =
+    multipartBody !== undefined
+      ? {
+          method: 'POST',
+          body: multipartBody,
+          ...(call.signal && { signal: call.signal }),
+        }
+      : {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(call.params ?? {}),
+          ...(call.signal && { signal: call.signal }),
+        };
   let response: Response;
   try {
-    response = await (call.fetch ?? fetch)(`${root}/bot${call.token}/${call.method}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(call.params ?? {}),
-      ...(call.signal && { signal: call.signal }),
-    });
+    response = await (call.fetch ?? fetch)(
+      `${root}/bot${call.token}/${call.method}`,
+      requestInit,
+    );
   } catch (error) {
     if (call.signal?.aborted) throw abortReason(call.signal);
     // Its message names no URL; it is what tells a sender the request never left.
