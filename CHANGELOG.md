@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.140.1] - 2026-12-07
+
 Add multipart/form-data file upload support to callTelegramBotApi in stitchkit/telegram.
 
 ### Added
