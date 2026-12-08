@@ -258,7 +258,7 @@ export function createWatchClient<T extends Record<string, EndpointDef>>(
       return;
     }
     for (const entry of entries.values()) {
-      if (entry.listeners.size === 0) continue;
+      if (entry.listeners.size === 0 || entry.opened) continue;
       publishState(entry, { key: entry.key, phase: 'opening' });
       void openWatch(config, openTimeoutMs, entry);
     }

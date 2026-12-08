@@ -3,8 +3,9 @@ title: "ADR 0131: Harness leaves preserve canonical Agent identity"
 description: "Lazy resources, approvals, control views and coding artifacts compose the existing runtime without a gateway, second history or process supervisor."
 type: decision
 status: accepted
+amendedBy: ["0354"]
 created: 2026-08-30
-updated: 2026-08-30
+updated: 2026-12-08
 ---
 
 # ADR 0131 — Harness leaves preserve canonical Agent identity
@@ -34,7 +35,7 @@ admission and queued successor. The SDK validates the signature against approval
 direct tool name and input before the existing fenced executor runs. Pending state is derived from
 durable messages. No remembered policy or stronger cross-crash exactly-once promise is added.
 
-Control connections attach as observers or one exclusive controller per conversation. Connection
+Control connections attach as observers or one exclusive controller per conversation (amended by ADR 0354: multiple connections may attach with `access: 'control'` concurrently while `'observe'` connections remain read-only and write/exclusivity policy lives in `authorize`). Connection
 close detaches; it cannot close the harness. Durable versions are tracked per conversation and
 transient `(runtimeEpoch, sequence)` positions per run. A gap requires canonical resync. The reducer
 owns no UI; the server owns no transport, authentication or durable session catalog.

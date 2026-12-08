@@ -16,7 +16,9 @@ import {
   defineAgentProtocol,
 } from '../src/entrypoints/agent-runtime';
 import { createScriptedModelDriver } from '../src/entrypoints/agent-runtime/testing';
-import { defineRuntimeTool } from '../src/entrypoints/tools';
+import { AppError, defineContract } from '../src/entrypoints/contract';
+import { implement } from '../src/entrypoints/server';
+import { defineRuntimeTool, isAgentToolError } from '../src/entrypoints/tools';
 
 const usage: AgentUsage = {
   inputTokens: { value: 1, provenance: 'provider-reported' },
@@ -938,6 +940,116 @@ describe('deferred tool repair is passed explicitly as repairToolCall', () => {
       },
     ]);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('deferred Agent tool mount configuration', () => {
+  test('mount forwards errors mapping to contract and runtime tools and validates errors synchronously', async () => {
+    const quotaContract = defineContract(
+      { prefix: 'quota', scope: 'public' },
+      {
+        consume: {
+          method: 'POST',
+          path: '/consume',
+          desc: 'Consume tenant quota',
+          input: z.object({ amount: z.number() }),
+          output: z.object({ ok: z.boolean() }),
+          tool: { name: 'quota_consume' },
+        },
+      },
+    );
+    const quotaService = implement(quotaContract, {
+      consume: () => {
+        throw new AppError('NOT_FOUND', { message: 'Quota bucket missing', status: 404 });
+      },
+    });
+    const failingRuntimeTool = defineRuntimeTool({
+      name: 'runtime_quota',
+      description: 'Runtime quota check',
+      identity: { serviceName: 'quota', action: 'check', method: 'POST' },
+      input: z.object({}),
+      output: z.object({ ok: z.boolean() }),
+      handler: () => {
+        throw new AppError('NOT_FOUND', {
+          message: 'Runtime quota bucket missing',
+          status: 404,
+        });
+      },
+    });
+    const deferred = createDeferredAgentToolSurface<{ mode: 'member' | 'broadcast' }>({
+      services: [quotaService],
+      runtimeTools: [failingRuntimeTool],
+      alwaysOn: ['quota_consume', 'runtime_quota'],
+      search: {
+        name: 'tool_search',
+        maxQueryBytes: 128,
+        maxResults: 2,
+        maxResultBytes: 2_048,
+      },
+      activation: { maxSelectedTools: 2, maxActiveTools: 4, maxSchemaBytes: 8_192 },
+    });
+
+    const runContext = standaloneRunContext();
+    const mappedTools = deferred.mount(runContext, {
+      access: { open: 'local-operator' },
+      errors: {
+        codeMap: { NOT_FOUND: 'resource_missing', VALIDATION_ERROR: 'invalid_tool_args' },
+      },
+    });
+
+    let contractThrown: unknown;
+    try {
+      await mappedTools.quota_consume?.execute?.(
+        { amount: 5 },
+        { toolCallId: 'call-1', messages: [] },
+      );
+    } catch (err) {
+      contractThrown = err;
+    }
+    expect(isAgentToolError(contractThrown)).toBe(true);
+    if (isAgentToolError(contractThrown)) {
+      expect(contractThrown.output).toMatchObject({
+        error: 'resource_missing',
+        details: { message: 'Quota bucket missing' },
+      });
+    }
+
+    let runtimeThrown: unknown;
+    try {
+      await mappedTools.runtime_quota?.execute?.({}, { toolCallId: 'call-2', messages: [] });
+    } catch (err) {
+      runtimeThrown = err;
+    }
+    expect(isAgentToolError(runtimeThrown)).toBe(true);
+    if (isAgentToolError(runtimeThrown)) {
+      expect(runtimeThrown.output).toMatchObject({
+        error: 'resource_missing',
+        details: { message: 'Runtime quota bucket missing' },
+      });
+    }
+
+    let searchThrown: unknown;
+    try {
+      await mappedTools.tool_search?.execute?.(
+        { query: '' },
+        { toolCallId: 'call-3', messages: [] },
+      );
+    } catch (err) {
+      searchThrown = err;
+    }
+    expect(isAgentToolError(searchThrown)).toBe(true);
+    if (isAgentToolError(searchThrown)) {
+      expect(searchThrown.output).toMatchObject({
+        error: 'invalid_tool_args',
+      });
+    }
+
+    expect(() =>
+      deferred.mount(runContext, {
+        access: { open: 'local-operator' },
+        errors: { codeMap: { NOT_FOUND: '   ' } },
+      }),
+    ).toThrow(TypeError);
   });
 });
 

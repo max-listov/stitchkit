@@ -778,7 +778,8 @@ has no side effect; an external supervisor owns process placement and restart.
 | executable lifecycle | structured runner example | framing, auth, process placement, restart and OS isolation stay host-owned |
 
 `createAgentHarnessControlServer` adds transport-neutral correlated requests, shared observers and
-one exclusive controller lease per conversation. `close()` on a connection detaches only that
+concurrent `access: 'control'` attachments per conversation (while keeping `'observe'` attachments
+read-only with `LEASE_REQUIRED`). `close()` on a connection detaches only that
 client; it never closes the harness. A request the harness rejects answers `REQUEST_REJECTED`; its
 cause goes to the config's `onError` (else `console.error`), never to the client. Normal `event` delivery stays serialized. A bounded slow
 consumer is detached and receives `resync-required` through the required synchronous
@@ -2007,7 +2008,7 @@ as well, so a submit paused before admission cannot create it later. Repeating t
 with the same ID; **new chats require a new ID**.
 
 Every later runtime mutation rejects with `AgentConversationPurgedError`, including fresh and
-duplicate admissions, checkpoints, recovery and compaction. Existing controller leases grant no
+duplicate admissions, checkpoints, recovery and compaction. Existing controller attachments grant no
 exception. Existing reads return empty snapshots, absent runs and empty message pages; purged
 conversations disappear from the SQLite catalog and recovery scans. Snapshots retain their
 existing empty `version: 0` shape; use the purge result, not an empty snapshot, as deletion evidence.

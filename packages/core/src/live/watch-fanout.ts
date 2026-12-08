@@ -18,7 +18,7 @@ import {
 import {
   allEntryRoutes,
   applyIncomingValueFrame,
-  awaitWithOptionalTimeout,
+  attachEntryRoute,
   broadcastStateFrame,
   createFanoutEntry,
   deliverStateToRoute,
@@ -26,12 +26,17 @@ import {
   detachEntryRoute,
   type FanoutEntry,
   type HolderRoute,
-  type InFlightOpen,
   isEntryRouteLive,
   replayRouteSnapshot,
   sharedKeyString,
-  WatchOpenTimeoutError,
 } from './watch-fanout-frame';
+import {
+  awaitWithOptionalTimeout,
+  type InFlightOpen,
+  type UpstreamOpenOutcome,
+  unavailableStateFrame,
+  WatchOpenTimeoutError,
+} from './watch-fanout-open';
 
 /** Upstream single-socket watch transport driven by {@link createWatchFanout}. */
 export interface WatchFanoutUpstream {
@@ -80,7 +85,12 @@ export interface WatchFanoutConfig<TClient = string> {
 
 /** Multi-client watch relay returned by {@link createWatchFanout}. */
 export interface WatchFanout<TClient = string> {
-  /** Subscribe `client` to `input.key`, opening upstream only on the first holder. */
+  /**
+   * Subscribe `client` to `input.key`, opening upstream only on the first holder.
+   * Transient upstream errors other than `openTimeoutMs` (or `forget()` while in flight) retain
+   * the holder in `unavailable` state so `reopen()` recovers it once upstream returns; explicit
+   * `{ accepted: false }` refusals and `openTimeoutMs` roll back new holders.
+   */
   open(client: TClient, input: WatchOpenInput): Promise<WatchAccepted>;
   /** Unsubscribe `client` from `key`, closing upstream only after the last holder leaves. */
   close(client: TClient, key: WatchKey): void;
@@ -181,16 +191,16 @@ class WatchFanoutCore<TClient> {
     offerHave: boolean,
     operation: 'open' | 'resync',
     announceTimeoutToHolders = false,
-  ): Promise<WatchAccepted> {
+  ): Promise<UpstreamOpenOutcome> {
     if (entry.inFlight) return entry.inFlight.promise;
     const epoch = this.connectionEpoch;
     let settled = false;
     let cancelTimeout: () => void = () => undefined;
-    let resolveWaiter: (result: WatchAccepted) => void = () => undefined;
-    const promise = new Promise<WatchAccepted>((resolve) => {
+    let resolveWaiter: (result: UpstreamOpenOutcome) => void = () => undefined;
+    const promise = new Promise<UpstreamOpenOutcome>((resolve) => {
       resolveWaiter = resolve;
     });
-    const finish = (result: WatchAccepted): void => {
+    const finish = (result: UpstreamOpenOutcome): void => {
       if (settled) return;
       settled = true;
       cancelTimeout();
@@ -222,10 +232,15 @@ class WatchFanoutCore<TClient> {
         });
         cancelTimeout = bounded.cancel;
         const ack = await bounded.promise;
-        if (epoch !== this.connectionEpoch || entry.inFlight !== flight) {
-          finish({ accepted: false, reason: 'Upstream watch connection closed' });
+        if (epoch !== this.connectionEpoch) {
+          finish({
+            kind: 'transient',
+            reason: 'Upstream watch connection closed',
+            announced: true,
+          });
           return;
         }
+        if (entry.inFlight !== flight) return;
         entry.inFlight = undefined;
         if (ack.accepted) {
           if (entry.holderCount === 0) {
@@ -234,43 +249,51 @@ class WatchFanoutCore<TClient> {
           } else {
             entry.upstreamOpened = true;
           }
-          finish(ack);
+          finish({ kind: 'accepted' });
           return;
         }
         entry.resyncing = false;
         if (entry.holderCount === 0) this.entries.delete(entry.id);
-        finish(ack);
+        finish({ kind: 'refused', ack });
       } catch (error) {
         this.config.onUpstreamError?.(error, operation, entry.key);
         const reason = error instanceof Error ? error.message : String(error);
-        const active = epoch === this.connectionEpoch && entry.inFlight === flight;
-        if (active) {
-          entry.inFlight = undefined;
-          entry.resyncing = false;
-          if (entry.holderCount === 0) {
-            this.entries.delete(entry.id);
-          } else if (announceTimeoutToHolders && error instanceof WatchOpenTimeoutError) {
-            this.announceUnavailable(entry, reason);
-          }
+        if (epoch !== this.connectionEpoch) {
+          finish({ kind: 'transient', reason, announced: true });
+          return;
         }
-        finish({ accepted: false, reason });
+        if (entry.inFlight !== flight) return;
+        entry.inFlight = undefined;
+        entry.resyncing = false;
+        if (error instanceof WatchOpenTimeoutError) {
+          if (entry.holderCount === 0) this.entries.delete(entry.id);
+          else if (announceTimeoutToHolders) this.announceUnavailable(entry, reason);
+          finish({ kind: 'timeout', reason });
+          return;
+        }
+        if (entry.holderCount === 0) this.entries.delete(entry.id);
+        else entry.lastState = unavailableStateFrame(entry.key, reason);
+        finish({ kind: 'transient', reason, announced: false });
       }
     };
     void run();
     return promise;
   }
 
+  private rollbackDeliveryError(
+    entry: FanoutEntry<TClient>,
+    route: HolderRoute<TClient>,
+    isNewRoute: boolean,
+    error: unknown,
+  ): WatchAccepted {
+    if (isNewRoute && this.isRouteLive(entry, route)) {
+      this.removeRoute(entry, route.client, route.routeId);
+    }
+    return { accepted: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+
   private announceUnavailable(entry: FanoutEntry<TClient>, message: string | undefined): void {
-    broadcastStateFrame(
-      entry,
-      {
-        key: entry.key,
-        phase: 'unavailable',
-        reason: 'source-unavailable',
-        ...(message !== undefined && { message }),
-      },
-      this,
-    );
+    broadcastStateFrame(entry, unavailableStateFrame(entry.key, message), this);
   }
 
   triggerResync(entry: FanoutEntry<TClient>, message: string): void {
@@ -289,15 +312,16 @@ class WatchFanoutCore<TClient> {
     }
     const epoch = this.connectionEpoch;
     const resyncPromise = this.startUpstreamOpen(entry, false, 'resync');
-    void resyncPromise.then((ack) => {
-      priorFlight?.cancel(ack);
+    void resyncPromise.then((outcome) => {
+      priorFlight?.cancel(outcome);
       if (
-        !ack.accepted &&
+        outcome.kind !== 'accepted' &&
         epoch === this.connectionEpoch &&
         this.entries.get(entry.id) === entry &&
         entry.holderCount > 0
       ) {
-        this.announceUnavailable(entry, ack.reason);
+        const reason = outcome.kind === 'refused' ? outcome.ack.reason : outcome.reason;
+        this.announceUnavailable(entry, reason);
       }
     });
   }
@@ -323,62 +347,46 @@ class WatchFanoutCore<TClient> {
       this.entries.set(id, entry);
     }
 
-    let routes = entry.holders.get(client);
-    const existingRoute = routes?.get(routeId);
-    const isNewRoute = existingRoute === undefined;
-    if (isNewRoute && entry.holderCount >= this.maxHoldersPerKey) {
+    const existingRoute = entry.holders.get(client)?.get(routeId);
+    if (existingRoute === undefined && entry.holderCount >= this.maxHoldersPerKey) {
       if (entry.holderCount === 0 && !entry.inFlight) this.entries.delete(id);
       return { accepted: false, reason: 'Watch holder capacity exceeded' };
     }
-
-    const route: HolderRoute<TClient> = existingRoute ?? {
+    const { route, isNewRoute } = attachEntryRoute(
+      this.clientKeys,
+      entry,
       client,
       routeId,
-      key: input.key,
-      pendingHave: input.have,
-      baselineRevision: undefined,
-      answered: false,
-      stateSent: false,
-    };
-    route.key = input.key;
-    route.pendingHave = input.have;
-    route.baselineRevision = undefined;
-    route.answered = false;
-    route.stateSent = false;
-
-    if (isNewRoute) {
-      if (!routes) {
-        routes = new Map();
-        entry.holders.set(client, routes);
-      }
-      routes.set(routeId, route);
-      entry.holderCount += 1;
-      let held = this.clientKeys.get(client);
-      if (!held) {
-        held = new Set();
-        this.clientKeys.set(client, held);
-      }
-      held.add(id);
-    }
+      input,
+    );
 
     if (entry.upstreamOpened && !entry.inFlight) {
       const replay = this.replayToRoute(entry, route);
-      if (replay.error !== undefined) {
-        if (isNewRoute && this.isRouteLive(entry, route))
-          this.removeRoute(entry, client, routeId);
-        return {
-          accepted: false,
-          reason: replay.error instanceof Error ? replay.error.message : String(replay.error),
-        };
-      }
-      return { accepted: true };
+      return replay.error !== undefined
+        ? this.rollbackDeliveryError(entry, route, isNewRoute, replay.error)
+        : { accepted: true };
     }
 
-    const ack = await this.startUpstreamOpen(entry, false, 'open', true);
-    if (!ack.accepted) {
+    const outcome = await this.startUpstreamOpen(entry, false, 'open', true);
+    if (outcome.kind === 'refused' || outcome.kind === 'timeout') {
       if (isNewRoute && this.isRouteLive(entry, route))
         this.removeRoute(entry, client, routeId);
-      return ack;
+      return outcome.kind === 'refused'
+        ? outcome.ack
+        : { accepted: false, reason: outcome.reason };
+    }
+    if (outcome.kind === 'transient') {
+      if (this.isRouteLive(entry, route) && !outcome.announced && !route.stateSent) {
+        const deliveryErr = this.deliverState(
+          entry,
+          route,
+          unavailableStateFrame(route.key, outcome.reason),
+        ).error;
+        if (deliveryErr !== undefined) {
+          return this.rollbackDeliveryError(entry, route, isNewRoute, deliveryErr);
+        }
+      }
+      return { accepted: true };
     }
 
     if (this.isRouteLive(entry, route)) {
@@ -392,13 +400,7 @@ class WatchFanoutCore<TClient> {
         }).error;
       }
       if (deliveryErr !== undefined) {
-        if (isNewRoute && this.isRouteLive(entry, route)) {
-          this.removeRoute(entry, client, routeId);
-        }
-        return {
-          accepted: false,
-          reason: deliveryErr instanceof Error ? deliveryErr.message : String(deliveryErr),
-        };
+        return this.rollbackDeliveryError(entry, route, isNewRoute, deliveryErr);
       }
     }
     return { accepted: true };
@@ -441,7 +443,7 @@ class WatchFanoutCore<TClient> {
       entry.upstreamOpened = false;
       entry.answered = false;
       entry.resyncing = false;
-      flight?.cancel({ accepted: false, reason: message });
+      flight?.cancel({ kind: 'transient', reason: message, announced: true });
       if (entry.holderCount === 0) {
         this.entries.delete(entry.id);
         continue;
@@ -457,14 +459,15 @@ class WatchFanoutCore<TClient> {
     );
     await Promise.allSettled(
       targets.map(async (entry) => {
-        const ack = await this.startUpstreamOpen(entry, true, 'open');
+        const outcome = await this.startUpstreamOpen(entry, true, 'open');
         if (
-          !ack.accepted &&
+          outcome.kind !== 'accepted' &&
           epoch === this.connectionEpoch &&
           this.entries.get(entry.id) === entry &&
           entry.holderCount > 0
         ) {
-          this.announceUnavailable(entry, ack.reason);
+          const reason = outcome.kind === 'refused' ? outcome.ack.reason : outcome.reason;
+          this.announceUnavailable(entry, reason);
         }
       }),
     );

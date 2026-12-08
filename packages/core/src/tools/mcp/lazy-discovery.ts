@@ -57,15 +57,21 @@ const LazySearchOutputSchema = z.strictObject({
   totalHiddenRemaining: z.int().nonnegative(),
 });
 
+/** Normalized shape of `McpLazyDiscoveryConfig` before tool-membership validation. */
+export interface ValidatedMcpLazyDiscoveryShape {
+  readonly initialTools: readonly string[];
+  readonly searchToolName: string;
+  readonly maxResults: number;
+}
+
 /**
- * Synchronously validate `discovery` configuration before any tools are registered on `McpServer`.
- * Refuses unknown `initialTools`, name collisions with contract or runtime tools, and invalid bounds.
+ * Synchronously validate the structural shape and bounds of `discovery` configuration without
+ * requiring a static tool list (used at construction time for dynamic surfaces and as the first
+ * phase of {@link validateMcpLazyDiscovery}).
  */
-export function validateMcpLazyDiscovery(
+export function validateMcpLazyDiscoveryShape(
   rawConfig: unknown,
-  contractToolNames: readonly string[],
-  reservedToolNames: readonly string[] = [],
-): ValidatedMcpLazyDiscovery {
+): ValidatedMcpLazyDiscoveryShape {
   if (!isRecord(rawConfig)) {
     throw new TypeError('[stitchkit] MCP discovery config must be an object');
   }
@@ -98,20 +104,37 @@ export function validateMcpLazyDiscovery(
       `[stitchkit] MCP discovery.maxResults (${maxResults}) must not exceed ${HARD_MAX_RESULTS}`,
     );
   }
-  const knownContract = new Set(contractToolNames);
-  const allOccupied = new Set([...contractToolNames, ...reservedToolNames]);
-  if (allOccupied.has(searchToolName)) {
-    throw new Error(
-      `[stitchkit] MCP discovery.searchToolName "${searchToolName}" collides with an existing mounted tool`,
-    );
-  }
-  const initialTools = new Set<string>();
+  const initialTools: string[] = [];
   for (const name of rawConfig.initialTools) {
     if (typeof name !== 'string' || name.trim().length === 0) {
       throw new TypeError(
         '[stitchkit] MCP discovery.initialTools entries must be non-empty strings',
       );
     }
+    initialTools.push(name);
+  }
+  return { initialTools, searchToolName, maxResults };
+}
+
+/**
+ * Synchronously validate `discovery` configuration before any tools are registered on `McpServer`.
+ * Refuses unknown `initialTools`, name collisions with contract or runtime tools, and invalid bounds.
+ */
+export function validateMcpLazyDiscovery(
+  rawConfig: unknown,
+  contractToolNames: readonly string[],
+  reservedToolNames: readonly string[] = [],
+): ValidatedMcpLazyDiscovery {
+  const shape = validateMcpLazyDiscoveryShape(rawConfig);
+  const knownContract = new Set(contractToolNames);
+  const allOccupied = new Set([...contractToolNames, ...reservedToolNames]);
+  if (allOccupied.has(shape.searchToolName)) {
+    throw new Error(
+      `[stitchkit] MCP discovery.searchToolName "${shape.searchToolName}" collides with an existing mounted tool`,
+    );
+  }
+  const initialTools = new Set<string>();
+  for (const name of shape.initialTools) {
     if (!knownContract.has(name)) {
       throw new Error(
         `[stitchkit] MCP discovery.initialTools contains unknown contract tool "${name}"`,
@@ -119,7 +142,7 @@ export function validateMcpLazyDiscovery(
     }
     initialTools.add(name);
   }
-  return { initialTools, searchToolName, maxResults };
+  return { initialTools, searchToolName: shape.searchToolName, maxResults: shape.maxResults };
 }
 
 /**

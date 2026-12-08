@@ -229,7 +229,7 @@ export function bindAgentHarnessRealtime<CONTEXT, IDENTITY>(
         grants.granted.delete(request.conversationId);
         for (const entry of pending)
           if (entry.conversationId === request.conversationId) entry.cancelled = true;
-        // A peer may always release its own lease, including while authorization is pending.
+        // A peer may always detach its own conversation, including while authorization is pending.
         void connection.request(request);
       }
       if (pending.size >= maxPending) {

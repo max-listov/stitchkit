@@ -17,7 +17,9 @@ import {
   completeText,
   composeModelDrivers,
   createAgentRuntime,
+  type createDeferredAgentToolSurface,
   createMemoryAgentRuntimeStore,
+  type DeferredAgentToolMountConfig,
   defineAgentProtocol,
   streamComplete,
   structuredCompaction,
@@ -891,3 +893,57 @@ const interactiveHarness = createHeadlessAgentHarness({
 });
 void interactiveHarness.pendingInputs;
 void interactiveHarness.respondToInput;
+
+// 17. DeferredAgentToolMountConfig derives from AgentMountConfig: accepts `errors` and `durability`, refuses surface-owned keys.
+function checkDeferredMountConfig(
+  deferred: ReturnType<typeof createDeferredAgentToolSurface<{ readonly tenantId: string }>>,
+  runContext: Parameters<
+    ReturnType<typeof createDeferredAgentToolSurface<{ readonly tenantId: string }>>['mount']
+  >[0],
+  durability: NonNullable<DeferredAgentToolMountConfig['durability']>,
+) {
+  const validConfig: DeferredAgentToolMountConfig = {
+    access: { open: 'local-operator' },
+    errors: { codeMap: { NOT_FOUND: 'resource_missing' } },
+    durability,
+  };
+  const mounted = deferred.mount(runContext, validConfig);
+  void mounted;
+
+  deferred.mount(runContext, {
+    access: { open: 'local-operator' },
+    errors: { unmappedCode: 'app_error' },
+  });
+
+  deferred.mount(runContext, {
+    access: { open: 'local-operator' },
+    // @ts-expect-error — extend belongs to createDeferredAgentToolSurface, not mount.
+    extend: { schema: {}, resolve: () => ({}) },
+  });
+  deferred.mount(runContext, {
+    access: { open: 'local-operator' },
+    // @ts-expect-error — flattenUnionInput belongs to createDeferredAgentToolSurface, not mount.
+    flattenUnionInput: true,
+  });
+  deferred.mount(runContext, {
+    access: { open: 'local-operator' },
+    // @ts-expect-error — inputRecursionDepth belongs to createDeferredAgentToolSurface, not mount.
+    inputRecursionDepth: 2,
+  });
+  deferred.mount(runContext, {
+    access: { open: 'local-operator' },
+    // @ts-expect-error — inputNestingDepth belongs to createDeferredAgentToolSurface, not mount.
+    inputNestingDepth: 4,
+  });
+  deferred.mount(runContext, {
+    access: { open: 'local-operator' },
+    // @ts-expect-error — runtimeTools belongs to createDeferredAgentToolSurface, not mount.
+    runtimeTools: [],
+  });
+  deferred.mount(runContext, {
+    access: { open: 'local-operator' },
+    // @ts-expect-error — registry belongs to createDeferredAgentToolSurface, not mount.
+    registry: { tools: [], names: [] },
+  });
+}
+void checkDeferredMountConfig;

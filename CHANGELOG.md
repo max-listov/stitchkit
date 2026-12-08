@@ -15,6 +15,39 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Allow concurrent authorized agent controllers, add opt-in stateful HTTP MCP sessions with lazy discovery, and fix watch recovery and deferred mount types.
+
+### ⚠️ Breaking changes
+
+**Who must act:** applications switching exhaustively over `AgentControlErrorCode`, tests asserting `LEASE_CONFLICT`, or servers relying on automatic single-controller exclusivity in `createAgentHarnessControlServer`.
+
+- `stitchkit/agent-runtime/harness`, `stitchkit/agent-runtime/realtime`, `stitchkit/agent-runtime/browser` — allow concurrent `access: 'control'` connections per conversation and remove `'LEASE_CONFLICT'` from `AgentControlErrorCodeSchema` ([ADR 0354](./docs/decisions/0354-agent-control-concurrent-authorized-controllers.md), [upgrading guide](./docs/guide/upgrading.md#agent-control-concurrent-controllers)).
+  - `createAgentHarnessControlServer` allows multiple authorized `access: 'control'` attachments concurrently while `'observe'` connections remain read-only (`LEASE_REQUIRED`). Applications that want single-writer rules enforce them in `authorize`.
+  ```ts
+  // Before: exhaustive map includes 'LEASE_CONFLICT'
+  const labels: Record<AgentControlErrorCode, string> = { LEASE_CONFLICT: 'Busy', LEASE_REQUIRED: 'Read-only', /* ... */ };
+
+  // After: remove 'LEASE_CONFLICT'
+  const labels: Record<AgentControlErrorCode, string> = { LEASE_REQUIRED: 'Read-only', /* ... */ };
+  ```
+  **Affects:** `stitchkit/agent-runtime/harness` createAgentHarnessControlServer; `stitchkit/agent-runtime/realtime` bindAgentHarnessRealtime; `stitchkit/agent-runtime/browser` AgentControlErrorCodeSchema, AgentControlErrorCode
+
+### Added
+
+- `stitchkit/tools/mcp` — add opt-in bounded stateful HTTP MCP sessions (`sessions: McpHttpSessionConfig<TAuth>`) to `createMcpHandler` so HTTP clients can enable lazy tool `discovery` and receive `notifications/tools/list_changed` over `GET` SSE ([ADR 0355](./docs/decisions/0355-opt-in-stateful-http-mcp-sessions.md), [MCP guide](./docs/guide/mcp-and-agents.md#lazy-tool-discovery--discovery)).
+  - Keeps `createMcpHandler` stateless by default when `sessions` is omitted (`discovery` remains refused on stateless handlers).
+  - Exports `McpHttpSessionConfig` (`{ principal, maxSessions?, idleTtlMs? }`) with constant-time principal binding via `secretsEqual` (uniform `404` for unknown, expired, or foreign `Mcp-Session-Id` across `GET`/`POST`/`DELETE`), pre-slot wire validation, immediate `GET` SSE header flushing, in-flight `POST` stream protection during idle eviction, and full cleanup on `DELETE` and `handler.close()`.
+
+### Fixed
+
+- `stitchkit/live` — retain watch fanout holders across transient upstream open errors and reset `opened` on `{ accepted: false }` in `createWatchClient` ([live guide](./docs/guide/live.md#relaying-watches-to-multiple-local-windows-createwatchfanout)).
+  - `WatchFanout.open` keeps holders in `unavailable` state on transient upstream errors other than `openTimeoutMs` (or `forget()` while in flight) and returns `{ accepted: true }` so `reopen()` recovers them; explicit `{ accepted: false }` refusals and `openTimeoutMs` still roll back new holders.
+  - `createWatchClient` resets `entry.opened` on `{ accepted: false }` and skips already-opened entries on repeated `onConnectionChange(true)` so refused keys retry on reconnect without clobbering `live` or `unavailable` states into `opening`.
+  **Affects:** `stitchkit/live` createWatchFanout, createWatchClient
+- `stitchkit/agent-runtime` — derive `DeferredAgentToolMountConfig` from `AgentMountConfig` so `errors` (`ErrorCodeMapping`) and `durability` are accepted by `createDeferredAgentToolSurface(...).mount` without type intersections ([API reference](./docs/api/reference.md#stitchkitagent-runtime)).
+  - Omits the six surface-owned options (`extend`, `flattenUnionInput`, `inputRecursionDepth`, `inputNestingDepth`, `runtimeTools`, `registry`) at compile time and refuses all six synchronously with `TypeError` on untyped callers in `mount`.
+  **Affects:** `stitchkit/agent-runtime` DeferredAgentToolMountConfig, createDeferredAgentToolSurface
+
 ## [0.140.2] - 2026-12-07
 
 Add inside-out multi-component macOS .app signing, atomic signed .dmg packaging, and public secretsEqual.

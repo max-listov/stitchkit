@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { z } from 'zod';
 import { bindRealtimeClient } from '../src/browser/realtime-client';
 import { createSocketIOClient } from '../src/browser/socket-io';
+import { defineAgentProtocol } from '../src/entrypoints/agent-runtime';
 import {
   type AgentBrowserRequest,
   AgentBrowserRequestSchema,
@@ -98,12 +99,28 @@ test('real realtime path authorizes each conversation, preserves leases, reconne
     inspectAgentRun(snapshot, run.id).completed();
     expect(JSON.stringify(snapshot.messages)).toContain('Hello alice');
     rivalTransport.connect();
-    await eventually(() => rival.getSnapshot().status === 'error');
-    expect(rival.getSnapshot().error?.code).toBe('LEASE_CONFLICT');
+    await eventually(() => rival.getSnapshot().status === 'ready');
+    const secondResponse = await rival.request({
+      operation: 'submit',
+      idempotencyKey: 'input-second-screen',
+      parts: [{ type: 'text', text: 'from second tab' }],
+    });
+    expect(secondResponse.outcome).toBe('ok');
+    await eventually(
+      () =>
+        (controller
+          .getSnapshot()
+          .view.conversations.alice?.snapshot?.runs.filter((r) => r.state === 'completed')
+          .length ?? 0) >= 2 &&
+        (rival
+          .getSnapshot()
+          .view.conversations.alice?.snapshot?.runs.filter((r) => r.state === 'completed')
+          .length ?? 0) >= 2,
+    );
     transport.disconnect();
     transport.connect();
     await eventually(() => controller.getSnapshot().status === 'ready');
-    expect(controller.getSnapshot().view.conversations.alice?.snapshot?.runs).toHaveLength(1);
+    expect(controller.getSnapshot().view.conversations.alice?.snapshot?.runs).toHaveLength(2);
     const stranger = createAgentController({
       transport: rivalTransport,
       conversationId: 'bob',
@@ -374,5 +391,149 @@ test('an authorization that began before a revoke cannot restore the grant', asy
     );
   } finally {
     await session.stop();
+  }
+}, 15_000);
+
+test('regression: shared conversation allows two authorized control users with isolated context/metadata and targeted revoke', async () => {
+  const harness = compositionHarness({
+    protocol: defineAgentProtocol({
+      context: z.object({ owner: z.string() }),
+      inputMetadata: z.object({ author: z.string() }),
+      terminalAcceptance: 'require-output',
+    }),
+  });
+  const allowedUsers = new Set(['alice', 'bob']);
+  const authCalls: Array<{ owner: string; op: string; source: string }> = [];
+  const socket = await createSocketIOServer({
+    handshake: {
+      schema: z.object({ user: z.enum(['alice', 'bob']) }),
+      verify: ({ user }) => ({ owner: user }),
+    },
+  });
+  const binding = bindAgentHarnessRealtime(harness, socket, {
+    authorize: ({ identity, request, source }) => {
+      authCalls.push({ owner: identity.owner, op: request.operation, source });
+      if (request.conversationId !== 'shared' || !allowedUsers.has(identity.owner))
+        return null;
+      return { context: { owner: identity.owner } };
+    },
+  });
+  const server = createServer({ port: 0, socket });
+  const makeTransport = (user: 'alice' | 'bob') =>
+    createSocketIOClient({
+      url: `http://localhost:${server.port}`,
+      auth: { user },
+      transports: ['websocket'],
+    });
+  const aliceTransport = makeTransport('alice');
+  const bobTransport = makeTransport('bob');
+  const alice = createAgentController({
+    transport: aliceTransport,
+    conversationId: 'shared',
+    access: 'control',
+  });
+  const bob = createAgentController({
+    transport: bobTransport,
+    conversationId: 'shared',
+    access: 'control',
+  });
+  try {
+    aliceTransport.connect();
+    bobTransport.connect();
+    await eventually(
+      () => alice.getSnapshot().status === 'ready' && bob.getSnapshot().status === 'ready',
+      5_000,
+    );
+
+    const [aRes, bRes] = await Promise.all([
+      alice.request({
+        operation: 'submit',
+        idempotencyKey: 'alice-msg',
+        parts: [{ type: 'text', text: 'hi from alice' }],
+        metadata: { author: 'alice' },
+      }),
+      bob.request({
+        operation: 'submit',
+        idempotencyKey: 'bob-msg',
+        parts: [{ type: 'text', text: 'hi from bob' }],
+        metadata: { author: 'bob' },
+      }),
+    ]);
+    expect(aRes.outcome).toBe('ok');
+    expect(bRes.outcome).toBe('ok');
+
+    await eventually(
+      () =>
+        (alice
+          .getSnapshot()
+          .view.conversations.shared?.snapshot?.runs.filter((r) => r.state === 'completed')
+          .length ?? 0) >= 2 &&
+        (bob
+          .getSnapshot()
+          .view.conversations.shared?.snapshot?.runs.filter((r) => r.state === 'completed')
+          .length ?? 0) >= 2,
+      5_000,
+    );
+    const snap = await harness.snapshot('shared');
+    const serialized = JSON.stringify(snap.messages);
+    expect(serialized).toContain('Hello alice');
+    expect(serialized).toContain('Hello bob');
+    const userMetas = snap.messages.filter((m) => m.role === 'user').map((m) => m.metadata);
+    expect(userMetas).toContainEqual({ author: 'alice' });
+    expect(userMetas).toContainEqual({ author: 'bob' });
+
+    // Targeted revoke of bob only: trigger a server-side turn WITHOUT a prior request from alice,
+    // proving alice's delivery grant stays intact (0 delivery re-auth) while bob receives FORBIDDEN.
+    const aliceDeliveryAuthBefore = authCalls.filter(
+      (c) => c.owner === 'alice' && c.source === 'delivery',
+    ).length;
+    allowedUsers.delete('bob');
+    binding.revoke('shared', (identity) => identity.owner === 'bob');
+
+    const directTicket = harness.submit({
+      conversationId: 'shared',
+      idempotencyKey: 'server-turn-after-revoke',
+      context: { owner: 'alice' },
+      parts: [{ type: 'text', text: 'server event after bob revoke' }],
+      metadata: { author: 'alice' },
+    });
+    await directTicket.result;
+
+    await eventually(
+      () =>
+        bob.getSnapshot().status === 'error' &&
+        (alice
+          .getSnapshot()
+          .view.conversations.shared?.snapshot?.runs.filter((r) => r.state === 'completed')
+          .length ?? 0) >= 3,
+      5_000,
+    );
+    expect(bob.getSnapshot().error?.code).toBe('FORBIDDEN');
+    expect(
+      authCalls.filter((c) => c.owner === 'alice' && c.source === 'delivery').length,
+    ).toBe(aliceDeliveryAuthBefore);
+
+    const aliceNext = await alice.request({
+      operation: 'submit',
+      idempotencyKey: 'alice-after-revoke',
+      parts: [{ type: 'text', text: 'only alice now' }],
+      metadata: { author: 'alice' },
+    });
+    expect(aliceNext.outcome).toBe('ok');
+    expect(
+      await bob.request({
+        operation: 'submit',
+        idempotencyKey: 'bob-after-revoke',
+        parts: [{ type: 'text', text: 'denied' }],
+      }),
+    ).toMatchObject({ outcome: 'error', error: { code: 'FORBIDDEN' } });
+  } finally {
+    aliceTransport.disconnect();
+    bobTransport.disconnect();
+    await alice.close();
+    await bob.close();
+    binding.close();
+    await harness.close();
+    await server.shutdown({ gracePeriodMs: 0 });
   }
 }, 15_000);

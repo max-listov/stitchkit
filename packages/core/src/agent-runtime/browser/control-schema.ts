@@ -87,7 +87,6 @@ export const AgentControlErrorCodeSchema = z.enum([
   'EVENT_OVERFLOW',
   'FORBIDDEN',
   'HOST_OFFLINE',
-  'LEASE_CONFLICT',
   'LEASE_REQUIRED',
   'NOT_ATTACHED',
   'REQUEST_CANCELLED',

@@ -55,12 +55,7 @@ export function reportAgentControlError(
   }
 }
 
-/** Transport-neutral correlated control with observer attachments and exclusive mutation leases. */
-/**
- * The operations that need the controller lease — interrupt, answer an
- * approval, submit — once the lease is proven. Each answers with the snapshot
- * the operation left behind.
- */
+/** Wait for admission of a harness mutation ticket and return the resulting snapshot. */
 async function admitControlTicket<CONTEXT>(
   harness: HeadlessAgentHarness<CONTEXT>,
   requestId: string,
@@ -192,6 +187,12 @@ function connectionState(
   return state;
 }
 
+/**
+ * Create a transport-neutral correlated control server with observer and concurrent controller
+ * attachments. Mutating operations (`submit`, `respond-approval`, `respond-input`, `interrupt`)
+ * require `access: 'control'` on the calling connection; `'observe'` connections stay read-only
+ * (`LEASE_REQUIRED`).
+ */
 export function createAgentHarnessControlServer<CONTEXT>(
   harness: HeadlessAgentHarness<CONTEXT>,
   config: AgentHarnessControlServerConfig = {},
@@ -207,7 +208,6 @@ export function createAgentHarnessControlServer<CONTEXT>(
       overflowed: boolean;
     }
   >();
-  const controllers = new Map<string, string>();
   let pendingAttachments = 0;
   let closed = false;
   const unsubscribe = harness.subscribe((event) => {
@@ -220,11 +220,6 @@ export function createAgentHarnessControlServer<CONTEXT>(
   const detach = (connectionId: string): void => {
     const connection = connections.get(connectionId);
     if (!connection) return;
-    for (const conversationId of connection.attached.keys()) {
-      if (controllers.get(conversationId) === connectionId) {
-        controllers.delete(conversationId);
-      }
-    }
     void connection.sink.close();
     connections.delete(connectionId);
   };
@@ -256,19 +251,13 @@ export function createAgentHarnessControlServer<CONTEXT>(
                   'Too many attachment snapshots are pending on this control server',
                 );
               }
-              const owner = controllers.get(request.conversationId);
-              if (request.access === 'control' && owner && owner !== id) {
-                return fail('LEASE_CONFLICT', 'Conversation already has a controller');
-              }
               const previousAccess = state.attached.get(request.conversationId);
-              const previousController = controllers.get(request.conversationId);
               pendingAttachments += 1;
               state.pendingAttachments.add(request.conversationId);
-              // A new observer must receive events while its snapshot is pending. An
+              // A new attachment must receive events while its snapshot is pending. An
               // existing attachment already receives them and keeps its committed access
               // until the replacement snapshot succeeds.
               if (!previousAccess) state.attached.set(request.conversationId, request.access);
-              if (request.access === 'control') controllers.set(request.conversationId, id);
               // Attach before reading: a transport adapter can install its delivery callback,
               // issue this request and finitely buffer every event after the snapshot point.
               // Snapshot-then-attach silently loses an event in the await between them.
@@ -283,18 +272,6 @@ export function createAgentHarnessControlServer<CONTEXT>(
                   if (previousAccess)
                     state.attached.set(request.conversationId, previousAccess);
                   else state.attached.delete(request.conversationId);
-                  if (
-                    request.access === 'control' &&
-                    controllers.get(request.conversationId) === id &&
-                    previousController
-                  ) {
-                    controllers.set(request.conversationId, previousController);
-                  } else if (
-                    request.access === 'control' &&
-                    controllers.get(request.conversationId) === id
-                  ) {
-                    controllers.delete(request.conversationId);
-                  }
                 }
                 throw error;
               } finally {
@@ -311,12 +288,6 @@ export function createAgentHarnessControlServer<CONTEXT>(
                 );
               }
               state.attached.set(request.conversationId, request.access);
-              if (
-                request.access === 'observe' &&
-                controllers.get(request.conversationId) === id
-              ) {
-                controllers.delete(request.conversationId);
-              }
               return AgentControlResponseSchema.parse({
                 schemaVersion: 1,
                 requestId: request.requestId,
@@ -328,8 +299,6 @@ export function createAgentHarnessControlServer<CONTEXT>(
               if (state.pendingAttachments.has(request.conversationId)) {
                 state.cancelledAttachments.add(request.conversationId);
               }
-              if (controllers.get(request.conversationId) === id)
-                controllers.delete(request.conversationId);
               state.attached.delete(request.conversationId);
               return AgentControlResponseSchema.parse({
                 schemaVersion: 1,
@@ -354,11 +323,8 @@ export function createAgentHarnessControlServer<CONTEXT>(
                 snapshot,
               });
             }
-            if (
-              state.attached.get(request.conversationId) !== 'control' ||
-              controllers.get(request.conversationId) !== id
-            ) {
-              return fail('LEASE_REQUIRED', 'An active controller lease is required');
+            if (state.attached.get(request.conversationId) !== 'control') {
+              return fail('LEASE_REQUIRED', 'Controller access is required');
             }
             return await runControlledOperation(harness, request);
           } catch (error) {

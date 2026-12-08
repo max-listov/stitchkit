@@ -1,5 +1,32 @@
 # Upgrading stitchkit
 
+## Unreleased migration: agent-control-concurrent-controllers
+
+**Who must act:** applications switching exhaustively over `AgentControlErrorCode` (`stitchkit/agent-runtime/browser`), tests asserting `LEASE_CONFLICT` on a second `attach({ access: 'control' })`, or servers that relied on `createAgentHarnessControlServer` automatically enforcing a single exclusive controller per conversation.
+
+`createAgentHarnessControlServer` (`stitchkit/agent-runtime/harness`) now allows multiple authorized connections to attach with `access: 'control'` to the same conversation simultaneously, and `'LEASE_CONFLICT'` is removed from `AgentControlErrorCodeSchema` ([ADR 0354](../decisions/0354-agent-control-concurrent-authorized-controllers.md)). `'observe'` attachments remain read-only (`LEASE_REQUIRED`), and `bindAgentHarnessRealtime` continues to authorize every request through `authorize`.
+
+1. Deploy servers before removing `'LEASE_CONFLICT'` handling from long-lived browsers if you run rolling upgrades, then remove `'LEASE_CONFLICT'` from exhaustive switches/maps over `AgentControlErrorCode`:
+
+```ts
+// Before — exhaustive map includes 'LEASE_CONFLICT'
+const messages: Record<AgentControlErrorCode, string> = {
+  // ...
+  LEASE_CONFLICT: 'Conversation already has a controller',
+  LEASE_REQUIRED: 'Controller access is required',
+  // ...
+};
+
+// After — remove 'LEASE_CONFLICT'
+const messages: Record<AgentControlErrorCode, string> = {
+  // ...
+  LEASE_REQUIRED: 'Controller access is required',
+  // ...
+};
+```
+
+2. If your application still wants single-controller exclusivity (or owner-only `interrupt`), enforce that policy explicitly inside `bindAgentHarnessRealtime`'s `authorize` hook instead of relying on the control server rejecting a second `control` attachment.
+
 ## Released migration: 0.140.0
 
 ### headless-agent-harness-respond-input

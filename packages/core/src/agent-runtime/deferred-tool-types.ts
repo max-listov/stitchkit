@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import type { ServiceDef } from '../server/types';
-import type { ToolAccess } from '../tools/access';
-import type { AgentToolSet } from '../tools/agent-tools';
-import type { ErrorHintFn, ToolCallHooks } from '../tools/execute-hooks';
+import type { AgentMountConfig, AgentToolSet } from '../tools/agent-tools';
 import type { ToolExtend } from '../tools/mount';
 import type { DeferredAgentRuntimeToolDefinition } from '../tools/runtime-tool-declaration';
 import type { AgentRuntimePrepareStep, AgentRuntimeRunContext } from './loop/runtime';
@@ -52,18 +50,20 @@ export interface DeferredAgentToolManifestEntry {
   description: string;
   inputSchema: Record<string, unknown>;
 }
-export interface DeferredAgentToolMountConfig {
-  context?: Record<string, unknown>;
-  hooks?: ToolCallHooks;
-  /**
-   * Required access policy for every mounted tool call — pass `{ gate }` with
-   * `beforeHandle` or explicitly mark the surface `{ open }`.
-   */
-  access: ToolAccess;
-  coerceJsonArgs?: boolean;
-  onOutputStrip?: (toolName: string, paths: string[]) => void;
-  errorHint?: ErrorHintFn;
-}
+/**
+ * Per-mount options forwarded to `mountAgentTools`, excluding surface-owned schema projection
+ * options (`extend`, `flattenUnionInput`, `inputRecursionDepth`, `inputNestingDepth`) and
+ * surface-owned tool declarations (`runtimeTools`, `registry`).
+ */
+export type DeferredAgentToolMountConfig = Omit<
+  AgentMountConfig,
+  | 'extend'
+  | 'flattenUnionInput'
+  | 'inputRecursionDepth'
+  | 'inputNestingDepth'
+  | 'runtimeTools'
+  | 'registry'
+>;
 export interface DeferredAgentToolSurfaceDefinition {
   services?: readonly ServiceDef[];
   runtimeTools?: readonly DeferredAgentRuntimeToolDefinition[];

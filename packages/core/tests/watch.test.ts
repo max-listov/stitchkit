@@ -952,6 +952,75 @@ describe('the client shares one subscription', () => {
     expect(refused[0]?.reason).toBe('notes.list is not watchable');
   });
 
+  test('regression: accepted false resets opened so next connected retries without a prior disconnect, while already-opened keys ignore duplicate connected', async () => {
+    const handlers = new Map<string, (payload: never) => void>();
+    const connListeners = new Set<(connected: boolean, reason?: string) => void>();
+    let down = true;
+    let openCalls = 0;
+
+    const watch = createWatchClient(contract, {
+      transport: {
+        on(event: string, handler: (payload: never) => void) {
+          handlers.set(event, handler);
+          return () => handlers.delete(event);
+        },
+        emit: () => undefined,
+        async request(_event, payload) {
+          openCalls += 1;
+          if (down) return { accepted: false, reason: 'upstream unavailable' };
+          queueMicrotask(() => {
+            const value = { recovered: true };
+            (handlers.get(WATCH_VALUE) as ((p: unknown) => void) | undefined)?.({
+              kind: 'full',
+              key: payload.key,
+              revision: 1,
+              fingerprint: argumentsDigest({ value }),
+              value,
+            });
+            (handlers.get(WATCH_STATE) as ((p: unknown) => void) | undefined)?.({
+              key: payload.key,
+              phase: 'live',
+            });
+          });
+          return { accepted: true };
+        },
+        onConnectionChange(listener) {
+          connListeners.add(listener);
+          return () => connListeners.delete(listener);
+        },
+      },
+    });
+
+    const values: unknown[] = [];
+    const states: WatchStateFrame[] = [];
+    watch.list({}).subscribe({
+      value: (v) => values.push(v),
+      state: (s) => states.push(s),
+    });
+    await settle();
+    expect(openCalls).toBe(1);
+    expect(states.at(-1)).toMatchObject({
+      phase: 'unavailable',
+      message: 'upstream unavailable',
+    });
+
+    // Without any prior connected: false, a connected: true retries because accepted: false cleared entry.opened.
+    down = false;
+    for (const listener of connListeners) listener(true);
+    await settle();
+    expect(openCalls).toBe(2);
+    expect(values).toEqual([{ recovered: true }]);
+    expect(states.at(-1)?.phase).toBe('live');
+
+    // A duplicate connected: true while already opened must NOT clobber live into opening or re-open.
+    const stateCount = states.length;
+    for (const listener of connListeners) listener(true);
+    await settle();
+    expect(openCalls).toBe(2);
+    expect(states.length).toBe(stateCount);
+    expect(states.at(-1)?.phase).toBe('live');
+  });
+
   test('a drop tells the subscriber, and the next connection re-opens the key', async () => {
     // Measured on a live application restarting its server: every question
     // stayed "open" on the client, the hub remembered none of them, and the face

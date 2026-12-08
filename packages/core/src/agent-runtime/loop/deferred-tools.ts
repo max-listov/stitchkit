@@ -67,6 +67,8 @@ const PROJECTION_KEYS = [
   'inputNestingDepth',
 ] as const;
 
+const SURFACE_TOOL_KEYS = ['runtimeTools', 'registry'] as const;
+
 function surfaceProjection<CONTEXT>(
   config: DeferredAgentToolSurfaceConfig<CONTEXT>,
 ): SurfaceProjection {
@@ -85,14 +87,20 @@ function surfaceProjection<CONTEXT>(
 }
 
 /**
- * A mount that names a projection option would advertise schemas the ceilings never
- * measured; it is the surface's, set where the ceilings are checked.
+ * A mount that names a projection option or tool-catalog option would contradict the surface
+ * whose manifest and byte ceilings were already measured.
  */
-function refuseMountProjection(mountConfig: object): void {
+function refuseMountSurfaceOptions(mountConfig: object): void {
   for (const key of PROJECTION_KEYS) {
     if (key in mountConfig)
       throw new TypeError(
         `createDeferredAgentToolSurface.mount: ${key} belongs to createDeferredAgentToolSurface, where maxSchemaBytes measures the schemas it shapes`,
+      );
+  }
+  for (const key of SURFACE_TOOL_KEYS) {
+    if (key in mountConfig)
+      throw new TypeError(
+        `createDeferredAgentToolSurface.mount: ${key} belongs to createDeferredAgentToolSurface, which owns the mounted runtime tools`,
       );
   }
 }
@@ -220,7 +228,7 @@ export function createDeferredAgentToolSurface<CONTEXT>(
   return {
     mount(runContext, mountConfig) {
       resolveToolAccess('createDeferredAgentToolSurface.mount', mountConfig);
-      refuseMountProjection(mountConfig);
+      refuseMountSurfaceOptions(mountConfig);
       const surface = resolveSurface(config, surfaces, runContext);
       const runtimeTools = [
         ...executableAgentRuntimeTools(surface.definition.runtimeTools ?? []),

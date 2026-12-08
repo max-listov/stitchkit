@@ -756,4 +756,269 @@ describe('createWatchFanout', () => {
     fanout.close('A', key1);
     expect(fanout.size()).toBe(0);
   });
+
+  test('regression: open while upstream is down retains holder and recovers on reopen in both client/fanout reconnect orders, while explicit refusal still rolls back', async () => {
+    const notesContract = defineContract(
+      { prefix: '/sessions' },
+      {
+        list: {
+          method: 'GET',
+          path: '/',
+          desc: 'List sessions',
+          output: z.object({ items: z.array(z.string()) }),
+        },
+      },
+    );
+
+    // Run customer repro in both reconnect orders:
+    // 1. client onConnectionChange(true) BEFORE fanout.reopen()
+    // 2. fanout.reopen() BEFORE client onConnectionChange(true)
+    for (const order of ['client-first', 'fanout-first'] as const) {
+      let upstreamDown = true;
+      let upstreamOpens = 0;
+      const upstreamErrors: unknown[] = [];
+      let fanout!: ReturnType<typeof createWatchFanout<string>>;
+      const handlers = new Map<string, Set<(payload: never) => void>>();
+      const connListeners = new Set<(connected: boolean, reason?: string) => void>();
+
+      const emitToClient = (event: string, payload: unknown) => {
+        for (const h of handlers.get(event) ?? []) (h as (p: unknown) => void)(payload);
+      };
+
+      fanout = createWatchFanout<string>({
+        upstream: {
+          open: async (input) => {
+            if (upstreamDown) {
+              throw Object.assign(new Error('Upstream socket is disconnected'), {
+                code: 'DISCONNECTED',
+              });
+            }
+            upstreamOpens += 1;
+            const value = { items: [`live-${order}`] };
+            queueMicrotask(() => {
+              fanout.value({
+                kind: 'full',
+                key: input.key,
+                revision: 1,
+                fingerprint: fp(value),
+                value,
+              });
+              fanout.state({ key: input.key, phase: 'live' });
+            });
+            return { accepted: true };
+          },
+          close: () => undefined,
+        },
+        deliver: {
+          value: (_client, frame) => emitToClient(WATCH_VALUE, frame),
+          state: (_client, frame) => emitToClient(WATCH_STATE, frame),
+        },
+        onUpstreamError: (error) => upstreamErrors.push(error),
+      });
+
+      const watch = createWatchClient(notesContract, {
+        transport: {
+          on(event, handler) {
+            let set = handlers.get(event);
+            if (!set) {
+              set = new Set();
+              handlers.set(event, set);
+            }
+            set.add(handler as (payload: never) => void);
+            return () => set?.delete(handler as (payload: never) => void);
+          },
+          emit(event, payload) {
+            if (event === WATCH_CLOSE) fanout.close('win-1', payload.key);
+          },
+          request(_event, payload) {
+            return fanout.open('win-1', payload);
+          },
+          onConnectionChange(listener) {
+            connListeners.add(listener);
+            return () => connListeners.delete(listener);
+          },
+        },
+      });
+
+      const values: unknown[] = [];
+      const states: WatchStateFrame[] = [];
+      const unsub = watch.list().subscribe({
+        value: (v) => values.push(v),
+        state: (s) => states.push(s),
+      });
+      await Bun.sleep(10);
+
+      expect(upstreamOpens).toBe(0);
+      expect(upstreamErrors).toHaveLength(1);
+      expect(fanout.size()).toBe(1);
+      expect(states.at(-1)).toMatchObject({
+        phase: 'unavailable',
+        reason: 'source-unavailable',
+      });
+
+      upstreamDown = false;
+      if (order === 'client-first') {
+        for (const l of connListeners) l(true);
+        // Client already holds accepted open -> must NOT clobber unavailable into opening!
+        expect(states.at(-1)?.phase).toBe('unavailable');
+        await fanout.reopen();
+        await waitFor(() => (values.length >= 1 ? true : undefined));
+      } else {
+        await fanout.reopen();
+        await waitFor(() => (values.length >= 1 ? true : undefined));
+        expect(upstreamOpens).toBe(1);
+        expect(states.at(-1)?.phase).toBe('live');
+        const stateCountBeforeDup = states.length;
+        for (const l of connListeners) l(true);
+        expect(states.length).toBe(stateCountBeforeDup);
+      }
+      expect(upstreamOpens).toBe(1);
+      expect(values).toEqual([{ items: [`live-${order}`] }]);
+      expect(states.at(-1)?.phase).toBe('live');
+      unsub();
+      expect(fanout.size()).toBe(0);
+    }
+
+    // Second client offline does not spam client A; forget() during in-flight keeps holder with 1 unavailable;
+    // explicit refusal and throwing deliver.state roll back new holder; close before reopen does not call upstream.close.
+    const key: WatchKey = { service: '/s', action: 'k', digest: 'd1' };
+    const refusedKey: WatchKey = { service: '/s', action: 'refused', digest: 'd2' };
+    let mode: 'throw' | 'hang' | 'accept' = 'throw';
+    let openCalls = 0;
+    let closeCalls = 0;
+    const statesA: WatchStateFrame[] = [];
+    const statesB: WatchStateFrame[] = [];
+    const valsA: WatchValueFrame[] = [];
+    const valsB: WatchValueFrame[] = [];
+    const resolvers: Array<(ack: WatchAccepted) => void> = [];
+
+    const fanout = createWatchFanout<string>({
+      upstream: {
+        open: (input) => {
+          openCalls += 1;
+          if (input.key.action === 'refused')
+            return { accepted: false, reason: 'not watchable' };
+          if (mode === 'throw') throw new Error('socket offline');
+          if (mode === 'hang') {
+            return new Promise<WatchAccepted>((resolve) => resolvers.push(resolve));
+          }
+          return { accepted: true };
+        },
+        close: () => {
+          closeCalls += 1;
+        },
+      },
+      deliver: {
+        value: (c, f) => {
+          if (c === 'A') valsA.push(f);
+          if (c === 'B') valsB.push(f);
+        },
+        state: (c, f) => {
+          if (c === 'bad') throw new Error('state sink broken');
+          if (c === 'A') statesA.push(f);
+          if (c === 'B') statesB.push(f);
+        },
+      },
+    });
+
+    // Explicit protocol refusal rolls back new holder and frees slot.
+    expect(await fanout.open('A', { key: refusedKey, args: {} })).toEqual({
+      accepted: false,
+      reason: 'not watchable',
+    });
+    expect(fanout.size()).toBe(0);
+
+    // Throwing deliver.state on transient offline open rolls back new holder and frees slot.
+    expect(await fanout.open('bad', { key, args: {} })).toEqual({
+      accepted: false,
+      reason: 'state sink broken',
+    });
+    expect(fanout.size()).toBe(0);
+
+    // Client A opens offline -> kept in fanout, gets 1 unavailable, returns accepted: true.
+    expect(await fanout.open('A', { key, args: {} })).toEqual({ accepted: true });
+    expect(statesA).toHaveLength(1);
+    expect(statesA[0]?.phase).toBe('unavailable');
+    expect(fanout.size()).toBe(1);
+
+    // Client B opens same key while still offline -> B gets 1 unavailable, A is NOT spammed.
+    expect(await fanout.open('B', { key, args: {} })).toEqual({ accepted: true });
+    expect(statesA).toHaveLength(1);
+    expect(statesB).toHaveLength(1);
+    expect(statesB[0]?.phase).toBe('unavailable');
+
+    // Close B before reopen -> no upstream.close since upstreamOpened === false.
+    fanout.close('B', key);
+    expect(closeCalls).toBe(0);
+    expect(fanout.size()).toBe(1);
+    fanout.close('A', key);
+    expect(closeCalls).toBe(0);
+    expect(fanout.size()).toBe(0);
+
+    // forget() while open() is in flight keeps holder, sends exactly 1 unavailable, and recovers on reopen().
+    mode = 'hang';
+    const openP = fanout.open('A', { key, args: {} });
+    const statesBeforeForget = statesA.length;
+    fanout.forget('dropped mid-open');
+    expect(await openP).toEqual({ accepted: true });
+    expect(statesA.length).toBe(statesBeforeForget + 1);
+    expect(statesA.at(-1)).toMatchObject({
+      phase: 'unavailable',
+      message: 'dropped mid-open',
+    });
+    expect(fanout.size()).toBe(1);
+
+    // Resolve stale in-flight open -> ignored.
+    resolvers[0]?.({ accepted: true });
+    await Bun.sleep(5);
+
+    mode = 'accept';
+    const opensBeforeReopen = openCalls;
+    await fanout.reopen();
+    expect(openCalls).toBe(opensBeforeReopen + 1);
+    const v1 = { ok: true };
+    fanout.value({ kind: 'full', key, revision: 1, fingerprint: fp(v1), value: v1 });
+    expect(valsA.at(-1)).toMatchObject({ kind: 'full', value: v1 });
+    fanout.close('A', key);
+
+    // Superseded priorFlight settling BEFORE resync open completes must NOT prematurely settle open().
+    const raceKey: WatchKey = { service: '/race', action: 'resync', digest: 'r1' };
+    const racePending: Array<{
+      resolve: (ack: WatchAccepted) => void;
+      reject: (error: Error) => void;
+    }> = [];
+    const raceFanout = createWatchFanout<string>({
+      upstream: {
+        open: () =>
+          new Promise<WatchAccepted>((resolve, reject) => {
+            racePending.push({ resolve, reject });
+          }),
+        close: () => undefined,
+      },
+      deliver: { value: () => undefined, state: () => undefined },
+    });
+    let raceSettled: WatchAccepted | undefined;
+    const raceOpen = raceFanout.open('A', { key: raceKey, args: {} }).then((ack) => {
+      raceSettled = ack;
+      return ack;
+    });
+    expect(racePending).toHaveLength(1);
+    // Corrupt delta triggers resync while prior open is still in flight.
+    raceFanout.value({
+      kind: 'delta',
+      key: raceKey,
+      base: 99,
+      revision: 100,
+      delta: { t: 'set', v: { x: 1 } },
+      fingerprint: 'bad',
+    });
+    expect(racePending).toHaveLength(2);
+    // Stale priorFlight resolves BEFORE resync completes -> open() must still be waiting on resync!
+    racePending[0]?.resolve({ accepted: false, reason: 'stale prior refusal' });
+    await Bun.sleep(10);
+    expect(raceSettled).toBeUndefined();
+    // Resync open accepts -> now raceOpen settles with accepted: true!
+    racePending[1]?.resolve({ accepted: true });
+    expect(await raceOpen).toEqual({ accepted: true });
+  });
 });

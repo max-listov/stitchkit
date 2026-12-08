@@ -94,6 +94,8 @@ export async function openWatch(
     )
       return;
     if (!acknowledgement.accepted) {
+      // Allow the next connection (or explicit re-open) to retry instead of stranding this key.
+      entry.opened = false;
       const reason = acknowledgement.reason ?? 'the server refused this watch';
       config.onRefused?.(entry.key, reason);
       publishState(entry, {

@@ -4,6 +4,7 @@ import {
   createMcpHandler,
   createMcpHttpRoute,
   type McpHandlerConfig,
+  type McpHttpSessionConfig,
   type McpSurfaceDefinition,
   type RuntimeMcpPresentation,
   type RuntimeMcpToolPresenters,
@@ -39,6 +40,19 @@ const config: McpHandlerConfig<{ id: string }> = {
   auth: () => ({ id: 'reader' }),
 };
 const handler = createMcpHandler(config);
+const sessionPolicy: McpHttpSessionConfig<{ id: string }> = {
+  principal: (auth) => auth.id,
+  maxSessions: 16,
+  idleTtlMs: 60_000,
+};
+const statefulHandler = createMcpHandler({
+  serverInfo: { name: 'strict-mcp-stateful', version: '1' },
+  access: { open: 'local-operator' },
+  ...surface,
+  auth: () => ({ id: 'reader' }),
+  sessions: sessionPolicy,
+  discovery: { mode: 'lazy', initialTools: [] },
+});
 const route = createMcpHttpRoute({ path: '/mcp', handler });
 const server = buildMcpServer(config, { id: 'reader' });
 const toolkit: Toolkit<{ userId: string }> = createToolkit<{ userId: string }>();
@@ -52,6 +66,7 @@ const toolkitAgentTools = toolkit.mountAgentTools({
   runtimeTools: [registered],
 });
 const sdkResult: CallToolResult = { content: [] };
+void statefulHandler;
 void route;
 void server;
 void toolkitHandler;

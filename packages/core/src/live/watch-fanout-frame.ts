@@ -7,15 +7,10 @@
  * resync triggering without mutating the host's held copy.
  */
 import { argumentsDigest } from '../internal/stable-digest';
-import type {
-  WatchAccepted,
-  WatchHave,
-  WatchKey,
-  WatchStateFrame,
-  WatchValueFrame,
-} from './watch-contract';
+import type { WatchHave, WatchKey, WatchStateFrame, WatchValueFrame } from './watch-contract';
 import { apply as applyWatchDelta } from './watch-delta';
 import type { WatchFanoutDelivery } from './watch-fanout';
+import type { InFlightOpen } from './watch-fanout-open';
 
 export interface HolderRoute<TClient> {
   readonly client: TClient;
@@ -27,10 +22,45 @@ export interface HolderRoute<TClient> {
   stateSent: boolean;
 }
 
-export interface InFlightOpen {
-  readonly epoch: number;
-  readonly promise: Promise<WatchAccepted>;
-  readonly cancel: (result: WatchAccepted) => void;
+export function attachEntryRoute<TClient>(
+  clientKeys: Map<TClient, Set<string>>,
+  entry: FanoutEntry<TClient>,
+  client: TClient,
+  routeId: string,
+  input: { readonly key: WatchKey; readonly have?: WatchHave },
+): { readonly route: HolderRoute<TClient>; readonly isNewRoute: boolean } {
+  let routes = entry.holders.get(client);
+  const existing = routes?.get(routeId);
+  const isNewRoute = existing === undefined;
+  const route: HolderRoute<TClient> = existing ?? {
+    client,
+    routeId,
+    key: input.key,
+    pendingHave: input.have,
+    baselineRevision: undefined,
+    answered: false,
+    stateSent: false,
+  };
+  route.key = input.key;
+  route.pendingHave = input.have;
+  route.baselineRevision = undefined;
+  route.answered = false;
+  route.stateSent = false;
+  if (isNewRoute) {
+    if (!routes) {
+      routes = new Map();
+      entry.holders.set(client, routes);
+    }
+    routes.set(routeId, route);
+    entry.holderCount += 1;
+    let held = clientKeys.get(client);
+    if (!held) {
+      held = new Set();
+      clientKeys.set(client, held);
+    }
+    held.add(entry.id);
+  }
+  return { route, isNewRoute };
 }
 
 export interface FanoutEntry<TClient> {
@@ -69,66 +99,6 @@ export function sharedKey(key: WatchKey): WatchKey {
 
 export function sharedKeyString(key: WatchKey): string {
   return `${key.service}/${key.action}/${key.digest}`;
-}
-
-export class WatchOpenTimeoutError extends Error {
-  constructor(timeoutMs: number) {
-    super(`Upstream watch open timed out after ${timeoutMs}ms`);
-    this.name = 'WatchOpenTimeoutError';
-  }
-}
-
-export function awaitWithOptionalTimeout(
-  work: Promise<WatchAccepted>,
-  timeoutMs: number | undefined,
-  onLateAccepted: () => void,
-): { readonly promise: Promise<WatchAccepted>; readonly cancel: () => void } {
-  if (timeoutMs === undefined) {
-    return { promise: work, cancel: () => undefined };
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let timedOut = false;
-  let settled = false;
-  const clear = () => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      timer = undefined;
-    }
-  };
-  const promise = new Promise<WatchAccepted>((resolve, reject) => {
-    timer = setTimeout(() => {
-      timer = undefined;
-      if (settled) return;
-      settled = true;
-      timedOut = true;
-      reject(new WatchOpenTimeoutError(timeoutMs));
-    }, timeoutMs);
-    work.then(
-      (ack) => {
-        clear();
-        if (timedOut) {
-          if (ack.accepted) onLateAccepted();
-          return;
-        }
-        if (settled) return;
-        settled = true;
-        resolve(ack);
-      },
-      (error: unknown) => {
-        clear();
-        if (settled) return;
-        settled = true;
-        reject(error);
-      },
-    );
-  });
-  return {
-    promise,
-    cancel() {
-      settled = true;
-      clear();
-    },
-  };
 }
 
 export function allEntryRoutes<TClient>(entry: FanoutEntry<TClient>): HolderRoute<TClient>[] {

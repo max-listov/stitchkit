@@ -303,6 +303,15 @@ cloudSocket.onConnectionChange((connected) => {
 })
 ```
 
+If a downstream window calls `fanout.open` while the upstream socket is down (so `upstream.open`
+throws or rejects with an error other than `openTimeoutMs`, or `forget()` arrives while the open is
+in flight), the fanout keeps the holder registered with `unavailable` (`source-unavailable`) state
+and returns `{ accepted: true }` (unless `deliver.state` itself throws, which rolls back the new
+holder), so the subsequent `fanout.reopen()` opens the key once upstream recovers. Explicit
+protocol refusals (`{ accepted: false }` from upstream) and `openTimeoutMs` still roll back the new
+holder and free the slot, and `createWatchClient` resets its `opened` flag on `{ accepted: false }`
+so the next `onConnectionChange(true)` retries cleanly.
+
 ### Large answers cross as differences
 
 A frame carries the value, a **difference** to a revision this subscriber already

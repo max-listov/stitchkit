@@ -1047,7 +1047,7 @@ Server-only, peer-free optional application runtime. Runs models exclusively thr
 | `createDeferredAgentToolSurface` | function | bounded canonical catalog search plus durable same-run activation of direct `mountAgentTools` tools; supports one immutable surface or a finite identity-specific registry |
 | `DeferredAgentToolSearchInputSchema` / `DeferredAgentToolMatchSchema` / `DeferredAgentToolReceiptSchema` | schema | bounded search input, public match and versioned durable selection receipt |
 | `DeferredAgentToolSurfaceConfig` / `DeferredAgentToolCommonConfig` / `DeferredAgentToolSurfaceDefinition` / `DeferredAgentToolController` | _type_ | finite catalogs, selector, pin, budget and `mount`/`prepareStep`/`repairToolCall` composition contracts |
-| `DeferredAgentRuntimeToolDefinition` / `DeferredAgentToolMountConfig` | _type_ | peer-free Agent-only runtime definition and canonical mount configuration accepted by the controller |
+| `DeferredAgentRuntimeToolDefinition` / `DeferredAgentToolMountConfig` | _type_ | peer-free Agent-only runtime definition and mount configuration derived from `AgentMountConfig` (including `errors` and `durability`, omitting surface-owned projection and tool-catalog options) |
 | `DeferredAgentToolManifestEntry` / `DeferredAgentToolSearchContext` / `DeferredAgentToolReceipt` | _type_ | canonical selector input and inferred durable receipt records |
 | `DeferredAgentToolEvent` | _type_ | PII-free search/step evidence with surface, provenance, counts, canonical schema bytes and ceilings |
 | `defineAgentProtocol` | function | declare context, input metadata, canonical parts and optional pre-CAS terminal acceptance (`allow-empty`, `require-output` or callback returning `AgentTerminalAcceptanceDecision`) |
@@ -1437,7 +1437,7 @@ queue or model-provider implementation of its own.
 | `AgentHarnessFileRootSchema` / `AgentHarnessFileRoot` | schema / _type_ | caller-owned absolute path, public root ID and resource kind |
 | `AgentHarnessFileLimitsSchema` / `AgentHarnessFileLimits` | schema / _type_ | file count, depth, per-file and aggregate byte ceilings |
 | `AgentHarnessFileResources` | _type_ | loader plus direct `read_resource` definition for lazy exact content |
-| `createAgentHarnessControlServer` | function | transport-neutral correlated requests, observer attachments and exclusive controller leases |
+| `createAgentHarnessControlServer` | function | transport-neutral correlated requests, observer attachments and concurrent authorized controller attachments |
 | `AgentHarnessControlServer` / `AgentHarnessControlConnection` | _type_ | host server and detachable connection lifecycle; `deliver` is serialized, while required out-of-band `onOverflow` closes/aborts a slow transport before reconnect |
 | `AgentHarnessControlServerConfig` | _type_ | explicit per-connection pending-event and server-wide concurrent attachment-snapshot bounds for failure-isolated control delivery |
 | `AgentHarnessPendingApproval` / `AgentHarnessApprovalDecision` | _type_ | exact durable pending request and allow/deny successor input |
@@ -1509,7 +1509,7 @@ including `AgentAttemptResetEventSchema` for `attempt-reset`),
 `AgentControlResponse`, `AgentControlDeliverySchema` / `AgentControlDelivery`,
 `AgentControlErrorCodeSchema` / `AgentControlErrorCode` (the one vocabulary of every control
 error code: `FORBIDDEN`, `CONNECTION_CLOSED`, `REQUEST_CAPACITY`, `ATTACHMENT_CAPACITY`,
-`LEASE_CONFLICT`, `EVENT_OVERFLOW` and the rest), `AgentMultiSessionCursorSchema` /
+`LEASE_REQUIRED`, `EVENT_OVERFLOW` and the rest), `AgentMultiSessionCursorSchema` /
 `AgentMultiSessionCursor`, `AgentConversationView`, `AgentControlView`, `AgentRunTransient` (a
 run's streamed text, reasoning and running tool calls before its next checkpoint),
 `AgentToolActivity` (one running call with its last reported progress),
@@ -2337,17 +2337,18 @@ payload. See [MCP guide](../guide/mcp-and-agents.md#mcp--createmcphandler).
 
 | Export | Kind | Purpose |
 |--------|------|---------|
-| `createMcpHandler` | function | a stateless dual-era Streamable-HTTP MCP handler; each response carries the served surface's catalog stamp as the `stitchkit-catalog` header (none with `rawTools`) — [guide](../guide/mcp-and-agents.md#mcp--createmcphandler) |
+| `createMcpHandler` | function | a stateless-by-default dual-era Streamable-HTTP MCP handler with optional bounded stateful `sessions` (enabling lazy `discovery` and `notifications/tools/list_changed` over `GET` SSE); non-discovery `POST` responses carry the served surface's catalog stamp as the `stitchkit-catalog` header (none with `rawTools` or `discovery`) — [guide](../guide/mcp-and-agents.md#mcp--createmcphandler) |
 | `createMcpHttpRoute` | function | framework-owned `RawRoute` adapter for an MCP HTTP handler |
 | `createStdioMcpServer` | function | a complete stdio MCP server — [guide](../guide/mcp-and-agents.md#mcp-over-stdio--createstdiomcpserver) |
 | `bindStdioProcessSignals` | function | explicitly bind OS signals to one close-only stdio handle — [guide](../guide/testing-and-deployment.md#stdio-process-signals) |
 | `buildMcpServer` | function | build an `McpServer` from contract/runtime surfaces; no-auth configs omit the second argument |
 | `mountMcp` | function | add contract tools to an existing `McpServer` — [guide](../guide/mcp-and-agents.md#mountmcp) |
 | `validateMcpSchemas` | function | object-shaped assertion over the exact advertised schema surface — compatibility, typed properties and portable formats ([guide](../guide/mcp-and-agents.md#mcp-schema-validation-profile)) |
-| `McpHandlerConfig` | _type_ | server surface plus stateless HTTP transport config |
+| `McpHandlerConfig` | _type_ | server surface plus HTTP transport config — stateless by default (`sessions` omitted, `discovery` refused) or opt-in bounded stateful (`sessions: McpHttpSessionConfig<TAuth>`, optional `discovery`, refuses `legacy: 'reject'`) |
 | `McpHttpConfig` | _type_ | HTTP auth, protected-resource, legacy-era and security options |
 | `McpHttpHandler` | _type_ | framework-owned `{ fetch(request), close() }` lifecycle |
 | `McpHttpSecurityConfig` | _type_ | Fetch-boundary Host and Origin allowlists |
+| `McpHttpSessionConfig` | _type_ | opt-in bounded in-memory HTTP session policy (`{ principal, maxSessions?, idleTtlMs? }`) for `createMcpHandler`: binds every `Mcp-Session-Id` to a non-empty principal via constant-time `secretsEqual`, enforces `maxSessions` (default `1024`) and `idleTtlMs` (default `1_800_000`), and enables lazy `discovery` + `GET` SSE `notifications/tools/list_changed` |
 | `McpLegacyPolicy` | _type_ | `'serve' \| 'reject'` protocol-era compatibility policy |
 | `McpStdioHandle` | _type_ | closeable official stdio transport handle |
 | `StdioMcpServerConfig` | _type_ | config for `createStdioMcpServer` |
@@ -2356,8 +2357,8 @@ payload. See [MCP guide](../guide/mcp-and-agents.md#mcp--createmcphandler).
 | `StdioProcessSignalsBinding` | _type_ | close-only signal binding with observed `promise` and listener `close()` |
 | `StdioProcessSignalsErrorPhase` | _type_ | `'prepare' \| 'close' \| 'complete'` reporting phase |
 | `McpServerBuildConfig` | _type_ | shared config for `buildMcpServer` |
-| `McpServerSharedConfig` | _type_ | transport-neutral options shared by direct and finite stateful surface configs (including optional `discovery: McpLazyDiscoveryConfig`, excluded from stateless `McpHandlerConfig`) |
-| `McpLazyDiscoveryConfig` | _type_ | opt-in lazy tool discovery config (`{ mode: 'lazy', initialTools, searchToolName?, maxResults? }`): starts non-initial contract tools disabled, exposes `tool_search`, and reveals matches per session with one `notifications/tools/list_changed` (supported on stateful `mountMcp`, `buildMcpServer`, `createStdioMcpServer`; refused on stateless `createMcpHandler`). The `stitchkit/catalog` stamp fingerprints the full underlying contract/runtime catalog excluding synthetic `tool_search` |
+| `McpServerSharedConfig` | _type_ | transport-neutral options shared by direct and finite surface configs (including optional `discovery: McpLazyDiscoveryConfig`, enabled on `createMcpHandler` when `sessions` is configured) |
+| `McpLazyDiscoveryConfig` | _type_ | opt-in lazy tool discovery config (`{ mode: 'lazy', initialTools, searchToolName?, maxResults? }`): starts non-initial contract tools disabled, exposes `tool_search`, and reveals matches per session with one `notifications/tools/list_changed` (supported on `mountMcp`, `buildMcpServer`, `createStdioMcpServer`, and stateful `createMcpHandler({ sessions })`; refused on stateless `createMcpHandler`). Surfaces with discovery omit the `stitchkit/catalog` stamp (ADR 0293) |
 | `McpServer` | _type_ | official split-SDK server instance accepted by raw extension points |
 | `DirectMcpSurfaceConfig` | _type_ | static or identity-dynamic `services` / `runtimeTools` source |
 | `FiniteMcpSurfaceConfig` | _type_ | bounded `surfaces` registry plus typed selector |
@@ -2376,8 +2377,10 @@ payload. See [MCP guide](../guide/mcp-and-agents.md#mcp--createmcphandler).
 
 Every advertised tool and every tool result carries the fingerprint of the catalog it came
 from, so a long-lived consumer can see that its own copy is stale **without making a
-request for it**. `createMcpHandler` is stateless by construction and therefore has no
-retained session to push `notifications/tools/list_changed` down; the stamp needs none.
+request for it**. Stateless `createMcpHandler` has no retained session to push
+`notifications/tools/list_changed` down, so the stamp needs none (and stateful
+`createMcpHandler({ sessions })` without `discovery` still sends it on `POST` responses;
+with `discovery` enabled, no stamp is claimed because each session lists its own subset).
 
 Store the stamp beside the tools when you list them, compare it against the one on every
 result, and re-list when they differ — including on a refusal, which is exactly when a
@@ -3502,7 +3505,7 @@ and a refusal or failure detaches the conversation and sends an `access-denied` 
 turns the browser controller into an `error` state. Without a `revoke` call a grant lasts until the socket disconnects or the conversation
 is detached; this fail-open default is deliberate, so call `revoke` whenever access to a conversation may
 have been withdrawn. An authorization that began before a `revoke` never restores the grant. Observe access does
-not grant mutation; controller leases and approval policy still belong to the harness.
+not grant mutation (`LEASE_REQUIRED`); multiple authorized `control` attachments may write concurrently while write and approval policy remain in `authorize` and the harness.
 
 `maxPendingEvents` and `maxPendingAttachments` forward to the canonical control server;
 `maxPendingRequests` bounds in-flight authorization/control requests per socket (32);

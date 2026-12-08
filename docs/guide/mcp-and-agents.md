@@ -179,10 +179,12 @@ NodeNext declarations require no `ai`. It exports the existing HTTP/stdio server
 schema policy, catalog and resource helpers, and it is the only entrypoint that does:
 `stitchkit/tools` loads no optional peer. AI SDK tools come from `stitchkit/tools/agent`.
 
-`createMcpHandler` builds a complete stateless Streamable-HTTP MCP endpoint on
-the official TypeScript SDK v2 server package. It owns server creation,
-protocol-era negotiation and shutdown; application code does not import the SDK
-to mount a normal endpoint.
+`createMcpHandler` builds a complete Streamable-HTTP MCP endpoint on
+the official TypeScript SDK v2 server package — stateless by default, with opt-in
+bounded in-memory `sessions` when you need per-session state such as lazy tool
+`discovery` and `notifications/tools/list_changed` over `GET` SSE. It owns server
+creation, protocol-era negotiation and shutdown; application code does not import
+the SDK to mount a normal endpoint.
 
 ```ts
 import { createMcpHandler, createMcpHttpRoute } from 'stitchkit/tools/mcp'
@@ -229,10 +231,13 @@ await mcp.close()
 | `inputRecursionDepth` | advertise inputs with no `$ref`, recursion unrolled this many levels (default: references stay) |
 | `inputNestingDepth` | keep every advertised input within this many nesting levels, as a provider counts them (default: no limit) |
 | `errorHint` | add a project-owned hint to failed tool results |
+| `errors` | shared error-code mapping applied to every failed MCP tool call |
 | `onOutputStrip` | observe output keys removed by contract validation |
 | `protectedResource` | RFC 9728 metadata used by HTTP `401` responses |
-| `legacy` | `'serve'` (default) or `'reject'` for pre-2026 clients |
+| `legacy` | `'serve'` (default) or `'reject'` for pre-2026 clients (`'reject'` cannot be combined with `sessions`) |
 | `security` | optional Host/Origin allowlists at the Fetch boundary |
+| `sessions` | opt-in bounded in-memory HTTP sessions (`McpHttpSessionConfig<TAuth>`: `{ principal, maxSessions?, idleTtlMs? }`) enabling `Mcp-Session-Id`, `GET` SSE notifications, and lazy `discovery` |
+| `discovery` | opt-in lazy tool discovery (`McpLazyDiscoveryConfig`) — requires `sessions` on HTTP handlers |
 | `onTransportRejected` | observe HTTP/protocol rejections without entering lifecycle or tool hooks |
 | `cache` | explicit operation cache hints; omitted means zero/private |
 
@@ -260,22 +265,36 @@ const handleMcp = createMcpHandler({
 Every declared entry is schema-validated and prepared once when the handler is
 constructed. The selected immutable descriptors are shared; the SDK server,
 transport, auth-derived context, lifecycle runner and tool-call context are
-fresh for every request. Unknown keys
-fail before the server connects. The registry never retains auth values.
+fresh for every request by default (or per session when `sessions` is configured).
+Unknown keys fail before the server connects. The registry never retains auth values.
 
-### Stateless transport and protocol eras
+### Stateless default, opt-in bounded sessions, and protocol eras
 
-Every request gets a fresh SDK server, resolved auth/context and tool-call
-runner. Static direct and finite registry schemas are still prepared once when
-the handler is constructed. There is no session map, event store,
-`Mcp-Session-Id` or resumable cross-request SSE state. Process replacement and
-load balancing therefore cannot strand a client on an in-memory session.
+By default (`sessions` omitted), every request gets a fresh SDK server, resolved
+auth/context and tool-call runner. Static direct and finite registry schemas are
+still prepared once when the handler is constructed. There is no session map,
+event store, `Mcp-Session-Id` or resumable cross-request SSE state. Process
+replacement and load balancing therefore cannot strand a client on an in-memory
+session.
 
 The default `legacy: 'serve'` lets the official SDK negotiate either modern
 `2026-07-28` or the supported legacy stateless opening on this same endpoint.
 Set `legacy: 'reject'` when every host is modern. Legacy support is protocol
 translation inside the SDK, not a second StitchKit transport or compatibility
-API. Stateful MCP and subscriptions are intentionally outside this layer.
+API.
+
+Pass `sessions: { principal, maxSessions?, idleTtlMs? }` to opt into bounded
+in-memory Streamable HTTP sessions over `WebStandardStreamableHTTPServerTransport`
+([ADR 0355](../decisions/0355-opt-in-stateful-http-mcp-sessions.md)). Each session
+generates a cryptographic `Mcp-Session-Id`, stays bound to its non-empty
+`principal(auth)` (verified with constant-time `secretsEqual` on every `GET`,
+`POST`, and `DELETE`, answering a uniform `404` on mismatch or unknown/expired
+IDs), enforces `maxSessions` (default `1024`) and `idleTtlMs` (default 30 min,
+protecting in-flight `POST` streams while allowing idle `GET` SSE streams to
+expire), flushes `GET` SSE headers immediately with an SSE comment preamble, and
+tears down cleanly on `DELETE` or `handler.close()`. Stateful HTTP sessions
+cannot be combined with `legacy: 'reject'` and assume single-process sticky
+routing when deployed behind a load balancer.
 
 `createMcpHttpRoute` is the framework-owned raw-route adapter. It registers
 `ALL` because Streamable HTTP uses multiple HTTP methods, delegates only to
@@ -339,8 +358,9 @@ if (live && known && live.digest !== known.digest) {
 The comparison costs nothing and runs on a response you were already receiving —
 including a refusal, which is exactly when a stale catalog is the likeliest
 explanation. `notifications/tools/list_changed` is the push-shaped answer to the
-same problem and `createMcpHandler` cannot send it: it is stateless by
-construction, so there is no retained session to push down.
+same problem: stateless `createMcpHandler` has no retained session to push down,
+whereas stateful `createMcpHandler({ sessions })` pushes `list_changed` over the
+session's `GET` SSE stream (and omits the catalog stamp when `discovery` is active).
 
 The digest covers each advertised tool's name, description, input schema, output
 schema, annotations and MCP Apps `ui` resource, and nothing else — it moves when the
@@ -760,14 +780,19 @@ hooks: {
 
 ### Lazy tool discovery — `discovery`
 
-Large stateful MCP surfaces (for example stdio servers or stateful `McpServer` mounts with dozens of tools) can opt into lazy discovery so clients start with a compact initial tool list and reveal additional tools on demand:
+Large MCP surfaces (stdio servers, stateful `McpServer` mounts, or HTTP handlers opting into `sessions`) can opt into lazy discovery so clients start with a compact initial tool list and reveal additional tools on demand:
 
 ```ts
-createStdioMcpServer({
+createMcpHandler({
   serverInfo: { name: 'my-mcp', version: '1.0.0' },
-  auth: { userId: 'local-operator' },
+  auth: (req) => resolveUser(req),
   services,
   access: { gate: { beforeHandle: authHook } },
+  sessions: {
+    principal: (user) => user.id,
+    maxSessions: 1024,         // default 1024
+    idleTtlMs: 30 * 60 * 1000, // default 1_800_000
+  },
   discovery: {
     mode: 'lazy',
     initialTools: ['get_status'],
@@ -780,7 +805,7 @@ createStdioMcpServer({
 - **Opt-in only.** Omitting `discovery` keeps the default full `tools/list` surface untouched. In `'lazy'` mode `initialTools` is required (pass `[]` to hide every contract tool initially).
 - **Session-isolated reveal.** Every contract tool outside `initialTools` starts disabled on that `McpServer` instance. Calling `tool_search` ranks the still-hidden tools by name and description (exact/phrase matches first, then deduplicated word matches), enables up to `maxResults` of them on that session's `McpServer` — tools already enabled never take a slot, so repeating a search reaches the matches past the first `maxResults`; they are listed after the new ones with `newlyEnabled: false` — and emits a single `notifications/tools/list_changed` when at least one new tool is revealed. Enabling tools in one session never mutates another session or the shared prepared surface.
 - **Identical access, no catalog stamp.** `tool_search` and every revealed tool enforce the exact same `access` policy (`gate` / `inspect` / `open`) and hooks. A surface with discovery sends no `stitchkit/catalog` stamp: each session lists its own subset, which no digest of the whole surface describes, so a connection's catalog store lists afresh instead of keeping one session's view. Unknown names in `initialTools`, `searchToolName` collisions with real tools, and out-of-range `maxResults` throw synchronously at mount time.
-- **Stateful mounts only.** `createMcpHandler` creates a fresh stateless `McpServer` per HTTP request and therefore refuses `discovery` synchronously with `TypeError`; use `discovery` on stateful mounts (`createStdioMcpServer`, `buildMcpServer`, `mountMcp`).
+- **Stateful mounts and HTTP `sessions`.** Without `sessions`, stateless `createMcpHandler` creates a fresh `McpServer` per HTTP request and therefore refuses `discovery` at compile time and synchronously at runtime with `TypeError`. Pass `sessions` on `createMcpHandler` (or use `createStdioMcpServer`, `buildMcpServer`, `mountMcp`) to enable `discovery`.
 
 ### MCP schema validation profile
 
@@ -798,9 +823,10 @@ cannot become a tool. `schemaValidation.policy` decides what happens:
 startup assertion or a test.
 
 For a static `services` array, collection, schema conversion and every enabled
-validation guard run once when the handler is created. Each HTTP request still
-receives a fresh `McpServer`, runner, context and native registration over that
-immutable prepared surface. A `services(auth)` factory
+validation guard run once when the handler is created. Each stateless HTTP request
+(or opt-in stateful session when `sessions` is configured) still receives a fresh
+`McpServer`, runner, context and native registration over that immutable prepared
+surface. A `services(auth)` factory
 is deliberately prepared after resolving each identity because its tool set may
 change by tenant.
 

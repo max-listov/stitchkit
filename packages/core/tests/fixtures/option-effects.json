@@ -2664,6 +2664,17 @@
       "test": "negative controls: rejects malformed NDJSON, byte/step caps, duplicate gate labels, and incomplete runs"
     }
   },
+  "McpHttpSessionConfig": {
+    "principal": {
+      "test": "enforces principal binding (uniform 404 across GET/POST/DELETE), fail-closed empty principal, auth 401, Host/Origin 403, and observeRejection"
+    },
+    "maxSessions": {
+      "test": "validates wire headers/body before reserving slots, bounds maxSessions under concurrency, handles DELETE and close()"
+    },
+    "idleTtlMs": {
+      "test": "evicts idle sessions after idleTtlMs even with an open GET SSE stream, but protects in-flight POST calls"
+    }
+  },
   "McpLazyDiscoveryConfig": {
     "mode": {
       "test": "hides non-initial tools at startup, reveals matched tools with list_changed, preserves hooks, and claims no catalog stamp"

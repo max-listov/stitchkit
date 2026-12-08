@@ -14,13 +14,14 @@ import {
   structuredCompaction,
 } from '../src/entrypoints/agent-runtime';
 import { fromAiSdkModel } from '../src/entrypoints/agent-runtime/ai-sdk';
+import { AgentControlErrorCodeSchema } from '../src/entrypoints/agent-runtime/browser';
 import {
   type AgentHarnessProfileEvent,
   createAgentHarnessControlServer,
   createAgentHarnessFileResources,
   createHeadlessAgentHarness,
 } from '../src/entrypoints/agent-runtime/harness';
-import { defineRuntimeTool, mountAgentTools } from '../src/entrypoints/tools';
+import { defineAgentTool, defineRuntimeTool, mountAgentTools } from '../src/entrypoints/tools';
 import { sqliteScratchDir } from './support/sqlite-scratch';
 
 const usage = {
@@ -60,7 +61,7 @@ function budget(contextWindow: number): AgentPromptBudget {
 describe('published headless Agent harness', () => {
   test('control connections isolate observer/controller leases and detach without closing the harness', async () => {
     const model = new MockLanguageModelV4({
-      doStream: [textStream('controlled'), textStream('direct')],
+      doStream: [textStream('controlled'), textStream('rival'), textStream('direct')],
     });
     const harness = createHeadlessAgentHarness({
       protocol: defineAgentProtocol({
@@ -124,6 +125,15 @@ describe('published headless Agent harness', () => {
         access: 'control',
       }),
     ).toMatchObject({ outcome: 'error', error: { code: 'REQUEST_REJECTED' } });
+    // Failed initial snapshot must roll back state.attached so the connection is NOT left attached.
+    expect(
+      await failedAttach.request({
+        schemaVersion: 1,
+        requestId: 'failed-attach-probe',
+        operation: 'snapshot',
+        conversationId: 'controlled',
+      }),
+    ).toMatchObject({ outcome: 'error', error: { code: 'NOT_ATTACHED' } });
     failedAttach.close();
     const rival = server.connect({
       id: 'rival',
@@ -139,6 +149,8 @@ describe('published headless Agent harness', () => {
         access: 'control',
       }),
     ).toMatchObject({ outcome: 'ok' });
+    // Concurrent control attachments succeed (ADR 0354); LEASE_CONFLICT is retired.
+    expect(AgentControlErrorCodeSchema.safeParse('LEASE_CONFLICT').success).toBe(false);
     expect(
       await rival.request({
         schemaVersion: 1,
@@ -147,7 +159,7 @@ describe('published headless Agent harness', () => {
         conversationId: 'controlled',
         access: 'control',
       }),
-    ).toMatchObject({ outcome: 'error', error: { code: 'LEASE_CONFLICT' } });
+    ).toMatchObject({ outcome: 'ok' });
     expect(
       await controller.request({
         schemaVersion: 1,
@@ -176,15 +188,31 @@ describe('published headless Agent harness', () => {
         access: 'observe',
       }),
     ).toMatchObject({ outcome: 'ok' });
+    // Downgraded connection becomes read-only (LEASE_REQUIRED), while rival keeps control access.
+    expect(
+      await controller.request({
+        schemaVersion: 1,
+        requestId: 'submit-after-downgrade',
+        operation: 'submit',
+        conversationId: 'controlled',
+        idempotencyKey: 'denied-after-downgrade',
+        context: {},
+        parts: [{ type: 'text', text: 'should fail' }],
+        metadata: {},
+      }),
+    ).toMatchObject({ outcome: 'error', error: { code: 'LEASE_REQUIRED' } });
     expect(
       await rival.request({
         schemaVersion: 1,
-        requestId: 'lease-after-downgrade',
-        operation: 'attach',
+        requestId: 'submit-from-rival',
+        operation: 'submit',
         conversationId: 'controlled',
-        access: 'control',
+        idempotencyKey: 'two-from-rival',
+        context: {},
+        parts: [{ type: 'text', text: 'second screen' }],
+        metadata: {},
       }),
-    ).toMatchObject({ outcome: 'ok' });
+    ).toMatchObject({ outcome: 'ok', runId: expect.any(String) });
     controller.close();
     const replacement = server.connect({
       id: 'controller',
@@ -1130,5 +1158,373 @@ describe('published headless Agent harness', () => {
     expect(result.reason).toBe('success');
     expect(observedError).toBe(true);
     await harness.close();
+  });
+
+  test('regression: concurrent control connections submit, answer approvals/inputs, enforce responder authorization, and interrupt cleanly', async () => {
+    const modelCalls: number[] = [];
+    const modelGate = Promise.withResolvers<void>();
+    const nativeUsage = {
+      inputTokens: { value: 1, provenance: 'provider-reported' as const },
+      outputTokens: { value: 1, provenance: 'provider-reported' as const },
+    };
+    const actorContext = z.object({ actor: z.string() });
+    const harness = createHeadlessAgentHarness({
+      protocol: defineAgentProtocol({
+        context: actorContext,
+        inputMetadata: z.object({ author: z.string() }),
+        terminalAcceptance: 'require-output',
+      }),
+      store: createMemoryAgentRuntimeStore(),
+      models: {
+        resolve: () => ({
+          descriptor: {
+            provider: 'fixture',
+            modelId: 'multi-writer',
+            contextWindow: 8_000,
+            capabilities: ['tools'],
+          },
+          driver: {
+            provider: 'fixture',
+            modelId: 'multi-writer',
+            async stream(_request, signal) {
+              const callNo = modelCalls.length + 1;
+              modelCalls.push(callNo);
+              if (callNo === 1) {
+                return {
+                  parts: (async function* () {
+                    yield {
+                      type: 'tool-call' as const,
+                      toolCallId: 'call-approval',
+                      toolName: 'confirm_action',
+                      input: JSON.stringify({ target: 'deploy' }),
+                    };
+                    yield {
+                      type: 'finish' as const,
+                      finishReason: 'tool-calls' as const,
+                      usage: nativeUsage,
+                    };
+                  })(),
+                };
+              }
+              if (callNo === 2) {
+                return {
+                  parts: (async function* () {
+                    yield {
+                      type: 'tool-call' as const,
+                      toolCallId: 'call-input',
+                      toolName: 'ask_note',
+                      input: JSON.stringify({}),
+                    };
+                    yield {
+                      type: 'finish' as const,
+                      finishReason: 'tool-calls' as const,
+                      usage: nativeUsage,
+                    };
+                  })(),
+                };
+              }
+              if (callNo === 3) {
+                return {
+                  parts: (async function* () {
+                    yield { type: 'text-start' as const, id: 't3' };
+                    yield { type: 'text-delta' as const, id: 't3', delta: 'done-turn-1' };
+                    yield { type: 'text-end' as const, id: 't3' };
+                    yield {
+                      type: 'finish' as const,
+                      finishReason: 'stop' as const,
+                      usage: nativeUsage,
+                    };
+                  })(),
+                };
+              }
+              if (callNo === 4) {
+                return {
+                  parts: (async function* () {
+                    yield { type: 'text-start' as const, id: 't4' };
+                    yield { type: 'text-delta' as const, id: 't4', delta: 'done-turn-2' };
+                    yield { type: 'text-end' as const, id: 't4' };
+                    yield {
+                      type: 'finish' as const,
+                      finishReason: 'stop' as const,
+                      usage: nativeUsage,
+                    };
+                  })(),
+                };
+              }
+              // Call 5: stays open until aborted by interrupt from second controller.
+              return {
+                parts: (async function* () {
+                  yield { type: 'text-start' as const, id: 't5' };
+                  await new Promise<void>((resolve, reject) => {
+                    if (signal?.aborted) {
+                      reject(new DOMException('aborted', 'AbortError'));
+                      return;
+                    }
+                    signal?.addEventListener(
+                      'abort',
+                      () => reject(new DOMException('aborted', 'AbortError')),
+                      { once: true },
+                    );
+                    void modelGate.promise.then(resolve);
+                  });
+                })(),
+              };
+            },
+          },
+        }),
+      },
+      resources: { load: () => ({ resources: [], diagnostics: [] }) },
+      promptBudget: ({ contextWindow }) => budget(contextWindow),
+      authorizeApprovalResponse: ({ responder }) =>
+        actorContext.parse(responder).actor === 'bob'
+          ? { status: 'allowed' }
+          : { status: 'rejected', reason: 'only bob may approve' },
+      authorizeInputResponse: ({ responder }) =>
+        actorContext.parse(responder).actor === 'bob'
+          ? { status: 'allowed' }
+          : { status: 'rejected', reason: 'only bob may answer' },
+      loop: {
+        toolApproval: { confirm_action: 'user-approval' },
+        toolApprovalSecret: 'multi-writer-test-secret-0123456789',
+      },
+      tools: () => ({
+        confirm_action: defineAgentTool({
+          description: 'Action requiring approval',
+          input: z.object({ target: z.string() }),
+          execute: async ({ target }) => ({ applied: target }),
+        }),
+        ask_note: defineAgentTool({
+          description: 'Tool asking for user input',
+          input: z.object({}),
+          needsInput: () => ({ prompt: 'Enter note' }),
+          execute: async (_input, call) => ({ note: call.userInput?.text ?? '' }),
+        }),
+      }),
+    });
+
+    const reported: unknown[] = [];
+    const server = createAgentHarnessControlServer(harness, {
+      onError: (err) => reported.push(err),
+    });
+    const alice = server.connect({
+      id: 'alice',
+      deliver: () => undefined,
+      onOverflow: () => undefined,
+    });
+    const bob = server.connect({
+      id: 'bob',
+      deliver: () => undefined,
+      onOverflow: () => undefined,
+    });
+    const waitUntil = async (predicate: () => Promise<boolean>) => {
+      const deadline = Date.now() + 4_000;
+      while (Date.now() < deadline) {
+        if (await predicate()) return;
+        await Bun.sleep(15);
+      }
+      throw new Error('Timed out waiting for multi-writer harness state');
+    };
+
+    try {
+      expect(
+        await alice.request({
+          schemaVersion: 1,
+          requestId: 'a-attach',
+          operation: 'attach',
+          conversationId: 'shared',
+          access: 'control',
+        }),
+      ).toMatchObject({ outcome: 'ok' });
+      expect(
+        await bob.request({
+          schemaVersion: 1,
+          requestId: 'b-attach',
+          operation: 'attach',
+          conversationId: 'shared',
+          access: 'control',
+        }),
+      ).toMatchObject({ outcome: 'ok' });
+
+      // Alice submits turn 1 -> pauses for approval.
+      expect(
+        await alice.request({
+          schemaVersion: 1,
+          requestId: 'a-submit-1',
+          operation: 'submit',
+          conversationId: 'shared',
+          idempotencyKey: 'turn-1',
+          context: { actor: 'alice' },
+          parts: [{ type: 'text', text: 'from alice' }],
+          metadata: { author: 'alice' },
+        }),
+      ).toMatchObject({ outcome: 'ok', runId: expect.any(String) });
+
+      await waitUntil(async () => (await harness.pendingApprovals('shared')).length === 1);
+      const approvalId = (await harness.pendingApprovals('shared'))[0]?.approvalId;
+      if (!approvalId) throw new Error('Expected pending approval');
+
+      // Unauthorized responder (alice) is rejected and leaves approval answerable.
+      expect(
+        await alice.request({
+          schemaVersion: 1,
+          requestId: 'a-approve-denied',
+          operation: 'respond-approval',
+          conversationId: 'shared',
+          approvalId,
+          approved: true,
+          context: { actor: 'alice' },
+          metadata: { author: 'alice' },
+        }),
+      ).toMatchObject({ outcome: 'error', error: { code: 'REQUEST_REJECTED' } });
+      expect(await harness.pendingApprovals('shared')).toHaveLength(1);
+
+      // Concurrent approval race: one authorized answer wins and a conflicting answer is rejected.
+      const [approveFirst, approveSecond] = await Promise.all([
+        bob.request({
+          schemaVersion: 1,
+          requestId: 'b-approve-ok',
+          operation: 'respond-approval',
+          conversationId: 'shared',
+          approvalId,
+          approved: true,
+          context: { actor: 'bob' },
+          metadata: { author: 'bob' },
+        }),
+        bob.request({
+          schemaVersion: 1,
+          requestId: 'b-approve-conflict',
+          operation: 'respond-approval',
+          conversationId: 'shared',
+          approvalId,
+          approved: false,
+          context: { actor: 'bob' },
+          metadata: { author: 'bob' },
+        }),
+      ]);
+      expect([approveFirst.outcome, approveSecond.outcome].sort()).toEqual(['error', 'ok']);
+      const failedApprove = approveFirst.outcome === 'error' ? approveFirst : approveSecond;
+      expect(failedApprove).toMatchObject({
+        outcome: 'error',
+        error: { code: 'REQUEST_REJECTED' },
+      });
+
+      await waitUntil(async () => (await harness.pendingInputs('shared')).length === 1);
+      const inputId = (await harness.pendingInputs('shared'))[0]?.inputId;
+      if (!inputId) throw new Error('Expected pending input');
+
+      // Unauthorized input responder (alice) is rejected and leaves input open.
+      expect(
+        await alice.request({
+          schemaVersion: 1,
+          requestId: 'a-input-denied',
+          operation: 'respond-input',
+          conversationId: 'shared',
+          inputId,
+          answer: { text: 'forged' },
+          context: { actor: 'alice' },
+          metadata: { author: 'alice' },
+        }),
+      ).toMatchObject({ outcome: 'error', error: { code: 'REQUEST_REJECTED' } });
+      expect(await harness.pendingInputs('shared')).toHaveLength(1);
+
+      // Authorized second controller (bob) answers input, and a conflicting second answer fails cleanly.
+      const [inputFirst, inputSecond] = await Promise.all([
+        bob.request({
+          schemaVersion: 1,
+          requestId: 'b-input-ok',
+          operation: 'respond-input',
+          conversationId: 'shared',
+          inputId,
+          answer: { text: 'confirmed-by-bob' },
+          context: { actor: 'bob' },
+          metadata: { author: 'bob' },
+        }),
+        bob.request({
+          schemaVersion: 1,
+          requestId: 'b-input-conflict',
+          operation: 'respond-input',
+          conversationId: 'shared',
+          inputId,
+          answer: { text: 'conflicting-answer' },
+          context: { actor: 'bob' },
+          metadata: { author: 'bob' },
+        }),
+      ]);
+      expect([inputFirst.outcome, inputSecond.outcome].sort()).toEqual(['error', 'ok']);
+      const failedInput = inputFirst.outcome === 'error' ? inputFirst : inputSecond;
+      expect(failedInput).toMatchObject({
+        outcome: 'error',
+        error: { code: 'REQUEST_REJECTED' },
+      });
+
+      // Bob submits turn 2 -> both turns complete in the same conversation.
+      expect(
+        await bob.request({
+          schemaVersion: 1,
+          requestId: 'b-submit-2',
+          operation: 'submit',
+          conversationId: 'shared',
+          idempotencyKey: 'turn-2',
+          context: { actor: 'bob' },
+          parts: [{ type: 'text', text: 'from bob' }],
+          metadata: { author: 'bob' },
+        }),
+      ).toMatchObject({ outcome: 'ok', runId: expect.any(String) });
+
+      await waitUntil(async () => {
+        const snap = await harness.snapshot('shared');
+        return JSON.stringify(snap.messages).includes('done-turn-2');
+      });
+      const afterTwo = await harness.snapshot('shared');
+      expect(
+        afterTwo.messages.filter((m) => m.role === 'user').map((m) => m.metadata),
+      ).toEqual([{ author: 'alice' }, { author: 'bob' }]);
+
+      // Alice submits a long-running turn 3; both controllers interrupt concurrently -> clean ok & interrupted run.
+      const turn3 = await alice.request({
+        schemaVersion: 1,
+        requestId: 'a-submit-3',
+        operation: 'submit',
+        conversationId: 'shared',
+        idempotencyKey: 'turn-3',
+        context: { actor: 'alice' },
+        parts: [{ type: 'text', text: 'long turn' }],
+        metadata: { author: 'alice' },
+      });
+      expect(turn3.outcome).toBe('ok');
+      const run3Id = turn3.outcome === 'ok' ? turn3.runId : undefined;
+      if (!run3Id) throw new Error('Expected runId for turn 3');
+      await waitUntil(async () => modelCalls.length >= 5);
+
+      const [intB, intA] = await Promise.all([
+        bob.request({
+          schemaVersion: 1,
+          requestId: 'b-interrupt',
+          operation: 'interrupt',
+          conversationId: 'shared',
+          runId: run3Id,
+        }),
+        alice.request({
+          schemaVersion: 1,
+          requestId: 'a-interrupt',
+          operation: 'interrupt',
+          conversationId: 'shared',
+          runId: run3Id,
+        }),
+      ]);
+      expect(intB.outcome).toBe('ok');
+      expect(intA.outcome).toBe('ok');
+      await waitUntil(async () => {
+        const snap = await harness.snapshot('shared');
+        return snap.runs.find((r) => r.id === run3Id)?.state === 'interrupted';
+      });
+      expect(reported.length).toBeGreaterThanOrEqual(3);
+    } finally {
+      modelGate.resolve();
+      alice.close();
+      bob.close();
+      server.close();
+      await harness.close();
+    }
   });
 });

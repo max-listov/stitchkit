@@ -818,6 +818,7 @@
     "McpHttpConfig",
     "McpHttpHandler",
     "McpHttpSecurityConfig",
+    "McpHttpSessionConfig",
     "McpLazyDiscoveryConfig",
     "McpLegacyPolicy",
     "McpMountConfig",

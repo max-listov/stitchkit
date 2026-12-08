@@ -21,6 +21,7 @@ export {
   type McpHttpConfig,
   type McpHttpHandler,
   type McpHttpSecurityConfig,
+  type McpHttpSessionConfig,
   type McpLegacyPolicy,
 } from '../../tools/mcp/handler';
 export type { McpLazyDiscoveryConfig } from '../../tools/mcp/lazy-discovery';

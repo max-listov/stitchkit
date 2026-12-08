@@ -4,8 +4,9 @@ description: Adopt split SDK v2 packages, one stateless transport and explicit m
 type: decision
 status: accepted
 supersedes: ["0015", "0049"]
+amendedBy: ["0355"]
 created: 2026-08-09
-updated: 2026-08-09
+updated: 2026-12-08
 ---
 
 # 0068 — MCP SDK v2 is one stateless hard cut
@@ -23,9 +24,13 @@ codec, so the framework needs one API and one explicit negotiation policy.
 ## Decision
 
 Stitchkit uses the split TypeScript SDK v2 packages and protocol `2026-07-28`.
-HTTP is stateless only and exposes one closeable `{ fetch, close }` handler.
+HTTP is stateless only and exposes one closeable `{ fetch, close }` handler
+(amended by ADR 0355: stateless remains the default when `sessions` is omitted, while
+`createMcpHandler({ sessions })` allows opt-in bounded in-memory Streamable HTTP sessions over
+`WebStandardStreamableHTTPServerTransport` to support lazy tool discovery and
+`notifications/tools/list_changed` over `GET` SSE).
 The official SDK may serve its supported legacy stateless era through the same
-handler, but Stitchkit keeps no v1 API, stateful transport, alias or shim.
+handler, but Stitchkit keeps no v1 API, alias or shim.
 This official dual-era boundary remains the default while the SDK's own v2
 client still opens in the legacy era unless version negotiation is explicitly
 enabled. Removing it would reject otherwise supported hosts without making the

@@ -210,18 +210,34 @@ describe('deferred Agent tool ceilings', () => {
     expect(() => surface(mountedBytes)).toThrow('base tools exceed maxSchemaBytes');
   });
 
-  test('a mount refuses the projection options the surface owns', () => {
+  test('a mount refuses the projection and tool-catalog options the surface owns', () => {
     const deferred = createDeferredAgentToolSurface({
       runtimeTools: [definition('target')],
       search: { name: 'tool_search', maxQueryBytes: 32, maxResults: 1, maxResultBytes: 512 },
       activation: { maxSelectedTools: 1, maxActiveTools: 2, maxSchemaBytes: 4_096 },
     });
-    for (const option of ['extend', 'flattenUnionInput', 'inputRecursionDepth']) {
-      // An untyped caller: the option moved to `createDeferredAgentToolSurface`.
+    for (const option of [
+      'extend',
+      'flattenUnionInput',
+      'inputRecursionDepth',
+      'inputNestingDepth',
+      'runtimeTools',
+      'registry',
+    ]) {
+      // An untyped caller: the option belongs to `createDeferredAgentToolSurface`.
       const mountConfig = JSON.parse(
         `{ "access": { "open": "local-operator" }, "${option}": 2 }`,
       );
+      expect(() => deferred.mount(runContext, mountConfig)).toThrow(TypeError);
       expect(() => deferred.mount(runContext, mountConfig)).toThrow(
+        `${option} belongs to createDeferredAgentToolSurface`,
+      );
+      const explicitUndefined = Object.assign(
+        { access: { open: 'local-operator' as const } },
+        { [option]: undefined },
+      );
+      expect(() => deferred.mount(runContext, explicitUndefined)).toThrow(TypeError);
+      expect(() => deferred.mount(runContext, explicitUndefined)).toThrow(
         `${option} belongs to createDeferredAgentToolSurface`,
       );
     }

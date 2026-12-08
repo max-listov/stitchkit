@@ -23,10 +23,21 @@ import {
   mcpCatalogHeaderValue,
 } from './catalog-stamp';
 import {
+  createMcpHttpSessionRuntime,
+  type McpHttpSessionConfig,
+  type McpHttpSessionRuntime,
+} from './http-sessions';
+import {
+  type McpLazyDiscoveryConfig,
+  validateMcpLazyDiscovery,
+  validateMcpLazyDiscoveryShape,
+} from './lazy-discovery';
+import {
   buildMcpServer,
   buildMcpServerFromPrepared,
   type DirectMcpSurfaceConfig,
   type FiniteMcpSurfaceConfig,
+  type McpServerBuildConfig,
   type McpServerSharedConfig,
   servedMcpCatalog,
 } from './mount';
@@ -46,6 +57,8 @@ export interface McpHttpSecurityConfig {
   /** Allowed browser `Origin` hostnames. Defaults to loopback hostnames only. */
   allowedOrigins?: readonly string[];
 }
+
+export type { McpHttpSessionConfig };
 
 /**
  * HTTP-only part of an MCP endpoint config: `auth` resolves a request to an identity (null
@@ -68,19 +81,36 @@ export interface McpHttpConfig<TAuth> {
 }
 
 /**
- * Full config for `createMcpHandler`: the shared surface config (excluding stateful lazy
- * `discovery`) plus the HTTP auth settings.
+ * Full config for `createMcpHandler`: stateless by default (`sessions` omitted, `discovery`
+ * refused) or opt-in bounded stateful Streamable HTTP sessions (`sessions` configured, enabling
+ * lazy `discovery` and `notifications/tools/list_changed` over `GET` SSE).
  */
 export type McpHandlerConfig<
   TAuth,
   TSurfaces extends McpSurfaceRegistry = McpSurfaceRegistry,
-> = Omit<McpServerSharedConfig<TAuth>, 'discovery'> & {
-  /** Lazy tool discovery requires a stateful MCP session and is refused on stateless HTTP handlers. */
-  readonly discovery?: never;
-} & (DirectMcpSurfaceConfig<TAuth> | FiniteMcpSurfaceConfig<TAuth, TSurfaces>) &
-  McpHttpConfig<TAuth>;
+> = Omit<McpServerSharedConfig<TAuth>, 'discovery'> &
+  (DirectMcpSurfaceConfig<TAuth> | FiniteMcpSurfaceConfig<TAuth, TSurfaces>) &
+  Omit<McpHttpConfig<TAuth>, 'legacy'> &
+  (
+    | {
+        /** Omit `sessions` to stay stateless on the official SDK v2 request factory. */
+        readonly sessions?: undefined;
+        /** Lazy tool discovery requires `sessions` and is refused on stateless HTTP handlers. */
+        readonly discovery?: never;
+        /** Serve legacy stateless requests or reject them. Default: `serve`. */
+        readonly legacy?: McpLegacyPolicy;
+      }
+    | {
+        /** Opt into bounded in-memory Streamable HTTP sessions bound to `principal(auth)`. */
+        readonly sessions: McpHttpSessionConfig<TAuth>;
+        /** Opt-in lazy tool discovery hiding non-initial contract tools behind a built-in search tool. */
+        readonly discovery?: McpLazyDiscoveryConfig;
+        /** Stateful Streamable HTTP sessions use the `initialize` handshake and refuse `legacy: 'reject'`. */
+        readonly legacy?: Exclude<McpLegacyPolicy, 'reject'>;
+      }
+  );
 
-/** Framework-owned Fetch face for one stateless dual-era MCP endpoint. */
+/** Framework-owned Fetch face for one MCP HTTP endpoint (stateless or opt-in stateful). */
 export interface McpHttpHandler {
   fetch(request: Request): Promise<Response>;
   close(): Promise<void>;
@@ -115,8 +145,19 @@ function hostValidationResponse(
   return jsonRpcError(-32000, 'Invalid Host header', 403);
 }
 
+function validateDiscoveryOnPrepared(
+  discovery: McpLazyDiscoveryConfig,
+  prepared: PreparedMcpServerSurface,
+): void {
+  validateMcpLazyDiscovery(
+    discovery,
+    prepared.contractTools.map((descriptor) => descriptor.mountable.name),
+    prepared.runtimeTools.map((entry) => entry.definition.name),
+  );
+}
+
 function prepareStaticSurface<TAuth>(
-  config: McpHandlerConfig<TAuth>,
+  config: McpServerBuildConfig<TAuth>,
 ): ((auth: TAuth) => McpServer) | null {
   const preparation = {
     logger: config.logger,
@@ -140,8 +181,16 @@ function prepareStaticSurface<TAuth>(
       if (!surface) continue;
       const existing = preparedBySurface.get(surface);
       const prepared = existing ?? prepareMcpServerSurface(surface, preparation);
-      if (!existing) preparedBySurface.set(surface, prepared);
+      if (!existing) {
+        if (config.discovery !== undefined) {
+          validateDiscoveryOnPrepared(config.discovery, prepared);
+        }
+        preparedBySurface.set(surface, prepared);
+      }
       preparedByKey.set(key, prepared);
+    }
+    if (preparedByKey.size === 0 && config.discovery !== undefined) {
+      validateMcpLazyDiscoveryShape(config.discovery);
     }
     return (auth) => {
       const key = config.selectSurface(auth);
@@ -160,16 +209,23 @@ function prepareStaticSurface<TAuth>(
       { services: config.services, runtimeTools: config.runtimeTools },
       preparation,
     );
+    if (config.discovery !== undefined) {
+      validateDiscoveryOnPrepared(config.discovery, prepared);
+    }
     return (auth) => buildMcpServerFromPrepared(config, auth, prepared);
   }
 
+  if (config.discovery !== undefined) {
+    validateMcpLazyDiscoveryShape(config.discovery);
+  }
   return null;
 }
 
 /**
- * Build a stateless MCP HTTP handler on the official SDK v2 request factory.
- * Every request gets a fresh SDK server and a fresh StitchKit tool context;
- * no protocol session, event store or `Mcp-Session-Id` exists in this layer.
+ * Build an MCP HTTP handler. By default it is stateless on the official SDK v2 request factory
+ * (no protocol session, event store, or `Mcp-Session-Id`). Pass `sessions` to opt into bounded
+ * in-memory Streamable HTTP sessions, which enable lazy tool `discovery` and
+ * `notifications/tools/list_changed` over `GET` SSE.
  */
 export function createMcpHandler<
   TAuth,
@@ -177,35 +233,59 @@ export function createMcpHandler<
 >(config: McpHandlerConfig<TAuth, TSurfaces>): McpHttpHandler {
   resolveToolAccess('createMcpHandler', config);
   assertErrorCodeMapping('createMcpHandler', config.errors);
-  if ('discovery' in config && config.discovery !== undefined) {
+  const sessionsConfig = config.sessions;
+  if (
+    sessionsConfig === undefined &&
+    'discovery' in config &&
+    config.discovery !== undefined
+  ) {
     throw new TypeError(
-      '[stitchkit] createMcpHandler: lazy tool discovery requires a stateful MCP session; use createStdioMcpServer, buildMcpServer, or mountMcp instead',
+      '[stitchkit] createMcpHandler: lazy tool discovery requires `sessions` (or a stateful mount such as createStdioMcpServer, buildMcpServer, or mountMcp)',
+    );
+  }
+  const legacyPolicy: string | undefined = config.legacy;
+  if (sessionsConfig !== undefined && legacyPolicy === 'reject') {
+    throw new TypeError(
+      '[stitchkit] createMcpHandler: `sessions` cannot be combined with `legacy: "reject"` because stateful Streamable HTTP sessions require the initialize handshake and Mcp-Session-Id',
     );
   }
   const buildPrepared = prepareStaticSurface(config);
+  const buildServer = (auth: TAuth): McpServer =>
+    buildPrepared ? buildPrepared(auth) : buildMcpServer(config, auth);
+  let closed = false;
+  const closing = new AbortController();
+
+  const sessionRuntime: McpHttpSessionRuntime<TAuth> | undefined =
+    sessionsConfig !== undefined
+      ? createMcpHttpSessionRuntime({
+          sessions: sessionsConfig,
+          buildServer,
+          attachCatalogHeader: withCatalogHeader,
+        })
+      : undefined;
+
   const authByCarrier = new WeakMap<
     AuthInfo,
     { value: TAuth; served?: McpCatalogStamp | undefined }
   >();
-  let closed = false;
-  const closing = new AbortController();
-
-  const sdkHandler = createSdkMcpHandler(
-    ({ authInfo }) => {
-      const resolved = authInfo ? authByCarrier.get(authInfo) : undefined;
-      if (!resolved) {
-        throw new Error('[stitchkit] MCP request reached the SDK without resolved auth');
-      }
-      const auth = resolved.value;
-      const server = buildPrepared ? buildPrepared(auth) : buildMcpServer(config, auth);
-      resolved.served = servedMcpCatalog(server);
-      return server;
-    },
-    {
-      legacy: config.legacy === 'reject' ? 'reject' : 'stateless',
-      maxSubscriptions: 0,
-    },
-  );
+  const sdkHandler =
+    sessionRuntime === undefined
+      ? createSdkMcpHandler(
+          ({ authInfo }) => {
+            const resolved = authInfo ? authByCarrier.get(authInfo) : undefined;
+            if (!resolved) {
+              throw new Error('[stitchkit] MCP request reached the SDK without resolved auth');
+            }
+            const server = buildServer(resolved.value);
+            resolved.served = servedMcpCatalog(server);
+            return server;
+          },
+          {
+            legacy: config.legacy === 'reject' ? 'reject' : 'stateless',
+            maxSubscriptions: 0,
+          },
+        )
+      : undefined;
 
   const unauthorized = (): Response => {
     const headers = config.protectedResource
@@ -248,6 +328,18 @@ export function createMcpHandler<
         return observeRejection(request, jsonRpcError(-32000, 'MCP handler is closed', 503));
       }
       if (auth == null) return observeRejection(request, unauthorized());
+      if (sessionRuntime !== undefined) {
+        const response = await sessionRuntime.handleRequest(
+          request,
+          auth,
+          (principal) => config.multiRound?.state.principal(auth) ?? principal,
+          () => closed,
+        );
+        return observeRejection(request, response);
+      }
+      if (sdkHandler === undefined) {
+        return observeRejection(request, jsonRpcError(-32000, 'MCP handler is closed', 503));
+      }
       const authCarrier: AuthInfo = {
         token: '',
         clientId: config.multiRound?.state.principal(auth) ?? 'stitchkit',
@@ -264,10 +356,15 @@ export function createMcpHandler<
       }
     },
     close: async () => {
-      if (closed) return;
-      closed = true;
-      closing.abort();
-      await sdkHandler.close();
+      if (!closed) {
+        closed = true;
+        closing.abort();
+      }
+      if (sessionRuntime !== undefined) {
+        await sessionRuntime.close();
+      } else if (sdkHandler !== undefined) {
+        await sdkHandler.close();
+      }
     },
   };
 }

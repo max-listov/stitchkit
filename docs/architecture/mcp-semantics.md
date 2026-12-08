@@ -4,7 +4,7 @@ description: Deterministic discovery, routing metadata, caching and capability b
 type: architecture
 status: active
 created: 2026-08-09
-updated: 2026-09-21
+updated: 2026-12-08
 ---
 
 # MCP protocol semantics
@@ -55,20 +55,24 @@ stale copy causes, which is when the question actually gets asked.
 
 `createMcpHandler` sends the same stamp of the surface each request was served from as
 the `stitchkit-catalog` response header, on the `initialize` answer included (the SDK
-assembles that result and leaves no `_meta` to fill), unless the handler has `rawTools`,
-which are outside the digest. An MCP client connection with a `catalog` store reads it
+assembles that result and leaves no `_meta` to fill), unless the handler has `rawTools`
+or `discovery`, which are outside the digest. An MCP client connection with a `catalog` store reads it
 there and mounts its stored `tools/list` result while the stamps agree: the stored entry,
 every tool in it and their number must match the announced stamp, and a listing is stored
 only under the same proof, so a rolling deploy that answers `initialize` and `tools/list`
 from two builds stores nothing (ADR 0293).
 
-`notifications/tools/list_changed` is the push-shaped answer to the same
-problem, and this framework cannot send it: `createMcpHandler` is stateless by
-construction — a fresh server per request, no session, no retained stream — so
-there is nothing to notify. That is a real boundary, stated rather than papered
-over, and it is why the signal rides on responses instead. The rule in *Cache
-policy* below is unchanged: no list-change capability is advertised without an
-implementation.
+`notifications/tools/list_changed` is the push-shaped answer to dynamic tool-list
+changes. By default `createMcpHandler` is stateless — a fresh server per request, no
+session, no retained stream — so it carries the catalog stamp on responses instead and
+refuses `discovery`. When a caller opts into `createMcpHandler({ sessions })`
+(ADR 0355), each bounded in-memory session owns an `McpServer` and a `GET` SSE stream
+capable of delivering `notifications/tools/list_changed` (for example when
+`discovery: { mode: 'lazy' }` reveals tools via `tool_search`). Under `discovery`, no
+catalog stamp is advertised because each session lists its own subset (ADR 0293);
+without `discovery`, stateful `POST` responses still carry `stitchkit-catalog`. The
+rule in *Cache policy* below is unchanged: no list-change capability is advertised
+without an implementation.
 
 The stamp is computed once per prepared surface, not per request, and covers the
 tools the framework advertises. Raw SDK registrations (`rawTools`) stay

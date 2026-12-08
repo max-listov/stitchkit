@@ -42,6 +42,7 @@ import {
   mountDownload,
   mountViewFile,
 } from '../src/entrypoints/tools';
+import { createMcpHandler } from '../src/entrypoints/tools/mcp';
 import { fetchGuarded } from '../src/internal/secure-fetch';
 import { expectTimerRefusal, expectTimerRejection } from './support/timer-refusal';
 
@@ -96,6 +97,18 @@ describe('a timer option past the timer ceiling is refused where it is taken', (
       expectTimerRefusal(
         () => createSecureClientMetadataFetcher({ timeoutMs: PAST }),
         'cimd.timeoutMs',
+        PAST,
+      );
+      expectTimerRefusal(
+        () =>
+          createMcpHandler({
+            serverInfo: { name: 'timer-rule', version: '1' },
+            services: [],
+            access: { open: 'local-operator' },
+            auth: () => ({ id: 'u1' }),
+            sessions: { principal: (auth) => auth.id, idleTtlMs: PAST },
+          }),
+        '[stitchkit] createMcpHandler: sessions.idleTtlMs',
         PAST,
       );
     } finally {

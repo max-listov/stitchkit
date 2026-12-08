@@ -82,8 +82,9 @@ Without a `revoke()` call a grant lasts until the socket disconnects or the conv
 or failure detaches the conversation and delivers `access-denied`, which puts the controller in
 `error` with code `FORBIDDEN` instead of leaving a frozen view. Session handshake
 authentication alone is insufficient.
-Conversation ownership and observer/controller roles are application policy; the canonical
-control server additionally enforces its exclusive controller lease.
+Conversation ownership, observer/controller roles, and any optional single-writer policy belong
+to `authorize`; the canonical control server allows multiple authorized `access: 'control'`
+connections concurrently while keeping `'observe'` attachments read-only (`LEASE_REQUIRED`).
 
 ```ts
 import { createSocketIOClient } from 'stitchkit';

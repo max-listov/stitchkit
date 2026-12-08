@@ -181,7 +181,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   },
   'internal/with-exclusive-lock.ts': { calls: 1, delays: 'a capped retry pause' },
   'live/watch-client.ts': { calls: 1, delays: `holdMs: ${RULE}` },
-  'live/watch-fanout-frame.ts': { calls: 1, delays: `openTimeoutMs: ${RULE}` },
+  'live/watch-fanout-open.ts': { calls: 1, delays: `openTimeoutMs: ${RULE}` },
   'observability/bounded-sink.ts': { calls: 1, delays: `drain timeoutMs: ${RULE}` },
   'observability/event-loop-delay.ts': {
     calls: 4,
@@ -275,6 +275,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'tools/cli/update-delta.ts': { calls: 1, delays: `delta timeoutMs: ${RULE}` },
   'tools/connections/catalog-cache.ts': { calls: 2, delays: 'constant' },
   'tools/durability-port.ts': { calls: 1, delays: 'a signature: a durable sleep, re-armed' },
+  'tools/mcp/http-sessions.ts': { calls: 1, delays: `sessions.idleTtlMs: ${RULE}` },
   'tools/operations/wait-core.ts': {
     calls: 1,
     delays:

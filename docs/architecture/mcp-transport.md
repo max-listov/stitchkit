@@ -1,10 +1,10 @@
 ---
 title: MCP transport
-description: Stateless HTTP and stdio ownership on the TypeScript SDK v2.
+description: Stateless-by-default HTTP, opt-in bounded stateful HTTP sessions, and stdio ownership on the TypeScript SDK v2.
 type: architecture
 status: active
 created: 2026-08-09
-updated: 2026-08-09
+updated: 2026-12-08
 ---
 
 # MCP transport
@@ -12,9 +12,9 @@ updated: 2026-08-09
 ## Ownership
 
 StitchKit owns the contract/runtime tool runner and creates a fresh SDK server
-for each HTTP request or stdio connection. The official
-`@modelcontextprotocol/server` v2 factories own JSON-RPC parsing, protocol-era
-negotiation, cancellation and transport shutdown.
+for each stateless HTTP request, opt-in stateful HTTP session, or stdio connection.
+The official `@modelcontextprotocol/server` v2 factories own JSON-RPC parsing,
+protocol-era negotiation, cancellation and transport shutdown.
 
 `createMcpHandler` returns one `McpHttpHandler` with `fetch` and idempotent
 `close`. `createMcpHttpRoute` is the only application route adapter: it registers
@@ -23,7 +23,7 @@ returns an `McpStdioHandle`; stdout belongs exclusively to JSON-RPC.
 
 ## State boundary
 
-HTTP is always request-isolated. StitchKit keeps no protocol session map, event
+By default, HTTP is request-isolated: StitchKit keeps no protocol session map, event
 store, session id, resumable SSE cursor or auth value between requests. Prepared
 static/finite descriptors are immutable and may be shared; server, auth-derived
 context, lifecycle and tool-call context are fresh. Arbitrary auth-dependent
@@ -31,10 +31,20 @@ surface factories are rebuilt and never cached by identity.
 
 `legacy: 'serve'` asks the official SDK to support its legacy stateless opening
 on the same endpoint. `legacy: 'reject'` requires the modern era. This boundary
-does not restore stateful continuity or a second framework implementation.
-It remains the default because the SDK v2 client itself opens in the legacy era
-unless its caller enables version negotiation. A modern-only deployment is an
-explicit host-compatibility decision, not a framework-cleanliness requirement.
+does not add a second framework API; it remains the default because the SDK v2
+client opens in the legacy era unless its caller enables version negotiation.
+
+When a caller explicitly passes `sessions: McpHttpSessionConfig<TAuth>` (ADR 0355),
+`createMcpHandler` opts into bounded in-memory Streamable HTTP sessions over
+`WebStandardStreamableHTTPServerTransport` so per-session tool visibility
+(`discovery: { mode: 'lazy' }`) and `notifications/tools/list_changed` over `GET` SSE
+work over HTTP. Every session is bound to a non-empty `principal(auth)` verified in
+constant time (`secretsEqual`) on every `GET`, `POST`, and `DELETE` (returning a
+uniform `404` on mismatch or unknown/expired IDs), bounded by `maxSessions` (default
+`1024`) and `idleTtlMs` (default `1_800_000`), and torn down cleanly on `DELETE` or
+`handler.close()`. Stateful HTTP sessions refuse `legacy: 'reject'`, flush `GET` SSE
+headers immediately with a spec-valid comment preamble (`:\n\n`), and keep no
+resumable event store.
 
 ## Security and shutdown
 

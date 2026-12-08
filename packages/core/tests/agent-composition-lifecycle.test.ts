@@ -58,6 +58,15 @@ test('failed snapshot after cancelled attachment cannot poison later attaches or
     ).toBe('ok');
     barrier.resolve();
     expect((await pending).outcome).toBe('error');
+    // Failed snapshot after detach must NOT leave the conversation attached.
+    expect(
+      await connection.request({
+        schemaVersion: 1,
+        requestId: 'probe-not-attached',
+        operation: 'snapshot',
+        conversationId: 'one',
+      }),
+    ).toMatchObject({ outcome: 'error', error: { code: 'NOT_ATTACHED' } });
     expect(
       (
         await connection.request({
@@ -134,12 +143,58 @@ test('closing during authorization or snapshot cancels attachment without leakin
     try {
       transport.connect();
       await eventually(() => blocked);
+      const leakedDeliveries: unknown[] = [];
+      const rawClient = bindRealtimeClient(agentControlRealtimeContract, transport);
+      const offLeak = rawClient.on('agent:delivery', (delivery) => {
+        leakedDeliveries.push(delivery);
+      });
       await first.close();
       expect(transport.connected).toBe(true);
       barrier.resolve();
+      // Give the cancelled attach a turn to settle, then verify transport was NOT left attached.
+      let probeOutcome: unknown;
+      const probeDeadline = Date.now() + 2_000;
+      while (Date.now() < probeDeadline) {
+        const probe = await rawClient.request(
+          'agent:control',
+          {
+            schemaVersion: 1,
+            requestId: `probe-${delay}`,
+            operation: 'snapshot',
+            conversationId: 'alice',
+          },
+          { timeoutMs: 2_000 },
+        );
+        probeOutcome = probe;
+        if (probe.outcome === 'error' && probe.error.code === 'NOT_ATTACHED') break;
+        await Bun.sleep(15);
+      }
+      expect(probeOutcome).toMatchObject({
+        outcome: 'error',
+        error: { code: 'NOT_ATTACHED' },
+      });
       other.connect();
       await eventually(() => second.getSnapshot().status === 'ready');
       expect(second.getSnapshot().error).toBeUndefined();
+      // Events from second's submit must not leak to the detached first transport.
+      expect(
+        (
+          await second.request({
+            operation: 'submit',
+            idempotencyKey: `after-cancel-${delay}`,
+            parts: [{ type: 'text', text: 'check no leak' }],
+          })
+        ).outcome,
+      ).toBe('ok');
+      await eventually(
+        () =>
+          second
+            .getSnapshot()
+            .view.conversations.alice?.snapshot?.runs.some((r) => r.state === 'completed') ??
+          false,
+      );
+      offLeak();
+      expect(leakedDeliveries).toEqual([]);
     } finally {
       barrier.resolve();
       transport.disconnect();
