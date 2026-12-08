@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: response-contract-mismatch
+## Released migration: 0.142.0
+
+### response-contract-mismatch
 
 **Who must act:** applications switching exhaustively over `StitchErrorCode` or keeping a `Record<StitchErrorCode, ...>` map (`stitchkit`, `stitchkit/contract`, `stitchkit/server`, `stitchkit/handler`), callers catching raw `ZodError` or `UNKNOWN_ERROR` from `createClient` / `implementRemote` / `createHttpClient` on response mismatches or void responses with body bytes, stream consumers asserting `STREAM_ITEM_INVALID` on client-side stream item decode mismatches, or tests expecting `createClient` to fail on unknown extra keys from a newer server.
 

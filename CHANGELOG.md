@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.142.0] - 2026-12-08
+
 Read responses tolerantly, add CLI default profiles and Ed25519 manifest signing, and fix rate limits, query retries, and Claude error classification.
 
 ### ⚠️ Breaking changes
