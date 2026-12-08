@@ -158,7 +158,7 @@ describe('one order behind every digest', () => {
   test('the agent store and the public serializer share one admissibility table', async () => {
     const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
     const { canonicalJson, CanonicalJsonError } = await import(
-      '../src/primitives/canonical-json'
+      '../src/entrypoints/primitives'
     );
     const cycle: Record<string, unknown> = {};
     cycle.self = cycle;

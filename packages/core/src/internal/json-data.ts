@@ -23,6 +23,11 @@ export interface JsonDataLimits {
    * `__proto__` member is dropped. The agent store's digests were taken that way.
    */
   zodJson?: boolean;
+  /**
+   * Refuse an own `'__proto__'` key on any plain object (even when its value is
+   * `undefined`) with `'not-json'`. Defaults to `false`.
+   */
+  rejectProtoKey?: boolean;
 }
 
 /** Predicate form of {@link jsonDataRefusal}. */
@@ -118,6 +123,8 @@ export function jsonDataRefusal(
         for (const memberKey of keys) {
           if (array && memberKey === 'length') continue;
           if (typeof memberKey !== 'string') return refuse('not-json');
+          if (!array && memberKey === '__proto__' && limits.rejectProtoKey)
+            return refuse('not-json');
           if (limits.zodJson && !array && memberKey === '__proto__') continue;
           if (array && (!/^(0|[1-9][0-9]*)$/.test(memberKey) || Number(memberKey) >= length))
             return refuse('not-json');

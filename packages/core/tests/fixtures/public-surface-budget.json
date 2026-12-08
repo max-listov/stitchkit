@@ -29,7 +29,7 @@
     "stitchkit/application/directory-inbox": 1,
     "stitchkit/application/grammy": 13,
     "stitchkit/application/opentelemetry": 5,
-    "stitchkit/cli": 109,
+    "stitchkit/cli": 110,
     "stitchkit/cli/publish": 17,
     "stitchkit/contract": 131,
     "stitchkit/declaration": 30,
@@ -79,7 +79,7 @@
     "stitchkit/sync": 51,
     "stitchkit/sync/postgres": 25,
     "stitchkit/postgres": 12,
-    "stitchkit/service-host": 104,
+    "stitchkit/service-host": 116,
     "stitchkit/service-host/macos": 140,
     "stitchkit/service-host/work": 31
   },
@@ -1664,6 +1664,24 @@
         "resolveMacosBundleStagingRoot"
       ],
       "reason": "Export off-Applications macOS bundle staging, composable replaceAppBundle with APFS case normalization and RECOVERY markers, and host lsregister test isolation on the existing peer-free stitchkit/service-host/macos leaf (ADR 0352)."
+    },
+    {
+      "entrypoint": "stitchkit/service-host",
+      "names": [
+        "ManifestSignature",
+        "ManifestSignatureSchema",
+        "ManifestSignatureVerdict",
+        "ManifestSigningKey",
+        "ManifestTrustRoot",
+        "ManifestTrustRootSchema",
+        "SignManifestOptions",
+        "VerifyManifestSignatureOptions",
+        "freezeManifestTrustRoot",
+        "manifestSigningPayload",
+        "signManifest",
+        "verifyManifestSignature"
+      ],
+      "reason": "Export generic Ed25519 canonical-JSON release manifest signing and fail-closed keyId verification on the existing peer-free evolving stitchkit/service-host entrypoint alongside ArtifactManifestSchema, unified onto one core with stitchkit/cli (ADR 0357)."
     }
   ]
 }

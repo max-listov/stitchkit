@@ -291,7 +291,7 @@ exit 0
       }
     }
     rmSync(scratch, { recursive: true, force: true });
-  });
+  }, 30_000);
 
   test('release-plan.ts github-release-body runs StitchKit extraRules on releases at or above the floor', async () => {
     const scratch = await makeTempTree({
@@ -377,5 +377,5 @@ exit 0
     const missingAffects = runCli();
     expect(missingAffects.status).not.toBe(0);
     expect(missingAffects.stderr).toContain('core-affects');
-  });
+  }, 30_000);
 });

@@ -102,6 +102,7 @@ export {
 } from '../tools/cli/manifest';
 export type { CliPresentationPolicyConfig } from '../tools/cli/policy';
 export {
+  type CliProfileDefaultPolicy,
   CliProfileError,
   type CliProfileStore,
   type CliProfileStoreConfig,

@@ -45,6 +45,7 @@ const onError = createErrorHook({
     CONNECTION_RESPONSE_TOO_LARGE: 'too_large',
     CONNECTION_REQUEST_FAILED: 'upstream',
     HTTP_ERROR: 'upstream',
+    RESPONSE_CONTRACT_MISMATCH: 'upstream',
     UPSTREAM_TOOL_ERROR: 'upstream',
     MCP_STRUCTURED_CONTENT_MISSING: 'upstream',
     REQUEST_ABORTED: 'cancelled',

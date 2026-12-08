@@ -5,7 +5,10 @@ import {
   DEFAULT_CONTRACT_STREAM_FRAME_BYTES,
 } from '../contract/stream';
 import { isStreamResponse } from '../internal/stream-chunks';
+import { isRecord } from '../internal/typed';
 import { ApiError } from './api-error';
+import { responseTraceId } from './request-id';
+import { parseClientStreamItem } from './response-contract';
 import { parseNDJSON, parseSSE } from './stream';
 
 function sourceFor(
@@ -21,11 +24,22 @@ function sourceFor(
     : parseNDJSON<unknown>(body, options);
 }
 
+function streamResponseTraceId(response: unknown): string | undefined {
+  if (response instanceof Response) return responseTraceId(response);
+  if (!isRecord(response) || !('headers' in response)) return undefined;
+  const headers = response.headers;
+  if (!isRecord(headers) || typeof headers.get !== 'function') return undefined;
+  const value: unknown = Reflect.apply(headers.get, headers, ['x-request-id']);
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
 /** Read protocol frames into schema-derived items. */
 async function* readContractStream<T>(
   body: ReadableStream<Uint8Array>,
   descriptor: EndpointStreamDescriptor<ZodType<T>>,
   abort: () => void,
+  operation?: string,
+  traceId?: string,
 ): AsyncGenerator<T> {
   let ended = false;
   let terminalSeen = descriptor.terminal === undefined;
@@ -65,14 +79,7 @@ async function* readContractStream<T>(
         }
         candidate = frame.data;
       }
-      const parsedItem = descriptor.item.safeParse(candidate);
-      if (!parsedItem.success) {
-        throw new ApiError('STREAM_ITEM_INVALID', {
-          status: 0,
-          message: 'Stream item did not match its contract',
-        });
-      }
-      const item = parsedItem.data;
+      const item = parseClientStreamItem(descriptor.item, candidate, operation, traceId);
       const terminal = descriptor.terminal?.safeParse(item).success ?? false;
       if (terminal) terminalSeen = true;
       if (terminal && descriptor.completion === 'terminal') {
@@ -142,10 +149,15 @@ export function parseContractStream<T>(
   response: unknown,
   descriptor: EndpointStreamDescriptor<ZodType<T>>,
   abort: () => void,
+  operation?: string,
 ): AsyncIterableIterator<T> {
   if (!isStreamResponse(response)) {
     abort();
     throw new Error('Streaming endpoint did not return a Response');
   }
-  return new OwnedContractStream(readContractStream(response.body, descriptor, abort), abort);
+  const traceId = streamResponseTraceId(response);
+  return new OwnedContractStream(
+    readContractStream(response.body, descriptor, abort, operation, traceId),
+    abort,
+  );
 }

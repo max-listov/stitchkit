@@ -421,6 +421,7 @@
     "LaunchdHostAdapter": ["createDefaultLaunchdHostAdapter"],
     "LaunchdJobInspection": ["inspectLaunchdJob", "parseLaunchctlPrint"],
     "LaunchdReloadResult": ["reloadLaunchdJob"],
+    "ManifestSignatureVerdict": ["verifyManifestSignature"],
     "ProcNetUnixSocket": ["parseProcNetUnixListeningSockets"],
     "ProcessIdentityAdapter": ["createDefaultProcessIdentityAdapter"],
     "RollbackArtifactResult": ["rollbackVersionedArtifact"],

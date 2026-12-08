@@ -976,11 +976,18 @@ wrong way round, because the unsafe version reads as kindness:
 That is correct exactly while a single profile exists. The day a second appears
 it is a command run against the wrong deployment, with nothing in the output to
 say so. **A profile named explicitly and not found is a refusal, never a
-substitution.** With no name given and exactly one profile configured, the CLI
-selects it and writes a notice to stderr by default. `--quiet` suppresses that
-notice, including when the app selects the profile before discovering its
-commands. Profile refusals still report their cause. An app that supplies
-`announce` controls its own notice.
+substitution.** When no name is given, the store checks its default pointer
+(`<directory>/.default`, `0600`, excluded from `list()`) first: if a default is
+set, `resolve(undefined)` reads and announces it (`[<name>] using the default
+profile (<path>)`), or refuses by name if that default profile is missing,
+unreadable, or shared — never silently falling back to another profile. Without
+a default pointer, exactly one configured profile is selected and announced
+(`[name] using the only configured profile (<path>)`), and multiple profiles
+refuse until named or a default is chosen. `--quiet` suppresses the default
+stderr notice in both cases, including when the app selects the profile before
+discovering its commands. Profile refusals still report their cause without
+emitting a notice first, and an explicit `--profile <name>` always bypasses
+`.default`. An app that supplies `announce` controls its own notice.
 
 `createCliProfileStore` is that rule, plus the twenty lines every consumer of
 this shape writes:
@@ -994,8 +1001,15 @@ import { z } from 'zod'
 const profiles = createCliProfileStore({
   directory: join(homedir(), '.config/myapp/profiles'),
   schema: z.object({ url: z.url(), token: z.string().min(1) }),
+  // defaultPolicy defaults to 'explicit' (two writes without setDefault still refuse).
+  // Pass defaultPolicy: 'first-write' to pin the first configured profile automatically.
   createHint: (name, path) => `write ${path} with {"url","token"} for "${name}"`,
 })
+
+// Manage the default profile pointer explicitly:
+profiles.setDefault('prod')
+profiles.getDefault() // 'prod'
+profiles.clearDefault()
 
 await createCli({
   name: 'myapp',
@@ -1007,9 +1021,10 @@ await createCli({
 })
 ```
 
-Files are written `0600` in a `0700` directory — and a profile file other users
-can read is refused with the `chmod` that fixes it, because it holds a
-credential.
+Profile files and `.default` are written atomically `0600` in a `0700` directory
+— a profile file or `.default` pointer other users can read is refused with the
+`chmod` that fixes it, and a symlinked `.default` pointer is refused outright
+(`FORBIDDEN`), because profiles hold credentials.
 
 ## Distribution and self-update
 

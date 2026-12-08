@@ -1,5 +1,56 @@
 # Upgrading stitchkit
 
+## Unreleased migration: response-contract-mismatch
+
+**Who must act:** applications switching exhaustively over `StitchErrorCode` or keeping a `Record<StitchErrorCode, ...>` map (`stitchkit`, `stitchkit/contract`, `stitchkit/server`, `stitchkit/handler`), callers catching raw `ZodError` or `UNKNOWN_ERROR` from `createClient` / `implementRemote` / `createHttpClient` on response mismatches or void responses with body bytes, stream consumers asserting `STREAM_ITEM_INVALID` on client-side stream item decode mismatches, or tests expecting `createClient` to fail on unknown extra keys from a newer server.
+
+`createClient`, `implementRemote`, and contract stream readers now act as tolerant readers on 2xx responses — stripping unknown object keys recursively even when contracts use `z.strictObject()` while preserving server-side strictness — and classify every remaining response or body-presence mismatch as `ApiError('RESPONSE_CONTRACT_MISMATCH', { status: 0, retryable: false, details: { operation, responseReceived: true, issues } })` instead of raw `ZodError`, `UNKNOWN_ERROR`, `STREAM_ITEM_INVALID`, or `500 INTERNAL_SERVER_ERROR` ([ADR 0356](../decisions/0356-tolerant-client-response-reading-and-contract-mismatch.md)). `RESPONSE_CONTRACT_MISMATCH: 502` is added to `STITCH_ERROR_STATUS`.
+
+1. Add `RESPONSE_CONTRACT_MISMATCH` to exhaustive maps or switches over `StitchErrorCode`:
+
+```ts
+// Before — exhaustive map missing RESPONSE_CONTRACT_MISMATCH fails tsc
+const codeMap: Record<StitchErrorCode, string> = {
+  // ...
+  HTTP_ERROR: 'upstream',
+  UPSTREAM_TOOL_ERROR: 'upstream',
+  // ...
+};
+
+// After — include RESPONSE_CONTRACT_MISMATCH
+const codeMap: Record<StitchErrorCode, string> = {
+  // ...
+  HTTP_ERROR: 'upstream',
+  RESPONSE_CONTRACT_MISMATCH: 'upstream',
+  UPSTREAM_TOOL_ERROR: 'upstream',
+  // ...
+};
+```
+
+2. Update client and remote error handlers that previously caught raw `ZodError`, `UNKNOWN_ERROR`, or client-side `STREAM_ITEM_INVALID` to match `RESPONSE_CONTRACT_MISMATCH` (the underlying `ZodError`, when present, stays on `error.cause` in-process):
+
+```ts
+// Before — response validation threw raw ZodError on createClient
+try {
+  await api.read();
+} catch (error) {
+  if (error instanceof ZodError) {
+    handleMismatch(error.issues);
+  }
+}
+
+// After — check ApiError with code RESPONSE_CONTRACT_MISMATCH
+try {
+  await api.read();
+} catch (error) {
+  if (ApiError.is(error) && error.code === 'RESPONSE_CONTRACT_MISMATCH') {
+    handleMismatch(error.details);
+  }
+}
+```
+
+3. Remove tests asserting that `createClient` rejects unknown extra object keys on a `z.strictObject()` output schema — servers remain strict producers and still reject extra keys returned by handlers, while clients strip unknown keys for forward compatibility across rolling deploys.
+
 ## Released migration: 0.141.0
 
 ### agent-control-concurrent-controllers

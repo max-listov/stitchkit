@@ -132,20 +132,33 @@ export function createClient<
 ): ScopedHttpClient<T, ScopedKeys<K>, keyof B> {
   const client: Partial<TypedHttpClient<T>> = {};
   const makeExecutor = isHttpAdapter(configOrClient)
-    ? (endpoint: EndpointDef) =>
-        createHttpExecutor(endpoint, contract.meta.prefix, configOrClient, contractConfig)
-    : (endpoint: EndpointDef) =>
-        createFetchExecutor(endpoint, contract.meta.prefix, configOrClient, contractConfig);
+    ? (endpoint: EndpointDef, operation: string) =>
+        createHttpExecutor(
+          endpoint,
+          contract.meta.prefix,
+          configOrClient,
+          operation,
+          contractConfig,
+        )
+    : (endpoint: EndpointDef, operation: string) =>
+        createFetchExecutor(
+          endpoint,
+          contract.meta.prefix,
+          configOrClient,
+          operation,
+          contractConfig,
+        );
 
   for (const [key, endpoint] of typedEntries(contract.endpoints)) {
     if (endpoint.expose && !endpoint.expose.includes('HTTP')) continue;
+    const operation = `${contract.meta.prefix}.${String(key)}`;
 
     setClientMethod(
       client,
       key,
       createEndpointMethod(
         endpoint,
-        namedOperation(makeExecutor(endpoint), `${contract.meta.prefix}.${String(key)}`),
+        namedOperation(makeExecutor(endpoint, operation), operation),
         boundEndpointArguments(endpoint, contract.meta.prefix, contractConfig),
       ),
     );

@@ -1,8 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  declarationPackages,
+  observedRuntimeOptionalPeers,
+} from './optional-peer-inspection.mjs';
 import { agentExecutorPeerCases } from './optional-peer-matrix-agent-executor.mjs';
 import { agentRuntimePeerCases } from './optional-peer-matrix-agent-runtime.mjs';
+
+export { observedRuntimeOptionalPeers };
 
 const FIXTURE_PEERS = {
   minimal: [],
@@ -905,10 +911,12 @@ console.log('postgres node: ok');`,
     fixture: 'minimal',
     installedPeers: FIXTURE_PEERS.minimal,
     target: 'node',
-    source: `import { renderSystemdServiceUnit, renderLaunchdPlist, parseProcNetUnixListeningSockets } from 'stitchkit/service-host';
+    source: `import { renderSystemdServiceUnit, renderLaunchdPlist, parseProcNetUnixListeningSockets, manifestSigningPayload, verifyManifestSignature, ManifestTrustRootSchema } from 'stitchkit/service-host';
 const unit = renderSystemdServiceUnit({ description: 'Demo', execStart: ['/usr/bin/env', 'demo'] });
 const plist = renderLaunchdPlist({ label: 'example.demo', programArguments: ['/usr/bin/env', 'demo'] });
-if (!unit.includes('ExecStart=') || !plist.includes('<key>Label</key>') || parseProcNetUnixListeningSockets('').length !== 0) {
+const payload = manifestSigningPayload({ b: 2, a: 1 });
+const verdict = verifyManifestSignature({ manifest: { a: 1 }, signature: undefined, trust: { keys: {} } });
+if (!unit.includes('ExecStart=') || !plist.includes('<key>Label</key>') || parseProcNetUnixListeningSockets('').length !== 0 || payload !== '{"a":1,"b":2}' || verdict !== 'empty-trust-root' || ManifestTrustRootSchema.safeParse({ keys: {} }).success) {
   throw new Error('service-host execution failed');
 }
 console.log('service-host: ok');`,
@@ -1132,16 +1140,6 @@ console.log('telegram-html: ok');
   },
 ];
 
-function packageNameFromPath(input) {
-  const normalized = input.replaceAll('\\', '/');
-  const marker = 'node_modules/';
-  const at = normalized.lastIndexOf(marker);
-  if (at < 0) return undefined;
-  const parts = normalized.slice(at + marker.length).split('/');
-  if (!parts[0]) return undefined;
-  return parts[0].startsWith('@') && parts[1] ? `${parts[0]}/${parts[1]}` : parts[0];
-}
-
 export function assertAllowedOptionalPackages({ caseName, kind, observed, allowed }) {
   const budget = new Set(allowed);
   const forbidden = [...new Set(observed)].filter((name) => !budget.has(name)).sort();
@@ -1161,59 +1159,6 @@ export function assertExportCoverage(exportsMap, cases = OPTIONAL_PEER_MATRIX) {
       `[optional-peer-matrix] export coverage mismatch; missing: ${missing.join(', ') || 'none'}; unknown: ${unknown.join(', ') || 'none'}`,
     );
   }
-}
-
-function resolveDeclaration(fromFile, specifier) {
-  const base = resolve(dirname(fromFile), specifier);
-  const candidates = [
-    base,
-    `${base}.d.ts`,
-    base.endsWith('.js') ? `${base.slice(0, -3)}.d.ts` : undefined,
-    join(base, 'index.d.ts'),
-  ];
-  return candidates.find(
-    (candidate) => candidate && existsSync(candidate) && statSync(candidate).isFile(),
-  );
-}
-
-/**
- * Strip comments before looking for imports.
- *
- * The scanner reads raw `.d.ts` text, so a JSDoc example showing
- * `import('@socket.io/bun-engine')` was counted as a real dependency of a
- * declaration that must stay Bun-free — a false positive that pressures the
- * author to document the API worse. Only unambiguous comment forms are
- * removed: block comments, which is what JSDoc always is, and line comments
- * that begin a line. Neither can swallow an import statement.
- */
-function withoutComments(source) {
-  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '');
-}
-
-function declarationPackages(entryFile) {
-  const packages = new Set();
-  const visited = new Set();
-  const visit = (file) => {
-    if (visited.has(file)) return;
-    visited.add(file);
-    const source = withoutComments(readFileSync(file, 'utf8'));
-    const imports = source.matchAll(/(?:\bfrom\s*|\bimport\s*\()\s*['"]([^'"]+)['"]/g);
-    for (const match of imports) {
-      const specifier = match[1];
-      if (!specifier) continue;
-      if (specifier.startsWith('.')) {
-        const next = resolveDeclaration(file, specifier);
-        if (next) visit(next);
-        continue;
-      }
-      if (specifier.startsWith('node:')) continue;
-      const parts = specifier.split('/');
-      const packageName = specifier.startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0];
-      if (packageName) packages.add(packageName);
-    }
-  };
-  visit(entryFile);
-  return [...packages];
 }
 
 function run(command, args, cwd) {
@@ -1295,10 +1240,12 @@ export function runOptionalPeerMatrix({ fixtureDirectories }) {
       ],
       directory,
     );
-    const inputs = Object.keys(JSON.parse(readFileSync(metafile, 'utf8')).inputs);
-    const runtimeObserved = inputs
-      .map(packageNameFromPath)
-      .filter((name) => name && optionalPeers.has(name));
+    const metafileData = JSON.parse(readFileSync(metafile, 'utf8'));
+    const runtimeObserved = observedRuntimeOptionalPeers({
+      metafile: metafileData,
+      optionalPeers,
+      allowed: entry.runtimePeers,
+    });
     assertAllowedOptionalPackages({
       caseName: entry.id,
       kind: 'runtime',

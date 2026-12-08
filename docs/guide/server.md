@@ -1859,11 +1859,20 @@ duplicates and unsafe field names; declared part sizes must be nonnegative safe 
 import { createRateLimiter } from 'stitchkit/server'
 
 const limiter = createRateLimiter()
-// in onRequest:
-if (!limiter.check(ip, { window: 60_000, max: 60 })) {
+// in onRequest (`window` is in seconds):
+if (!limiter.check(ip, { window: 60, max: 60 })) {
   return new Response('Too many', { status: 429 })
 }
 ```
+
+`createRateLimiter()` is an in-memory **token bucket** with burst capacity `max`
+and continuous refill of `max / window` tokens per second (`window` is in
+seconds, finite `> 0`; `max` is finite `>= 0`). Because tokens refill while
+requests arrive, more than `max` requests can pass across a `window`-second span
+(up to `max` immediate burst plus refilled tokens), while long-run sustained
+throughput stays bounded by `max / window` requests per second. Deterministic
+burst tests should either execute within one refill interval (`window / max` s)
+or freeze `Date.now()`.
 
 ### Event bus
 

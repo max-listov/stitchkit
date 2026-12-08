@@ -34,6 +34,7 @@ import {
 } from './http';
 import { resolveClientFetch } from './native-fetch';
 import { responseTraceId } from './request-id';
+import { attachResponseMismatchOperation, parseClientResponse } from './response-contract';
 import type { ClientFetch } from './transport';
 import { uploadProgressRoute, withUploadProgress } from './upload-progress';
 
@@ -160,37 +161,40 @@ const AdapterMethodSchema = z.enum(['get', 'head', 'post', 'put', 'patch', 'dele
 
 /**
  * Validate a resolved response through the endpoint's `output` schema when it
- * declares one — the contract's documented guarantee ("the client parses the
- * response through it"). The contract — not the server's runtime value — owns
- * whether a response exists. Applied on both client paths so the guarantee
- * cannot depend on which one a project wired.
+ * declares one — stripping unknown object keys while enforcing declared types
+ * and refinements, and classifying any remaining contract mismatch as
+ * `RESPONSE_CONTRACT_MISMATCH`. Applied on both client paths so the guarantee
+ * cannot depend on which one a project wired. → ADR 0356.
  */
 function withOutput(
   endpoint: EndpointDef,
   result: Promise<unknown>,
+  operation: string,
   abortStream?: () => void,
 ): Promise<unknown> {
   if (endpoint.rawResponse) return result;
   if ('stream' in endpoint && endpoint.stream) {
+    const streamDescriptor = endpoint.stream;
     return result.then(
-      (value) => parseContractStream(value, endpoint.stream, abortStream ?? (() => undefined)),
+      (value) =>
+        parseContractStream(
+          value,
+          streamDescriptor,
+          abortStream ?? (() => undefined),
+          operation,
+        ),
       (error: unknown) => {
         abortStream?.();
         throw error;
       },
     );
   }
-  const schema = endpoint.output;
-  return result.then((value) => {
-    if (!schema) {
-      if (value === undefined || value === null) return undefined;
-      throw new Error('Server returned data for an endpoint with no output contract');
-    }
-    if (value === undefined) {
-      throw new Error('Server returned no body for an endpoint with an output contract');
-    }
-    return schema.parse(value);
-  });
+  return result.then(
+    (value) => parseClientResponse(endpoint, value, operation),
+    (error: unknown) => {
+      throw attachResponseMismatchOperation(error, operation);
+    },
+  );
 }
 
 export type ClientRequestExecutor = (
@@ -202,6 +206,7 @@ export function createHttpExecutor<K extends string>(
   endpoint: EndpointDef,
   prefix: string,
   client: HttpAdapter,
+  operation: string,
   config?: ContractClientConfig<K>,
 ): ClientRequestExecutor {
   const httpMethod = AdapterMethodSchema.parse(endpoint.method.toLowerCase());
@@ -230,6 +235,7 @@ export function createHttpExecutor<K extends string>(
       return withOutput(
         endpoint,
         client[httpMethod](plan.relativeUrl, formData, withTimeout(requestOptions, endpoint)),
+        operation,
         finishStream,
       );
     }
@@ -238,6 +244,7 @@ export function createHttpExecutor<K extends string>(
       return withOutput(
         endpoint,
         client[httpMethod](plan.relativeUrl, withTimeout(requestOptions, endpoint)),
+        operation,
         finishStream,
       );
     }
@@ -246,6 +253,7 @@ export function createHttpExecutor<K extends string>(
       return withOutput(
         endpoint,
         client.delete(plan.relativeUrl, withTimeout(requestOptions, endpoint)),
+        operation,
         finishStream,
       );
     }
@@ -257,6 +265,7 @@ export function createHttpExecutor<K extends string>(
         Object.keys(plan.remainingArgs).length > 0 ? plan.remainingArgs : undefined,
         withTimeout(requestOptions, endpoint),
       ),
+      operation,
       finishStream,
     );
   };
@@ -266,6 +275,7 @@ export function createFetchExecutor<K extends string>(
   endpoint: EndpointDef,
   prefix: string,
   config: ClientConfig,
+  operation: string,
   contractConfig?: ContractClientConfig<K>,
 ): ClientRequestExecutor {
   const executeFetch = resolveClientFetch(config.fetch);
@@ -357,18 +367,29 @@ export function createFetchExecutor<K extends string>(
 
         if (!endpoint.output) {
           const text = await res.text();
-          if (text.length > 0) {
-            throw new Error('Server returned data for an endpoint with no output contract');
-          }
-          return undefined;
+          return parseClientResponse(
+            endpoint,
+            text.length > 0 ? text : undefined,
+            operation,
+            responseTraceId(res),
+          );
         }
 
-        return endpoint.output.parse(await res.json());
+        const decoded =
+          res.status === 204 || res.headers.get('content-length') === '0'
+            ? undefined
+            : await res.json();
+        return parseClientResponse(endpoint, decoded, operation, responseTraceId(res));
       }, bodyLifetime);
       // The stream is read after the open, as the HttpClient path does: `streamAbort` follows into
       // the caller signal, so its own abort on a refused response inside `run` read as the caller's.
       if ('stream' in endpoint && endpoint.stream) {
-        return parseContractStream(value, endpoint.stream, () => streamAbort?.abort());
+        return parseContractStream(
+          value,
+          endpoint.stream,
+          () => streamAbort?.abort(),
+          operation,
+        );
       }
       return value;
     } catch (error) {

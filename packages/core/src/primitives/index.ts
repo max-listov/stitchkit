@@ -10,7 +10,6 @@ export {
   createAuditRecord,
 } from './audit';
 export {
-  CanonicalJsonError,
   type CanonicalJsonOptions,
   type CanonicalJsonRefusal,
   canonicalJson,

@@ -190,6 +190,7 @@ export const STITCH_ERROR_STATUS = {
   // A remote service answered with an error and no envelope of its own; the projection keeps
   // the upstream status, so this is only the default.
   HTTP_ERROR: 502,
+  RESPONSE_CONTRACT_MISMATCH: 502,
   UPSTREAM_TOOL_ERROR: 502,
   MCP_STRUCTURED_CONTENT_MISSING: 502,
   OPERATION_NOT_SUCCEEDED: 409,

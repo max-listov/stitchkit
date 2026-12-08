@@ -429,6 +429,7 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'McpConnectionLimits',
   ],
   'stitchkit/cli': [
+    'CliProfileDefaultPolicy',
     'CliTrustRootSchema',
     'CliUpdateDeltaConfig',
     'LocalKeyInitCommandConfig',

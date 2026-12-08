@@ -618,7 +618,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `SignalSource` | _type_ | injectable signal source — `process` by default |
 | `ProcessSignalName` | _type_ | signal names the binding accepts (owned, so the published types need no `@types/node`) |
 | `ShutdownTarget` | _type_ | the `shutdown`-only slice a binding needs — an interface, so a [composite target](../guide/testing-and-deployment.md#composite-shutdown-target--parallel-domain-drains) can drain several domains under one signal machine |
-| `createRateLimiter` | function | token-bucket rate limiting — [guide](../guide/server.md#rate-limiting) |
+| `createRateLimiter` | function | in-memory token-bucket rate limiter (burst capacity `max`, continuous refill `max / window` tokens/s, `window` in seconds) — [guide](../guide/server.md#rate-limiting) |
 | `createCache` | function | an in-memory TTL cache |
 | `CacheOptions` | _type_ | bounded-cache options, including the maximum retained entry count |
 | `cacheHeaders` | function | build a `Cache-Control` header |
@@ -633,7 +633,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `resolveSocketIp` | function | the real socket peer IP from the runtime (`server.requestIP` on Bun, `req.ip` under `srvx`); headers are not read |
 | `getClientInfo` | function | caller IP + user-agent |
 | `EventBus` | _type_ | the `createEventBus` handle |
-| `RateLimitConfig` | _type_ | config for `createRateLimiter` |
+| `RateLimitConfig` | _type_ | token-bucket parameters for `createRateLimiter`: `window` (refill period in seconds, `> 0`) and `max` (burst capacity / tokens refilled per `window`, `>= 0`) |
 | `ClientIpOptions` | _type_ | socket peer and trusted-proxy config for `extractIp` / `getClientInfo` |
 | `StreamingRouteOptions` | _type_ | options for `streamingRoute` / `ndjsonRoute` / `sseRoute` |
 | `StreamingSourceContext` | _type_ | what a streaming source is given, including the cancellation `signal` |
@@ -2629,6 +2629,18 @@ Peer-free server-only host supervision primitives built on `stitchkit/files` and
 | `ARTIFACT_MANIFEST_FILENAME` / `DEFAULT_ARTIFACT_MAX_FILE_BYTES` / `DEFAULT_ARTIFACT_MAX_FILES` | const | default manifest filename and read/file count ceilings |
 | `VerifyArtifactOptions` / `VerifiedArtifact` / `VerifiedArtifactFile` / `ActivateVersionedArtifactOptions` / `ActivatedArtifactResult` / `RollbackVersionedArtifactOptions` / `RollbackArtifactResult` | _types_ | verification, activation and rollback configuration and result shapes |
 
+### Signed release manifests (Ed25519)
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `manifestSigningPayload` | function | serialize a plain-object release manifest to bounded canonical JSON (UTF-16 sorted keys, no whitespace, rejects own `__proto__`, `-0`, non-finite numbers, cycles, accessors and non-plain objects with `CanonicalJsonError`); pass only the signed payload (omit detached `signature` and mutable URLs) |
+| `signManifest` | function | sign a plain-object manifest's canonical JSON payload with an Ed25519 PKCS#8 private key (PEM or DER) under a trimmed safe `keyId` |
+| `verifyManifestSignature` | function | verify a detached Ed25519 signature over a plain-object manifest against a pinned trust root without throwing; fails closed on every verdict other than `'valid'` |
+| `freezeManifestTrustRoot` | function | validate a trust root with `ManifestTrustRootSchema` and return an immutable null-prototype snapshot with cached parsed Ed25519 keys |
+| `ManifestSignatureSchema` / `ManifestSignature` | schema / _type_ | strict Zod v4 schema and type for a detached Ed25519 manifest signature (`algorithm`, safe `keyId`, canonical 64-byte base64 `signature`) |
+| `ManifestTrustRootSchema` / `ManifestTrustRoot` | schema / _type_ | strict Zod v4 schema and type for non-empty pinned Ed25519 public keys by `keyId` (SPKI PEM or canonical 32-byte raw base64) |
+| `ManifestSigningKey` / `SignManifestOptions` / `VerifyManifestSignatureOptions` / `ManifestSignatureVerdict` | _types_ | private Ed25519 key material (`string \| Uint8Array`), signing/verification options, and the closed 8-value verification verdict union |
+
 ### Linux `systemd` supervision
 
 | Export | Kind | Summary |
@@ -3286,7 +3298,7 @@ SDK nor the `ai` peer.
 | `coerceJsonArgs` | function | the second half of `parseCliArgs` — parse array/object values a consumer sends itself, including discovered MCP object guards restored from JSON Schema, without the `stitchkit/tools` barrel |
 | `CliArgumentError` | class | the refusal `parseCliArgs` and the view flags raise; a CLI reports it and exits `2` |
 | `renderCliView` | function | compute an aggregate over a result (`--count-by`, `--sum`, `--top`, `--table`) — [guide](../guide/cli.md#aggregate-views) |
-| `createCliProfileStore` | function | named `0600` credential profiles resolved by name, with the never-substitute rule built in — [guide](../guide/cli.md#named-profiles) |
+| `createCliProfileStore` | function | named `0600` credential profiles resolved by name or `.default` pointer (`getDefault`/`setDefault`/`clearDefault`, opt-in `defaultPolicy: 'first-write'`), with the never-substitute rule built in — [guide](../guide/cli.md#named-profiles) |
 | `readSecret` / `readSecretFile` / `ReadSecretOptions` / `ReadSecretFileOptions` / `SecretInputStream` | functions / _types_ | read a secret from a TTY in raw mode without echo (restoring terminal mode in `finally`) or piped stdin, or from a `0600` regular file via `O_NOFOLLOW | O_NONBLOCK` — [guide](../guide/cli.md#native-binary-commands) |
 | `defineLocalKeyInitCommand` / `LocalKeyInitCommandConfig` / `LocalKeyInitOutput` / `LocalKeyInitOutputSchema` | function / _types_ / schema | native CLI command requesting a consent-gated local program key over a `0600` Unix control socket without retries and saving it to a `0600` profile without printing the secret |
 | `CliProfileError` | class | an `AppError` refusing a named profile that is missing, unreadable or shared between users |
@@ -3309,7 +3321,7 @@ SDK nor the `ai` peer.
 | `CliInstallerConfig` | _type_ | manifest, binary name, default install directory, and an optional `asset` — omit it for one script that selects the target by `uname` |
 | `CliUpdateCheckConfig` / `CliUpdateCheck` | _type_ | check inputs, and its four answers — `skipped`, `current`, `outdated`, `unknown` |
 | `CliUpdateApplyConfig` / `CliUpdateDeltaConfig` / `AppliedCliUpdate` | _types_ | apply inputs — including `verify`, run on an executable candidate beside the target before the backup and the replacement, within `verifyTimeoutMs`; `timeoutMs` (default 30 minutes) and `idleTimeoutMs` (default 30 s of silence when `timeoutMs` is not declared); `partialPath` for a resumable download; opt-in `delta` (`boolean \| CliUpdateDeltaConfig`) for `zstd --patch-from` binary deltas — and the replaced path, byte count, digest, and `delivery` (`'full' \| 'delta'`) |
-| `CliProfileStore` / `CliProfileStoreConfig` / `ResolvedCliProfile` | _type_ | the profile store, its directory/schema/hint config, and one resolution |
+| `CliProfileStore` / `CliProfileStoreConfig` / `CliProfileDefaultPolicy` / `ResolvedCliProfile` | _type_ | the profile store (`getDefault`/`setDefault`/`clearDefault`), its directory/schema/hint/default-policy config (`'explicit' \| 'first-write'`), and one resolution |
 | `CliResultView` | _type_ | the requested view — `count`, `sum`, or `records` (ordered and/or table-rendered) |
 | `CliViewOutput` | _type_ | a JSON value, or the one human-facing text shape |
 | `CliGlobalOptionsParse` | _type_ | `{ argv, globals, separatedBefore?, error? }` returned by `extractCliGlobalOptions` (`error` holds any `CliArgumentError` with `argv: []`; `separatedBefore` is present when a lifted global separated an option from a value-shaped token; a `--` before the command stays in `argv`) |

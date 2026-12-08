@@ -228,16 +228,32 @@ The client follows response presence from the contract, not from the HTTP
 status or a truthy runtime value. An endpoint with nullable `output` resolves
 JSON `null` as `null`; an endpoint without `output` resolves `undefined`,
 including an explicitly declared empty `200` or `205`. A missing body for a
-declared output, or a body for an endpoint with no output, fails loudly instead
-of changing the typed result.
+declared output (`204` or `Content-Length: 0`), or a non-empty body for an
+endpoint with no output, fails loudly with `ApiError('RESPONSE_CONTRACT_MISMATCH')`
+(`status: 0`, `retryable: false`, `details: { operation, responseReceived: true, issues }`)
+instead of changing the typed result.
 
-Validation runs in one direction. The response is checked against the endpoint's
-`output` schema before it reaches the caller; arguments are **not** checked
-against `input` or `params` before the request is sent. A value the contract
-forbids travels to the server and comes back as a `VALIDATION_ERROR` — `400`,
-naming every offending field in the `message` and again in `details.issues` as
-`{ path, code, message }`. That holds for a JSON body, a query string and a path
-parameter alike, so a rejected argument always costs a round trip.
+Validation runs in one direction — and reads tolerances asymmetrically
+([ADR 0356](../decisions/0356-tolerant-client-response-reading-and-contract-mismatch.md)).
+The server remains a strict producer against the author's original schemas, while
+the client (`createClient`, `implementRemote`, and contract stream items) reads
+responses with unknown object keys stripped recursively at every nesting level
+(arrays, tuples, records, unions, discriminated unions, intersections, wrappers,
+pipes, `z.lazy`, and getter-recursive objects) so a newer server can add fields
+without breaking an older client. Declared field types, required fields, enums,
+`.refine()`, `.loose()`, and `.catchall()` rules are still enforced strictly.
+Any remaining schema mismatch becomes `ApiError('RESPONSE_CONTRACT_MISMATCH')`
+with the operation name, `responseReceived: true`, `retryable: false`, and up to
+20 structured `{ path, code, message }` issues (with the `ZodError` kept on
+`cause` in-process). Malformed non-JSON bodies and chunked empty `200` responses
+without `Content-Length: 0` remain transport `UNKNOWN_ERROR` failures.
+
+Arguments are **not** checked against `input` or `params` before the request is
+sent. A value the contract forbids travels to the server and comes back as a
+`VALIDATION_ERROR` — `400`, naming every offending field in the `message` and
+again in `details.issues` as `{ path, code, message }`. That holds for a JSON
+body, a query string and a path parameter alike, so a rejected argument always
+costs a round trip.
 
 It is tempting to close that gap locally: the schemas are on the contract object,
 and `input` is the very Zod object the server validates with, so parsing it before
@@ -522,9 +538,14 @@ schema is not `.strict()`. Nothing was validated away on this side: pass the
 object the contract declares, not a wider one it happens to contain.
 
 Contract metadata describes an effect; it does not authorize one. Authentication,
-scope and destination policy remain in the application/server boundary. A schema
-mismatch is an explicit validation failure and is not retried automatically. A
-timeout means the caller stopped waiting, not that the remote effect did not run.
+scope and destination policy remain in the application/server boundary. A
+response schema mismatch (after stripping unknown object keys) throws
+`ApiError('RESPONSE_CONTRACT_MISMATCH')` with `retryable: false` and
+`details.responseReceived: true` — it is never retried automatically by HTTP
+transport retry or `apiErrorRetry` (`stitchkit/react`), and `implementRemote`
+projects it as `502 RESPONSE_CONTRACT_MISMATCH` (`retryable: false`) rather than
+`500 INTERNAL_SERVER_ERROR`. A timeout means the caller stopped waiting, not
+that the remote effect did not run.
 
 Published declarations are checked from a clean tarball under both bundler and
 NodeNext resolution. The HTTP-only NodeNext proof uses `skipLibCheck: false` and

@@ -25,6 +25,7 @@ const DEFAULT_NEVER_RETRY = [
   'FORBIDDEN',
   'VALIDATION_ERROR',
   'REQUEST_ABORTED',
+  'RESPONSE_CONTRACT_MISMATCH',
 ] as const;
 
 /** Build a React Query retry predicate from StitchKit's cross-bundle API error model. */
@@ -55,6 +56,7 @@ export function apiErrorRetry(config: ApiErrorRetryConfig = {}) {
     if (failureCount >= attempts) return false;
     if (isAbortLikeError(error)) return false;
     if (!ApiError.is(error)) return config.network ?? true;
+    if (error.retryable === false) return false;
     if (never.has(error.code)) return false;
     if (error.status === 0) return config.network ?? true;
     return statusRanges.some(([from, to]) => error.status >= from && error.status <= to);

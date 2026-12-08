@@ -5,6 +5,8 @@
 import type { Options, ResponsePromise } from 'ky';
 import { abortReason, untilAborted } from '../internal/abort-race';
 import { transportResult } from '../internal/typed';
+import { responseTraceId } from './request-id';
+import { responseContractMismatch, VOID_RESPONSE_DATA_MESSAGE } from './response-contract';
 import type { ClientFetch } from './transport';
 
 export type ParamValue = string | number | boolean | undefined;
@@ -222,7 +224,14 @@ export async function readResponse<T>(
   if (responseType === 'void') {
     const text = await response.text();
     if (text.length > 0) {
-      throw new Error('Server returned data for an endpoint with no output contract');
+      throw responseContractMismatch(
+        undefined,
+        [{ path: '', code: 'invalid_type', message: VOID_RESPONSE_DATA_MESSAGE }],
+        {
+          message: VOID_RESPONSE_DATA_MESSAGE,
+          traceId: responseTraceId(response),
+        },
+      );
     }
   }
   if (

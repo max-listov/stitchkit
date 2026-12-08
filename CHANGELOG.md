@@ -15,6 +15,59 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Read responses tolerantly with RESPONSE_CONTRACT_MISMATCH, add CLI default profiles and Ed25519 manifest signing, and fix rate limits and query retries.
+
+### ⚠️ Breaking changes
+
+**Who must act:** applications keeping an exhaustive `Record<StitchErrorCode, ...>` map, catching raw `ZodError` / `UNKNOWN_ERROR` / client-side `STREAM_ITEM_INVALID` on response mismatches, or asserting that `createClient` fails on unknown extra keys.
+
+- `stitchkit`, `stitchkit/contract`, `stitchkit/server`, `stitchkit/handler` — add `RESPONSE_CONTRACT_MISMATCH: 502` to `STITCH_ERROR_STATUS` and `StitchErrorCode` ([ADR 0356](./docs/decisions/0356-tolerant-client-response-reading-and-contract-mismatch.md), [upgrading guide](./docs/guide/upgrading.md#response-contract-mismatch)).
+  - Gives client-side response schema and body-presence mismatches a registered framework code recognized by `isStitchErrorCode`, `createErrorHook`, `ErrorCodeMapping`, `withDeclaredRefusals`, and `client.<op>.refusal(err)` so `implementRemote` projects mismatches as `502 RESPONSE_CONTRACT_MISMATCH` (`retryable: false`) instead of `500 INTERNAL_SERVER_ERROR`.
+  ```ts
+  // Before: exhaustive map missing RESPONSE_CONTRACT_MISMATCH fails tsc
+  const wireCodes: Record<StitchErrorCode, string> = { HTTP_ERROR: 'upstream', /* ... */ };
+
+  // After: map RESPONSE_CONTRACT_MISMATCH
+  const wireCodes: Record<StitchErrorCode, string> = {
+    HTTP_ERROR: 'upstream',
+    RESPONSE_CONTRACT_MISMATCH: 'upstream',
+    /* ... */
+  };
+  ```
+  **Affects:** `stitchkit` STITCH_ERROR_STATUS, StitchErrorCode; `stitchkit/contract` STITCH_ERROR_STATUS, StitchErrorCode; `stitchkit/server` STITCH_ERROR_STATUS, StitchErrorCode; `stitchkit/handler` STITCH_ERROR_STATUS, StitchErrorCode
+- `stitchkit`, `stitchkit/http`, `stitchkit/remote` — read contract responses and stream items tolerantly (stripping unknown object keys recursively) and classify remaining schema or body-presence mismatches as `ApiError('RESPONSE_CONTRACT_MISMATCH')` ([ADR 0356](./docs/decisions/0356-tolerant-client-response-reading-and-contract-mismatch.md), [client guide](./docs/guide/client.md#createclient), [upgrading guide](./docs/guide/upgrading.md#response-contract-mismatch)).
+  - `createClient`, `createClients`, `createScopedClients`, `implementRemote`, and contract stream readers strip unknown object keys across `z.strictObject()` and all Zod v4 composite schemas (arrays, tuples, records, maps, sets, unions, discriminated unions, intersections, wrappers, pipes, `z.lazy`, and getter-recursive objects) without mutating schemas or weakening server-side strictness, `.loose()`, `.catchall()`, or `.refine()`.
+  - Remaining schema mismatches, `204` / `Content-Length: 0` replies for declared outputs, and non-empty bodies for void endpoints now throw `ApiError('RESPONSE_CONTRACT_MISMATCH', { status: 0, retryable: false, details: { message, operation, responseReceived: true, issues } })` instead of raw `ZodError`, `UNKNOWN_ERROR`, or client-side `STREAM_ITEM_INVALID`.
+  ```ts
+  // Before: catching raw ZodError from createClient
+  if (error instanceof ZodError) handleMismatch(error.issues);
+
+  // After: catching ApiError('RESPONSE_CONTRACT_MISMATCH')
+  if (ApiError.is(error) && error.code === 'RESPONSE_CONTRACT_MISMATCH') {
+    handleMismatch(error.details);
+  }
+  ```
+  **Affects:** `stitchkit` createClient, createClients, createScopedClients, createHttpClient, ApiError; `stitchkit/http` createClient, createClients, createScopedClients, createHttpClient, ApiError; `stitchkit/remote` implementRemote
+
+### Added
+
+- `stitchkit/cli` — add default profile selection (`getDefault`, `setDefault`, `clearDefault`, `defaultPolicy?: CliProfileDefaultPolicy`) and atomic `0600` writes to `createCliProfileStore` ([CLI guide](./docs/guide/cli.md#named-profiles)).
+  - Stores the default pointer in `<directory>/.default` (`0600`, `O_NOFOLLOW`, bounded to 256 bytes, excluded from `list()`), checks it before single-profile fallback on `resolve(undefined)`, refuses missing or unusable default profiles by name without silent fallback or premature `announce`, and keeps explicit `--profile` lookups working regardless of `.default` state.
+  - Keeps `defaultPolicy: 'explicit'` as the safe default so existing multi-profile CLIs still refuse ambiguous unnamed invocations until a default is chosen; opt in to `defaultPolicy: 'first-write'` to pin the first configured profile (or sole existing profile on migration) automatically without overwriting an existing pointer.
+- `stitchkit/service-host` — add generic Ed25519 canonical-JSON release manifest signing and fail-closed `keyId` verification unified with `stitchkit/cli` ([ADR 0357](./docs/decisions/0357-generic-ed25519-release-manifest-signing.md), [API reference](./docs/api/reference.md#stitchkitservice-host)).
+  - Exports `manifestSigningPayload`, `signManifest`, `verifyManifestSignature`, `freezeManifestTrustRoot`, `ManifestSignatureSchema`, `ManifestTrustRootSchema`, `ManifestSigningKey`, `SignManifestOptions`, `VerifyManifestSignatureOptions`, and `ManifestSignatureVerdict` (`'valid' | 'empty-trust-root' | 'missing-signature' | 'unknown-key' | 'invalid-trust-key' | 'non-canonical-json' | 'malformed-signature' | 'invalid-signature'`).
+  - Supports arbitrary multi-part release manifests with overlapping multi-key rotation, rejects non-canonical/non-JSON payloads (`-0`, `NaN`/`Infinity`, cycles, getters, own `__proto__`, over-limit trees) with `CanonicalJsonError` / `'non-canonical-json'`, enforces strict Ed25519 PKCS#8 keys and canonical 64-byte base64 signatures, and unifies `signCliManifest` / `verifyCliManifest` onto the same core without changing existing CLI wire behavior.
+
+### Fixed
+
+- `stitchkit/server` — clarify `RateLimitConfig` and `createRateLimiter` token-bucket semantics, re-anchor on backward clock steps, and reject invalid `window`/`max` fail-closed ([server guide](./docs/guide/server.md#rate-limiting)).
+  - Updates `RateLimitConfig`, `createRateLimiter`, `check`, `remaining`, and the server guide (`window: 60` seconds instead of `60_000`) to document burst capacity `max` with continuous `max / window` tokens/s refill (allowing more than `max` requests across a `window`-second span).
+  - Re-anchors `lastRefill` when `Date.now()` moves backward so tokens are never subtracted and refill resumes on the next forward tick, and throws `RangeError` for non-finite or out-of-range `window`/`max` (`max: 0` denies all without `NaN`).
+  **Affects:** `stitchkit/server` createRateLimiter, RateLimitConfig
+- `stitchkit/react` — stop `apiErrorRetry` from retrying `RESPONSE_CONTRACT_MISMATCH` or any `ApiError` explicitly marked `retryable: false` ([ADR 0356](./docs/decisions/0356-tolerant-client-response-reading-and-contract-mismatch.md)).
+  - Adds `'RESPONSE_CONTRACT_MISMATCH'` to `DEFAULT_NEVER_RETRY` and checks `error.retryable === false` before status-range and network fallback rules so deterministic contract mismatches (`status: 0` or proxied `502`) never re-run queries automatically.
+  **Affects:** `stitchkit/react` apiErrorRetry
+
 ## [0.141.0] - 2026-12-08
 
 Allow concurrent authorized agent controllers, add opt-in stateful HTTP MCP sessions with lazy discovery, and fix watch recovery and deferred mount types.

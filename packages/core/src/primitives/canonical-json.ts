@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { serializeCanonicalJson } from '../internal/canonical-json';
+import { CanonicalJsonError } from '../internal/canonical-json-error';
 import { type CanonicalJsonRefusal, jsonDataRefusal } from '../internal/json-data';
 
 export type { CanonicalJsonRefusal };
@@ -18,26 +19,6 @@ const CanonicalJsonOptionsSchema = z.strictObject({
  * is refused, not truncated.
  */
 export type CanonicalJsonOptions = z.input<typeof CanonicalJsonOptionsSchema>;
-
-const MESSAGES: Record<CanonicalJsonRefusal, string> = {
-  cycle: 'Value contains a cycle',
-  'negative-zero': 'Value contains -0, which JSON cannot carry',
-  depth: 'Value is nested deeper than maxDepth',
-  nodes: 'Value has more nodes than maxNodes',
-  bytes: 'Value is longer than maxBytes in UTF-8',
-  'not-json':
-    'Expected bounded plain JSON: dense arrays, finite numbers, plain objects, no accessors',
-};
-
-/**
- * A `TypeError` whose `reason` tells an exceeded limit from a value that is not JSON.
- */
-export class CanonicalJsonError extends TypeError {
-  constructor(readonly reason: CanonicalJsonRefusal) {
-    super(MESSAGES[reason]);
-    this.name = 'CanonicalJsonError';
-  }
-}
 
 /**
  * Bounded plain JSON, UTF-16 sorted keys; undefined object members are omitted.

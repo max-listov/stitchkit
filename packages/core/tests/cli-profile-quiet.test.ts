@@ -229,3 +229,71 @@ test('invalid framework flags before createCli exit cleanly with code 2, no prof
     expect(result.err).not.toContain('at ');
   }
 }, 15_000);
+
+test('--quiet suppresses default-profile stderr across embedded and executable invocations, and broken default emits clean JSON', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'stitchkit-quiet-default-'));
+  directories.push(directory);
+  const store = profileStore(directory);
+  const firstFile = store.write('first', {
+    url: 'https://first.example.test',
+    token: 'key-1',
+  });
+  store.write('second', { url: 'https://second.example.test', token: 'key-2' });
+  store.setDefault('first');
+  const defaultNotice = `[first] using the default profile (${firstFile})`;
+
+  const loudEmbedded = await runEmbedded(['endpoint', '--json'], store);
+  expect(loudEmbedded).toMatchObject({
+    code: 0,
+    out: '{"profile":"first","input":{}}\n',
+    err: `${defaultNotice}\n`,
+  });
+
+  const quietEmbedded = await runEmbedded(['endpoint', '--quiet', '--json'], store);
+  expect(quietEmbedded).toMatchObject({
+    code: 0,
+    out: '{"profile":"first","input":{}}\n',
+    err: '',
+  });
+
+  const loudExec = await runExecutable(directory, ['endpoint', '--json']);
+  expect(loudExec).toEqual({
+    code: 0,
+    out: '{"profile":"first","input":{}}\n',
+    err: `${defaultNotice}\n`,
+  });
+
+  const quietExec = await runExecutable(directory, ['endpoint', '--quiet', '--json']);
+  expect(quietExec).toEqual({
+    code: 0,
+    out: '{"profile":"first","input":{}}\n',
+    err: '',
+  });
+
+  // Corrupt default profile without --quiet must not print a profile notice before the JSON error.
+  chmodSync(firstFile, 0o644);
+  const broken = await runEmbedded(['endpoint', '--json'], store);
+  expect(broken.code).toBe(3);
+  expect(broken.out).toBe('');
+  expect(broken.err).not.toContain('using the default profile');
+  expect(JSON.parse(broken.err)).toMatchObject({
+    error: 'FORBIDDEN',
+    details: {
+      message: `default profile "first" is readable by other users — run: chmod 600 ${firstFile}`,
+    },
+  });
+
+  // Corrupt sole profile without .default and without --quiet must also emit clean JSON without notice.
+  const sole = soleProfile();
+  chmodSync(sole.file, 0o644);
+  const brokenSole = await runEmbedded(['endpoint', '--json'], sole.store);
+  expect(brokenSole.code).toBe(3);
+  expect(brokenSole.out).toBe('');
+  expect(brokenSole.err).not.toContain('using the only configured profile');
+  expect(JSON.parse(brokenSole.err)).toMatchObject({
+    error: 'FORBIDDEN',
+    details: {
+      message: `profile "prod" is readable by other users — run: chmod 600 ${sole.file}`,
+    },
+  });
+}, 15_000);

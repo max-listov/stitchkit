@@ -99,9 +99,10 @@ test('cancelled directory enumeration starts no further reads after the active e
 });
 
 test('glob automaton checks the CPU deadline inside a large active state set', () => {
+  let budget: ContainedScanBudget | undefined;
+  const compiled = compileWorkspaceGlob('*'.repeat(4_096), () => budget?.check());
   const started = performance.now();
-  const budget = new ContainedScanBudget({ deadline: started + 10 });
-  const compiled = compileWorkspaceGlob('*'.repeat(4_096), () => budget.check());
+  budget = new ContainedScanBudget({ deadline: started + 10 });
   expect(() => compiled.test('a'.repeat(4_096))).toThrow('timeout');
   expect(performance.now() - started).toBeLessThan(1_000);
 });

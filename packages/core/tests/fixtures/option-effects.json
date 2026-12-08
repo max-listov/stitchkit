@@ -2835,6 +2835,25 @@
       "test": "verifies a valid artifact directory, executable flags, digest and domain requirements"
     }
   },
+  "SignManifestOptions": {
+    "keyId": {
+      "test": "signs and verifies multi-part release manifests across key order, PEM and DER private keys, and 2-key rotation"
+    },
+    "privateKey": {
+      "test": "signs and verifies multi-part release manifests across key order, PEM and DER private keys, and 2-key rotation"
+    }
+  },
+  "VerifyManifestSignatureOptions": {
+    "manifest": {
+      "test": "returns named verdicts for every refusal mode without throwing"
+    },
+    "signature": {
+      "test": "returns named verdicts for every refusal mode without throwing"
+    },
+    "trust": {
+      "test": "returns named verdicts for every refusal mode without throwing"
+    }
+  },
   "ActivateVersionedArtifactOptions": {
     "rootDir": {
       "test": "activates into releases/<key>, switches current atomically without mutating prior release, and rolls back with default verification"
@@ -6601,6 +6620,23 @@
     },
     "stages": {
       "test": "restarts on crash with exponential backoff, resets after stableAfterMs, opens crash-loop breaker (window & consecutiveFailures), and recovers via application.restart"
+    }
+  },
+  "CliProfileStoreConfig": {
+    "directory": {
+      "test": "no profile at all names the directory and how to create one"
+    },
+    "schema": {
+      "test": "a profile that does not match the schema is refused by name and field"
+    },
+    "createHint": {
+      "test": "no profile at all names the directory and how to create one"
+    },
+    "announce": {
+      "test": "not naming one, with a single profile present, succeeds and says which was taken"
+    },
+    "defaultPolicy": {
+      "test": "defaultPolicy first-write pins the first configured profile while explicit requires setDefault"
     }
   }
 }

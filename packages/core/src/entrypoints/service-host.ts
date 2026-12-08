@@ -10,6 +10,20 @@
  */
 
 export {
+  freezeManifestTrustRoot,
+  type ManifestSignature,
+  ManifestSignatureSchema,
+  type ManifestSignatureVerdict,
+  type ManifestSigningKey,
+  type ManifestTrustRoot,
+  ManifestTrustRootSchema,
+  manifestSigningPayload,
+  type SignManifestOptions,
+  signManifest,
+  type VerifyManifestSignatureOptions,
+  verifyManifestSignature,
+} from '../internal/signed-manifest';
+export {
   type VerifiedArtifact,
   type VerifiedArtifactFile,
   type VerifyArtifactOptions,
