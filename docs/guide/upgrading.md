@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: agent-control-concurrent-controllers
+## Released migration: 0.141.0
+
+### agent-control-concurrent-controllers
 
 **Who must act:** applications switching exhaustively over `AgentControlErrorCode` (`stitchkit/agent-runtime/browser`), tests asserting `LEASE_CONFLICT` on a second `attach({ access: 'control' })`, or servers that relied on `createAgentHarnessControlServer` automatically enforcing a single exclusive controller per conversation.
 

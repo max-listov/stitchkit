@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.141.0] - 2026-12-08
+
 Allow concurrent authorized agent controllers, add opt-in stateful HTTP MCP sessions with lazy discovery, and fix watch recovery and deferred mount types.
 
 ### ⚠️ Breaking changes
