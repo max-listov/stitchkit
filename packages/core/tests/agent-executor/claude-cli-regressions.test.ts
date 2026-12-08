@@ -778,3 +778,778 @@ describe('Claude CLI control requests', () => {
       }
     }));
 });
+
+describe('Claude assistant error fallback and SDKResultError', () => {
+  test('maps synthetic assistant rate_limit, all 5 auth codes, all 7 non-auth codes, multi-block text, and nullable message fields', () => {
+    const rateState = newClaudeTurnState('t-rate');
+    expect(
+      classifyClaudeRecord(
+        {
+          type: 'assistant',
+          parent_tool_use_id: null,
+          isApiErrorMessage: true,
+          error: 'rate_limit',
+          message: {
+            id: 'msg-syn-1',
+            model: '<synthetic>',
+            content: [
+              { type: 'text', text: "You've hit your weekly limit" },
+              { type: 'text', text: 42 },
+              { type: 'text', text: '  resets Thu 5am  ' },
+            ],
+          },
+        },
+        rateState,
+      ),
+    ).toEqual({ kind: 'deltas', deltas: [] });
+    expect(rateState.primaryModel).toBeUndefined();
+    const rateEnd = classifyClaudeRecord(
+      { type: 'result', subtype: 'success', is_error: true, result: '   ' },
+      rateState,
+    );
+    expect(rateEnd.kind).toBe('end');
+    if (rateEnd.kind === 'end') {
+      for (const delta of rateEnd.deltas) ExecutorDeltaSchema.parse(delta);
+      expect(rateEnd.deltas).toContainEqual({
+        type: 'error',
+        turnId: 't-rate',
+        itemId: 'failure',
+        raw: { source: 'claude', type: 'result/success' },
+        kind: 'rateLimited',
+        message: "You've hit your weekly limit\nresets Thu 5am",
+      });
+    }
+
+    const authCodes = [
+      'authentication_failed',
+      'oauth_org_not_allowed',
+      'account_on_hold',
+      'verification_required',
+      'cloud_credential_error',
+    ];
+    for (const code of authCodes) {
+      const state = newClaudeTurnState(`t-auth-${code}`);
+      classifyClaudeRecord(
+        {
+          type: 'assistant',
+          error: code,
+          message: {
+            id: null,
+            model: null,
+            content: [{ type: 'text', text: `Auth: ${code}` }],
+          },
+        },
+        state,
+      );
+      const end = classifyClaudeRecord(
+        { type: 'result', subtype: 'error_during_execution', is_error: true, errors: [] },
+        state,
+      );
+      expect(end.kind).toBe('end');
+      if (end.kind === 'end') {
+        for (const delta of end.deltas) ExecutorDeltaSchema.parse(delta);
+        expect(end.deltas).toContainEqual(
+          expect.objectContaining({
+            type: 'error',
+            kind: 'authRequired',
+            message: `Auth: ${code}`,
+          }),
+        );
+      }
+    }
+
+    const otherCodes = [
+      'billing_error',
+      'overloaded',
+      'invalid_request',
+      'model_not_found',
+      'server_error',
+      'unknown',
+      'max_output_tokens',
+    ];
+    for (const code of otherCodes) {
+      const state = newClaudeTurnState(`t-other-${code}`);
+      classifyClaudeRecord(
+        {
+          type: 'assistant',
+          isApiErrorMessage: true,
+          error: code,
+          message: { content: `Fallback text for ${code}` },
+        },
+        state,
+      );
+      const end = classifyClaudeRecord(
+        { type: 'result', subtype: 'error_during_execution', is_error: true },
+        state,
+      );
+      expect(end.kind).toBe('end');
+      if (end.kind === 'end') {
+        for (const delta of end.deltas) ExecutorDeltaSchema.parse(delta);
+        expect(end.deltas).toContainEqual(
+          expect.objectContaining({
+            type: 'error',
+            kind: 'restartRecommended',
+            message: `Fallback text for ${code}`,
+          }),
+        );
+      }
+    }
+
+    // Nullable assistant.message.{id,model,content} parses cleanly; missing id falls back to "assistant" on tool_use.
+    const nullMessageState = newClaudeTurnState('t-null-msg');
+    expect(
+      classifyClaudeRecord(
+        {
+          type: 'assistant',
+          isApiErrorMessage: true,
+          error: 'rate_limit',
+          message: { id: null, model: null, content: null },
+        },
+        nullMessageState,
+      ),
+    ).toEqual({ kind: 'deltas', deltas: [] });
+    expect(nullMessageState.assistantError).toEqual({ error: 'rate_limit' });
+
+    const fallbackIdVerdict = classifyClaudeRecord(
+      {
+        type: 'assistant',
+        message: {
+          id: null,
+          model: null,
+          content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: {} }],
+        },
+      },
+      nullMessageState,
+    );
+    expect(fallbackIdVerdict).toEqual({
+      kind: 'deltas',
+      deltas: [
+        {
+          type: 'tool-call',
+          turnId: 't-null-msg',
+          itemId: 'assistant:0',
+          raw: { source: 'claude', type: 'assistant/tool_use' },
+          callId: 'toolu_1',
+          toolName: 'Read',
+          input: {},
+        },
+      ],
+    });
+  });
+
+  test('enforces symmetric status precedence across result api_error_status/apiErrorStatus and assistant fallback', () => {
+    const checkStatusPrecedence = (input: {
+      assistant: Record<string, unknown>;
+      result: Record<string, unknown>;
+      expectedKind: 'rateLimited' | 'authRequired' | 'restartRecommended';
+    }) => {
+      const state = newClaudeTurnState('t-prec');
+      classifyClaudeRecord(input.assistant, state);
+      const end = classifyClaudeRecord(input.result, state);
+      expect(end.kind).toBe('end');
+      if (end.kind === 'end') {
+        for (const delta of end.deltas) ExecutorDeltaSchema.parse(delta);
+        expect(end.deltas).toContainEqual(
+          expect.objectContaining({ type: 'error', kind: input.expectedKind }),
+        );
+      }
+    };
+
+    // result 429, 401, and 403 (snake_case & camelCase) override assistant.error.
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'authentication_failed',
+        message: { id: 'm1', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 429 },
+      expectedKind: 'rateLimited',
+    });
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'rate_limit',
+        message: { id: 'm1b', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 401 },
+      expectedKind: 'authRequired',
+    });
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'rate_limit',
+        message: { id: 'm1c', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true, apiErrorStatus: '403' },
+      expectedKind: 'authRequired',
+    });
+    // Non-4xx on result (500, 200) never falls back to stale assistant.error or assistant status.
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'rate_limit',
+        apiErrorStatus: 429,
+        message: { id: 'm2', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 500 },
+      expectedKind: 'restartRecommended',
+    });
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'rate_limit',
+        message: { id: 'm2b', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 200 },
+      expectedKind: 'restartRecommended',
+    });
+    // Matching or unpaired 400 consults assistant.error; conflicting 400 vs 429 returns restartRecommended.
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'account_on_hold',
+        message: { id: 'm3', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 400 },
+      expectedKind: 'authRequired',
+    });
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        apiErrorStatus: 400,
+        error: 'account_on_hold',
+        message: { id: 'm3b', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 400 },
+      expectedKind: 'authRequired',
+    });
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'rate_limit',
+        apiErrorStatus: 429,
+        message: { id: 'm4', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 400 },
+      expectedKind: 'restartRecommended',
+    });
+    // Absent/blank result status applies the same status rule symmetrically to assistant.apiErrorStatus.
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        api_error_status: '429',
+        message: { id: 'm5', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: '   ' },
+      expectedKind: 'rateLimited',
+    });
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        apiErrorStatus: 401,
+        message: { id: 'm6', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true },
+      expectedKind: 'authRequired',
+    });
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        apiErrorStatus: 403,
+        message: { id: 'm6b', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true },
+      expectedKind: 'authRequired',
+    });
+    checkStatusPrecedence({
+      assistant: {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        apiErrorStatus: 500,
+        error: 'rate_limit',
+        message: { id: 'm7', content: [] },
+      },
+      result: { type: 'result', subtype: 'success', is_error: true },
+      expectedKind: 'restartRecommended',
+    });
+  });
+
+  test('resolves SDKResultError message precedence (result > errors > assistant > default), malformed errors, and interrupt suppression', () => {
+    // When result.result, result.errors, and assistantError.message are all non-empty, result.result wins.
+    const allThreeState = newClaudeTurnState('t-all-three');
+    classifyClaudeRecord(
+      {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        message: { content: [{ type: 'text', text: 'assistant fallback' }] },
+      },
+      allThreeState,
+    );
+    const allThreeEnd = classifyClaudeRecord(
+      {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        result: '  primary result message  ',
+        errors: ['errors array message'],
+      },
+      allThreeState,
+    );
+    expect(allThreeEnd.kind).toBe('end');
+    if (allThreeEnd.kind === 'end') {
+      for (const delta of allThreeEnd.deltas) ExecutorDeltaSchema.parse(delta);
+      expect(allThreeEnd.deltas).toContainEqual(
+        expect.objectContaining({
+          type: 'error',
+          message: 'primary result message',
+        }),
+      );
+    }
+
+    // All 4 SDKResultError subtypes join non-empty strings from mixed errors[] over assistant fallback.
+    for (const subtype of [
+      'error_during_execution',
+      'error_max_turns',
+      'error_max_budget_usd',
+      'error_max_structured_output_retries',
+    ]) {
+      const state = newClaudeTurnState(`t-err-${subtype}`);
+      classifyClaudeRecord(
+        {
+          type: 'assistant',
+          isApiErrorMessage: true,
+          message: { content: [{ type: 'text', text: 'assistant fallback' }] },
+        },
+        state,
+      );
+      const end = classifyClaudeRecord(
+        {
+          type: 'result',
+          subtype,
+          is_error: true,
+          result: null,
+          errors: [null, 42, { msg: 'x' }, '  first reason ', '', '   ', 'second reason'],
+        },
+        state,
+      );
+      expect(end.kind).toBe('end');
+      if (end.kind === 'end') {
+        for (const delta of end.deltas) ExecutorDeltaSchema.parse(delta);
+        expect(end.deltas).toContainEqual(
+          expect.objectContaining({
+            type: 'error',
+            kind: 'restartRecommended',
+            message: 'first reason; second reason',
+          }),
+        );
+      }
+    }
+
+    // Non-array errors preserves turn-end and falls back to default message.
+    const nonArrayState = newClaudeTurnState('t-non-array');
+    const nonArrayEnd = classifyClaudeRecord(
+      {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        result: null,
+        errors: 'unexpected-non-array',
+      },
+      nonArrayState,
+    );
+    expect(nonArrayEnd.kind).toBe('end');
+    if (nonArrayEnd.kind === 'end') {
+      for (const delta of nonArrayEnd.deltas) ExecutorDeltaSchema.parse(delta);
+      expect(nonArrayEnd.deltas).toContainEqual(
+        expect.objectContaining({
+          type: 'error',
+          message: 'Claude ended the turn with error_during_execution',
+        }),
+      );
+    }
+
+    // Interrupted turn suppresses error delta even with synthetic assistant error and errors[].
+    const interruptedState = newClaudeTurnState('t-int');
+    classifyClaudeRecord(
+      {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'rate_limit',
+        message: { id: 'm-int', content: [{ type: 'text', text: 'limit' }] },
+      },
+      interruptedState,
+    );
+    interruptedState.interruptRequested = true;
+    const interruptedEnd = classifyClaudeRecord(
+      {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        errors: ['aborted'],
+      },
+      interruptedState,
+    );
+    expect(interruptedEnd.kind).toBe('end');
+    if (interruptedEnd.kind === 'end') {
+      expect(interruptedEnd.outcome).toBe('interrupted');
+      expect(interruptedEnd.deltas.some((delta) => delta.type === 'error')).toBe(false);
+    }
+  });
+
+  test('isolates subagents, suppresses tool_use on synthetic errors, protects primaryModel, and clears stale errors on recovery', () => {
+    // Empty synthetic clears stale error instead of retaining earlier fields.
+    const driftState = newClaudeTurnState('t-drift');
+    classifyClaudeRecord(
+      {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'rate_limit',
+        message: { content: [{ type: 'text', text: 'initial limit' }] },
+      },
+      driftState,
+    );
+    classifyClaudeRecord(
+      { type: 'assistant', isApiErrorMessage: true, message: { content: [] } },
+      driftState,
+    );
+    expect(driftState.assistantError).toBeUndefined();
+
+    // Normal assistant sets primaryModel, clears stale error, and never leaks into failure text.
+    const normalState = newClaudeTurnState('t-normal');
+    classifyClaudeRecord(
+      {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: 'rate_limit',
+        message: { id: 'm-syn', content: [{ type: 'text', text: 'transient limit' }] },
+      },
+      normalState,
+    );
+    classifyClaudeRecord(
+      {
+        type: 'assistant',
+        isApiErrorMessage: null,
+        error: null,
+        message: {
+          id: 'm-ok',
+          model: 'claude-sonnet-4-6',
+          content: [{ type: 'text', text: 'Normal assistant text that must never leak' }],
+        },
+      },
+      normalState,
+    );
+    expect(normalState.assistantError).toBeUndefined();
+    expect(normalState.primaryModel).toBe('claude-sonnet-4-6');
+
+    // Subsequent synthetic assistant (top-level or subagent) suppresses tool_use and preserves existing primaryModel.
+    expect(
+      classifyClaudeRecord(
+        {
+          type: 'assistant',
+          parent_tool_use_id: null,
+          isApiErrorMessage: true,
+          error: 'rate_limit',
+          message: {
+            id: 'm-syn-tool',
+            model: '<synthetic>',
+            content: [
+              {
+                type: 'tool_use',
+                id: 'toolu_top_syn',
+                name: 'Bash',
+                input: { command: 'ls' },
+              },
+            ],
+          },
+        },
+        normalState,
+      ),
+    ).toEqual({ kind: 'deltas', deltas: [] });
+    expect(normalState.primaryModel).toBe('claude-sonnet-4-6');
+    expect(normalState.toolNames.has('toolu_top_syn')).toBe(false);
+
+    // Clear with normal assistant again, then verify error_max_turns uses default message.
+    classifyClaudeRecord(
+      {
+        type: 'assistant',
+        message: { id: 'm-ok-2', model: 'claude-sonnet-4-6', content: [] },
+      },
+      normalState,
+    );
+    const normalEnd = classifyClaudeRecord(
+      { type: 'result', subtype: 'error_max_turns', is_error: true },
+      normalState,
+    );
+    expect(normalEnd.kind).toBe('end');
+    if (normalEnd.kind === 'end') {
+      for (const delta of normalEnd.deltas) ExecutorDeltaSchema.parse(delta);
+      expect(normalEnd.deltas).toContainEqual(
+        expect.objectContaining({
+          type: 'error',
+          kind: 'restartRecommended',
+          message: 'Claude ended the turn with error_max_turns',
+        }),
+      );
+    }
+
+    // Bidirectional subagent isolation + subagent synthetic tool_use suppression.
+    const subState = newClaudeTurnState('t-sub');
+    expect(
+      classifyClaudeRecord(
+        {
+          type: 'assistant',
+          parent_tool_use_id: 'toolu_sub_1',
+          isApiErrorMessage: true,
+          error: 'rate_limit',
+          message: {
+            id: 'm-sub-err',
+            content: [
+              { type: 'text', text: 'subagent error' },
+              { type: 'tool_use', id: 'toolu_sub_syn', name: 'Bash', input: {} },
+            ],
+          },
+        },
+        subState,
+      ),
+    ).toEqual({ kind: 'deltas', deltas: [] });
+    expect(subState.assistantError).toBeUndefined();
+    expect(subState.toolNames.has('toolu_sub_syn')).toBe(false);
+
+    classifyClaudeRecord(
+      {
+        type: 'assistant',
+        parent_tool_use_id: null,
+        isApiErrorMessage: true,
+        error: 'rate_limit',
+        message: { id: 'm-root-err', content: [{ type: 'text', text: 'root error' }] },
+      },
+      subState,
+    );
+    classifyClaudeRecord(
+      {
+        type: 'assistant',
+        parent_tool_use_id: 'toolu_sub_1',
+        message: { id: 'm-sub-ok', content: [{ type: 'text', text: 'subagent ok' }] },
+      },
+      subState,
+    );
+    expect(subState.assistantError).toEqual({ error: 'rate_limit', message: 'root error' });
+  });
+
+  test('enforces individual DoS bounds on parts, inspected items, code length, and multi-MB whitespace inputs', () => {
+    // 1. MAX_ERROR_PARTS = 64 caps joined entries even when strings are short.
+    const partsState = newClaudeTurnState('t-parts');
+    const hundredErrors = Array.from({ length: 100 }, (_, idx) => `p${idx}`);
+    const partsEnd = classifyClaudeRecord(
+      {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        errors: hundredErrors,
+      },
+      partsState,
+    );
+    expect(partsEnd.kind).toBe('end');
+    if (partsEnd.kind === 'end') {
+      const errorDelta = partsEnd.deltas.find((delta) => delta.type === 'error');
+      expect(errorDelta?.type).toBe('error');
+      if (errorDelta?.type === 'error') {
+        expect(errorDelta.message.split('; ')).toHaveLength(64);
+        expect(errorDelta.message.startsWith('p0; p1;')).toBe(true);
+        expect(errorDelta.message.endsWith('; p63')).toBe(true);
+      }
+    }
+
+    // 2. MAX_INSPECTED_ERROR_ITEMS = 1_024: item at index 1023 is reached; item at index 1024 is skipped.
+    const reachEnd = classifyClaudeRecord(
+      {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        errors: [...Array.from({ length: 1_023 }, () => ''), 'at-1023'],
+      },
+      newClaudeTurnState('t-1023'),
+    );
+    expect(reachEnd.kind).toBe('end');
+    if (reachEnd.kind === 'end') {
+      expect(reachEnd.deltas).toContainEqual(
+        expect.objectContaining({ type: 'error', message: 'at-1023' }),
+      );
+    }
+    const skipEnd = classifyClaudeRecord(
+      {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        errors: [...Array.from({ length: 1_024 }, () => ''), 'at-1024'],
+      },
+      newClaudeTurnState('t-1024'),
+    );
+    expect(skipEnd.kind).toBe('end');
+    if (skipEnd.kind === 'end') {
+      expect(skipEnd.deltas).toContainEqual(
+        expect.objectContaining({
+          type: 'error',
+          message: 'Claude ended the turn with error_during_execution',
+        }),
+      );
+    }
+
+    // 3. MAX_ERROR_CODE_CHARS = 128 caps synthetic assistant.error.
+    const codeState = newClaudeTurnState('t-code');
+    classifyClaudeRecord(
+      {
+        type: 'assistant',
+        isApiErrorMessage: true,
+        error: `  ${'e'.repeat(250)}  `,
+        message: { content: [] },
+      },
+      codeState,
+    );
+    expect(codeState.assistantError?.error).toBe('e'.repeat(128));
+
+    // 4. Multi-MB trailing/leading whitespace strings and 1_024 x 1MB whitespace arrays stay bounded and fast.
+    const trailingResult = `hello${' '.repeat(2_000_000)}`;
+    const leadingResult = ` ${'x'.repeat(2_000_000)}`;
+    const oneMbSpaces = ' '.repeat(1_000_000);
+    const blankErrors = Array.from({ length: 1_024 }, () => oneMbSpaces);
+    const startMs = performance.now();
+    const trailingEnd = classifyClaudeRecord(
+      {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        result: trailingResult,
+      },
+      newClaudeTurnState('t-trail'),
+    );
+    const leadingEnd = classifyClaudeRecord(
+      {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        result: leadingResult,
+      },
+      newClaudeTurnState('t-lead'),
+    );
+    const blankArrayEnd = classifyClaudeRecord(
+      {
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        errors: blankErrors,
+      },
+      newClaudeTurnState('t-blank-arr'),
+    );
+    const elapsedMs = performance.now() - startMs;
+    expect(elapsedMs).toBeLessThan(100);
+
+    if (trailingEnd.kind === 'end') {
+      expect(trailingEnd.deltas).toContainEqual(
+        expect.objectContaining({ type: 'error', message: 'hello' }),
+      );
+    }
+    if (leadingEnd.kind === 'end') {
+      const errorDelta = leadingEnd.deltas.find((delta) => delta.type === 'error');
+      expect(errorDelta?.type).toBe('error');
+      if (errorDelta?.type === 'error') {
+        expect(errorDelta.message).toBe('x'.repeat(16_384));
+      }
+    }
+    if (blankArrayEnd.kind === 'end') {
+      expect(blankArrayEnd.deltas).toContainEqual(
+        expect.objectContaining({
+          type: 'error',
+          message: 'Claude ended the turn with error_during_execution',
+        }),
+      );
+    }
+  });
+
+  test('Claude CLI driver preserves rateLimited and SDKResultError errors end to end', () =>
+    inScratch('claude-cli-assistant-error-fallback', async (root) => {
+      const scenario = await writeScenario(root, [
+        { do: 'expect', type: 'user' },
+        {
+          do: 'emit',
+          record: {
+            type: 'assistant',
+            parent_tool_use_id: null,
+            isApiErrorMessage: true,
+            error: 'rate_limit',
+            message: {
+              id: 'msg-cli-limit',
+              model: '<synthetic>',
+              content: [{ type: 'text', text: 'Weekly plan limit reached' }],
+            },
+          },
+        },
+        {
+          do: 'emit',
+          record: { type: 'result', subtype: 'success', is_error: true },
+        },
+        { do: 'expect', type: 'user' },
+        {
+          do: 'emit',
+          record: {
+            type: 'result',
+            subtype: 'error_during_execution',
+            is_error: true,
+            errors: ['execution failed', 'disk full'],
+          },
+        },
+      ]);
+      const profile = claudeProfile(root, 'claude-cli-fallback', {
+        FAKE_ENGINE_SCENARIO: scenario,
+      });
+      const session = await claudeDriver(root).open({ profile, cwd: root });
+      try {
+        const first = await drainApproving(
+          await session.startTurn({
+            turnId: 't-cli-rate',
+            clientId: crypto.randomUUID(),
+            input: [{ type: 'text', text: 'first' }],
+          }),
+        );
+        for (const delta of first) ExecutorDeltaSchema.parse(delta);
+        expect(first).toContainEqual({
+          type: 'error',
+          turnId: 't-cli-rate',
+          itemId: 'failure',
+          raw: { source: 'claude', type: 'result/success' },
+          kind: 'rateLimited',
+          message: 'Weekly plan limit reached',
+        });
+
+        const second = await drainApproving(
+          await session.startTurn({
+            turnId: 't-cli-errors',
+            clientId: crypto.randomUUID(),
+            input: [{ type: 'text', text: 'second' }],
+          }),
+        );
+        for (const delta of second) ExecutorDeltaSchema.parse(delta);
+        expect(second).toContainEqual({
+          type: 'error',
+          turnId: 't-cli-errors',
+          itemId: 'failure',
+          raw: { source: 'claude', type: 'result/error_during_execution' },
+          kind: 'restartRecommended',
+          message: 'execution failed; disk full',
+        });
+      } finally {
+        await session.close();
+      }
+    }));
+});

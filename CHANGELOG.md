@@ -15,7 +15,7 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-Read responses tolerantly with RESPONSE_CONTRACT_MISMATCH, add CLI default profiles and Ed25519 manifest signing, and fix rate limits and query retries.
+Read responses tolerantly, add CLI default profiles and Ed25519 manifest signing, and fix rate limits, query retries, and Claude error classification.
 
 ### ⚠️ Breaking changes
 
@@ -67,6 +67,9 @@ Read responses tolerantly with RESPONSE_CONTRACT_MISMATCH, add CLI default profi
 - `stitchkit/react` — stop `apiErrorRetry` from retrying `RESPONSE_CONTRACT_MISMATCH` or any `ApiError` explicitly marked `retryable: false` ([ADR 0356](./docs/decisions/0356-tolerant-client-response-reading-and-contract-mismatch.md)).
   - Adds `'RESPONSE_CONTRACT_MISMATCH'` to `DEFAULT_NEVER_RETRY` and checks `error.retryable === false` before status-range and network fallback rules so deterministic contract mismatches (`status: 0` or proxied `502`) never re-run queries automatically.
   **Affects:** `stitchkit/react` apiErrorRetry
+- `stitchkit/agent-executor/claude`, `stitchkit/agent-executor/claude-sdk` — preserve error kind and message from synthetic `assistant` error frames and `SDKResultError.errors` when `result` omits `api_error_status` or `result`.
+  - Captures top-level synthetic `assistant` error code, HTTP status, and text on turn state (clearing on normal recovery, isolating subagent frames, and protecting `primaryModel` from `<synthetic>`), resolves `rate_limit` to `rateLimited` and auth codes (`authentication_failed`, `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, `cloud_credential_error`) to `authRequired`, and falls back from `result.result` to bounded `result.errors.join('; ')` and synthetic `assistant` text without dropping `turn-end` on malformed `errors`.
+  **Affects:** `stitchkit/agent-executor/claude` createClaudeCliDriver; `stitchkit/agent-executor/claude-sdk` createClaudeSdkDriver
 
 ## [0.141.0] - 2026-12-08
 

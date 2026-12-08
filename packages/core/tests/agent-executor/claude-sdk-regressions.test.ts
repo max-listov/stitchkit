@@ -2758,4 +2758,139 @@ describe('Claude SDK host options, delegation verification, providerPid and live
         }),
       ).toBe(false);
     }));
+
+  test('Claude SDK driver preserves synthetic assistant rateLimited/authRequired fallback and SDKResultError errors without overwriting primaryModel with synthetic', () =>
+    inScratch('sdk-assistant-error-fallback', async (root) => {
+      const turnUsages: Array<{ turnId: string; primaryModel?: string }> = [];
+      let turnIndex = 0;
+      const driver = createClaudeSdkDriver({
+        sdkVersion: '0.3.336',
+        ambient: ambientIn(root),
+        onTurnUsage: (usage) => {
+          turnUsages.push({ turnId: usage.turnId, primaryModel: usage.primaryModel });
+        },
+        query: ({ prompt }) => {
+          async function* run(): AsyncGenerator<unknown> {
+            yield {
+              type: 'system',
+              subtype: 'init',
+              session_id: 'sess-sdk-err',
+              model: 'claude-opus-4-6',
+            };
+            for await (const _message of prompt) {
+              turnIndex += 1;
+              if (turnIndex === 1) {
+                yield {
+                  type: 'assistant',
+                  parent_tool_use_id: null,
+                  isApiErrorMessage: true,
+                  error: 'rate_limit',
+                  message: {
+                    id: 'msg-sdk-rate',
+                    model: '<synthetic>',
+                    content: [
+                      { type: 'text', text: "You've hit your weekly limit · resets Mon" },
+                    ],
+                  },
+                };
+                yield {
+                  type: 'result',
+                  subtype: 'success',
+                  is_error: true,
+                  session_id: 'sess-sdk-err',
+                };
+              } else if (turnIndex === 2) {
+                yield {
+                  type: 'assistant',
+                  parent_tool_use_id: null,
+                  isApiErrorMessage: true,
+                  error: 'oauth_org_not_allowed',
+                  message: {
+                    id: 'msg-sdk-auth',
+                    model: '<synthetic>',
+                    content: [{ type: 'text', text: 'Organization sign-in required' }],
+                  },
+                };
+                yield {
+                  type: 'result',
+                  subtype: 'error_during_execution',
+                  is_error: true,
+                  session_id: 'sess-sdk-err',
+                  errors: ['OAuth organization rejected'],
+                };
+              } else {
+                yield {
+                  type: 'assistant',
+                  parent_tool_use_id: null,
+                  message: {
+                    id: 'msg-sdk-ok',
+                    model: 'claude-sonnet-4-6',
+                    content: [{ type: 'text', text: 'Ordinary reply that must not leak' }],
+                  },
+                };
+                yield {
+                  type: 'result',
+                  subtype: 'error_max_turns',
+                  is_error: true,
+                  session_id: 'sess-sdk-err',
+                  errors: [],
+                };
+              }
+            }
+          }
+          const records = run();
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
+        },
+      });
+      const session = await driver.open({
+        profile: sdkProfile(root),
+        cwd: root,
+      });
+      try {
+        const turn1 = await drain(await session.startTurn(textTurn('sdk-err-1')));
+        for (const delta of turn1) ExecutorDeltaSchema.parse(delta);
+        expect(turn1).toContainEqual({
+          type: 'error',
+          turnId: 'sdk-err-1',
+          itemId: 'failure',
+          raw: { source: 'claude', type: 'result/success' },
+          kind: 'rateLimited',
+          message: "You've hit your weekly limit · resets Mon",
+        });
+
+        const turn2 = await drain(await session.startTurn(textTurn('sdk-err-2')));
+        for (const delta of turn2) ExecutorDeltaSchema.parse(delta);
+        expect(turn2).toContainEqual({
+          type: 'error',
+          turnId: 'sdk-err-2',
+          itemId: 'failure',
+          raw: { source: 'claude', type: 'result/error_during_execution' },
+          kind: 'authRequired',
+          message: 'OAuth organization rejected',
+        });
+
+        const turn3 = await drain(await session.startTurn(textTurn('sdk-err-3')));
+        for (const delta of turn3) ExecutorDeltaSchema.parse(delta);
+        expect(turn3).toContainEqual({
+          type: 'error',
+          turnId: 'sdk-err-3',
+          itemId: 'failure',
+          raw: { source: 'claude', type: 'result/error_max_turns' },
+          kind: 'restartRecommended',
+          message: 'Claude ended the turn with error_max_turns',
+        });
+
+        // Synthetic `<synthetic>` assistant messages never overwrote primaryModel.
+        expect(turnUsages).toEqual([
+          { turnId: 'sdk-err-1', primaryModel: 'claude-opus-4-6' },
+          { turnId: 'sdk-err-2', primaryModel: 'claude-opus-4-6' },
+          { turnId: 'sdk-err-3', primaryModel: 'claude-sonnet-4-6' },
+        ]);
+      } finally {
+        await session.close();
+      }
+    }));
 });

@@ -55,6 +55,8 @@ const Usage = z.looseObject({
     .nullish(),
 });
 
+const ApiErrorStatusSchema = z.union([z.int(), z.string()]).nullish();
+
 export const ClaudeRecordSchema = z.discriminatedUnion('type', [
   z.looseObject({
     type: z.literal('system'),
@@ -74,10 +76,14 @@ export const ClaudeRecordSchema = z.discriminatedUnion('type', [
   z.looseObject({
     type: z.literal('assistant'),
     parent_tool_use_id: z.string().nullable().optional(),
+    isApiErrorMessage: z.boolean().nullish(),
+    error: z.string().nullish(),
+    apiErrorStatus: ApiErrorStatusSchema,
+    api_error_status: ApiErrorStatusSchema,
     message: z.looseObject({
-      id: z.string().min(1),
-      model: z.string().optional(),
-      content: z.array(ClaudeContentBlockSchema),
+      id: z.string().nullish(),
+      model: z.string().nullish(),
+      content: z.union([z.string(), z.array(ClaudeContentBlockSchema)]).nullish(),
     }),
   }),
   z.looseObject({
@@ -103,8 +109,11 @@ export const ClaudeRecordSchema = z.discriminatedUnion('type', [
     is_error: z.boolean(),
     session_id: z.string().optional(),
     terminal_reason: z.string().optional(),
-    api_error_status: z.union([z.int(), z.string()]).nullable().optional(),
-    result: z.string().optional(),
+    api_error_status: ApiErrorStatusSchema,
+    apiErrorStatus: ApiErrorStatusSchema,
+    result: z.string().nullish(),
+    // Parsed leniently so malformed or non-array error entries never drop turn-end.
+    errors: z.unknown().optional(),
     total_cost_usd: z.number().nonnegative().optional(),
     usage: Usage.nullish(),
     // Parsed leniently so partial or future per-model rows never drop turn-end.

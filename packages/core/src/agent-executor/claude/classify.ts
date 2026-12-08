@@ -1,8 +1,16 @@
 import { z } from 'zod';
 import { nonEmptyString, safeJsonValue } from '../session-primitives';
-import type { ExecutorDelta, ExecutorErrorKind, ExecutorModelUsage } from '../vocabulary';
+import type { ExecutorDelta, ExecutorModelUsage } from '../vocabulary';
 import type { ClaudeRuntimeEvent } from './events';
 import { isClaudeRuntimeSystemSubtype, parseClaudeRuntimeEvent } from './events-wire';
+import {
+  type ClaudeAssistantErrorFallback,
+  extractAssistantErrorFallback,
+  isSyntheticAssistantError,
+  parseHttpStatus,
+  resolveClaudeFailureKind,
+  resolveClaudeFailureMessage,
+} from './failure';
 import { type ClaudeRecord, ClaudeRecordSchema, ClaudeUnknownRecordSchema } from './protocol';
 
 const MAX_MODEL_USAGE_ENTRIES = 64;
@@ -33,6 +41,7 @@ export interface ClaudeTurnState {
   interruptRequested: boolean;
   compactCount: number;
   primaryModel?: string;
+  assistantError?: ClaudeAssistantErrorFallback;
 }
 
 export function newClaudeTurnState(turnId: string): ClaudeTurnState {
@@ -105,13 +114,6 @@ function unhandled(
       message: `Claude record ${type}${subtype === undefined ? '' : `/${subtype}`} is not known to this driver`,
     },
   };
-}
-
-function failureKind(status: unknown): ExecutorErrorKind {
-  const code = Number(status);
-  if (code === 401 || code === 403) return 'authRequired';
-  if (code === 429) return 'rateLimited';
-  return 'restartRecommended';
 }
 
 /**
@@ -209,13 +211,15 @@ function classifyClaudeResult(
     },
   ];
   if (outcome === 'failed') {
+    const resultStatus =
+      parseHttpStatus(record.api_error_status) ?? parseHttpStatus(record.apiErrorStatus);
     deltas.push({
       type: 'error',
       turnId: state.turnId,
       itemId: 'failure',
       raw: raw('result', record.subtype),
-      kind: failureKind(record.api_error_status),
-      message: record.result?.trim() || `Claude ended the turn with ${record.subtype}`,
+      kind: resolveClaudeFailureKind(resultStatus, state.assistantError),
+      message: resolveClaudeFailureMessage(record, state.assistantError),
     });
   }
   deltas.push({
@@ -226,6 +230,46 @@ function classifyClaudeResult(
     outcome,
   });
   return { kind: 'end', deltas, outcome };
+}
+
+function classifyClaudeAssistant(
+  record: Extract<ClaudeRecord, { type: 'assistant' }>,
+  state: ClaudeTurnState,
+): Extract<ClaudeVerdict, { kind: 'deltas' }> {
+  if (isSyntheticAssistantError(record)) {
+    if (record.parent_tool_use_id == null) {
+      state.assistantError = extractAssistantErrorFallback(record);
+    }
+    return { kind: 'deltas', deltas: [] };
+  }
+  if (record.parent_tool_use_id == null) {
+    state.assistantError = undefined;
+    const rootModel = nonEmptyString(record.message.model)
+      ?.trim()
+      .slice(0, MAX_MODEL_KEY_CHARS);
+    if (rootModel !== undefined) state.primaryModel = rootModel;
+  }
+  const content = record.message.content;
+  if (!Array.isArray(content)) return { kind: 'deltas', deltas: [] };
+  const messageId = nonEmptyString(record.message.id) ?? 'assistant';
+  const deltas: ExecutorDelta[] = [];
+  content.forEach((block, index) => {
+    if (block.type !== 'tool_use' || !('id' in block) || !('name' in block)) return;
+    const itemId = `${messageId}:${index}`;
+    const callId = nonEmptyString(block.id) ?? itemId;
+    const toolName = nonEmptyString(block.name) ?? 'unknown';
+    state.toolNames.set(callId, toolName);
+    deltas.push({
+      type: 'tool-call',
+      turnId: state.turnId,
+      itemId,
+      raw: raw('assistant', 'tool_use'),
+      callId,
+      toolName,
+      input: safeJsonValue('input' in block && block.input !== undefined ? block.input : null),
+    });
+  });
+  return { kind: 'deltas', deltas };
 }
 
 export function classifyClaudeRecord(value: unknown, state: ClaudeTurnState): ClaudeVerdict {
@@ -295,34 +339,8 @@ export function classifyClaudeRecord(value: unknown, state: ClaudeTurnState): Cl
       });
       return { kind: 'deltas', deltas };
     }
-    case 'assistant': {
-      if (record.parent_tool_use_id == null) {
-        const rootModel = nonEmptyString(record.message.model)
-          ?.trim()
-          .slice(0, MAX_MODEL_KEY_CHARS);
-        if (rootModel !== undefined) state.primaryModel = rootModel;
-      }
-      const deltas: ExecutorDelta[] = [];
-      record.message.content.forEach((block, index) => {
-        if (block.type !== 'tool_use' || !('id' in block) || !('name' in block)) return;
-        const itemId = `${record.message.id}:${index}`;
-        const callId = nonEmptyString(block.id) ?? itemId;
-        const toolName = nonEmptyString(block.name) ?? 'unknown';
-        state.toolNames.set(callId, toolName);
-        deltas.push({
-          type: 'tool-call',
-          turnId: state.turnId,
-          itemId,
-          raw: raw('assistant', 'tool_use'),
-          callId,
-          toolName,
-          input: safeJsonValue(
-            'input' in block && block.input !== undefined ? block.input : null,
-          ),
-        });
-      });
-      return { kind: 'deltas', deltas };
-    }
+    case 'assistant':
+      return classifyClaudeAssistant(record, state);
     case 'stream_event': {
       const event = record.event;
       if (event.type === 'content_block_delta' && event.delta !== undefined) {
