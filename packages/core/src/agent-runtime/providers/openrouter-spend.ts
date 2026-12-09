@@ -7,6 +7,7 @@ import type { SpendReconciler } from '../../spend/reconcile';
 import type { SpendFacts, SpendRecord } from '../../spend/schemas';
 import { type OpenRouterFetch, openRouterRequestJson } from './openrouter-http';
 import { nonEmptyTrimmed } from './openrouter-models';
+import { formatOpenRouterErrorMessage } from './openrouter-response';
 import { validateOpenRouterBaseUrl } from './openrouter-url';
 import { AgentProviderError } from './provider-failure';
 import { NonNegativeInt, NonNegativeNum } from './provider-usage';
@@ -49,6 +50,7 @@ const openRouterSpendFacts: SpendFactsReader = {
       restBase.reasoningTokens ??
       readOptional(NonNegativeInt, outputDetails?.reasoning_tokens);
     const seconds = readOptional(NonNegativeNum, usage?.seconds);
+    const failureMessage = formatOpenRouterErrorMessage(value);
     return {
       ...restBase,
       ...(generationId !== undefined && { providerRequestId: generationId }),
@@ -58,6 +60,7 @@ const openRouterSpendFacts: SpendFactsReader = {
       ...(cacheWriteTokens !== undefined && { cacheWriteTokens }),
       ...(reasoningTokens !== undefined && { reasoningTokens }),
       ...(seconds !== undefined && { workUnit: 'seconds', workAmount: seconds }),
+      ...(failureMessage !== undefined && { failureMessage }),
     };
   },
 };

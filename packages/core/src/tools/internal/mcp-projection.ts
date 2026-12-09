@@ -1,6 +1,10 @@
 import type { ZodType } from 'zod';
+import {
+  assertInputNestingDepth,
+  assertInputRecursionDepth,
+} from '../../contract/define-validation';
 import type { EndpointMcpPolicy } from '../../contract/tool-options';
-import { toJsonSchema } from '../../json-schema/json-schema';
+import { toJsonSchemaReadonly } from '../../json-schema/json-schema';
 import type { StitchLogger } from '../../server/types';
 import { validateMcpRoundPolicy } from '../mcp/round-policy';
 import { assertUniqueToolName } from '../names';
@@ -9,10 +13,11 @@ import { findNonPortableFormats } from '../schema/portable-formats';
 import {
   buildToolPresentationSchema,
   isObjectPresentationSchema,
+  SchemaMergeConflictError,
 } from '../schema/presentation';
 import { findUntypedProperties } from '../schema/untyped-properties';
 import type {
-  ProjectedTool,
+  ProjectedToolEntry,
   SurfaceRuntimeToolDefinition,
   ToolPresentationProjectionConfig,
 } from './surface-projector';
@@ -70,8 +75,8 @@ export interface PreparedProjectedMcpTool<TTool> {
 }
 
 export function mcpProjectionCandidate<TRuntime extends SurfaceRuntimeToolDefinition>(
-  tool: ProjectedTool<TRuntime>,
-): McpProjectionCandidate<ProjectedTool<TRuntime>> {
+  tool: ProjectedToolEntry<TRuntime>,
+): McpProjectionCandidate<ProjectedToolEntry<TRuntime>> {
   if (tool.kind === 'contract') {
     return {
       tool,
@@ -126,6 +131,8 @@ export function prepareProjectedMcpTools<TTool>(
   tools: readonly McpProjectionCandidate<TTool>[],
   config: McpProjectionPreparationConfig = {},
 ): PreparedProjectedMcpTool<TTool>[] {
+  assertInputRecursionDepth('inputRecursionDepth', config.inputRecursionDepth);
+  assertInputNestingDepth('inputNestingDepth', config.inputNestingDepth);
   const policy = config.schemaValidation?.policy ?? 'throw';
   const failures: string[] = [];
   const prepared: PreparedProjectedMcpTool<TTool>[] = [];
@@ -135,6 +142,8 @@ export function prepareProjectedMcpTools<TTool>(
     assertUniqueToolName(tool.name, names.has(tool.name), 'MCP tool name');
     names.add(tool.name);
     if (tool.mcp) validateMcpRoundPolicy(tool, tool.mcp, config.multiRound);
+    assertInputRecursionDepth('inputRecursionDepth', tool.inputRecursionDepth);
+    assertInputNestingDepth('inputNestingDepth', tool.inputNestingDepth);
     let inputSchema: ToolPresentationSchema;
     // Paths the nesting limit opened accept any value on purpose; the typed check passes them.
     const openedByNestingLimit = new Set<string>();
@@ -151,6 +160,7 @@ export function prepareProjectedMcpTools<TTool>(
         defaults: tool.inputDefaults,
       });
     } catch (error) {
+      if (error instanceof SchemaMergeConflictError) throw error;
       reportIncompatible(
         `MCP tool "${tool.name}" — input schema is not JSON Schema-compatible: ${error instanceof Error ? error.message : String(error)}`,
         policy,
@@ -203,7 +213,7 @@ export function prepareProjectedMcpTools<TTool>(
     let compatibleOutput: ZodType | undefined;
     if (outputSchema) {
       try {
-        const output = toJsonSchema(outputSchema, 'output');
+        const output = toJsonSchemaReadonly(outputSchema, 'output');
         compatibleOutput = outputSchema;
         if (config.schemaValidation?.requirePortableFormats) {
           for (const finding of findNonPortableFormats(

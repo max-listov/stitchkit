@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { redactProviderFailureText } from '../internal/provider-redaction';
 import { withoutUndefined } from '../internal/typed';
 import { getSpendAttribution, mergeSpendAttribution } from './attribution';
 import type { SpendFactsReader } from './facts';
@@ -89,6 +90,22 @@ const CREDENTIAL_HEADERS = [
 ] as const;
 
 const PartialFactsSchema = SpendFactsSchema.partial();
+
+/** Raw prefix bytes buffered on non-2xx responses so secrets near char 512 redact whole before truncation (I10/I12). */
+const FAILURE_PREFIX_MAX_BYTES = 16 * 1024;
+/** Final redacted failure-body excerpt stored when no provider facts reader supplied `failureMessage`. */
+const MAX_FAILURE_MESSAGE_CHARS = 512;
+
+function fallbackFailureMessage(
+  existing: string | undefined,
+  rawPrefix: string | undefined,
+): string | undefined {
+  if ((existing !== undefined && existing.trim().length > 0) || rawPrefix === undefined) {
+    return undefined;
+  }
+  const redacted = redactProviderFailureText(rawPrefix, MAX_FAILURE_MESSAGE_CHARS);
+  return redacted.length > 0 ? redacted : undefined;
+}
 
 function outcomeOf(
   end: ObservedEnd,
@@ -273,13 +290,22 @@ export function createSpendGateway(config: SpendGatewayConfig): SpendGateway {
         const observed = observeBody(response.body, {
           contentType: (response.headers.get('content-type') ?? '').toLowerCase(),
           maxEventLength,
+          ...(!response.ok && { maxFailurePrefixBytes: FAILURE_PREFIX_MAX_BYTES }),
           onFirstChunk: () => {
             firstAt = now().getTime();
           },
           onEvent: (value) => {
             facts = { ...facts, ...readFacts(() => provider.facts?.event?.(value)) };
           },
-          onEnd: (end) => settle(outcomeOf(end, response, request.signal)),
+          onEnd: (end, failureBodyPrefix) => {
+            const fallback = !response.ok
+              ? fallbackFailureMessage(facts.failureMessage, failureBodyPrefix)
+              : undefined;
+            settle(
+              outcomeOf(end, response, request.signal),
+              fallback !== undefined ? { failureMessage: fallback } : undefined,
+            );
+          },
         });
         return new Response(observed, {
           status: response.status,

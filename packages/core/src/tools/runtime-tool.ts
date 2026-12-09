@@ -274,19 +274,23 @@ function runtimeToolIdentity(definition: RuntimeToolDefinition): OperationIdenti
   };
 }
 
-/** Add execution to one projected runtime tool; its advertised document is the projection's. */
-export function runtimeToolMountable(
-  projected: ProjectedRuntimeTool<RuntimeToolDefinition>,
-): MountableTool {
-  const definition = projected.source;
-  const method: ToolOperation = {
+/** Build and validate the executable operation for one runtime tool before schema projection. */
+export function runtimeToolOperation(definition: RuntimeToolDefinition): ToolOperation {
+  return {
     ...runtimeToolIdentity(definition),
     inputSchema: definition.input,
     outputSchema: definition.output,
     handler: definition.handler,
   };
+}
+
+/** Add execution to one projected runtime tool; its advertised document is the projection's. */
+export function runtimeToolMountable(
+  projected: ProjectedRuntimeTool<RuntimeToolDefinition>,
+): MountableTool {
+  const definition = projected.source;
   return {
-    method,
+    method: runtimeToolOperation(definition),
     name: projected.name,
     argumentSchema: definition.input,
     presentationSchema: projected.presentationSchema,

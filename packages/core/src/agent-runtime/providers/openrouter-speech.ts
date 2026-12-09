@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { abortError } from '../../internal/abort-error';
 import { concatChunks, readBoundedChunks } from '../../internal/bounded-body';
 import { withSignalDeadline } from '../../internal/deadline';
+import { redactProviderFailureText } from '../../internal/provider-redaction';
 import {
   assertNonEmptyOpenRouterField,
   assertOpenRouterDirectAuth,
@@ -22,7 +23,7 @@ import {
   RangedNumber,
 } from './openrouter-wire';
 import { AgentProviderError } from './provider-failure';
-import { assertNoExtraBodyClash, redactProviderFailureText } from './provider-http';
+import { assertNoExtraBodyClash } from './provider-http';
 import { NonNegativeInt } from './provider-usage';
 
 const TTS_OWNED_KEYS = [

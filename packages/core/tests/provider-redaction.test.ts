@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  buildProviderHttpError,
-  redactProviderFailureText,
-} from '../src/agent-runtime/providers/provider-http';
+import { buildProviderHttpError } from '../src/agent-runtime/providers/provider-http';
 import { AgentProviderError } from '../src/entrypoints/agent-runtime';
 import {
   type OpenRouterFetch,
   openRouterProvider,
   openRouterRequestJson,
 } from '../src/entrypoints/agent-runtime/openrouter';
+import {
+  redactProviderFailureText,
+  truncateSurrogateSafe,
+} from '../src/internal/provider-redaction';
 
 // A provider error body is stored and shown (`message`, `responseBody`): a credential in it —
 // plain, JSON-quoted, or a bare provider key — never survives redaction.
@@ -106,6 +107,26 @@ describe('provider error redaction', () => {
     expect(
       redactProviderFailureText('{"raw":"{\\"api_key\\":\\"k-123456\\",\\"code\\":401}"}'),
     ).toBe('{"raw":"{\\"api_key\\": \\"[REDACTED]\\",\\"code\\":401}"}');
+  });
+
+  test('truncateSurrogateSafe never exceeds maxChars and never splits a surrogate pair', () => {
+    expect(truncateSurrogateSafe('abcdef', 0)).toBe('');
+    expect(truncateSurrogateSafe('abcdef', -5)).toBe('');
+    expect(truncateSurrogateSafe('abcdef', Number.NaN)).toBe('');
+    expect(truncateSurrogateSafe('abcdef', Number.POSITIVE_INFINITY)).toBe('abcdef');
+    expect(truncateSurrogateSafe('abcdef', 1)).toBe('…');
+    expect(truncateSurrogateSafe('abc', 3)).toBe('abc');
+    expect(truncateSurrogateSafe('abcd', 3)).toBe('ab…');
+    expect(truncateSurrogateSafe('abcd', 3).length).toBeLessThanOrEqual(3);
+    expect(truncateSurrogateSafe('x'.repeat(2000), 1024).length).toBe(1024);
+    expect(truncateSurrogateSafe('x'.repeat(2000), 512).length).toBe(512);
+    // Surrogate pair '😀' occupies code units 1..2; maxChars=3 keeps 'a…' without lone high surrogate.
+    const emoji = truncateSurrogateSafe('a😀b', 3);
+    expect(emoji).toBe('a…');
+    expect(emoji.length).toBeLessThanOrEqual(3);
+    expect(truncateSurrogateSafe('😀b', 2)).toBe('…');
+    // Consecutive lone high surrogates are all stepped back past cleanly when truncating.
+    expect(truncateSurrogateSafe('a\uD800\uD800bc', 4)).toBe('a…');
   });
 
   test('error text without a secret is unchanged (negative control)', async () => {

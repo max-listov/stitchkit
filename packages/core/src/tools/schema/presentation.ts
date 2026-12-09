@@ -6,7 +6,7 @@ import {
 import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 import { withDraft2020Keywords } from '../../json-schema/dialect';
-import { toJsonSchema } from '../../json-schema/json-schema';
+import { toJsonSchemaReadonly } from '../../json-schema/json-schema';
 import {
   flattenToolJsonSchema,
   freezeToolJsonSchema,
@@ -14,6 +14,13 @@ import {
 } from './flatten';
 import { inlineSchemaReferences } from './inline-references';
 import { limitInputNesting } from './nesting-limit';
+import {
+  getCachedPreDefaultsPresentation,
+  getCachedPresentation,
+  getOrBuildExtendPresentation,
+  setCachedPreDefaultsPresentation,
+  setCachedPresentation,
+} from './presentation-cache';
 
 export interface ToolPresentationConfig {
   paramsSchema?: z.ZodType;
@@ -172,6 +179,14 @@ function hoistDefinitions(schema: ToolPresentationSchema): ToolPresentationSchem
   return { ...schema, allOf: lifted, definitions };
 }
 
+/** Raised when params, input, or extend schemas declare conflicting property names. */
+export class SchemaMergeConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SchemaMergeConflictError';
+  }
+}
+
 function mergeObjectSchemas(
   left: ToolPresentationSchema,
   right: ToolPresentationSchema,
@@ -183,7 +198,7 @@ function mergeObjectSchemas(
 
   const conflicts = Object.keys(leftProperties).filter((key) => key in rightProperties);
   if (conflicts.length > 0) {
-    throw new Error(
+    throw new SchemaMergeConflictError(
       `Schema merge conflict: ${conflicts.join(', ')} appear in both params and input`,
     );
   }
@@ -215,7 +230,7 @@ function schemaFromZod(
   steps: ProjectionSteps,
 ): ToolPresentationSchema | undefined {
   if (!schema) return undefined;
-  const json = toJsonSchema(schema, 'input', steps.unrepresentable, 'draft-07');
+  const json = toJsonSchemaReadonly(schema, 'input', steps.unrepresentable, 'draft-07');
   // References are written out before the flattening: a discriminated union
   // reached through a reference is only visible to it once it stands in place.
   const inlined =
@@ -225,17 +240,21 @@ function schemaFromZod(
   return steps.flatten ? flattenToolJsonSchema(inlined) : inlined;
 }
 
-/** Build the one model-facing document shared by MCP, agents and manifests. */
-export function buildToolPresentationSchema(
+function buildPreDefaultsPresentation(
   config: ToolPresentationConfig,
+  steps: ProjectionSteps,
 ): ToolPresentationSchema {
-  assertInputRecursionDepth('inputRecursionDepth', config.inputRecursionDepth);
-  assertInputNestingDepth('inputNestingDepth', config.inputNestingDepth);
-  const steps: ProjectionSteps = {
-    unrepresentable: config.unrepresentable ?? 'any',
-    flatten: config.flattenUnionInput ?? false,
-    recursionDepth: config.inputRecursionDepth,
+  const preKey = {
+    inputSchema: config.inputSchema,
+    paramsSchema: config.paramsSchema,
+    extendSchema: config.extendSchema,
+    unrepresentable: steps.unrepresentable,
+    flatten: steps.flatten,
+    recursionDepth: steps.recursionDepth,
   };
+  const cachedBase = getCachedPreDefaultsPresentation(preKey);
+  if (cachedBase !== undefined) return cachedBase;
+
   const params = namespaceLocalReferences(schemaFromZod(config.paramsSchema, steps), 'params');
   const input = namespaceLocalReferences(schemaFromZod(config.inputSchema, steps), 'input');
 
@@ -255,9 +274,13 @@ export function buildToolPresentationSchema(
   }
 
   if (config.extendSchema) {
-    const extra = namespaceLocalReferences(
-      schemaFromZod(z.object(config.extendSchema), steps),
-      'extend',
+    const extendSchema = config.extendSchema;
+    const extra = getOrBuildExtendPresentation(
+      extendSchema,
+      steps.unrepresentable,
+      steps.flatten,
+      steps.recursionDepth,
+      () => namespaceLocalReferences(schemaFromZod(z.object(extendSchema), steps), 'extend'),
     );
     if (extra) {
       presentation = mergeObjectSchemas(
@@ -268,14 +291,76 @@ export function buildToolPresentationSchema(
     }
   }
 
-  if (config.defaults) presentation = withToolDefaults(presentation, config.defaults);
+  const frozenBase = freezeToolJsonSchema(presentation);
+  setCachedPreDefaultsPresentation(preKey, frozenBase);
+  return frozenBase;
+}
+
+/** Build the one model-facing document shared by MCP, agents and manifests. */
+export function buildToolPresentationSchema(
+  config: ToolPresentationConfig,
+): ToolPresentationSchema {
+  assertInputRecursionDepth('inputRecursionDepth', config.inputRecursionDepth);
+  assertInputNestingDepth('inputNestingDepth', config.inputNestingDepth);
+  const steps: ProjectionSteps = {
+    unrepresentable: config.unrepresentable ?? 'any',
+    flatten: config.flattenUnionInput ?? false,
+    recursionDepth: config.inputRecursionDepth,
+  };
+
+  if (config.defaults === undefined) {
+    const fullKey = {
+      inputSchema: config.inputSchema,
+      paramsSchema: config.paramsSchema,
+      extendSchema: config.extendSchema,
+      unrepresentable: steps.unrepresentable,
+      flatten: steps.flatten,
+      recursionDepth: steps.recursionDepth,
+      nestingDepth: config.inputNestingDepth,
+    };
+    const cached = getCachedPresentation(fullKey);
+    if (cached !== undefined) {
+      if (config.onInputNestingOpened) {
+        for (const path of cached.openedPaths) config.onInputNestingOpened(path);
+      }
+      return cached.schema;
+    }
+
+    let presentation = buildPreDefaultsPresentation(config, steps);
+    const openedPaths: string[] = [];
+    // Last: the limit applies to the document as the provider receives it.
+    if (config.inputNestingDepth !== undefined) {
+      presentation = limitInputNesting(presentation, config.inputNestingDepth, (path) =>
+        openedPaths.push(path),
+      );
+    }
+    if (presentation.$schema === undefined) {
+      presentation = {
+        $schema: 'http://json-schema.org/draft-07/schema#',
+        ...presentation,
+      };
+    }
+    const frozen = freezeToolJsonSchema(presentation);
+    const frozenPaths = Object.freeze(openedPaths);
+    setCachedPresentation(fullKey, { schema: frozen, openedPaths: frozenPaths });
+    if (config.onInputNestingOpened) {
+      for (const path of frozenPaths) config.onInputNestingOpened(path);
+    }
+    return frozen;
+  }
+
+  let presentation = withToolDefaults(
+    buildPreDefaultsPresentation(config, steps),
+    config.defaults,
+  );
   // Last: the limit applies to the document as the provider receives it.
-  if (config.inputNestingDepth !== undefined)
+  if (config.inputNestingDepth !== undefined) {
     presentation = limitInputNesting(
       presentation,
       config.inputNestingDepth,
       config.onInputNestingOpened,
     );
+  }
 
   if (presentation.$schema === undefined) {
     presentation = {

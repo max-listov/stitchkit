@@ -352,10 +352,8 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
         } else if (method.inputSchema) {
           // An all-optional body is not required — the runtime parses an empty
           // body as `{}`, so a spec that marks it required would be wrong.
-          const required = jsonSchemaFields(safeJson(method.inputSchema, 'input')).some(
-            (f) => f.required,
-          );
           const schema = safeJson(method.inputSchema, 'input');
+          const required = jsonSchemaFields(schema).some((f) => f.required);
           operation.requestBody = {
             required,
             // A safelisted endpoint reads the same JSON under `text/plain` — the

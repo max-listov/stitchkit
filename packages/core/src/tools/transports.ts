@@ -10,9 +10,11 @@
 import type { Transport } from '../contract/define';
 import { ALL_TRANSPORTS, TOOL_TRANSPORTS } from '../contract/define';
 import type { ServiceDef } from '../server/types';
-import type { ToolSurfaceProjection } from './internal/surface-projector';
+import {
+  projectToolSurfaceEntries,
+  type ToolSurfaceProjection,
+} from './internal/surface-projector';
 import type { RuntimeToolDefinition } from './runtime-tool-declaration';
-import { collectToolSurface } from './surface';
 
 /** Operation counts per transport, for one service or the whole fleet. */
 export type TransportCounts = Record<Transport, number>;
@@ -44,9 +46,7 @@ function contractCounts(service: ServiceDef): TransportCounts {
     if (!method.expose || method.expose.includes('HTTP')) counts.HTTP += 1;
   }
   for (const transport of TOOL_TRANSPORTS) {
-    counts[transport] = collectToolSurface({
-      surface: { services: [service] },
-      transport,
+    counts[transport] = projectToolSurfaceEntries({ services: [service] }, transport, {
       assertNames: false,
       assertUniqueNames: false,
     }).length;
@@ -57,9 +57,7 @@ function contractCounts(service: ServiceDef): TransportCounts {
 function runtimeCounts(runtimeTools: readonly RuntimeToolDefinition[]): TransportCounts {
   const counts = emptyCounts();
   for (const transport of TOOL_TRANSPORTS) {
-    counts[transport] = collectToolSurface({
-      surface: { runtimeTools },
-      transport,
+    counts[transport] = projectToolSurfaceEntries({ runtimeTools }, transport, {
       assertNames: false,
       assertUniqueNames: false,
     }).length;

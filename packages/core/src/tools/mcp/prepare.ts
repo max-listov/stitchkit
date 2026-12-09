@@ -1,20 +1,32 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { z } from 'zod';
 import type { ServiceDef, StitchLogger } from '../../server/types';
+import type { ToolOperation } from '../execute';
 import type { ErrorHintFn } from '../execute-hooks';
 import type { ToolResult } from '../execute-result';
 import { projectJsonSafe } from '../internal/json-projection';
 import {
+  type McpProjectionCandidate,
   type McpProjectionPreparationConfig,
   type McpSchemaValidationConfig,
   prepareProjectedMcpTools,
 } from '../internal/mcp-projection';
-import type { ToolSurfaceProjection } from '../internal/surface-projector';
+import {
+  type ProjectedContractToolEntry,
+  type ProjectedRuntimeToolEntry,
+  projectToolSurfaceEntries,
+  type ToolSurfaceProjection,
+} from '../internal/surface-projector';
 import { toolSurfaceOutputSchema } from '../internal/tool-view';
-import { collectTools, formatToolError, type MountableTool, type ToolExtend } from '../mount';
+import {
+  contractToolArgumentSchema,
+  formatToolError,
+  type MountableTool,
+  type ToolExtend,
+} from '../mount';
+import { runtimeToolOperation } from '../runtime-tool';
 import type { RuntimeToolDefinition } from '../runtime-tool-declaration';
 import type { ToolPresentationSchema } from '../schema/flatten';
-import { collectToolSurface } from '../surface';
 
 /**
  * What to do when a tool's schema cannot be advertised on the MCP surface — a
@@ -92,6 +104,64 @@ export interface McpSurfacePreparationConfig extends McpProjectionPreparationCon
   logger?: StitchLogger;
 }
 
+/** Execution-ready tool shell built before MCP schema validation (no presentation schema yet). */
+interface PreparedMcpMountSeed {
+  readonly method: ToolOperation;
+  readonly name: string;
+  readonly argumentSchema: z.ZodType;
+  readonly shouldExtend: boolean;
+}
+
+function contractMcpCandidate(
+  entry: ProjectedContractToolEntry,
+  extend?: ToolExtend,
+): McpProjectionCandidate<PreparedMcpMountSeed> {
+  const method = entry.source;
+  const argumentSchema = contractToolArgumentSchema(entry, extend);
+  const outputSchema = toolSurfaceOutputSchema(method);
+  return {
+    tool: { method, name: entry.name, argumentSchema, shouldExtend: entry.shouldExtend },
+    name: entry.name,
+    ...(method.paramsSchema !== undefined && { paramsSchema: method.paramsSchema }),
+    ...(method.inputSchema !== undefined && { inputSchema: method.inputSchema }),
+    ...(method.toolView?.defaults !== undefined && {
+      inputDefaults: method.toolView.defaults,
+    }),
+    ...(method.inputRecursionDepth !== undefined && {
+      inputRecursionDepth: method.inputRecursionDepth,
+    }),
+    ...(method.inputNestingDepth !== undefined && {
+      inputNestingDepth: method.inputNestingDepth,
+    }),
+    // The advertised answer is the one the call returns: the tool view's
+    // when one is declared. → ADR 0196.
+    ...(outputSchema !== undefined && { outputSchema }),
+    shouldExtend: entry.shouldExtend,
+    ...(method.mcp !== undefined && { mcp: method.mcp }),
+  };
+}
+
+function runtimeMcpCandidate(
+  entry: ProjectedRuntimeToolEntry<RuntimeToolDefinition>,
+): McpProjectionCandidate<PreparedMcpMountSeed> {
+  const definition = entry.source;
+  const method = runtimeToolOperation(definition);
+  const outputSchema = toolSurfaceOutputSchema(method);
+  return {
+    tool: {
+      method,
+      name: entry.name,
+      argumentSchema: definition.input,
+      shouldExtend: false,
+    },
+    name: entry.name,
+    inputSchema: definition.input,
+    ...(outputSchema !== undefined && { outputSchema }),
+    shouldExtend: false,
+    ...(definition.mcp !== undefined && { mcp: definition.mcp }),
+  };
+}
+
 /**
  * Prepare the deterministic MCP surface once. No auth, context, hooks,
  * lifecycle closures, server or transport enters this value.
@@ -101,48 +171,33 @@ export function prepareMcpSurface(
   config: McpSurfacePreparationConfig = {},
 ): PreparedMcpSurface {
   const serviceList = Array.isArray(services) ? services : [services];
-  const tools = serviceList.flatMap((service) => collectTools(service, 'MCP', config));
-  return prepareMcpTools(tools, config);
+  const candidates = serviceList.flatMap((service) =>
+    projectToolSurfaceEntries({ services: [service] }, 'MCP', {
+      extend: config.extend,
+      assertNames: config.assertNames,
+      assertUniqueNames: false,
+    }).flatMap((entry) =>
+      entry.kind === 'contract' ? [contractMcpCandidate(entry, config.extend)] : [],
+    ),
+  );
+  return prepareMcpCandidates(candidates, config);
 }
 
-/** Prepare already-resolved tool operations through the canonical MCP schema profile. */
-function prepareMcpTools(
-  tools: readonly MountableTool[],
+/** Prepare already-validated tool candidates through the canonical MCP schema profile once. */
+function prepareMcpCandidates(
+  candidates: readonly McpProjectionCandidate<PreparedMcpMountSeed>[],
   config: McpSurfacePreparationConfig = {},
 ): PreparedMcpSurface {
-  const prepared = prepareProjectedMcpTools(
-    tools.map((mountable) => {
-      const outputSchema = toolSurfaceOutputSchema(mountable.method);
-      return {
-        tool: mountable,
-        name: mountable.name,
-        ...(mountable.method.paramsSchema !== undefined && {
-          paramsSchema: mountable.method.paramsSchema,
-        }),
-        ...(mountable.method.inputSchema !== undefined && {
-          inputSchema: mountable.method.inputSchema,
-        }),
-        ...(mountable.method.toolView?.defaults !== undefined && {
-          inputDefaults: mountable.method.toolView.defaults,
-        }),
-        ...(mountable.method.inputRecursionDepth !== undefined && {
-          inputRecursionDepth: mountable.method.inputRecursionDepth,
-        }),
-        ...(mountable.method.inputNestingDepth !== undefined && {
-          inputNestingDepth: mountable.method.inputNestingDepth,
-        }),
-        // The advertised answer is the one the call returns: the tool view's
-        // when one is declared. → ADR 0196.
-        ...(outputSchema !== undefined && { outputSchema }),
-        shouldExtend: mountable.shouldExtend,
-        ...(mountable.method.mcp !== undefined && { mcp: mountable.method.mcp }),
-      };
-    }),
-    config,
-  ).map((entry) => {
-    Object.freeze(entry.tool);
+  const prepared = prepareProjectedMcpTools(candidates, config).map((entry) => {
+    const mountable: MountableTool = Object.freeze({
+      method: entry.tool.method,
+      name: entry.tool.name,
+      argumentSchema: entry.tool.argumentSchema,
+      presentationSchema: entry.inputSchema,
+      shouldExtend: entry.tool.shouldExtend,
+    });
     return Object.freeze({
-      mountable: entry.tool,
+      mountable,
       inputSchema: entry.inputSchema,
       ...(entry.outputSchema !== undefined && { outputSchema: entry.outputSchema }),
       outputMode: entry.outputSchema === undefined ? 'none' : 'direct',
@@ -179,30 +234,27 @@ export function prepareMcpServerSurface(
   surface: McpSurfaceDefinition,
   config: McpSurfacePreparationConfig = {},
 ): PreparedMcpServerSurface {
-  const contractMountables: MountableTool[] = [];
+  const contractCandidates: McpProjectionCandidate<PreparedMcpMountSeed>[] = [];
   const definitions: RuntimeToolDefinition[] = [];
-  const runtimeMountables: MountableTool[] = [];
+  const runtimeCandidates: McpProjectionCandidate<PreparedMcpMountSeed>[] = [];
 
-  for (const entry of collectToolSurface({
-    surface,
-    transport: 'MCP',
+  for (const entry of projectToolSurfaceEntries(surface, 'MCP', {
     extend: config.extend,
-    flattenUnionInput: config.flattenUnionInput,
-    inputRecursionDepth: config.inputRecursionDepth,
-    inputNestingDepth: config.inputNestingDepth,
+    assertNames: config.assertNames,
+    assertUniqueNames: true,
   })) {
     if (entry.kind === 'contract') {
-      contractMountables.push(entry.mountable);
+      contractCandidates.push(contractMcpCandidate(entry, config.extend));
     } else {
-      definitions.push(entry.definition);
-      runtimeMountables.push(entry.mountable);
+      definitions.push(entry.source);
+      runtimeCandidates.push(runtimeMcpCandidate(entry));
     }
   }
 
-  const contractTools = prepareMcpTools(contractMountables, config);
+  const contractTools = prepareMcpCandidates(contractCandidates, config);
 
   // Runtime tools are shaped like contract tools; only `extend` stays contract-only.
-  const runtimeDescriptors = prepareMcpTools(runtimeMountables, {
+  const runtimeDescriptors = prepareMcpCandidates(runtimeCandidates, {
     flattenUnionInput: config.flattenUnionInput,
     inputRecursionDepth: config.inputRecursionDepth,
     inputNestingDepth: config.inputNestingDepth,

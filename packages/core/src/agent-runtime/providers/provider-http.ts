@@ -1,11 +1,10 @@
 import { concatChunks, readBoundedChunks, readBoundedText } from '../../internal/bounded-body';
-import { isSecretKeyName, maskSecretShapes } from '../../internal/secret-shapes';
+import { redactProviderFailureText } from '../../internal/provider-redaction';
 import { isRecord } from '../../internal/typed';
 import { AgentProviderError, type AgentProviderFailureReason } from './provider-failure';
 
 export const DEFAULT_MAX_ERROR_BODY_BYTES = 64 * 1024;
 export const DEFAULT_MAX_JSON_BODY_BYTES = 16 * 1024 * 1024;
-const MAX_ERROR_MESSAGE_CHARS = 1024;
 
 const REDACTED_HEADERS = new Set([
   'authorization',
@@ -25,49 +24,6 @@ export function detachProviderBodyAbortGuard(body: ReadableStream<Uint8Array>): 
     cleanup();
     bodyAbortCleanup.delete(body);
   }
-}
-
-/** Truncate a UTF-16 string without splitting a surrogate pair on the boundary. */
-export function truncateSurrogateSafe(text: string, maxChars: number): string {
-  if (text.length <= maxChars) return text;
-  if (maxChars <= 0) return '';
-  let end = maxChars;
-  const last = text.charCodeAt(end - 1);
-  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
-  return `${text.slice(0, end)}…`;
-}
-
-function stripControlChars(raw: string): string {
-  let out = '';
-  for (let i = 0; i < raw.length; i++) {
-    const code = raw.charCodeAt(i);
-    const isDisallowed =
-      code <= 0x08 ||
-      code === 0x0b ||
-      code === 0x0c ||
-      (code >= 0x0e && code <= 0x1f) ||
-      code === 0x7f;
-    out += isDisallowed ? ' ' : raw[i];
-  }
-  return out;
-}
-
-/**
- * Redact credentials — every shape `maskSecretShapes` knows, read as untrusted
- * text: bearer and basic values, provider keys, JWTs, secret-named assignments
- * (plain or JSON), URL userinfo, query strings and fragments — and control
- * characters before storing or returning provider error text (I12/I13).
- */
-export function redactProviderFailureText(
-  raw: string,
-  maxChars = MAX_ERROR_MESSAGE_CHARS,
-): string {
-  const cleaned = maskSecretShapes(stripControlChars(raw), {
-    mask: '[REDACTED]',
-    isSecretName: isSecretKeyName,
-    untrusted: true,
-  }).trim();
-  return truncateSurrogateSafe(cleaned, maxChars);
 }
 
 /** Parse `retry-after-ms` or standard `Retry-After` (delta-seconds or HTTP-date) into ms. */

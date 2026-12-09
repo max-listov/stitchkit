@@ -10,7 +10,7 @@ import { errnoOf } from '../internal/errno';
 import type { ServiceDef } from '../server/types';
 import { collectCliStreams } from '../tools/cli/stream-surface';
 import {
-  projectToolSurface,
+  projectToolSurfaceEntries,
   type SurfaceRuntimeToolDefinition,
 } from '../tools/internal/surface-projector';
 import {
@@ -179,10 +179,14 @@ function collectLiveToolNames(
     rt: readonly SurfaceRuntimeToolDefinition[],
   ): void => {
     for (const transport of ['MCP', 'AGENT', 'CLI'] as const) {
-      for (const tool of projectToolSurface({ services: svc, runtimeTools: rt }, transport, {
-        assertNames: false,
-        assertUniqueNames: false,
-      })) {
+      for (const tool of projectToolSurfaceEntries(
+        { services: svc, runtimeTools: rt },
+        transport,
+        {
+          assertNames: false,
+          assertUniqueNames: false,
+        },
+      )) {
         names.add(tool.name);
       }
     }

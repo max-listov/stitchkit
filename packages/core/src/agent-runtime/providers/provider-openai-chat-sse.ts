@@ -1,4 +1,5 @@
 import type { AgentProviderEnvelope } from '../../agent-parts/parts';
+import { redactProviderFailureText } from '../../internal/provider-redaction';
 import { isRecord } from '../../internal/typed';
 import type { AgentUsage } from '../schemas';
 import type {
@@ -7,11 +8,7 @@ import type {
   AgentModelStreamPart,
 } from './models-driver';
 import { AgentProviderError, AgentProviderStreamCutError } from './provider-failure';
-import {
-  nonEmptyString,
-  type ParsedProviderError,
-  redactProviderFailureText,
-} from './provider-http';
+import { nonEmptyString, type ParsedProviderError } from './provider-http';
 import {
   buildChatEnvelope,
   decodeChatMediaAndSources,

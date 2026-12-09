@@ -19,6 +19,7 @@ import { type ToolResult, toolErrorFromResult } from './execute-result';
 import {
   assertToolExtensionCompatible,
   type ProjectedContractTool,
+  type ProjectedContractToolEntry,
   projectToolSurface,
   type SurfaceToolExtension,
 } from './internal/surface-projector';
@@ -87,21 +88,26 @@ export interface CollectToolsConfig {
   assertNames?: boolean;
 }
 
+/** Build execution-only argument parsing for one projected contract entry before schema validation. */
+export function contractToolArgumentSchema(
+  entry: ProjectedContractToolEntry,
+  extend?: ToolExtend,
+): z.ZodType {
+  const baseArgumentSchema = mergeSchemas(entry.source.paramsSchema, entry.source.inputSchema);
+  return entry.shouldExtend && extend
+    ? applyExtend(baseArgumentSchema, extend.schema)
+    : baseArgumentSchema;
+}
+
 /** Add execution-only argument parsing to one canonical contract projection. */
 export function contractToolMountable(
   projected: ProjectedContractTool,
   extend?: ToolExtend,
 ): MountableTool {
-  const method = projected.source;
-  const baseArgumentSchema = mergeSchemas(method.paramsSchema, method.inputSchema);
-  const argumentSchema =
-    projected.shouldExtend && extend
-      ? applyExtend(baseArgumentSchema, extend.schema)
-      : baseArgumentSchema;
   return {
-    method,
+    method: projected.source,
     name: projected.name,
-    argumentSchema,
+    argumentSchema: contractToolArgumentSchema(projected, extend),
     presentationSchema: projected.presentationSchema,
     shouldExtend: projected.shouldExtend,
   };

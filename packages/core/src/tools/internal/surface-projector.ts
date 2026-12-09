@@ -65,11 +65,15 @@ export interface ToolInputProjection {
   inputNestingDepth?: number;
 }
 
-export interface ToolPresentationProjectionConfig extends ToolInputProjection {
+export interface ToolSurfaceEntryConfig {
   extend?: SurfaceToolExtension;
   assertNames?: boolean;
   assertUniqueNames?: boolean;
 }
+
+export interface ToolPresentationProjectionConfig
+  extends ToolInputProjection,
+    ToolSurfaceEntryConfig {}
 
 /** One runtime-tool projection: the surface's input shaping plus whether to check the name. */
 export interface RuntimeToolProjectionOptions extends ToolInputProjection {
@@ -90,18 +94,17 @@ export function assertToolExtensionCompatible(
   }
 }
 
-export interface ProjectedContractTool {
+export interface ProjectedContractToolEntry {
   kind: 'contract';
   source: MethodDef;
   serviceName: string;
   action: string;
   name: string;
-  presentationSchema: ToolPresentationSchema;
   shouldExtend: boolean;
   mcp?: EndpointMcpPolicy;
 }
 
-export interface ProjectedRuntimeTool<
+export interface ProjectedRuntimeToolEntry<
   TRuntime extends SurfaceRuntimeToolDefinition = SurfaceRuntimeToolDefinition,
 > {
   kind: 'runtime';
@@ -109,9 +112,22 @@ export interface ProjectedRuntimeTool<
   serviceName: string;
   action: string;
   name: string;
-  presentationSchema: ToolPresentationSchema;
   shouldExtend: false;
   mcp?: EndpointMcpPolicy;
+}
+
+export type ProjectedToolEntry<
+  TRuntime extends SurfaceRuntimeToolDefinition = SurfaceRuntimeToolDefinition,
+> = ProjectedContractToolEntry | ProjectedRuntimeToolEntry<TRuntime>;
+
+export interface ProjectedContractTool extends ProjectedContractToolEntry {
+  presentationSchema: ToolPresentationSchema;
+}
+
+export interface ProjectedRuntimeTool<
+  TRuntime extends SurfaceRuntimeToolDefinition = SurfaceRuntimeToolDefinition,
+> extends ProjectedRuntimeToolEntry<TRuntime> {
+  presentationSchema: ToolPresentationSchema;
 }
 
 export type ProjectedTool<
@@ -199,16 +215,20 @@ export function projectedContractToolName(
   return method.toolName ?? toToolName(serviceName, methodName);
 }
 
-/** Canonical name/exposure/presentation projection shared by mounts and manifests. */
-export function projectToolSurface<TRuntime extends SurfaceRuntimeToolDefinition>(
+/**
+ * Canonical name/exposure/extension projection without building presentation
+ * schemas. Shared by `listToolNames`, `summarizeTransports`, `projectToolSurface`,
+ * MCP preparation and surface audits so every surface sees the exact same tool set.
+ */
+export function projectToolSurfaceEntries<TRuntime extends SurfaceRuntimeToolDefinition>(
   surface: ToolSurfaceProjection<TRuntime>,
   transport: ToolTransport,
-  config: ToolPresentationProjectionConfig = {},
-): ProjectedTool<TRuntime>[] {
-  const projected: ProjectedTool<TRuntime>[] = [];
+  config: ToolSurfaceEntryConfig = {},
+): ProjectedToolEntry<TRuntime>[] {
+  const projected: ProjectedToolEntry<TRuntime>[] = [];
   const names = new Set<string>();
   const origins = new Map<string, string>();
-  const append = (tool: ProjectedTool<TRuntime>): void => {
+  const append = (tool: ProjectedToolEntry<TRuntime>): void => {
     if (config.assertUniqueNames ?? true) {
       if (names.has(tool.name)) {
         const previous = origins.get(tool.name) ?? 'unknown';
@@ -247,16 +267,6 @@ export function projectToolSurface<TRuntime extends SurfaceRuntimeToolDefinition
         serviceName: method.serviceName,
         action: method.key,
         name,
-        presentationSchema: buildToolPresentationSchema({
-          paramsSchema: method.paramsSchema,
-          inputSchema: method.inputSchema,
-          defaults: method.toolView?.defaults,
-          extendSchema: shouldExtend ? config.extend?.schema : undefined,
-          flattenUnionInput: config.flattenUnionInput,
-          inputRecursionDepth: method.inputRecursionDepth ?? config.inputRecursionDepth,
-          inputNestingDepth: method.inputNestingDepth ?? config.inputNestingDepth,
-          unrepresentable: 'any',
-        }),
         shouldExtend,
         ...(method.mcp !== undefined && { mcp: method.mcp }),
       });
@@ -274,14 +284,47 @@ export function projectToolSurface<TRuntime extends SurfaceRuntimeToolDefinition
         false,
       );
     }
-    append(
-      projectRuntimeTool(definition, {
-        assertName: false,
-        flattenUnionInput: config.flattenUnionInput,
-        inputRecursionDepth: config.inputRecursionDepth,
-        inputNestingDepth: config.inputNestingDepth,
-      }),
-    );
+    append({
+      kind: 'runtime',
+      source: definition,
+      serviceName: definition.identity.serviceName,
+      action: definition.identity.action,
+      name: definition.name,
+      shouldExtend: false,
+      ...(definition.mcp !== undefined && { mcp: definition.mcp }),
+    });
   }
   return projected;
+}
+
+/** Canonical name/exposure/presentation projection shared by mounts and manifests. */
+export function projectToolSurface<TRuntime extends SurfaceRuntimeToolDefinition>(
+  surface: ToolSurfaceProjection<TRuntime>,
+  transport: ToolTransport,
+  config: ToolPresentationProjectionConfig = {},
+): ProjectedTool<TRuntime>[] {
+  return projectToolSurfaceEntries(surface, transport, config).map((entry) => {
+    if (entry.kind === 'contract') {
+      const method = entry.source;
+      return {
+        ...entry,
+        presentationSchema: buildToolPresentationSchema({
+          paramsSchema: method.paramsSchema,
+          inputSchema: method.inputSchema,
+          defaults: method.toolView?.defaults,
+          extendSchema: entry.shouldExtend ? config.extend?.schema : undefined,
+          flattenUnionInput: config.flattenUnionInput,
+          inputRecursionDepth: method.inputRecursionDepth ?? config.inputRecursionDepth,
+          inputNestingDepth: method.inputNestingDepth ?? config.inputNestingDepth,
+          unrepresentable: 'any',
+        }),
+      };
+    }
+    return projectRuntimeTool(entry.source, {
+      assertName: false,
+      flattenUnionInput: config.flattenUnionInput,
+      inputRecursionDepth: config.inputRecursionDepth,
+      inputNestingDepth: config.inputNestingDepth,
+    });
+  });
 }

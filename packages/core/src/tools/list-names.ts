@@ -14,7 +14,7 @@ import type { ContractDef, Transport } from '../contract/define';
 import { TOOL_TRANSPORTS } from '../contract/define';
 import { contractOnlyService } from '../server/implement';
 import {
-  projectToolSurface,
+  projectToolSurfaceEntries,
   type SurfaceRuntimeToolDefinition,
   type ToolSurfaceProjection,
 } from './internal/surface-projector';
@@ -46,7 +46,7 @@ export function listToolNames(
   const entries = new Map<string, ToolNameEntry>();
   for (const transport of TOOL_TRANSPORTS) {
     // Diagnostics deliberately keep invalid and duplicate names visible.
-    for (const entry of projectToolSurface(surface, transport, {
+    for (const entry of projectToolSurfaceEntries(surface, transport, {
       assertNames: false,
       assertUniqueNames: false,
     })) {

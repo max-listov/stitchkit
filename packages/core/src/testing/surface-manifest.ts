@@ -12,6 +12,7 @@ import {
 } from '../tools/internal/mcp-projection';
 import {
   projectToolSurface,
+  projectToolSurfaceEntries,
   type SurfaceRuntimeToolDefinition,
   type SurfaceToolExtension,
 } from '../tools/internal/surface-projector';
@@ -327,21 +328,18 @@ export function buildSurfaceManifest(config: SurfaceManifestConfig): SurfaceMani
       'extend' | 'flattenUnionInput' | 'inputRecursionDepth' | 'inputNestingDepth'
     > = {},
   ): void => {
-    const projected = projectToolSurface(
-      projection,
-      transport,
-      transport === 'MCP' ? (config.mcpPreparation ?? {}) : presentation,
-    );
     const collected =
       transport === 'MCP'
         ? prepareProjectedMcpTools(
-            projected.map(mcpProjectionCandidate),
+            projectToolSurfaceEntries(projection, 'MCP', config.mcpPreparation ?? {}).map(
+              mcpProjectionCandidate,
+            ),
             config.mcpPreparation ?? {},
           ).map((prepared) => ({
             ...prepared.tool,
             presentationSchema: prepared.inputSchema,
           }))
-        : projected;
+        : projectToolSurface(projection, transport, presentation);
 
     const tools: SurfaceManifestTool[] = [];
     for (const entry of collected) {

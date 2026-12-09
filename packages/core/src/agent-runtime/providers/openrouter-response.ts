@@ -1,8 +1,12 @@
+import {
+  redactProviderFailureText,
+  stripControlChars,
+} from '../../internal/provider-redaction';
 import { isRecord } from '../../internal/typed';
 import type { AgentUsage } from '../schemas';
 import type { AgentModelCostDetails } from './models-driver';
 import type { AgentProviderFailureReason } from './provider-failure';
-import { nonEmptyString, recordField, redactProviderFailureText } from './provider-http';
+import { nonEmptyString, recordField } from './provider-http';
 import type { OpenAiChatParsedError, OpenAiChatUsageResult } from './provider-openai-chat-sse';
 import {
   buildProviderUsage,
@@ -163,15 +167,21 @@ interface ExtractedError {
   readonly upstreamStatus?: number;
 }
 
+function cleanErrorText(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const cleaned = stripControlChars(value).trim();
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 function extractNestedError(payload: unknown, depth: number): ExtractedError {
   if (depth > 4 || !isRecord(payload)) return {};
   const err = recordField(payload, 'error') ?? payload;
-  const outerMessage = nonEmptyString(err.message);
+  const outerMessage = cleanErrorText(nonEmptyString(err.message));
   const outerCode = readCodeValue(err.code);
   const outerType = nonEmptyString(err.type) ?? nonEmptyString(err.status);
   const outerStatus = readHttpStatusNumber(err.code) ?? readHttpStatusNumber(err.status);
   const meta = recordField(err, 'metadata');
-  const providerName = nonEmptyString(meta?.provider_name);
+  const providerName = cleanErrorText(nonEmptyString(meta?.provider_name));
   const limitSource = nonEmptyString(meta?.limit_source);
   const reason = nonEmptyString(meta?.reason);
   const rawMeta = meta?.raw;
@@ -185,18 +195,23 @@ function extractNestedError(payload: unknown, depth: number): ExtractedError {
       try {
         const parsedRaw: unknown = JSON.parse(trimmed);
         if (isRecord(parsedRaw)) nested = extractNestedError(parsedRaw, depth + 1);
-        else rawFallback = redactProviderFailureText(trimmed, MAX_RAW_SNIPPET_CHARS);
+        else {
+          const redactedRaw = redactProviderFailureText(trimmed, MAX_RAW_SNIPPET_CHARS);
+          if (redactedRaw.length > 0) rawFallback = redactedRaw;
+        }
       } catch {
         rawIsHtml = HTML_SNIPPET_PATTERN.test(trimmed);
-        rawFallback = redactProviderFailureText(trimmed, MAX_RAW_SNIPPET_CHARS);
+        const redactedRaw = redactProviderFailureText(trimmed, MAX_RAW_SNIPPET_CHARS);
+        if (redactedRaw.length > 0) rawFallback = redactedRaw;
       }
     }
   } else if (isRecord(rawMeta)) {
     nested = extractNestedError(rawMeta, depth + 1);
   }
 
+  const trimmedNested = cleanErrorText(nested.message);
   const nestedMessage =
-    nested.message && !GENERIC_ERROR_MESSAGES.has(nested.message) ? nested.message : undefined;
+    trimmedNested && !GENERIC_ERROR_MESSAGES.has(trimmedNested) ? trimmedNested : undefined;
   const meaningfulOuter =
     outerMessage && !GENERIC_ERROR_MESSAGES.has(outerMessage) ? outerMessage : undefined;
   const message =
@@ -231,6 +246,46 @@ function extractNestedError(payload: unknown, depth: number): ExtractedError {
   };
 }
 
+function formatPrefixedOpenRouterMessage(
+  baseMessage: string,
+  providerName: string | undefined,
+  maxChars?: number,
+): string {
+  const cleanProvider = providerName?.trim();
+  const prefixed =
+    cleanProvider && cleanProvider.length > 0 && !baseMessage.startsWith(`[${cleanProvider}] `)
+      ? `[${cleanProvider}] ${baseMessage}`
+      : baseMessage;
+  return redactProviderFailureText(prefixed, maxChars);
+}
+
+/**
+ * Extract a redacted failure message from an OpenRouter JSON error envelope
+ * (`error.message`, `metadata.provider_name`, `metadata.raw`), returning
+ * `undefined` when `payload` carries no error (such as 2xx responses,
+ * `{ error: null }`, `{ error: {} }`, or whitespace-only error messages).
+ */
+export function formatOpenRouterErrorMessage(
+  payload: unknown,
+  maxChars = MAX_RAW_SNIPPET_CHARS,
+): string | undefined {
+  if (!isRecord(payload) || payload.error === null || payload.error === undefined) {
+    return undefined;
+  }
+  if (typeof payload.error === 'string') {
+    const redacted = redactProviderFailureText(payload.error, maxChars);
+    return redacted.length > 0 ? redacted : undefined;
+  }
+  if (!isRecord(payload.error)) return undefined;
+  const extracted = extractNestedError({ error: payload.error }, 0);
+  const cleaned = cleanErrorText(extracted.message);
+  if (!cleaned) return undefined;
+  const redactedBase = redactProviderFailureText(cleaned, maxChars);
+  if (redactedBase.length === 0) return undefined;
+  const formatted = formatPrefixedOpenRouterMessage(cleaned, extracted.providerName, maxChars);
+  return formatted.length > 0 ? formatted : undefined;
+}
+
 /**
  * Parse an OpenRouter HTTP or mid-stream JSON error envelope (or raw text/HTML error body),
  * unwrapping nested `metadata.raw` strings or objects and redacting secrets/HTML snippets.
@@ -251,11 +306,7 @@ export function parseOpenRouterError(
       : status !== undefined
         ? `OpenRouter HTTP ${status}`
         : 'OpenRouter request failed');
-  const prefixed =
-    extracted.providerName && !baseMessage.startsWith(`[${extracted.providerName}] `)
-      ? `[${extracted.providerName}] ${baseMessage}`
-      : baseMessage;
-  const message = redactProviderFailureText(prefixed);
+  const message = formatPrefixedOpenRouterMessage(baseMessage, extracted.providerName);
 
   const errorMeta: Record<string, unknown> = {};
   if (extracted.providerName !== undefined) errorMeta.provider_name = extracted.providerName;

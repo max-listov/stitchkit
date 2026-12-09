@@ -15,6 +15,7 @@ import { compareCodeUnits } from '../internal/canonical-json';
 import type { ServiceDef } from '../server/types';
 import {
   projectToolSurface,
+  projectToolSurfaceEntries,
   type SurfaceRuntimeToolDefinition,
 } from '../tools/internal/surface-projector';
 import { buildToolPresentationSchema } from '../tools/schema/presentation';
@@ -133,17 +134,10 @@ export function computeToolSurfaceRatchet(options: {
     surfaceRuntimeTools: readonly SurfaceRuntimeToolDefinition[],
     projection: ToolSurfaceProjectionOptions | undefined,
   ): void => {
-    const projected = projectToolSurface(
+    const projected = projectToolSurfaceEntries(
       { services, runtimeTools: surfaceRuntimeTools },
       transport,
-      projection
-        ? {
-            extend: projection.extend,
-            flattenUnionInput: projection.flattenUnionInput,
-            inputRecursionDepth: projection.inputRecursionDepth,
-            inputNestingDepth: projection.inputNestingDepth,
-          }
-        : {},
+      projection ? { extend: projection.extend } : {},
     );
     for (const tool of projected) {
       const opened = new Set<string>();

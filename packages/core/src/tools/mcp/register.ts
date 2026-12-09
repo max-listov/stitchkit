@@ -9,7 +9,7 @@ import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { AppError } from '../../contract/errors';
 import type { EndpointToolAnnotations, EndpointUiMeta } from '../../contract/tool-options';
 import { isRecord } from '../../internal/typed';
-import { toJsonSchema } from '../../json-schema/json-schema';
+import { toJsonSchemaReadonly } from '../../json-schema/json-schema';
 import { inspectOnlyError } from '../access';
 import type { ToolExecutionOptions } from '../execute';
 import type { ToolCallContext, ToolCallHooks, ToolLifecycle } from '../execute-hooks';
@@ -69,7 +69,7 @@ export interface McpToolRegistrationConfig {
  * `validateToolOutput` never rejects valid remote outputs such as `uri-reference`.
  */
 function mcpOutputSchema(schema: z.ZodType): z.ZodType {
-  const presented = presentationMetadata(toJsonSchema(schema, 'output'));
+  const presented = presentationMetadata(toJsonSchemaReadonly(schema, 'output'));
   return z
     .unknown()
     .superRefine((value, ctx) => {

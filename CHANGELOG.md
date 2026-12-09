@@ -15,6 +15,18 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Avoid building presentation schemas in listToolNames, cache tool and JSON schemas across mounts, and capture redacted spend gateway failure messages.
+
+### Changed
+
+- `stitchkit/tools`, `stitchkit/tools/mcp`, `stitchkit/agent-runtime`, `stitchkit/server` — skip presentation-schema compilation in `listToolNames` and `summarizeTransports` and memoize Zod-to-JSON-Schema and tool presentation projections across mounts, MCP preparation, and OpenAPI generation.
+  - Separates name and exposure projection from schema building so `listToolNames`, `listContractToolNames`, and `summarizeTransports` never invoke `buildToolPresentationSchema` or `z.toJSONSchema`.
+  - Adds bounded `WeakMap` memoization (at most 8 variants per Zod schema for JSON Schema conversion and at most 16 option variants per schema tuple for tool presentation documents), removes duplicate schema compilation in MCP preparation, and reuses compiled schemas across `createDeferredAgentToolSurface` mounts, MCP preparation and registration, and `generateOpenApiDocument` while preserving mutation isolation, `onInputNestingOpened` callbacks, and strict `unrepresentable: 'throw'` validation.
+  - Measured on a 55-service, 378-method, 268-tool fixture (Linux x64, Bun 1.4.5): `listToolNames` cold 107.85 ms → 2.95 ms (warm 61.76 ms → 1.19 ms), `summarizeTransports` 67.26 ms → 1.04 ms, `createDeferredAgentToolSurface.mount` 41.86 ms → 3.82 ms, `prepareMcpServerSurface` repeat 68.59 ms → 2.82 ms, `generateOpenApiDocument` repeat 77.78 ms → 10.49 ms.
+- `stitchkit/spend`, `stitchkit/agent-runtime/openrouter` — capture redacted failure-body prefixes on non-2xx responses in `createSpendGateway` and extract OpenRouter JSON error messages in `openRouterSpendProvider`.
+  - Buffers up to 16 KiB of raw bytes on non-2xx responses (skipping leading ASCII whitespace/control bytes and delivering across `done`, `error`, and `cancel` stream endings), redacts secrets with the shared provider redactor before truncating strictly within 512 code units, and populates `failureMessage` only when no provider facts reader supplied a non-empty message and the redacted excerpt is non-empty; 2xx non-JSON streams (such as audio) are neither decoded nor buffered.
+  - Extracts redacted `failureMessage` from OpenRouter JSON and mid-stream SSE error envelopes (`error.message`, `metadata.provider_name`, `metadata.raw`, and string `error`) in `openRouterSpendProvider` without triggering on normal 2xx payloads, `{ error: null }`, `{ error: {} }`, or whitespace/control-only error messages.
+
 ## [0.142.0] - 2026-12-08
 
 Read responses tolerantly, add CLI default profiles and Ed25519 manifest signing, and fix rate limits, query retries, and Claude error classification.

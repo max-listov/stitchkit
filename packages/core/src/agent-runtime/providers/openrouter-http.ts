@@ -3,6 +3,7 @@ import { abortError } from '../../internal/abort-error';
 import { readBoundedText } from '../../internal/bounded-body';
 import { assertTimerMs, withSignalDeadline } from '../../internal/deadline';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
+import { redactProviderFailureText } from '../../internal/provider-redaction';
 import { isRecord } from '../../internal/typed';
 import { nonEmptyTrimmed } from './openrouter-models';
 import { sendOpenRouterRequest } from './openrouter-request';
@@ -18,7 +19,6 @@ import {
   DEFAULT_MAX_JSON_BODY_BYTES,
   extractProviderRequestId,
   headersToRecord,
-  redactProviderFailureText,
 } from './provider-http';
 
 /** The `timeoutMs` of an OpenRouter request that states none. */

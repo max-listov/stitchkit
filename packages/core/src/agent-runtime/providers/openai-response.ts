@@ -1,14 +1,11 @@
 import type { AgentModelJsonValue } from '../../agent-parts/model';
 import type { AgentProviderEnvelope, AgentSourcePart } from '../../agent-parts/parts';
+import { redactProviderFailureText } from '../../internal/provider-redaction';
 import { isRecord } from '../../internal/typed';
 import type { AgentUsage } from '../schemas-usage';
 import type { AgentModelFinishReason, AgentModelStreamPart } from './models-driver';
 import { AgentProviderError, type AgentProviderFailureReason } from './provider-failure';
-import {
-  nonEmptyString,
-  type ParsedProviderError,
-  redactProviderFailureText,
-} from './provider-http';
+import { nonEmptyString, type ParsedProviderError } from './provider-http';
 import { buildProviderUsage, reportedInt } from './provider-usage';
 
 const OPENAI_CODE_TO_REASON: ReadonlyMap<string, AgentProviderFailureReason> = new Map([

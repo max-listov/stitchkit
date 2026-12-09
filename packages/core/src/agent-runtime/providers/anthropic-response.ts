@@ -1,13 +1,9 @@
+import { redactProviderFailureText } from '../../internal/provider-redaction';
 import { isRecord } from '../../internal/typed';
 import type { AgentUsage, AgentUsageValue } from '../schemas-usage';
 import type { AgentModelFinishReason, AgentModelStreamPart } from './models-driver';
 import { AgentProviderError, type AgentProviderFailureReason } from './provider-failure';
-import {
-  nonEmptyString,
-  type ParsedProviderError,
-  recordField,
-  redactProviderFailureText,
-} from './provider-http';
+import { nonEmptyString, type ParsedProviderError, recordField } from './provider-http';
 import { buildProviderUsage, computedInt, reportedInt } from './provider-usage';
 
 const CREDIT_BALANCE_PATTERN = /credit balance is too low/i;

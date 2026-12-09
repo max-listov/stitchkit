@@ -1,4 +1,5 @@
 import { setOwnMember } from '../../internal/own-member';
+import { redactProviderFailureText } from '../../internal/provider-redaction';
 import { isRecord } from '../../internal/typed';
 import {
   mapAnthropicStopReason,
@@ -7,7 +8,7 @@ import {
 } from './anthropic-response';
 import type { AgentModelStreamPart } from './models-driver';
 import { AgentProviderError, AgentProviderStreamCutError } from './provider-failure';
-import { nonEmptyString, recordField, redactProviderFailureText } from './provider-http';
+import { nonEmptyString, recordField } from './provider-http';
 import { parseSseJson, parseSseStream } from './provider-sse';
 
 type ActiveBlock =

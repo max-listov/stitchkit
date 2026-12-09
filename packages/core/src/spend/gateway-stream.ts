@@ -1,3 +1,5 @@
+import { concatChunks } from '../internal/bounded-body';
+
 /** How a response body ended: read to the end, broken by the network, or cancelled by its reader. */
 export type ObservedEnd =
   | { readonly kind: 'done' }
@@ -8,9 +10,15 @@ export interface BodyObserver {
   contentType: string;
   /** Longest event in characters (one SSE line, or a whole JSON body) parsed; longer ones are skipped. */
   maxEventLength: number;
+  /**
+   * When set (only on non-2xx responses), copy up to this many raw UTF-8 bytes from the start
+   * of the body and pass the decoded prefix to `onEnd` regardless of content-type or termination
+   * mode (`done`, `error`, `cancel`). Absent on 2xx responses so audio/binary bodies are never buffered.
+   */
+  maxFailurePrefixBytes?: number;
   onFirstChunk(): void;
   onEvent(value: unknown): void;
-  onEnd(end: ObservedEnd): void;
+  onEnd(end: ObservedEnd, failureBodyPrefix?: string): void;
 }
 
 function parsed(text: string): unknown {
@@ -86,22 +94,32 @@ export function observeBody(
   observer: BodyObserver,
 ): ReadableStream<Uint8Array> {
   const reader = body.getReader();
-  const decoder = new TextDecoder();
   const parser = observer.contentType.includes('text/event-stream')
     ? sseParser(observer)
     : observer.contentType.includes('json')
       ? jsonParser(observer)
       : undefined;
+  const decoder = parser ? new TextDecoder() : undefined;
+  const maxFailurePrefixBytes =
+    observer.maxFailurePrefixBytes !== undefined && observer.maxFailurePrefixBytes > 0
+      ? observer.maxFailurePrefixBytes
+      : 0;
+  const failureChunks: Uint8Array[] = [];
+  let failureBytes = 0;
   let first = true;
   let ended = false;
   const end = (outcome: ObservedEnd) => {
     if (ended) return;
     ended = true;
-    if (outcome.kind === 'done') {
-      parser?.push(decoder.decode());
-      parser?.end();
+    if (outcome.kind === 'done' && parser && decoder) {
+      parser.push(decoder.decode());
+      parser.end();
     }
-    observer.onEnd(outcome);
+    const failureBodyPrefix =
+      failureBytes > 0
+        ? new TextDecoder().decode(concatChunks(failureChunks, failureBytes))
+        : undefined;
+    observer.onEnd(outcome, failureBodyPrefix);
   };
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -120,7 +138,29 @@ export function observeBody(
         first = false;
         observer.onFirstChunk();
       }
-      parser?.push(decoder.decode(chunk.value, { stream: true }));
+      if (maxFailurePrefixBytes > 0 && failureBytes < maxFailurePrefixBytes) {
+        let start = 0;
+        if (failureBytes === 0) {
+          // Skip leading ASCII whitespace/control bytes so padding cannot push a real secret onto the cap edge (I12).
+          while (start < chunk.value.byteLength) {
+            const byte = chunk.value[start];
+            if (byte === undefined || (byte > 0x20 && byte !== 0x7f)) break;
+            start += 1;
+          }
+        }
+        if (start < chunk.value.byteLength) {
+          const remaining = maxFailurePrefixBytes - failureBytes;
+          const endOffset = Math.min(chunk.value.byteLength, start + remaining);
+          const slice = chunk.value.slice(start, endOffset);
+          if (slice.byteLength > 0) {
+            failureChunks.push(slice);
+            failureBytes += slice.byteLength;
+          }
+        }
+      }
+      if (parser && decoder) {
+        parser.push(decoder.decode(chunk.value, { stream: true }));
+      }
       controller.enqueue(chunk.value);
     },
     async cancel(reason) {

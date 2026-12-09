@@ -4,11 +4,18 @@
  * filters, CLI opt-in, multipart exclusion, stable sort — so a consumer's
  * snapshot test catches a derived-name drift across upgrades.
  */
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import { implement } from '../src/entrypoints/server';
-import { listContractToolNames, listToolNames } from '../src/entrypoints/tools';
+import {
+  defineRuntimeTool,
+  listContractToolNames,
+  listToolNames,
+  summarizeTransports,
+} from '../src/entrypoints/tools';
+import { projectToolSurface } from '../src/tools/internal/surface-projector';
+import * as presentation from '../src/tools/schema/presentation';
 
 const Ok = z.object({ ok: z.boolean() });
 
@@ -162,5 +169,110 @@ describe('listContractToolNames', () => {
     // The streaming endpoint is never a tool; the plain one is, with no
     // handler ever having been written.
     expect(entries.map((entry) => entry.name)).toEqual(['note_media']);
+  });
+});
+
+describe('listToolNames and summarizeTransports never build presentation schemas', () => {
+  test('120-method surface triggers zero buildToolPresentationSchema and zero z.lazy schema evaluations, with negative control', () => {
+    let lazyEvaluations = 0;
+    const probedInput = z.lazy(() => {
+      lazyEvaluations += 1;
+      return z.object({ q: z.string() });
+    });
+    const probedOutput = z.lazy(() => {
+      lazyEvaluations += 1;
+      return z.object({ ok: z.boolean() });
+    });
+
+    const contracts = Array.from({ length: 20 }, (_, svcIndex) =>
+      defineContract(
+        { prefix: `svc${svcIndex}` },
+        Object.fromEntries(
+          Array.from({ length: 6 }, (__, opIndex) => [
+            `op${opIndex}`,
+            {
+              method: 'POST' as const,
+              path: `/op-${opIndex}`,
+              desc: `Operation ${svcIndex}.${opIndex}`,
+              input: probedInput,
+              output: probedOutput,
+              expose:
+                opIndex === 5
+                  ? (['HTTP'] as const)
+                  : opIndex === 4
+                    ? (['HTTP', 'MCP', 'AGENT', 'CLI'] as const)
+                    : (['HTTP', 'MCP', 'AGENT'] as const),
+            },
+          ]),
+        ),
+      ),
+    );
+    const services = contracts.map((contract) =>
+      implement(
+        contract,
+        Object.fromEntries(
+          Object.keys(contract.endpoints).map((key) => [key, () => ({ ok: true })]),
+        ),
+      ),
+    );
+    const runtimeTool = defineRuntimeTool({
+      name: 'probe_runtime_tool',
+      description: 'Runtime probe',
+      identity: { serviceName: 'runtime', action: 'probe', method: 'POST', effect: 'read' },
+      input: z.object({ nested: probedInput }),
+      expose: ['MCP', 'AGENT', 'CLI'],
+      handler: () => undefined,
+    });
+
+    expect(lazyEvaluations).toBe(0);
+
+    const buildSpy = spyOn(presentation, 'buildToolPresentationSchema');
+    try {
+      const listed = listToolNames({ services, runtimeTools: [runtimeTool] });
+      const fromContracts = listContractToolNames(contracts);
+      const summary = summarizeTransports({ services, runtimeTools: [runtimeTool] });
+
+      expect(listed).toHaveLength(101);
+      expect(fromContracts).toHaveLength(100);
+      expect(summary.totals).toEqual({ HTTP: 120, MCP: 101, AGENT: 101, CLI: 21 });
+      expect(buildSpy).toHaveBeenCalledTimes(0);
+      expect(lazyEvaluations).toBe(0);
+
+      // Snapshot parity against the real surface projection across all tool transports.
+      const expectedByKey = new Map<string, (typeof listed)[number]>();
+      for (const transport of ['MCP', 'AGENT', 'CLI'] as const) {
+        for (const entry of projectToolSurface(
+          { services, runtimeTools: [runtimeTool] },
+          transport,
+          {
+            assertNames: false,
+            assertUniqueNames: false,
+          },
+        )) {
+          const id = `${entry.kind}\u0000${entry.serviceName}\u0000${entry.action}`;
+          const prev = expectedByKey.get(id);
+          if (prev) prev.expose.push(transport);
+          else {
+            expectedByKey.set(id, {
+              kind: entry.kind,
+              name: entry.name,
+              service: entry.serviceName,
+              method: entry.action,
+              expose: [transport],
+            });
+          }
+        }
+      }
+      const expected = [...expectedByKey.values()].sort(
+        (a, b) => a.name.localeCompare(b.name) || a.service.localeCompare(b.service),
+      );
+      expect(listed).toEqual(expected);
+
+      // Negative control: projecting schemas actually calls both buildToolPresentationSchema and z.lazy.
+      expect(buildSpy.mock.calls.length).toBeGreaterThan(0);
+      expect(lazyEvaluations).toBeGreaterThan(0);
+    } finally {
+      buildSpy.mockRestore();
+    }
   });
 });
