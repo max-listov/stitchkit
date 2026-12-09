@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.142.1] - 2026-12-09
+
 Avoid building presentation schemas in listToolNames, cache tool and JSON schemas across mounts, and capture redacted spend gateway failure messages.
 
 ### Changed
