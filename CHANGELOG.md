@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.142.2] - 2026-12-11
+
 Add ACP v1 elicitation, extend launchd and watch-limit primitives, and fix ACP tool results, codesign timestamps, and srvx/node types.
 
 ### Added
