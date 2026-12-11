@@ -36,9 +36,14 @@ async function main(): Promise<void> {
     groups: [{ pathPrefix: '/api', services }],
   });
 
+  const port = env.PORT ?? env.API_PORT;
+  if (port === undefined) {
+    throw new Error('Set PORT or API_PORT before starting the API role.');
+  }
+
   const server = createServer({
     groups: [{ pathPrefix: '/api', services }],
-    port: env.API_PORT,
+    port,
     hostname: env.BIND_HOST,
     cors: env.CORS_ORIGIN ? { origin: env.CORS_ORIGIN } : undefined,
     // The fence FIRST: hook composition stops at the first hook that answers,
@@ -97,7 +102,7 @@ async function main(): Promise<void> {
     },
   });
 
-  console.log(`API listening on http://${env.BIND_HOST}:${env.API_PORT}`);
+  console.log(`API listening on http://${env.BIND_HOST}:${port}`);
 }
 
 main().catch((error: unknown) => {

@@ -95,7 +95,10 @@ export function createAcpDriver(config: AcpDriverConfig): AcpDriver {
     compact: false,
     injectItems: false,
     backgroundWorkOutlivesTurn:
-      config.onUpdate !== undefined || config.onPermissionRequest !== undefined,
+      config.onUpdate !== undefined ||
+      config.onPermissionRequest !== undefined ||
+      config.onElicitationRequest !== undefined ||
+      config.onElicitationComplete !== undefined,
     multiThreadPerProcess: false,
     images: config.resolveFile !== undefined,
     planLimits: 'none',

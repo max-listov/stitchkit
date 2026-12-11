@@ -29,7 +29,6 @@ describe('the local acceptance environment', () => {
   const addresses = {
     apiPort: 41001,
     webPort: 41002,
-    home: '/tmp/pm2',
     databaseUrl: 'postgres://a',
   };
   const environment = acceptanceEnvironment(Object.fromEntries(variables), addresses);

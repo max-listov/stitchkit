@@ -3,7 +3,7 @@
   "limits": {
     "stitchkit": 276,
     "stitchkit/agent-executor": 122,
-    "stitchkit/agent-executor/acp": 43,
+    "stitchkit/agent-executor/acp": 55,
     "stitchkit/agent-executor/claude": 8,
     "stitchkit/agent-executor/claude-sdk": 40,
     "stitchkit/agent-executor/codex": 134,
@@ -79,7 +79,7 @@
     "stitchkit/sync": 51,
     "stitchkit/sync/postgres": 25,
     "stitchkit/postgres": 12,
-    "stitchkit/service-host": 116,
+    "stitchkit/service-host": 123,
     "stitchkit/service-host/macos": 140,
     "stitchkit/service-host/work": 31
   },

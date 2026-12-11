@@ -50,6 +50,15 @@ const ScaffolderManifestSchema = z.looseObject({
   version: z.string().min(1),
 });
 
+const PassportManifestSchema = z.looseObject({
+  identity: z
+    .looseObject({
+      repositoryId: z.string().optional(),
+      project: z.string().optional(),
+    })
+    .optional(),
+});
+
 async function readScaffolderVersion(): Promise<string> {
   const manifestPath = resolve(import.meta.dir, '../package.json');
   return ScaffolderManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')))
@@ -70,6 +79,7 @@ async function readScaffolderVersion(): Promise<string> {
 export const IGNORED_DIRECTORIES = new Set([
   // The reference board's database, written by every local run of the template.
   '.data',
+  '.devkit',
   '.next',
   '.stitchkit',
   'coverage',
@@ -274,6 +284,29 @@ export async function scaffoldProject(
       const identityPath = join(resolvedDestination, APP_IDENTITY_PATH);
       await mkdir(dirname(identityPath), { recursive: true });
       await writeFile(identityPath, renderAppIdentityModule(declaration.identity));
+    }
+    const passportPath = join(resolvedDestination, '.passport.json');
+    const passportSource = await readFile(passportPath, 'utf8').catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (passportSource !== null) {
+      const passport = PassportManifestSchema.parse(JSON.parse(passportSource));
+      const updatedPassport = {
+        ...passport,
+        ...(passport.identity !== undefined && {
+          identity: {
+            ...passport.identity,
+            ...(passport.identity.repositoryId !== undefined && {
+              repositoryId: `example/${identity.slug}`,
+            }),
+            ...(passport.identity.project !== undefined && {
+              project: identity.slug,
+            }),
+          },
+        }),
+      };
+      await writeFile(passportPath, `${JSON.stringify(updatedPassport, undefined, 2)}\n`);
     }
     const manifestPath = join(resolvedDestination, 'package.json');
     const manifest = RootManifestSchema.parse(

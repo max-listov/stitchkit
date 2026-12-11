@@ -17,8 +17,13 @@ import {
   connectAcp,
   resolveAcpSessionMeta,
 } from './v1-connect';
+import { normalizeAcpElicitationCapabilities } from './v1-elicitation';
 import { createAcpHandlers } from './v1-handlers';
-import { drainExternalAcpPending, type PendingExternalAcpRequest } from './v1-permission';
+import {
+  drainExternalAcpPending,
+  flushDrainedAcpResponses,
+  type PendingExternalAcpRequest,
+} from './v1-permission';
 import {
   type AcpConfigOption,
   type AcpInitializeResult,
@@ -83,7 +88,7 @@ export interface AcpSession extends AgentEngineSession {
   readonly sessionMeta?: Readonly<Record<string, JsonRpcValue>>;
   /** Change one setting; the agent answers with every option, which may have narrowed. */
   setConfigOption(configId: string, value: string): Promise<readonly AcpConfigOption[]>;
-  /** Answer a pending permission request from either the active turn or a post-settle `onPermissionRequest` event. */
+  /** Answer a pending permission or elicitation request from either the active turn or an external observer event. */
   respond(interactionId: string, reply: InteractionReply['reply']): Promise<void>;
   /**
    * Steer the currently running turn with an additional `session/prompt` generation when
@@ -156,6 +161,16 @@ export async function openAcpSession(
         ...(config.permissionRequestDelivery !== undefined && {
           permissionRequestDelivery: config.permissionRequestDelivery,
         }),
+        elicitation: normalizeAcpElicitationCapabilities(config.elicitation),
+        ...(config.onElicitationRequest !== undefined && {
+          onElicitationRequest: config.onElicitationRequest,
+        }),
+        ...(config.elicitationRequestDelivery !== undefined && {
+          elicitationRequestDelivery: config.elicitationRequestDelivery,
+        }),
+        ...(config.onElicitationComplete !== undefined && {
+          onElicitationComplete: config.onElicitationComplete,
+        }),
         ...(config.onObserverError !== undefined && {
           onObserverError: config.onObserverError,
         }),
@@ -188,16 +203,20 @@ export async function openAcpSession(
       recordPid((await connected.engine.pidReady) ?? connected.engine.pid);
     }
   } catch (error) {
+    externalPending.clear();
     linked.release();
     throw error;
   }
   const { peer, initialized } = connected;
   const stop = async (primary?: { error: unknown }) => {
     const terminated = liveness.terminated() !== undefined;
-    liveness.markClosing();
+    if (!terminated) liveness.markClosing();
     state.livePid = undefined;
-    if (terminated) externalPending.clear();
-    else drainExternalAcpPending(externalPending);
+    if (terminated) {
+      externalPending.clear();
+    } else if (drainExternalAcpPending(externalPending)) {
+      await flushDrainedAcpResponses(connected.engine, linked.signal);
+    }
     linked.abort();
     try {
       await stopConnection(connected, primary);

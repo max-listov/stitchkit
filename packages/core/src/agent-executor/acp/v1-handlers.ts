@@ -1,37 +1,24 @@
-import {
-  type EngineTurnLiveness,
-  holdEngineRequest,
-  leaveEngineRequestUnanswered,
-} from '../engine-requests';
+import { leaveEngineRequestUnanswered } from '../engine-requests';
 import type { InteractionReply } from '../executor-contract';
 import { JSON_RPC_METHOD_NOT_FOUND, JsonRpcError, type JsonRpcValue } from '../json-rpc-peer';
-import {
-  invokeObserver,
-  type ObserverErrorHandler,
-  offerTurnDelta,
-  reportObserverError,
-} from '../session-primitives';
+import { invokeObserver, offerTurnDelta, reportObserverError } from '../session-primitives';
 import type { ExecutorDelta } from '../vocabulary';
-import { type AcpUpdateTrack, mapAcpUpdate } from './v1-map';
 import {
-  ACP_CANCELLED,
-  answerAcpSessionRequest,
-  answerActiveAcpTurnRequest,
-  buildAcpPermissionDeltaFields,
-  type PendingExternalAcpRequest,
-} from './v1-permission';
+  ACP_ELICITATION_CANCELLED,
+  type AcpElicitationCompleteEvent,
+  AcpElicitationCompleteNotificationSchema,
+} from './v1-elicitation';
+import { type AcpUpdateTrack, mapAcpUpdate } from './v1-map';
+import { ACP_CANCELLED } from './v1-permission';
 import {
   type AcpConfigOption,
   type AcpPermissionRequest,
-  AcpPermissionRequestSchema,
   type AcpSessionUpdate,
   AcpSessionUpdateSchema,
   AcpUpdateNotificationSchema,
 } from './v1-protocol';
+import { type AcpRequestHandlersState, handleAcpRequest } from './v1-requests';
 import type { AcpTurnSlot } from './v1-turn';
-
-const JSON_RPC_INTERNAL_ERROR = -32603;
-const MAX_EXTERNAL_PENDING_REQUESTS = 256;
 
 /** Optional hook normalizing, expanding, or dropping one incoming `session/update` before mapping. */
 export type AcpTransformUpdate = (
@@ -66,11 +53,7 @@ export interface AcpPermissionRequestEvent {
   respond(reply: InteractionReply['reply']): Promise<void>;
 }
 
-interface AcpHandlersState {
-  externalPending: Map<string, PendingExternalAcpRequest>;
-  liveness: EngineTurnLiveness;
-  isOpened: () => boolean;
-  getTurn: () => AcpTurnSlot | undefined;
+interface AcpHandlersState extends AcpRequestHandlersState {
   onSessionMeta: (meta: {
     configOptions?: readonly AcpConfigOption[];
     title?: string;
@@ -78,9 +61,7 @@ interface AcpHandlersState {
   }) => void;
   transformUpdate?: AcpTransformUpdate;
   onUpdate?: (event: AcpUpdateEvent) => void;
-  onPermissionRequest?: (event: AcpPermissionRequestEvent) => Promise<void> | void;
-  permissionRequestDelivery?: 'external-only' | 'all';
-  onObserverError?: ObserverErrorHandler;
+  onElicitationComplete?: (event: AcpElicitationCompleteEvent) => void;
   /**
    * `true` while `close()` waits for the agent's `session/close`: the agent is still read, so a
    * request it sends then is refused. After an abort or a lost connection nothing is written.
@@ -102,6 +83,57 @@ export function normalizeTransformedUpdates(
   return [AcpSessionUpdateSchema.parse(result)];
 }
 
+function emitUnhandledNotification(
+  turn: AcpTurnSlot | undefined,
+  method: string,
+  message: string,
+): void {
+  if (turn === undefined) return;
+  turn.chunk += 1;
+  offerTurnDelta(turn.channel, {
+    type: 'error',
+    turnId: turn.state.turnId,
+    itemId: `unhandled:${method}:${turn.chunk}`,
+    raw: { source: 'acp', type: method },
+    kind: 'unhandled',
+    message,
+  });
+}
+
+function handleAcpElicitationCompleteNotification(
+  state: AcpHandlersState,
+  turn: AcpTurnSlot | undefined,
+  params: JsonRpcValue | undefined,
+): void {
+  if (state.elicitation?.url !== true) {
+    emitUnhandledNotification(
+      turn,
+      'elicitation/complete',
+      'ACP notification elicitation/complete arrived without url elicitation capability',
+    );
+    return;
+  }
+  const parsed = AcpElicitationCompleteNotificationSchema.safeParse(params);
+  if (!parsed.success) {
+    emitUnhandledNotification(
+      turn,
+      'elicitation/complete',
+      `ACP elicitation/complete did not match schema: ${parsed.error.message}`,
+    );
+    return;
+  }
+  if (state.onElicitationComplete === undefined || !state.liveness.isAlive()) return;
+  const event: AcpElicitationCompleteEvent = {
+    elicitationId: parsed.data.elicitationId,
+    duringActiveTurn: turn !== undefined,
+    ...(parsed.data._meta !== undefined &&
+      parsed.data._meta !== null && { meta: parsed.data._meta }),
+  };
+  invokeObserver(state.onObserverError, 'onElicitationComplete', () =>
+    state.onElicitationComplete?.(event),
+  );
+}
+
 function handleAcpNotification(
   state: AcpHandlersState,
   externalState: { chunk: number; track: AcpUpdateTrack },
@@ -109,33 +141,25 @@ function handleAcpNotification(
   params: JsonRpcValue | undefined,
 ): void {
   const turn = state.getTurn();
+  if (method === 'elicitation/complete') {
+    handleAcpElicitationCompleteNotification(state, turn, params);
+    return;
+  }
   if (method !== 'session/update') {
-    if (turn !== undefined) {
-      turn.chunk += 1;
-      offerTurnDelta(turn.channel, {
-        type: 'error',
-        turnId: turn.state.turnId,
-        itemId: `unhandled:${method}:${turn.chunk}`,
-        raw: { source: 'acp', type: method },
-        kind: 'unhandled',
-        message: `ACP notification ${method} is not known to this driver`,
-      });
-    }
+    emitUnhandledNotification(
+      turn,
+      method,
+      `ACP notification ${method} is not known to this driver`,
+    );
     return;
   }
   const parsed = AcpUpdateNotificationSchema.safeParse(params);
   if (!parsed.success) {
-    if (turn !== undefined) {
-      turn.chunk += 1;
-      offerTurnDelta(turn.channel, {
-        type: 'error',
-        turnId: turn.state.turnId,
-        itemId: `unhandled:session/update:${turn.chunk}`,
-        raw: { source: 'acp', type: method },
-        kind: 'unhandled',
-        message: `ACP update did not match schema: ${parsed.error.message}`,
-      });
-    }
+    emitUnhandledNotification(
+      turn,
+      method,
+      `ACP update did not match schema: ${parsed.error.message}`,
+    );
     return;
   }
   let updates: readonly AcpSessionUpdate[];
@@ -144,17 +168,11 @@ function handleAcpNotification(
   } catch (error) {
     reportObserverError(state.onObserverError, 'transformUpdate', error);
     if (!state.liveness.isAlive()) return;
-    if (turn !== undefined) {
-      turn.chunk += 1;
-      offerTurnDelta(turn.channel, {
-        type: 'error',
-        turnId: turn.state.turnId,
-        itemId: `unhandled:session/update:${turn.chunk}`,
-        raw: { source: 'acp', type: method },
-        kind: 'unhandled',
-        message: `ACP transformUpdate failed: ${error instanceof Error ? error.message : String(error)}`,
-      });
-    }
+    emitUnhandledNotification(
+      turn,
+      method,
+      `ACP transformUpdate failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return;
   }
   const opened = state.isOpened();
@@ -189,175 +207,20 @@ function handleAcpNotification(
   }
 }
 
-function handleAcpRequest(
-  state: AcpHandlersState,
-  method: string,
-  params: JsonRpcValue | undefined,
-  id: string | number,
-): Promise<JsonRpcValue> {
-  const turn = state.getTurn();
-  if (method !== 'session/request_permission') {
-    if (turn !== undefined) {
-      offerTurnDelta(turn.channel, {
-        type: 'error',
-        turnId: turn.state.turnId,
-        itemId: `unhandled-request:${id}`,
-        raw: { source: 'acp', type: method },
-        kind: 'unhandled',
-        message: `ACP request ${method} is not known to this driver; refused`,
-      });
-    }
-    throw new JsonRpcError(
-      JSON_RPC_METHOD_NOT_FOUND,
-      `${method} is not handled by this executor`,
-    );
-  }
-  const interactionId = String(id);
-  if (turn !== undefined) {
-    const asked = AcpPermissionRequestSchema.parse(params);
-    const delta: Extract<ExecutorDelta, { type: 'request' }> = {
-      type: 'request',
-      turnId: turn.state.turnId,
-      itemId: `request:${interactionId}`,
-      raw: { source: 'acp', type: method },
-      interactionId,
-      kind: 'approval',
-      ...buildAcpPermissionDeltaFields(asked),
-    };
-    const promise = new Promise<JsonRpcValue>((resolve) => {
-      holdEngineRequest(turn, {
-        interactionId,
-        detail: { options: asked.options },
-        answeredBy: { source: 'acp', type: method },
-        delta: () => delta,
-        refusal: ACP_CANCELLED,
-        resolve,
-      });
-    });
-    if (
-      state.permissionRequestDelivery === 'all' &&
-      state.onPermissionRequest !== undefined &&
-      turn.pending.has(interactionId) &&
-      state.liveness.isAlive()
-    ) {
-      const observer = state.onPermissionRequest;
-      invokeObserver(state.onObserverError, 'onPermissionRequest', () =>
-        observer({
-          interactionId,
-          sessionId: asked.sessionId,
-          request: asked,
-          duringActiveTurn: true,
-          delta,
-          async respond(reply) {
-            answerActiveAcpTurnRequest(turn, state.liveness, interactionId, reply);
-          },
-        }),
-      );
-    }
-    return promise;
-  }
-  const observer = state.onPermissionRequest;
-  if (observer === undefined || !state.isOpened()) {
-    throw new JsonRpcError(
-      JSON_RPC_METHOD_NOT_FOUND,
-      `${method} is not handled by this executor`,
-    );
-  }
-  if (state.externalPending.size >= MAX_EXTERNAL_PENDING_REQUESTS) {
-    throw new JsonRpcError(
-      JSON_RPC_INTERNAL_ERROR,
-      `Too many pending external ACP permission requests (limit ${MAX_EXTERNAL_PENDING_REQUESTS})`,
-    );
-  }
-  if (state.externalPending.has(interactionId)) {
-    throw new JsonRpcError(
-      JSON_RPC_INTERNAL_ERROR,
-      `Duplicate pending external ACP permission request ${interactionId}`,
-    );
-  }
-  const asked = AcpPermissionRequestSchema.parse(params);
-  const delta: Extract<ExecutorDelta, { type: 'request' }> = {
-    type: 'request',
-    turnId: 'external',
-    itemId: `request:${interactionId}`,
-    raw: { source: 'acp', type: method },
-    interactionId,
-    kind: 'approval',
-    ...buildAcpPermissionDeltaFields(asked),
-  };
-  return new Promise<JsonRpcValue>((resolve, reject) => {
-    const entry: PendingExternalAcpRequest = { detail: { options: asked.options }, resolve };
-    state.externalPending.set(interactionId, entry);
-    // A `JsonRpcError` is the observer's own refusal of the request, not its failure.
-    const report = (error: unknown) => {
-      if (!(error instanceof JsonRpcError))
-        reportObserverError(state.onObserverError, 'onPermissionRequest', error);
-    };
-    const onObserverFailure = (error: unknown) => {
-      report(error);
-      if (state.externalPending.get(interactionId) !== entry) return;
-      state.externalPending.delete(interactionId);
-      if (!state.liveness.isAlive()) return;
-      // Forward explicit JsonRpcError refusals; isolate arbitrary host exceptions as a clean
-      // cancellation so internal host errors never leak and the stdio agent is never left hanging.
-      if (error instanceof JsonRpcError) reject(error);
-      else resolve(ACP_CANCELLED);
-    };
-    try {
-      const outcome: unknown = observer({
-        interactionId,
-        sessionId: asked.sessionId,
-        request: asked,
-        duringActiveTurn: false,
-        delta,
-        async respond(reply) {
-          answerAcpSessionRequest({
-            liveness: state.liveness,
-            turn: undefined,
-            externalPending: state.externalPending,
-            expectedEntry: entry,
-            interactionId,
-            reply,
-          });
-        },
-      });
-      const thenable =
-        typeof outcome === 'object' &&
-        outcome !== null &&
-        'then' in outcome &&
-        typeof outcome.then === 'function';
-      if (!state.liveness.isAlive()) {
-        if (state.externalPending.get(interactionId) === entry) {
-          state.externalPending.delete(interactionId);
-        }
-        if (thenable) void Promise.resolve(outcome).catch(report);
-        return;
-      }
-      if (thenable) {
-        void Promise.resolve(outcome).then(() => {
-          if (
-            !state.liveness.isAlive() &&
-            state.externalPending.get(interactionId) === entry
-          ) {
-            state.externalPending.delete(interactionId);
-          }
-        }, onObserverFailure);
-      }
-    } catch (error) {
-      onObserverFailure(error);
-    }
-  });
-}
-
-/** Create JSON-RPC notification, permission-request, and disconnect handlers for an ACP session. */
+/** Create JSON-RPC notification, permission/elicitation request, and disconnect handlers for an ACP session. */
 export function createAcpHandlers(state: AcpHandlersState) {
   const externalState: { chunk: number; track: AcpUpdateTrack } = {
     chunk: 0,
     track: { segment: 0, toolNames: new Map() },
   };
+  const elicitationEnabled =
+    state.elicitation?.form === true || state.elicitation?.url === true;
   const answerClosedRequest = (method: string): Promise<JsonRpcValue> => {
     if (state.closingGracefully?.() !== true) return leaveEngineRequestUnanswered();
     if (method === 'session/request_permission') return Promise.resolve(ACP_CANCELLED);
+    if (method === 'elicitation/create' && elicitationEnabled) {
+      return Promise.resolve(ACP_ELICITATION_CANCELLED);
+    }
     return Promise.reject(
       new JsonRpcError(JSON_RPC_METHOD_NOT_FOUND, `${method} is not handled by this executor`),
     );

@@ -84,7 +84,7 @@ export interface BuildSignedDmgOptions {
   includeApplicationsSymlink?: boolean;
   /** Read-only disk image compression format for `hdiutil create -format` (default: `'UDZO'`). */
   format?: MacosDmgFormat;
-  /** Include Apple secure timestamp (`--timestamp`, default: `true`) when signing the `.dmg`. */
+  /** Include Apple secure timestamp (`--timestamp`, default: `true`; `false` passes `--timestamp=none`) when signing the `.dmg`. */
   timestamp?: boolean;
   /** Timeout in milliseconds for `security`, `hdiutil`, and `codesign` invocations (default: `180_000`). */
   timeoutMs?: number;

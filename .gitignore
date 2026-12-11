@@ -37,6 +37,9 @@ playwright-report
 test-results
 # the Telegram bot template's local SQLite database
 .data/
+# DevKit gate attestation and consumer-update lock
+**/.devkit/gates.json
+**/.devkit/consumer-update.lock
 
 # code coverage
 coverage

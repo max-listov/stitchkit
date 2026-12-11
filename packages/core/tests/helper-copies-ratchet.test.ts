@@ -59,8 +59,6 @@ const INLINE_INTEGER_COPIES: Record<string, number> = {
   'react/query-client.ts': 1,
   'server/middleware/signed-link.ts': 1,
   'server/multipart-reader.ts': 1,
-  'service-host/launchd-render.ts': 1,
-  'service-host/launchd.ts': 1,
   'service-host/macos/launch-services.ts': 1,
   'service-host/macos/responsibility.ts': 3,
   'service-host/systemd-inspect.ts': 1,

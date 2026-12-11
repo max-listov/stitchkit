@@ -14,6 +14,22 @@ export {
   type AcpSessionSummary,
   createAcpDriver,
 } from '../../agent-executor/acp/v1-driver';
+export {
+  type AcpElicitationAnswer,
+  AcpElicitationAnswerSchema,
+  type AcpElicitationCapabilities,
+  AcpElicitationCapabilitiesSchema,
+  type AcpElicitationCompleteEvent,
+  type AcpElicitationRequest,
+  type AcpElicitationRequestEvent,
+  AcpElicitationRequestSchema,
+} from '../../agent-executor/acp/v1-elicitation';
+export {
+  type AcpElicitationFieldOption,
+  type AcpElicitationFormField,
+  AcpElicitationFormFieldSchema,
+  projectAcpElicitationFormFields,
+} from '../../agent-executor/acp/v1-elicitation-form';
 export type {
   AcpPermissionRequestEvent,
   AcpTransformUpdate,

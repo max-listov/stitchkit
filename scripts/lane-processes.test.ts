@@ -8,31 +8,11 @@ import {
   assertNothingSurvives,
   reapProcessesUnder,
   stopProcessGroup,
-  supervisorPidIn,
   sweepAbandonedLaneProcesses,
   sweepAbandonedTemporaryDirectories,
 } from './lane-processes';
 
 const hasProcfs = existsSync('/proc/self/cwd');
-
-test.skipIf(!hasProcfs)('a pending supervisor home is not an abandoned lane', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'supervised-lane-'));
-  const child = Bun.spawn([process.execPath, '-e', 'setInterval(() => {}, 1000)'], {
-    cwd: tmpdir(),
-    env: { ...process.env, PM2_HOME: join(directory, 'pm2') },
-    stdout: 'ignore',
-    stderr: 'ignore',
-  });
-  try {
-    expect(await abandonedLaneProcesses()).not.toContain(child.pid);
-    await rm(directory, { recursive: true, force: true });
-    expect(await abandonedLaneProcesses()).toContain(child.pid);
-  } finally {
-    child.kill();
-    await child.exited;
-    await rm(directory, { recursive: true, force: true });
-  }
-});
 
 function alive(pid: number): boolean {
   try {
@@ -216,46 +196,6 @@ test.skipIf(!hasProcfs)(
       await expect(assertNothingSurvives(directory)).resolves.toBeUndefined();
     } finally {
       await rm(directory, { recursive: true, force: true });
-    }
-  },
-  30_000,
-);
-
-/**
- * A supervisor daemon is found by asking the daemon, not by trusting the
- * command that was supposed to kill it.
- *
- * The supervised lane ignored the exit codes of `pm2 delete` and `pm2 kill`,
- * and its survivor scan looked at working directories — which a daemon does not
- * share with the tree it supervises. So the lane could finish GREEN with a
- * daemon still running and still restarting its roles.
- */
-test.skipIf(!hasProcfs)(
-  'a live daemon named by its pid file is detected',
-  async () => {
-    const home = await mkdtemp(join(tmpdir(), 'supervised-lane-'));
-    try {
-      // No pid file at all is the ordinary "no daemon" answer.
-      expect(await supervisorPidIn(home)).toBeUndefined();
-
-      const child = Bun.spawn(['bun', '-e', 'setInterval(() => {}, 1000)'], {
-        stdout: 'ignore',
-        stderr: 'ignore',
-      });
-      try {
-        await writeFile(join(home, 'pm2.pid'), `${child.pid}\n`);
-        expect(await supervisorPidIn(home)).toBe(child.pid);
-      } finally {
-        child.kill('SIGKILL');
-        await child.exited;
-      }
-
-      // Once it is gone the SAME pid file must report nothing — otherwise the
-      // check turns every clean run red and gets switched off.
-      await settle(() => !alive(child.pid));
-      expect(await supervisorPidIn(home)).toBeUndefined();
-    } finally {
-      await rm(home, { recursive: true, force: true });
     }
   },
   30_000,

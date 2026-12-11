@@ -25,6 +25,13 @@ import type {
   ExecutorStartupPhase,
   ExecutorThreadDisposition,
 } from '../vocabulary';
+import {
+  type AcpElicitationCapabilities,
+  type AcpElicitationCompleteEvent,
+  type AcpElicitationRequestEvent,
+  assertAcpElicitationOptions,
+  buildAcpElicitationClientCapabilities,
+} from './v1-elicitation';
 import type {
   AcpPermissionRequestEvent,
   AcpTransformUpdate,
@@ -139,6 +146,33 @@ export interface AcpDriverConfig {
    * same single-shot `turn.pending` slot). Setting `'all'` requires `onPermissionRequest`.
    */
   permissionRequestDelivery?: 'external-only' | 'all' | undefined;
+  /**
+   * Elicitation modes advertised on `initialize` (`clientCapabilities.elicitation`) for interactive
+   * sessions and accepted on `elicitation/create` (`{ form?: boolean, url?: boolean }`). Omitted by
+   * default (refusing `elicitation/create` with `-32601`); non-inference probes never advertise
+   * elicitation. Passing `{}` is rejected because ACP v1 requires each supported mode explicitly.
+   */
+  elicitation?: AcpElicitationCapabilities | undefined;
+  /**
+   * Optional handler for `elicitation/create`. Invoked for request-scoped elicitations (including
+   * pre-open) and session-scoped requests outside `startTurn()`; set `elicitationRequestDelivery: 'all'`
+   * to also receive typed events during active `startTurn()`. Requires `elicitation.form` or
+   * `elicitation.url` to be `true`.
+   */
+  onElicitationRequest?:
+    | ((event: AcpElicitationRequestEvent) => Promise<void> | void)
+    | undefined;
+  /**
+   * Controls which session-scoped `elicitation/create` calls reach `onElicitationRequest`:
+   * `'external-only'` (default) or `'all'` (also notifies `onElicitationRequest` during active
+   * `startTurn()` with `duringActiveTurn: true`). Setting `'all'` requires `onElicitationRequest`.
+   */
+  elicitationRequestDelivery?: 'external-only' | 'all' | undefined;
+  /**
+   * Optional observer invoked on `elicitation/complete` notifications for finished out-of-band URL
+   * elicitations. Requires `elicitation.url` to be `true`.
+   */
+  onElicitationComplete?: ((event: AcpElicitationCompleteEvent) => void) | undefined;
   /** Optional callback invoked with the spawned ACP child PID during `open()`. */
   onProviderPid?: ((pid: number) => void) | undefined;
   /** Optional callback invoked when an opened session drops unexpectedly before `close()` or caller abort. */
@@ -146,10 +180,10 @@ export interface AcpDriverConfig {
   /**
    * Receives every failure of a host callback the driver contained to keep reading its agent:
    * `hook` is the option that threw or rejected (`'onUpdate'`, `'onPermissionRequest'`,
-   * `'transformUpdate'`, `'onProviderPid'`, `'onDisconnect'`, `'onStartupPhase'`). A
-   * `JsonRpcError` thrown by `onPermissionRequest` for a request outside a turn is that
-   * observer's refusal and is not reported. Without this option such failures are contained and
-   * dropped; a handler that itself throws is ignored.
+   * `'onElicitationRequest'`, `'onElicitationComplete'`, `'transformUpdate'`, `'onProviderPid'`,
+   * `'onDisconnect'`, `'onStartupPhase'`). A `JsonRpcError` thrown by `onPermissionRequest` or
+   * `onElicitationRequest` outside a turn is that observer's refusal and is not reported. Without
+   * this option such failures are contained and dropped; a handler that itself throws is ignored.
    */
   onObserverError?: ((error: unknown, hook: string) => void) | undefined;
   /**
@@ -260,6 +294,7 @@ export function assertAcpDriverOptions(config: AcpDriverConfig): void {
       '[stitchkit] createAcpDriver: permissionRequestDelivery "all" requires onPermissionRequest',
     );
   }
+  assertAcpElicitationOptions(config);
   if (config.clientInfo !== undefined) {
     AcpClientInfoSchema.parse(config.clientInfo);
   }
@@ -374,6 +409,10 @@ export async function connectAcp(
       config.clientInfo !== undefined
         ? AcpClientInfoSchema.parse(config.clientInfo)
         : undefined;
+    const elicitationCaps =
+      handlers.onRequest !== undefined
+        ? buildAcpElicitationClientCapabilities(config.elicitation)
+        : undefined;
     const rawInitialized = await peer.request(
       'initialize',
       {
@@ -381,6 +420,7 @@ export async function connectAcp(
         clientCapabilities: {
           fs: { readTextFile: false, writeTextFile: false },
           terminal: false,
+          ...(elicitationCaps !== undefined && { elicitation: elicitationCaps }),
         },
         ...(clientInfo !== undefined && { clientInfo }),
       },

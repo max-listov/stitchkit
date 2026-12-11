@@ -80,6 +80,11 @@ export interface AttachedWatcher {
 export interface WatchAdmissionScope {
   readonly key: string;
   readonly signal: AbortSignal;
+  /**
+   * Per-connection override for `WatchHubConfig.maxWatchesPerSubscriber`.
+   * When set, caps how many watch routes this attached connection may hold simultaneously.
+   */
+  readonly maxWatches?: number;
 }
 
 /** One read the hub asks the application to perform. */

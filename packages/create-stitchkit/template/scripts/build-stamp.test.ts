@@ -34,7 +34,7 @@ describe('a release starts this source, not a previous one', () => {
   });
 
   test('an edited source file makes the artifact refuse to start', async () => {
-    // The failure this exists for: `pm2:prod` without a build applies THIS
+    // The failure this exists for: deploying without a fresh build applies THIS
     // source's migrations and starts the previous source's `dist`. The schema
     // moves ahead of the code, and rolling the code back does not undo it.
     const root = await tree({ 'src/index.ts': 'export const a = 1;\n' });

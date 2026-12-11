@@ -91,6 +91,15 @@ export {
   reloadLaunchdJob,
 } from '../service-host/launchd';
 export {
+  isLaunchdStartingState,
+  type LaunchdDomain,
+  type LaunchdDomainTarget,
+  type LaunchdJobInspection,
+  parseLaunchctlPrint,
+  type ResolveLaunchdDomainOptions,
+  resolveLaunchdDomain,
+} from '../service-host/launchd-inspect';
+export {
   createDefaultLaunchdHostAdapter,
   type LaunchdCommandResult,
   type LaunchdHostAdapter,
@@ -101,15 +110,15 @@ export {
   readLaunchdPlist,
 } from '../service-host/launchd-plist';
 export {
+  type LaunchdCalendarInterval,
+  LaunchdCalendarIntervalSchema,
   LaunchdJobError,
   type LaunchdJobErrorCode,
-  type LaunchdJobInspection,
   LaunchdKeepAliveSchema,
   type LaunchdPlistConfig,
   LaunchdPlistConfigSchema,
   type LaunchdSessionType,
   LaunchdSessionTypeSchema,
-  parseLaunchctlPrint,
   renderLaunchdPlist,
 } from '../service-host/launchd-render';
 export {

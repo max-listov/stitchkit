@@ -97,7 +97,7 @@
       {
         "name": "API_PORT",
         "shape": "integer",
-        "required": true
+        "required": false
       },
       {
         "name": "BIND_HOST",
@@ -164,6 +164,11 @@
         ]
       },
       {
+        "name": "PORT",
+        "shape": "integer",
+        "required": false
+      },
+      {
         "name": "PUBLIC_API_ORIGIN",
         "shape": "url",
         "required": false
@@ -200,7 +205,7 @@
       {
         "name": "WEB_PORT",
         "shape": "integer",
-        "required": true
+        "required": false
       }
     ]
   }

@@ -101,6 +101,18 @@ export function sharedKeyString(key: WatchKey): string {
   return `${key.service}/${key.action}/${key.digest}`;
 }
 
+export function countClientRoutes<TClient>(
+  entries: Map<string, FanoutEntry<TClient>>,
+  clientKeys: Map<TClient, Set<string>>,
+  client: TClient,
+): number {
+  const held = clientKeys.get(client);
+  if (!held) return 0;
+  let total = 0;
+  for (const id of held) total += entries.get(id)?.holders.get(client)?.size ?? 0;
+  return total;
+}
+
 export function allEntryRoutes<TClient>(entry: FanoutEntry<TClient>): HolderRoute<TClient>[] {
   const list: HolderRoute<TClient>[] = [];
   for (const routes of entry.holders.values()) {

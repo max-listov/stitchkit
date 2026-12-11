@@ -356,6 +356,77 @@ describe('what the hub refuses, and how', () => {
     expect(refusal.accepted).toBe(false);
     expect(refusal.reason).toContain('limit 1');
   });
+
+  test('WatchAdmissionScope.maxWatches overrides maxWatchesPerSubscriber per connection while preserving default and refusal wording', async () => {
+    const hub = createWatchHub({
+      read: async ({ args }) => args,
+      watchable: () => true,
+      invalidatedBy: () => [],
+      subscribe: () => () => undefined,
+      maxWatchesPerSubscriber: 2,
+    });
+    const scopeSignal = new AbortController().signal;
+
+    // Invalid per-connection maxWatches fails closed before occupying a subscriber slot.
+    expect(() =>
+      hub.attach(recorder(), { key: 'user:bad', signal: scopeSignal, maxWatches: 0 }),
+    ).toThrow(TypeError);
+    expect(() =>
+      hub.attach(recorder(), { key: 'user:bad', signal: scopeSignal, maxWatches: -1 }),
+    ).toThrow(TypeError);
+    expect(() =>
+      hub.attach(recorder(), { key: 'user:bad', signal: scopeSignal, maxWatches: 1.5 }),
+    ).toThrow(TypeError);
+
+    // Two connections with different per-connection overrides, plus one without override (default 2).
+    const relay = hub.attach(recorder(), {
+      key: 'user:1',
+      signal: scopeSignal,
+      maxWatches: 3,
+    });
+    const narrow = hub.attach(recorder(), {
+      key: 'user:1',
+      signal: scopeSignal,
+      maxWatches: 1,
+    });
+    const fallback = hub.attach(recorder(), { key: 'user:1', signal: scopeSignal });
+
+    // Narrow connection caps at 1; re-opening its own route does not consume quota; close frees it.
+    const k1 = watchKey(notes, { n: 1 });
+    const k2 = watchKey(notes, { n: 2 });
+    const k3 = watchKey(notes, { n: 3 });
+    const k4 = watchKey(notes, { n: 4 });
+    expect(narrow.open(k1, { n: 1 })).toEqual({ accepted: true });
+    expect(narrow.open(k1, { n: 1 })).toEqual({ accepted: true });
+    expect(narrow.open(k2, { n: 2 })).toEqual({
+      accepted: false,
+      reason: 'this connection is already watching 1 reads (limit 1)',
+    });
+    narrow.close(k1);
+    expect(narrow.open(k2, { n: 2 })).toEqual({ accepted: true });
+
+    // Relay connection allows up to 3 reads and refuses the 4th with limit 3.
+    expect(relay.open(k1, { n: 1 })).toEqual({ accepted: true });
+    expect(relay.open(k2, { n: 2 })).toEqual({ accepted: true });
+    expect(relay.open(k3, { n: 3 })).toEqual({ accepted: true });
+    expect(relay.open(k4, { n: 4 })).toEqual({
+      accepted: false,
+      reason: 'this connection is already watching 3 reads (limit 3)',
+    });
+
+    // Connection without scope.maxWatches keeps hub-level maxWatchesPerSubscriber (2).
+    expect(fallback.open(k1, { n: 1 })).toEqual({ accepted: true });
+    expect(fallback.open(k2, { n: 2 })).toEqual({ accepted: true });
+    expect(fallback.open(k3, { n: 3 })).toEqual({
+      accepted: false,
+      reason: 'this connection is already watching 2 reads (limit 2)',
+    });
+
+    relay.detach();
+    narrow.detach();
+    fallback.detach();
+    hub.close();
+  });
 });
 
 describe('a subscriber that arrives late, and one that leaves', () => {

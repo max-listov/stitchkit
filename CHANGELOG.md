@@ -15,6 +15,37 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Add ACP v1 elicitation, extend launchd and watch-limit primitives, and fix ACP tool results, codesign timestamps, and srvx/node types.
+
+### Added
+
+- `stitchkit/agent-executor/acp` — support ACP v1 `elicitation/create` (`form` and `url` modes) and `elicitation/complete` notifications with opt-in `elicitation` capability negotiation and form-field projection ([API reference](./docs/api/reference.md#stitchkitagent-executoracp)).
+  - Adds opt-in `elicitation` (`{ form?, url? }`), `onElicitationRequest`, `elicitationRequestDelivery`, and `onElicitationComplete` options on `AcpDriverConfig`, advertising `clientCapabilities.elicitation` in `initialize` for interactive sessions only (omitted on non-inference probes and refusing empty `{}` or mismatched hooks fail-closed before spawn).
+  - Routes session-scoped `elicitation/create` into `request` deltas (`kind: 'input'`) with `projectAcpElicitationFormFields` (in-place per-prefix numeric sorting for numbered keys such as `q1, q2, ..., q10` and optional `<id>_other`/`<id>__other` companion folding into `otherFieldId`) while preserving raw `requestedSchema`, routes request-scoped (`requestId`) elicitations to `onElicitationRequest` including pre-open phases, validates flat ACP v1 `{ action, content?, _meta? }` replies fail-closed without dropping pending slots, returns `-32601` when disabled and `-32602` on invalid params or unadvertised modes, and drains pending elicitations with `{ action: 'cancel' }` on interrupt, turn end, graceful close, and external observer failure while staying silent after abort or disconnect.
+- `stitchkit/service-host` — extend macOS `launchd` primitives with `ExitTimeOut` / `StartInterval` / `StartCalendarInterval` plist rendering, full `launchctl print` inspection with transitional startup states, and `gui`/`user`/`system` domain resolution ([API reference](./docs/api/reference.md#stitchkitservice-host)).
+  - Adds `exitTimeoutSec` (`ExitTimeOut`), `startInterval` (`StartInterval`), and `startCalendarInterval` (`StartCalendarInterval` single dictionary or bounded array validated by `LaunchdCalendarIntervalSchema` / `LaunchdCalendarInterval`) to `LaunchdPlistConfigSchema` and `renderLaunchdPlist`.
+  - Extends `parseLaunchctlPrint` and `LaunchdJobInspection` with `jobState`, `workingDirectory`, `arguments`, `runs`, `lastExitCodeRaw`, `lastTerminatingSignal`, and `properties` (parsing numeric exit codes with explanations such as `78: EX_CONFIG` while keeping nested-block spoofing isolation) and exports `isLaunchdStartingState` (`'spawning' | 'xpcproxy' | 'spawn scheduled'`).
+  - Exports `resolveLaunchdDomain`, `LaunchdDomain`, `LaunchdDomainTarget`, and `ResolveLaunchdDomainOptions`, and accepts optional `domain` (`'system'`, `'gui/<uid>'`, `'user/<uid>'`, or `'auto'`) on `inspectLaunchdJob`, `bootoutLaunchdJob`, and `reloadLaunchdJob` while preserving existing `uid`-only call sites.
+- `stitchkit/application`, `stitchkit/live` — add per-connection `WatchAdmissionScope.maxWatches` override on `createWatchHub().attach()` and per-client `maxKeysPerClient` cap on `createWatchFanout()` ([live guide](./docs/guide/live.md#relaying-watches-to-multiple-local-windows-createwatchfanout)).
+  - Lets a server hub grant a higher watch budget to a multiplexing relay connection via `WatchAdmissionScope.maxWatches` without raising `maxWatchesPerSubscriber` for ordinary subscribers, keeping the existing refusal wording and default behavior when omitted.
+  - Adds optional `maxKeysPerClient` to `WatchFanoutConfig` so one downstream client hitting its cap receives `{ accepted: false, reason: 'this client is already watching N reads (limit N)' }` without affecting upstream or other clients, while re-opening an already-held route spends no quota and shared keys count per client with a single upstream open.
+
+### Fixed
+
+- `stitchkit/agent-executor/acp` — emit paired `tool-call` and `tool-result` deltas when an ACP `tool_call` update arrives already in a terminal status (`completed` or `failed`) and deduplicate trailing updates for that `callId`.
+  - Reads `status`, `rawOutput`, and `content` on `sessionUpdate: "tool_call"` so fast tools finishing before the initial snapshot emit `[tool-call, tool-result]` (`outcome: "success"` or `"error"`) without leaving entries in `track.toolStates`, while non-terminal `tool_call` updates (`pending`, `in_progress`, or omitted `status`) keep single-delta tracking.
+  - Records settled `callId`s per update track under a bounded cap (`1024`) so trailing duplicate terminal or stale non-terminal `tool_call_update` (and duplicate terminal `tool_call`) frames return no duplicate deltas without splitting active text segments.
+  **Affects:** `stitchkit/agent-executor/acp` createAcpDriver
+- `stitchkit/service-host/macos` — pass `--timestamp=none` to `codesign` when `timestamp: false` instead of omitting the flag ([API reference](./docs/api/reference.md#stitchkitservice-hostmacos)).
+  - Ensures `signBundle` (and callers `signMultiComponentAppBundle` and `buildSignedDmg`) explicitly disable Apple's default secure timestamp service for Developer ID certificates when `timestamp: false`, while preserving `--timestamp` for `timestamp: true` and omitted `timestamp`.
+  **Affects:** `stitchkit/service-host/macos` signBundle, signMultiComponentAppBundle, buildSignedDmg
+- `stitchkit/node` — type `NodeRuntimeServer` from the root `srvx` entrypoint instead of `ReturnType<typeof serve>` from `srvx/node`.
+  - Prevents emitted `stitchkit/node` declarations from importing `srvx/node` (whose `srvx@1.0.10` internal helper references DOM-only `HeadersInit`), keeping strict `--lib ES2023 --skipLibCheck false` consumers without DOM libs green.
+  **Affects:** `stitchkit/node` NodeRuntimeServer, NodeServerHandle, serveNode
+- `stitchkit/files/packaging` — pack resolved peer, dependency, and proof type directories into temporary tarballs during `buildClientPackage` installation proofs.
+  - Prevents `bun install --ignore-scripts` in the proof consumer from resolving each peer directory's `devDependencies` and optional `peerDependencies` against the npm registry (avoiding hundreds of unrelated package downloads and 120 s install timeouts under load) while keeping `bundled-peer` checks intact.
+  **Affects:** `stitchkit/files/packaging` buildClientPackage
+
 ## [0.142.1] - 2026-12-09
 
 Avoid building presentation schemas in listToolNames, cache tool and JSON schemas across mounts, and capture redacted spend gateway failure messages.

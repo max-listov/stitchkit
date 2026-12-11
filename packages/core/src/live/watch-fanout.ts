@@ -20,7 +20,6 @@ import {
   applyIncomingValueFrame,
   attachEntryRoute,
   broadcastStateFrame,
-  createFanoutEntry,
   deliverStateToRoute,
   deliverValueToRoute,
   detachEntryRoute,
@@ -31,6 +30,7 @@ import {
   sharedKeyString,
 } from './watch-fanout-frame';
 import {
+  admitFanoutOpen,
   awaitWithOptionalTimeout,
   type InFlightOpen,
   type UpstreamOpenOutcome,
@@ -66,6 +66,8 @@ export interface WatchFanoutConfig<TClient = string> {
   readonly maxKeys?: number;
   /** Maximum downstream holder routes per shared key. Default `128`. */
   readonly maxHoldersPerKey?: number;
+  /** Optional maximum watch routes a single downstream client may hold at once. */
+  readonly maxKeysPerClient?: number;
   /**
    * Optional timeout in milliseconds for each upstream `open()` call. When
    * exceeded, the in-flight open settles with `{ accepted: false }`, notifies
@@ -113,15 +115,18 @@ class WatchFanoutCore<TClient> {
   readonly clientKeys = new Map<TClient, Set<string>>();
   readonly maxKeys: number;
   readonly maxHoldersPerKey: number;
+  readonly maxKeysPerClient: number | undefined;
   readonly openTimeoutMs: number | undefined;
   connectionEpoch = 0;
 
   constructor(readonly config: WatchFanoutConfig<TClient>) {
     assertPositiveSafeInteger('createWatchFanout maxKeys', config.maxKeys);
     assertPositiveSafeInteger('createWatchFanout maxHoldersPerKey', config.maxHoldersPerKey);
+    assertPositiveSafeInteger('createWatchFanout maxKeysPerClient', config.maxKeysPerClient);
     assertTimerMs('createWatchFanout openTimeoutMs', config.openTimeoutMs);
     this.maxKeys = config.maxKeys ?? 1024;
     this.maxHoldersPerKey = config.maxHoldersPerKey ?? 128;
+    this.maxKeysPerClient = config.maxKeysPerClient;
     this.openTimeoutMs = config.openTimeoutMs;
   }
 
@@ -330,28 +335,18 @@ class WatchFanoutCore<TClient> {
     const id = sharedKeyString(input.key);
     const routeId = watchKeyString(input.key);
     const argsSignature = serializeCanonicalJson(input.args);
-
-    let entry = this.entries.get(id);
-    if (entry) {
-      if (entry.argsSignature !== argsSignature) {
-        return {
-          accepted: false,
-          reason: 'Watch arguments do not match existing subscription for this key',
-        };
-      }
-    } else {
-      if (this.entries.size >= this.maxKeys) {
-        return { accepted: false, reason: 'Watch key capacity exceeded' };
-      }
-      entry = createFanoutEntry(id, input.key, input.args, argsSignature);
-      this.entries.set(id, entry);
-    }
-
-    const existingRoute = entry.holders.get(client)?.get(routeId);
-    if (existingRoute === undefined && entry.holderCount >= this.maxHoldersPerKey) {
-      if (entry.holderCount === 0 && !entry.inFlight) this.entries.delete(id);
-      return { accepted: false, reason: 'Watch holder capacity exceeded' };
-    }
+    const admitted = admitFanoutOpen(
+      this.entries,
+      this.clientKeys,
+      this,
+      client,
+      id,
+      routeId,
+      input,
+      argsSignature,
+    );
+    if ('refused' in admitted) return admitted.refused;
+    const { entry } = admitted;
     const { route, isNewRoute } = attachEntryRoute(
       this.clientKeys,
       entry,

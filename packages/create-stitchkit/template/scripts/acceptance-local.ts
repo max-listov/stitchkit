@@ -2,25 +2,21 @@
  * The runtime gates, against a deployment this script owns.
  *
  * `runtime:smoke` and `e2e` check a RUNNING deployment, so a gate list has to
- * bring one up. A gate must not do so through
- * `pm2:prod`: it applies the declared migrations and reloads the developer's
- * own PM2 daemon, turning verification into a deployment.
+ * bring one up. A gate must not do so through `deploy`: deploying mutates the
+ * target release and database, turning verification into a deployment.
  * A gate may not mutate a deployment; it may only create and destroy its own.
  *
- * So everything here is this run's and nothing else's: its own `PM2_HOME`, its
- * own ephemeral ports and every address that names them, its own public-host
- * allowlist, its own database, and a
- * stop that names the roles the declaration declares rather than deleting
- * whatever the daemon happened to hold.
+ * So everything here is this run's and nothing else's: isolated child process
+ * groups started directly from the declared role commands, its own ephemeral
+ * ports and every address that names them, its own public-host allowlist, and
+ * its own database.
  *
  * The gate writes: the repository example's smoke posts a refresh that upserts.
  * It requires `ACCEPTANCE_DATABASE_URL`, distinct from the deployment's own
  * database. The deployment's URL is excluded from the child environment so no
  * role here can reach it.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { appDeclaration } from '../packages/config/src/declaration';
 import { resolveAcceptanceDatabase } from './acceptance-database';
 import { acceptanceEnvironment } from './acceptance-environment';
@@ -53,15 +49,56 @@ async function run(command: string[], env: Record<string, string>): Promise<void
   if (exitCode !== 0) throw new Error(`${command.join(' ')} failed with exit code ${exitCode}`);
 }
 
-if (!Bun.which('pm2')) {
-  throw new Error(
-    'pm2 is required to run the local acceptance gate. Install it with `bun add --global pm2`, then rerun.',
+type RoleProcess = {
+  readonly name: string;
+  readonly pid: number;
+  readonly exited: Promise<number>;
+};
+
+function startDeclaredRoles(env: Record<string, string>): RoleProcess[] {
+  return appDeclaration.roles.map((role) => {
+    const command = role.commands.production;
+    if (!command) throw new Error(`Role "${role.name}" declares no production command.`);
+    const port = role.listener ? env[role.listener.portVariable] : undefined;
+    const roleEnv = port ? { ...env, PORT: port } : env;
+    const child = Bun.spawn([command.executable, ...command.args], {
+      cwd: resolve(root, role.workingDirectory ?? '.'),
+      env: roleEnv,
+      detached: true,
+      stdin: 'ignore',
+      stdout: 'inherit',
+      stderr: 'inherit',
+    });
+    return { name: role.name, pid: child.pid, exited: child.exited };
+  });
+}
+
+async function stopRoleProcesses(processes: RoleProcess[]): Promise<void> {
+  await Promise.allSettled(
+    processes.map(async (role) => {
+      try {
+        process.kill(-role.pid, 'SIGTERM');
+      } catch {
+        return;
+      }
+      const exited = await Promise.race([
+        role.exited.then(() => true),
+        Bun.sleep(10_000).then(() => false),
+      ]);
+      if (!exited) {
+        try {
+          process.kill(-role.pid, 'SIGKILL');
+        } catch {
+          // Process group already exited.
+        }
+        await role.exited;
+      }
+    }),
   );
 }
 
 assertBuildArtifacts();
 
-const home = await mkdtemp(join(tmpdir(), 'acceptance-local-'));
 const apiPort = freePort();
 const webPort = freePort();
 const base = deploymentEnvironment(root);
@@ -71,9 +108,10 @@ const base = deploymentEnvironment(root);
 const environment = acceptanceEnvironment(base, {
   apiPort,
   webPort,
-  home,
   databaseUrl: resolveAcceptanceDatabase(base),
 });
+
+let running: RoleProcess[] = [];
 
 // Boxed, so a thrown `undefined` is still recorded as a failure.
 let failure: { error: unknown } | undefined;
@@ -83,12 +121,14 @@ try {
   // deployment too, and skipping it here would mean the gates run against
   // whatever schema the throwaway database happened to have.
   await runDeclaredReleaseSteps(environment);
-  await run(['pm2', 'start', 'ecosystem.config.cjs', '--update-env'], environment);
+  running = startDeclaredRoles(environment);
   await awaitRolesAnswering(declaredRoleReadiness(appDeclaration, environment));
   await run(['bun', 'run', 'runtime:smoke'], environment);
   await run(['bun', 'run', 'e2e'], environment);
+  await stopRoleProcesses(running);
+  running = [];
   const closed = { ...environment, SERVICE_SURFACES: 'closed' };
-  await run(['pm2', 'restart', 'ecosystem.config.cjs', '--update-env'], closed);
+  running = startDeclaredRoles(closed);
   await awaitRolesAnswering(declaredRoleReadiness(appDeclaration, closed));
   await run(['bun', 'run', 'surfaces:closed'], closed);
   console.log(
@@ -98,25 +138,10 @@ try {
   failure = { error };
 }
 
-// Only what this run started, named from the declaration. `pm2 delete all`
-// would delete every application in the daemon it is pointed at — and pointing
-// it at the wrong home is one forgotten variable away.
 const cleanupFailures: unknown[] = [];
-for (const step of [
-  () =>
-    run(
-      [
-        'pm2',
-        'delete',
-        ...appDeclaration.roles.map((role) => `${appDeclaration.identity.slug}-${role.name}`),
-      ],
-      environment,
-    ),
-  () => run(['pm2', 'kill'], environment),
-  () => rm(home, { recursive: true, force: true }),
-]) {
+if (running.length > 0) {
   try {
-    await step();
+    await stopRoleProcesses(running);
   } catch (error) {
     cleanupFailures.push(error);
   }

@@ -310,7 +310,11 @@ and returns `{ accepted: true }` (unless `deliver.state` itself throws, which ro
 holder), so the subsequent `fanout.reopen()` opens the key once upstream recovers. Explicit
 protocol refusals (`{ accepted: false }` from upstream) and `openTimeoutMs` still roll back the new
 holder and free the slot, and `createWatchClient` resets its `opened` flag on `{ accepted: false }`
-so the next `onConnectionChange(true)` retries cleanly.
+so the next `onConnectionChange(true)` retries cleanly. Set optional `maxKeysPerClient` to cap each
+downstream client independently (`this client is already watching N reads (limit N)`) without
+affecting upstream or other clients sharing the same relay; pair it with per-connection
+`WatchAdmissionScope.maxWatches` on the server hub when one relay socket multiplexes multiple
+windows.
 
 ### Large answers cross as differences
 

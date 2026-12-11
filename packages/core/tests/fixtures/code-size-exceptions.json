@@ -31,10 +31,6 @@
       "maxLines": 614,
       "reason": "Tests of the lane process supervisor; they share one fixture process and should split by behaviour next to lane-processes.ts."
     },
-    "scripts/lane-processes.ts": {
-      "maxLines": 507,
-      "reason": "The lane process supervisor: spawn, readiness, shutdown and reporting of lane children; seven lines over the limit."
-    },
     "scripts/starter-lane.ts": {
       "maxLines": 653,
       "reason": "The starter lane runner: scaffold, install, check, build and serve in one script; it should split by phase."

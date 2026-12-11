@@ -29,6 +29,8 @@ export const ACP_V1_AGENT_METHODS = z.enum([
 export const ACP_V1_CLIENT_METHODS = z.enum([
   'session/update',
   'session/request_permission',
+  'elicitation/create',
+  'elicitation/complete',
 ]).options;
 
 /** ACP v1 `session/update` discriminators recognized by this driver. */

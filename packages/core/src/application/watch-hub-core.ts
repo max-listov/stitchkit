@@ -9,6 +9,7 @@ import { type BackoffPolicy, BackoffPolicySchema } from '../internal/backoff';
 import { serializeCanonicalJson } from '../internal/canonical-json';
 import { ABANDONED_PASS, createCoalescedTask } from '../internal/coalesced-task';
 import { assertTimerMs } from '../internal/deadline';
+import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import {
   type WatchKey,
   type WatchStateFrame,
@@ -310,6 +311,8 @@ export class WatchHubCore {
     }
     if (scope && (!scope.key || scope.key.length > 512))
       throw new Error('Invalid watch admission scope');
+    assertPositiveSafeInteger('WatchAdmissionScope maxWatches', scope?.maxWatches);
+    const maxWatches = scope?.maxWatches ?? this.maxWatches;
     /** Each watched key this subscriber opened, to the source that answers it. */
     const keys = new Map<string, string>();
     this.held.set(subscriber, keys);
@@ -329,10 +332,10 @@ export class WatchHubCore {
         const route = watchKeyString(key);
         const id = sourceId(scope?.key, key);
         if (keys.has(route)) return { accepted: true };
-        if (keys.size >= this.maxWatches) {
+        if (keys.size >= maxWatches) {
           return {
             accepted: false,
-            reason: `this connection is already watching ${keys.size} reads (limit ${this.maxWatches})`,
+            reason: `this connection is already watching ${keys.size} reads (limit ${maxWatches})`,
           };
         }
         if (!this.sources.has(id) && this.sources.size >= (this.config.maxSources ?? 1024))

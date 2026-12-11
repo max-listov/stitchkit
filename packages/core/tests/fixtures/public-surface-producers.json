@@ -418,6 +418,7 @@
     "ActivatedArtifactResult": ["activateVersionedArtifact"],
     "ConfigReloader": ["startConfigReloader"],
     "ConfigSource": ["createPolledJsonConfigSource"],
+    "LaunchdDomain": ["resolveLaunchdDomain"],
     "LaunchdHostAdapter": ["createDefaultLaunchdHostAdapter"],
     "LaunchdJobInspection": ["inspectLaunchdJob", "parseLaunchctlPrint"],
     "LaunchdReloadResult": ["reloadLaunchdJob"],

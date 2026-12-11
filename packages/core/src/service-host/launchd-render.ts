@@ -54,8 +54,28 @@ export const LaunchdSessionTypeSchema = z.enum([
   'System',
 ]);
 
+/** Maximum number of entries accepted in a `StartCalendarInterval` array. */
+const MAX_LAUNCHD_CALENDAR_INTERVALS = 1_024;
+
 /** Valid `LimitLoadToSessionType` session name. */
 export type LaunchdSessionType = z.infer<typeof LaunchdSessionTypeSchema>;
+
+/** Calendar specification dictionary accepted by `StartCalendarInterval` in `launchd.plist(5)`. */
+export const LaunchdCalendarIntervalSchema = z.strictObject({
+  /** Calendar month (`1`–`12`); omitted matches every month. */
+  month: z.number().int().min(1).max(12).optional(),
+  /** Day of month (`1`–`31`); omitted matches every day. */
+  day: z.number().int().min(1).max(31).optional(),
+  /** Day of week (`0`–`7`, where both `0` and `7` mean Sunday); omitted matches every weekday. */
+  weekday: z.number().int().min(0).max(7).optional(),
+  /** Hour of day (`0`–`23`); omitted matches every hour. */
+  hour: z.number().int().min(0).max(23).optional(),
+  /** Minute of hour (`0`–`59`); omitted matches every minute. */
+  minute: z.number().int().min(0).max(59).optional(),
+});
+
+/** Valid `StartCalendarInterval` calendar schedule dictionary. */
+export type LaunchdCalendarInterval = z.infer<typeof LaunchdCalendarIntervalSchema>;
 
 function isValidIdentifierToken(value: string): boolean {
   return !value.includes('/') && !value.includes('\\') && !/\s/.test(value);
@@ -73,6 +93,17 @@ export const LaunchdPlistConfigSchema = z
     standardOutPath: z.string().min(1).optional(),
     standardErrorPath: z.string().min(1).optional(),
     throttleInterval: z.number().int().nonnegative().optional(),
+    /** Graceful shutdown grace period (`ExitTimeOut`, positive seconds before `SIGKILL`). */
+    exitTimeoutSec: z.number().int().positive().optional(),
+    /** Periodic run interval (`StartInterval`, positive seconds). */
+    startInterval: z.number().int().positive().optional(),
+    /** Calendar schedule (`StartCalendarInterval`, single dictionary or non-empty array). */
+    startCalendarInterval: z
+      .union([
+        LaunchdCalendarIntervalSchema,
+        z.array(LaunchdCalendarIntervalSchema).min(1).max(MAX_LAUNCHD_CALENDAR_INTERVALS),
+      ])
+      .optional(),
     processType: z.enum(['Background', 'Standard', 'Adaptive', 'Interactive']).optional(),
     associatedBundleIdentifiers: z
       .union([z.string().min(1), z.array(z.string().min(1)).min(1)])
@@ -127,16 +158,6 @@ export const LaunchdPlistConfigSchema = z
 /** Input configuration accepted by {@link renderLaunchdPlist}. */
 export type LaunchdPlistConfig = z.input<typeof LaunchdPlistConfigSchema>;
 
-/** Parsed status of a job reported by `launchctl print gui/<uid>/<label>`. */
-export interface LaunchdJobInspection {
-  loaded: boolean;
-  state: string | null;
-  program: string | null;
-  pid: number | null;
-  path: string | null;
-  lastExitCode: number | null;
-}
-
 const configError = (message: string): Error => new LaunchdJobError('INVALID_CONFIG', message);
 
 /**
@@ -157,6 +178,28 @@ function xmlString(field: string, value: string, allowWhitespaceControls = false
     allowWhitespaceControls,
     createError: configError,
   });
+}
+
+function renderCalendarIntervalDict(
+  interval: LaunchdCalendarInterval,
+  indent: string,
+): string {
+  const fields: ReadonlyArray<readonly [string, number | undefined]> = [
+    ['Month', interval.month],
+    ['Day', interval.day],
+    ['Weekday', interval.weekday],
+    ['Hour', interval.hour],
+    ['Minute', interval.minute],
+  ];
+  const innerIndent = `${indent}  `;
+  const lines: string[] = [];
+  for (const [key, value] of fields) {
+    if (value !== undefined) {
+      lines.push(`${innerIndent}<key>${key}</key>\n${innerIndent}<integer>${value}</integer>`);
+    }
+  }
+  if (lines.length === 0) return `${indent}<dict/>`;
+  return `${indent}<dict>\n${lines.join('\n')}\n${indent}</dict>`;
 }
 
 /**
@@ -268,6 +311,30 @@ export function renderLaunchdPlist(config: LaunchdPlistConfig): string {
       `    <key>ThrottleInterval</key>\n    <integer>${parsed.throttleInterval}</integer>`,
     );
   }
+  if (parsed.exitTimeoutSec !== undefined) {
+    entries.push(
+      `    <key>ExitTimeOut</key>\n    <integer>${parsed.exitTimeoutSec}</integer>`,
+    );
+  }
+  if (parsed.startInterval !== undefined) {
+    entries.push(
+      `    <key>StartInterval</key>\n    <integer>${parsed.startInterval}</integer>`,
+    );
+  }
+  if (parsed.startCalendarInterval !== undefined) {
+    if (Array.isArray(parsed.startCalendarInterval)) {
+      const dicts = parsed.startCalendarInterval
+        .map((entry) => renderCalendarIntervalDict(entry, '      '))
+        .join('\n');
+      entries.push(
+        `    <key>StartCalendarInterval</key>\n    <array>\n${dicts}\n    </array>`,
+      );
+    } else {
+      entries.push(
+        `    <key>StartCalendarInterval</key>\n${renderCalendarIntervalDict(parsed.startCalendarInterval, '    ')}`,
+      );
+    }
+  }
   if (parsed.processType !== undefined) {
     entries.push(
       `    <key>ProcessType</key>\n    ${xmlString('processType', parsed.processType)}`,
@@ -280,78 +347,4 @@ export function renderLaunchdPlist(config: LaunchdPlistConfig): string {
   }
 
   return renderPlistDocument(entries);
-}
-
-/**
- * Parse the stdout of `launchctl print gui/<uid>/<label>`, matching only
- * single-tab top-level job properties (`state`, `program`, `pid`, `path`,
- * `last exit code`) so values inside nested dictionaries (`environment`,
- * `arguments`) containing `{` or `}` cannot corrupt the parser. A value with a
- * line break can still forge a property inside a block, so each property keeps
- * the value on its own side of the blocks: launchd prints `state`, `program` and
- * `path` above them (the first value wins) and `pid` and `last exit code` below
- * them (the last value wins).
- */
-export function parseLaunchctlPrint(stdout: string): LaunchdJobInspection {
-  let inJob = false;
-  let inNestedBlock = false;
-  let state: string | null = null;
-  let program: string | null = null;
-  let pid: number | null = null;
-  let path: string | null = null;
-  let lastExitCode: number | null = null;
-
-  for (const rawLine of stdout.split('\n')) {
-    const line = rawLine.trimEnd();
-    if (line.length === 0) continue;
-
-    if (!inJob) {
-      if (!line.startsWith('\t') && line.endsWith('{')) {
-        inJob = true;
-      }
-      continue;
-    }
-
-    if (inNestedBlock) {
-      if (line === '\t}') inNestedBlock = false;
-      continue;
-    }
-
-    if (line === '}') {
-      inJob = false;
-      continue;
-    }
-
-    if (!line.startsWith('\t') || line.startsWith('\t\t')) continue;
-
-    const body = line.slice(1);
-    if (body.endsWith('{')) {
-      inNestedBlock = true;
-      continue;
-    }
-
-    const eq = body.indexOf(' = ');
-    if (eq <= 0) continue;
-    const key = body.slice(0, eq).trim();
-    const value = body.slice(eq + 3).trim();
-    if (key === 'state' && value.length > 0) state ??= value;
-    else if (key === 'program' && value.length > 0) program ??= value;
-    else if (key === 'path' && value.length > 0) path ??= value;
-    else if (key === 'pid' && /^\d+$/.test(value)) {
-      const parsedPid = Number(value);
-      if (Number.isSafeInteger(parsedPid) && parsedPid > 0) pid = parsedPid;
-    } else if (key === 'last exit code' && /^-?\d+$/.test(value)) {
-      const parsedCode = Number(value);
-      if (Number.isSafeInteger(parsedCode)) lastExitCode = parsedCode;
-    }
-  }
-
-  return {
-    loaded: true,
-    state,
-    program,
-    pid,
-    path,
-    lastExitCode,
-  };
 }

@@ -19,7 +19,7 @@ export async function assertDeploymentIsAnswering(
     [
       `Nothing is listening for ${closed.join(' and ')}.`,
       '`runtime:smoke` checks a deployment that is already running, and the one it is about is',
-      'the artifact `bun run build` produced: start it with `bun run pm2:prod`, then rerun.',
+      'the artifact `bun run build` produced: start it with `bun run start:api` and `bun run start:web` (or `bun run deploy`), then rerun.',
       '(`bun run dev` serves it too, from a development build.)',
       'If the deployment is somewhere else, point SMOKE_API_ORIGIN and SMOKE_WEB_ORIGIN at it.',
     ].join(' '),

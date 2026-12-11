@@ -33,8 +33,8 @@ import {
   normalizeAcpUsage,
 } from './v1-map';
 import {
-  ACP_CANCELLED,
-  type AcpPermissionDetail,
+  type AcpRequestDetail,
+  acpCancelledAnswer,
   answerActiveAcpTurnRequest,
 } from './v1-permission';
 import { type AcpPromptResult, AcpPromptResultSchema } from './v1-protocol';
@@ -52,7 +52,7 @@ export type AcpCheckPromptOutcome = (
 ) => Promise<AcpPromptOutcomeOverride | undefined> | AcpPromptOutcomeOverride | undefined;
 
 /** One running ACP turn (possibly spanning multiple steered `session/prompt` generations). */
-export interface AcpTurnSlot extends EngineRequestTurn<JsonRpcValue, AcpPermissionDetail> {
+export interface AcpTurnSlot extends EngineRequestTurn<JsonRpcValue, AcpRequestDetail> {
   chunk: number;
   track: AcpUpdateTrack;
   /** Monotonic generation of the latest `session/prompt` sent for this turn (1 for initial, 2+ for steers). */
@@ -89,7 +89,8 @@ export function settleAcpTurn(
   reason: unknown,
   sendCancelled: boolean,
 ): void {
-  if (sendCancelled) loseEngineTurn(turn, () => ACP_CANCELLED, reason);
+  if (sendCancelled)
+    loseEngineTurn(turn, (waiting) => acpCancelledAnswer(waiting.detail), reason);
   else abandonEngineTurn(turn, reason);
 }
 
@@ -185,8 +186,8 @@ export function runAcpPrompt(input: {
         threadDisposition: override.threadDisposition,
       }),
     });
-    // A permission the agent still waits on is answered before the turn's end is told.
-    endEngineTurn(turn, () => ACP_CANCELLED, last);
+    // Any request the agent still waits on is answered before the turn's end is told.
+    endEngineTurn(turn, (waiting) => acpCancelledAnswer(waiting.detail), last);
     done();
   };
   const fail = (error: unknown): void => {
@@ -218,7 +219,7 @@ export function runAcpPrompt(input: {
     const kind = classifyAcpRpcRefusal(failure);
     if (kind !== undefined && failure instanceof Error) {
       const raw = { source: 'acp', type: 'session/prompt' };
-      endEngineTurn(turn, () => ACP_CANCELLED, [
+      endEngineTurn(turn, (waiting) => acpCancelledAnswer(waiting.detail), [
         {
           type: 'error',
           turnId: turn.state.turnId,
@@ -236,7 +237,7 @@ export function runAcpPrompt(input: {
         },
       ]);
     } else {
-      loseEngineTurn(turn, () => ACP_CANCELLED, failure);
+      loseEngineTurn(turn, (waiting) => acpCancelledAnswer(waiting.detail), failure);
     }
     done();
   };
@@ -283,7 +284,7 @@ export function acpTurnHandle(
     // A permission request the agent still waits on would hold the cancel back: it is answered first.
     interrupt: () =>
       interruptEngineTurn(turn, liveness, {
-        refusal: () => ACP_CANCELLED,
+        refusal: (waiting) => acpCancelledAnswer(waiting.detail),
         tell: () => peer.notify('session/cancel', { sessionId }),
       }),
     async respond(interactionId, rawReply) {

@@ -1,10 +1,10 @@
 # create-stitchkit
 
 Create the canonical StitchKit application. Before you start it needs
-**Bun ≥ 1.4**, a reachable **PostgreSQL** server (the project owns its schema,
-never the database process) and **PM2** on `PATH` (`bun add --global pm2`):
-`bun run dev` runs the two roles under PM2, `bun run dev:logs` follows them and
-`bun run dev:stop` removes them — only this project's processes.
+**Bun ≥ 1.4** and a reachable **PostgreSQL** server (the project owns its
+schema, never the database process). `bun run dev` drives the local stand via
+the unified `devkit` CLI (`devkit dev up`), `bun run dev:logs` follows role
+output and `bun run dev:down` stops only this project's stand.
 
 ```bash
 bun create stitchkit my-app
@@ -81,8 +81,9 @@ presents every reusable primitive and composition. Every public page ships with
 localized metadata, canonical and language alternatives, sitemap coverage and a
 generated Open Graph card.
 
-The included PM2 configs launch Bun and Next entrypoints directly, so package
-script wrappers do not hide the supervised processes or distort their metrics.
+The included `devkit.config.ts` declares the API and web roles with `defineApp`
+(`stitchdevkit/app`) — without hardcoded ports or host paths — for both local
+stands (`devkit dev`) and production releases (`devkit check`, `devkit deploy`).
 PostgreSQL is supplied by the application environment through `DATABASE_URL`;
 the generated project does not package or start a database runtime.
 

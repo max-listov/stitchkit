@@ -1,13 +1,18 @@
 {
   "name": "stitchkit-starter",
-  "version": "0.1.0",
+  "version": "2026.01.01.1",
   "private": true,
   "type": "module",
+  "release": {
+    "kind": "minor",
+    "audience": [],
+    "migration": ""
+  },
   "workspaces": [
     "packages/*"
   ],
   "catalog": {
-    "stitchkit": "^0.138.0"
+    "stitchkit": "^0.142.1"
   },
   "overrides": {
     "@playwright/test": "1.65.2",
@@ -16,9 +21,22 @@
     "zod": "4.6.7"
   },
   "scripts": {
-    "dev": "bun scripts/dev.ts",
-    "dev:logs": "bun scripts/dev.ts logs",
-    "dev:stop": "bun scripts/dev.ts stop",
+    "dev": "devkit dev up",
+    "dev:down": "devkit dev down",
+    "dev:restart": "devkit dev restart",
+    "dev:status": "devkit dev status",
+    "dev:logs": "devkit dev logs",
+    "dev:explain": "devkit dev explain",
+    "devkit:verify": "devkit verify --gate .",
+    "devkit:doctor": "devkit doctor .",
+    "devkit:update": "devkit consumer-update .",
+    "devkit:deps": "devkit deps upgrade",
+    "quality:check": "devkit quality check",
+    "release:explain": "devkit explain",
+    "release:check": "devkit check",
+    "deploy": "devkit deploy",
+    "releases": "devkit releases",
+    "rollback": "devkit rollback",
     "check": "bun run db:generate && bun run check:authored && bun run check:guides && bun x tsc -p tsconfig.json --noEmit && bun run --filter '*' check",
     "check:authored": "bun scripts/check-authored.ts",
     "check:guides": "bun scripts/guide-paths.ts",
@@ -42,8 +60,6 @@
     "acceptance:local": "bun scripts/acceptance-local.ts",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",
-    "pm2:dev": "bun scripts/dev.ts",
-    "pm2:prod": "bun scripts/release.ts",
     "gen:declaration": "bun scripts/declaration.ts"
   },
   "dependencies": {
@@ -60,6 +76,7 @@
     "@types/node": "^26.6.11",
     "oxc-parser": "^0.161.0",
     "socket.io-client": "^4.8.4",
+    "stitchdevkit": "0.311.0",
     "stitchkit": "catalog:",
     "typescript": "^7.0.2",
     "zod": "^4.6.7"

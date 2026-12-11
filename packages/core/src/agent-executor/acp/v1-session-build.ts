@@ -19,6 +19,7 @@ import {
 import {
   answerAcpSessionRequest,
   drainExternalAcpPending,
+  flushDrainedAcpResponses,
   type PendingExternalAcpRequest,
 } from './v1-permission';
 import {
@@ -61,9 +62,11 @@ function createAcpSessionClose(input: {
       const alreadyTerminated = terminated !== undefined;
       const closeReason =
         terminated === undefined ? new Error('The ACP session is closing') : terminated.reason;
-      liveness.markClosing();
+      if (!alreadyTerminated) liveness.markClosing();
       const turn = state.current;
       state.current = undefined;
+      const hadPending =
+        !alreadyTerminated && ((turn?.pending.size ?? 0) > 0 || externalPending.size > 0);
       settleAcpTurn(turn, closeReason, !alreadyTerminated);
       if (alreadyTerminated) externalPending.clear();
       else drainExternalAcpPending(externalPending);
@@ -75,6 +78,8 @@ function createAcpSessionClose(input: {
             { timeoutMs: closeRequestTimeoutMs(input.config), signal: linked.signal },
           )
           .catch(() => undefined);
+      } else if (hadPending) {
+        await flushDrainedAcpResponses(input.connected.engine, linked.signal);
       }
       await input.stop();
     })();

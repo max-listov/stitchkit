@@ -587,8 +587,12 @@ describe('service-host/macos multi-component inside-out signing and verification
           'com.apple.security.cs.allow-dyld-environment-variables'
         ],
       ).toBe(true);
-      expect(neverSignState.signCalls[0]).not.toContain('--timestamp');
-      expect(neverSignState.signCalls[0]).not.toContain('--options');
+      expect(neverSignState.signCalls).toHaveLength(2);
+      for (const signCall of neverSignState.signCalls) {
+        expect(signCall).toContain('--timestamp=none');
+        expect(signCall).not.toContain('--timestamp');
+        expect(signCall).not.toContain('--options');
+      }
 
       // Entitlements leak onto a non-entitled helper (simulating --deep contamination) is refused!
       const launcherFullPath = join(bundlePath, 'Contents', 'Helpers', 'example-launcher');

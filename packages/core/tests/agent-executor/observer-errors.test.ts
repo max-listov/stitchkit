@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { JsonRpcError } from '../../src/agent-executor/json-rpc-peer';
 import { emitStartupPhase, invokeObserver } from '../../src/agent-executor/session-primitives';
@@ -251,6 +252,105 @@ describe('a contained callback failure reaches onObserverError', () => {
             hook: 'onPermissionRequest',
             message: 'permission-boom:act-1',
           });
+        } finally {
+          await session.close();
+        }
+      }),
+    ));
+
+  test('ACP: onElicitationRequest and onElicitationComplete failures are reported without dropping active-turn requests', () =>
+    withoutUnhandledRejections(() =>
+      inScratch('observer-errors-acp-elicitation', async (root) => {
+        const pidFile = trackedPidFile(root, 'acp-elicit-obs');
+        const script = join(root, 'elicit-observer-agent.mjs');
+        await writeFile(
+          script,
+          [
+            `import { mkdirSync, writeFileSync } from 'node:fs';`,
+            `import { dirname } from 'node:path';`,
+            `import { createInterface } from 'node:readline';`,
+            `mkdirSync(dirname(${JSON.stringify(pidFile)}), { recursive: true });`,
+            `writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+            `const write = (msg) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\\n');`,
+            'let promptId = null;',
+            'for await (const line of createInterface({ input: process.stdin })) {',
+            '  const msg = JSON.parse(line);',
+            '  if (msg.method === undefined) {',
+            `    if (msg.id === 'el-act') {`,
+            `      write({ method: 'elicitation/complete', params: { elicitationId: 'u-obs' } });`,
+            `      write({ id: promptId, result: { stopReason: 'end_turn' } });`,
+            '      write({',
+            `        id: 'el-ext',`,
+            `        method: 'elicitation/create',`,
+            `        params: { sessionId: 's-obs', mode: 'form', message: 'ext', requestedSchema: { type: 'object', properties: {} } },`,
+            '      });',
+            '    }',
+            '    continue;',
+            '  }',
+            `  if (msg.method === 'initialize') {`,
+            '    write({ id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } });',
+            `  } else if (msg.method === 'session/new') {`,
+            `    write({ id: msg.id, result: { sessionId: 's-obs' } });`,
+            `  } else if (msg.method === 'session/prompt') {`,
+            '    promptId = msg.id;',
+            '    write({',
+            `      id: 'el-act',`,
+            `      method: 'elicitation/create',`,
+            `      params: { sessionId: 's-obs', mode: 'form', message: 'act', requestedSchema: { type: 'object', properties: { x: { type: 'string' } } } },`,
+            '    });',
+            '  }',
+            '}',
+          ].join('\n'),
+        );
+        const seen = collector();
+        const session = await createAcpDriver({
+          executable: process.execPath,
+          args: [script],
+          ambient: ambientIn(root),
+          elicitation: { form: true, url: true },
+          elicitationRequestDelivery: 'all',
+          onElicitationRequest: async (event) => {
+            throw new Error(`elicit-boom:${event.interactionId}`);
+          },
+          onElicitationComplete: () => {
+            throw new Error('complete-boom');
+          },
+          onObserverError: seen.onObserverError,
+        }).open({
+          profile: { engine: 'acp', profileId: 'p', home: join(root, 'home') },
+          cwd: root,
+        });
+        try {
+          const turn = await session.startTurn({
+            turnId: 't-obs',
+            clientId: crypto.randomUUID(),
+            input: [{ type: 'text', text: 'go' }],
+          });
+          const deltas = [];
+          for await (const delta of turn.deltas) {
+            deltas.push(delta);
+            if (delta.type === 'request' && delta.interactionId === 'el-act') {
+              await until(
+                () => seen.reported.some((entry) => entry.message === 'elicit-boom:el-act'),
+                'active-turn elicitation observer failure',
+              );
+              // Active-turn observer throw leaves turn.pending open for turn.respond/session.respond.
+              await turn.respond(delta.interactionId, {
+                kind: 'input',
+                value: { action: 'accept', content: { x: 'ok' } },
+              });
+            }
+          }
+          expect(deltas.at(-1)).toMatchObject({ type: 'turn-end', outcome: 'completed' });
+          await until(
+            () => seen.reported.some((entry) => entry.message === 'elicit-boom:el-ext'),
+            'external elicitation observer failure',
+          );
+          expect(seen.reported).toEqual([
+            { hook: 'onElicitationRequest', message: 'elicit-boom:el-act' },
+            { hook: 'onElicitationComplete', message: 'complete-boom' },
+            { hook: 'onElicitationRequest', message: 'elicit-boom:el-ext' },
+          ]);
         } finally {
           await session.close();
         }

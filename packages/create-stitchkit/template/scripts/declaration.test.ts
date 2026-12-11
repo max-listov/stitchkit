@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse } from 'dotenv';
+import appConfig from '../devkit.config';
 import { appDeclaration } from '../packages/config/src/declaration';
 import {
   assertSupervisionAllowsShutdown,
   LOCAL_SUPERVISION,
   renderAppIdentity,
-  renderEcosystem,
   renderEnvVariables,
   terminationBudgetMs,
 } from './declaration';
@@ -17,13 +17,9 @@ const root = resolve(import.meta.dir, '..');
 const read = (name: string) => readFileSync(resolve(root, name), 'utf8');
 
 describe('the declaration is the source of what is derived from it', () => {
-  test('the checked-in supervision files are exactly what the generator renders', () => {
-    // Byte-for-byte: nothing in these files is authored, so a difference is
+  test('the checked-in identity module is exactly what the generator renders', () => {
+    // Byte-for-byte: nothing in this file is authored, so a difference is
     // always a hand edit or a stale file — never a formatting opinion.
-    expect(read('ecosystem.config.cjs')).toBe(renderEcosystem(appDeclaration, 'production'));
-    expect(read('ecosystem.dev.config.cjs')).toBe(
-      renderEcosystem(appDeclaration, 'development'),
-    );
     expect(read('packages/config/src/app-identity.generated.ts')).toBe(renderAppIdentity());
   });
 
@@ -48,6 +44,16 @@ describe('the declaration is the source of what is derived from it', () => {
       members: ['pretty', 'json'],
     });
   });
+
+  test('devkit.config.ts declares every application role and matches project identity', () => {
+    expect(appConfig.id).toBe(appDeclaration.identity.slug);
+    expect(Object.keys(appConfig.roles).sort()).toEqual(
+      appDeclaration.roles.map((role) => role.name).sort(),
+    );
+    expect(appConfig.roles.api?.preset).toBe('bunApi');
+    expect(appConfig.roles.web?.preset).toBe('nextApp');
+    expect(appConfig.migrate?.kind).toBe('prisma');
+  });
 });
 
 describe('supervision may not be shorter than the code needs', () => {
@@ -59,10 +65,17 @@ describe('supervision may not be shorter than the code needs', () => {
     }
   });
 
-  test('the local policy allows every role its full shutdown', () => {
+  test('the local policy and devkit.config.ts allow every role its full shutdown', () => {
     expect(() =>
       assertSupervisionAllowsShutdown(appDeclaration, LOCAL_SUPERVISION.killTimeoutMs),
     ).not.toThrow();
+    for (const [roleName, role] of Object.entries(appConfig.roles)) {
+      const stopMs = role.stopMs;
+      expect(stopMs, `devkit.config.ts role "${roleName}" must declare stopMs`).toBeDefined();
+      if (stopMs !== undefined) {
+        expect(() => assertSupervisionAllowsShutdown(appDeclaration, stopMs)).not.toThrow();
+      }
+    }
   });
 
   test('a timeout that only covers the drain is refused', () => {
@@ -77,21 +90,11 @@ describe('supervision may not be shorter than the code needs', () => {
     expect(() => assertSupervisionAllowsShutdown(appDeclaration, budget - 1)).toThrow();
     expect(() => assertSupervisionAllowsShutdown(appDeclaration, budget)).not.toThrow();
   });
-
-  test('rendering a supervision file cannot bypass the rule', () => {
-    const impatient = {
-      ...appDeclaration,
-      roles: appDeclaration.roles.map((role) => ({ ...role, drainFloorMs: 10 ** 9 })),
-    };
-    expect(() => renderEcosystem(impatient, 'production')).toThrow(/mid-shutdown/);
-  });
 });
 
 describe('no repository file carries a value of the place', () => {
   // The real property, checked the same way the frontend build is checked: no
   // value that differs between two deployments may appear in a repository file.
-  // A kill timeout may — supervision policy is the place's, and for the manual
-  // path this repository IS the place, which is why it is one visible constant.
   ensureLocalEnvironment(root);
   const environment = parse(read('.env'));
   const placementValues = Object.values(environment).filter(
@@ -103,8 +106,8 @@ describe('no repository file carries a value of the place', () => {
   });
 
   const repositoryFiles = [
-    'ecosystem.config.cjs',
-    'ecosystem.dev.config.cjs',
+    'devkit.config.ts',
+    '.passport.json',
     'project.json',
     'packages/config/src/app-identity.generated.ts',
   ];
@@ -112,34 +115,6 @@ describe('no repository file carries a value of the place', () => {
     test(`${name} names no port and no address`, () => {
       const rendered = read(name);
       for (const value of placementValues) expect(rendered).not.toInclude(value);
-    });
-  }
-
-  for (const name of ['ecosystem.config.cjs', 'ecosystem.dev.config.cjs']) {
-    test(`${name} says it is generated`, () => {
-      expect(read(name)).toStartWith('// GENERATED FILE — do not edit.');
-    });
-  }
-});
-
-describe('a role starts its own process, never a launcher', () => {
-  // Measured, not assumed: under PM2 a `bun run <script>` command made the API
-  // role receive the stop signal twice — once from the supervisor, once
-  // forwarded by the launcher — and the second press forced the shutdown, which
-  // turned a declared 15s drain into 1.3ms. Direct exec: `Shutdown clean`.
-  // The schema refuses the shape; this checks what actually reaches PM2.
-  const modes: Array<'production' | 'development'> = ['production', 'development'];
-
-  for (const mode of modes) {
-    test(`the ${mode} supervision file execs the role directly`, () => {
-      const rendered = renderEcosystem(appDeclaration, mode)
-        .split('\n')
-        .filter((line) => !line.trimStart().startsWith('//'))
-        .join('\n');
-      expect(rendered).not.toMatch(/args: \["run"/);
-      expect(rendered).not.toContain('--filter');
-      // And the deployment's environment is not overruled by a repository file.
-      expect(rendered).not.toContain('override');
     });
   }
 });
@@ -151,36 +126,6 @@ describe('the drain floor has one home', () => {
     // supervisor reads, potentially allowing a 15s kill timeout for a 30s floor.
     expect(source).toContain('gracePeriodMs: apiRole.drainFloorMs');
     expect(source).not.toMatch(/gracePeriodMs:\s*\d/);
-  });
-});
-
-describe('an argument survives the generator intact', () => {
-  test('a space and a quote reach the supervision file unmangled', () => {
-    // The reason commands are argv and the generator serialises rather than
-    // concatenates: `split(' ')` destroys quoted arguments, and building
-    // `'${part}'` by hand emits invalid JavaScript for an argument
-    // containing a quote.
-    const awkward = {
-      ...appDeclaration,
-      roles: appDeclaration.roles.map((role) => ({
-        ...role,
-        commands: {
-          ...role.commands,
-          production: { executable: 'bun', args: ['run me.ts', "it's fine"] },
-        },
-      })),
-    };
-
-    const rendered = renderEcosystem(awkward, 'production');
-    expect(rendered).toContain('["run me.ts","it\'s fine"]');
-
-    // And it is still valid JavaScript: the file is `require`d by PM2.
-    expect(
-      () =>
-        new Function(
-          `return (${rendered.slice(rendered.indexOf('args: [')).slice(6).split(']')[0]}])`,
-        ),
-    ).not.toThrow();
   });
 });
 
@@ -199,37 +144,6 @@ describe('the guidance a next agent reads names the keys that exist', () => {
         return !Object.hasOwn(branch, key ?? '');
       });
       expect(unknown.map(([match]) => match)).toEqual([]);
-    });
-  }
-});
-
-describe('a re-run of the supervisor sees the current environment', () => {
-  // PM2 keeps the CLI environment a role first started with and applies only the
-  // app's \`env\` block on reload: measured with \`pm2 startOrReload --update-env\`,
-  // a value changed in \`.env\` stayed stale until it was passed through \`env\`.
-  for (const name of ['ecosystem.config.cjs', 'ecosystem.dev.config.cjs']) {
-    test(`${name} passes every declared variable through each role's env`, () => {
-      const probe = Bun.spawnSync({
-        cmd: [
-          process.execPath,
-          '-e',
-          `const { apps } = require(${JSON.stringify(resolve(root, name))}); console.log(JSON.stringify(apps.map((app) => app.env)));`,
-        ],
-        cwd: root,
-        env: {
-          ...Bun.env,
-          DATABASE_URL: 'postgres://probe@localhost/probe',
-          NODE_ENV: 'probe',
-        },
-      });
-      expect(probe.exitCode).toBe(0);
-      const environments: Record<string, string>[] = JSON.parse(probe.stdout.toString());
-      expect(environments.length).toBe(appDeclaration.roles.length);
-      for (const env of environments) {
-        expect(env.DATABASE_URL).toBe('postgres://probe@localhost/probe');
-        // The run mode is the file's, whatever the launching shell exported.
-        expect(env.NODE_ENV).toBe(name.includes('.dev.') ? 'development' : 'production');
-      }
     });
   }
 });

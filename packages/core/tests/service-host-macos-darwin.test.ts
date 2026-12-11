@@ -102,6 +102,9 @@ describe.skipIf(process.platform !== 'darwin')(
           label: 'com.example.test',
           associatedBundleIdentifiers: 'com.example.app',
           programArguments: ['/usr/bin/true'],
+          exitTimeoutSec: 30,
+          startInterval: 60,
+          startCalendarInterval: [{ weekday: 1, hour: 9, minute: 0 }, {}],
           limitLoadToSessionType: 'Aqua',
         });
         await lintLaunchdPlist({ content: xml });
@@ -110,6 +113,12 @@ describe.skipIf(process.platform !== 'darwin')(
         const parsed = await readLaunchdPlist({ path: plistPath });
         expect(parsed?.Label).toBe('com.example.test');
         expect(parsed?.AssociatedBundleIdentifiers).toBe('com.example.app');
+        expect(parsed?.ExitTimeOut).toBe(30);
+        expect(parsed?.StartInterval).toBe(60);
+        expect(parsed?.StartCalendarInterval).toEqual([
+          { Weekday: 1, Hour: 9, Minute: 0 },
+          {},
+        ]);
         expect(parsed?.LimitLoadToSessionType).toBe('Aqua');
       } finally {
         await rm(dir, { recursive: true, force: true });

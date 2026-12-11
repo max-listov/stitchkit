@@ -35,8 +35,13 @@ const baseVariables = {
   // Loopback by default — exposing the app to the network is an explicit
   // opt-in (`BIND_HOST=0.0.0.0`), never something a forgotten edit causes.
   BIND_HOST: z.string().min(1).default('127.0.0.1'),
-  API_PORT: z.coerce.number().int().positive(),
-  WEB_PORT: z.coerce.number().int().positive(),
+  /**
+   * Port injected by a runtime supervisor (`devkit dev`, `devkit deploy`). When
+   * present, a role binds this port ahead of its named `API_PORT` / `WEB_PORT`.
+   */
+  PORT: z.coerce.number().int().positive().optional(),
+  API_PORT: z.coerce.number().int().positive().optional(),
+  WEB_PORT: z.coerce.number().int().positive().optional(),
   /**
    * Override for the public origin of the web role, for a proxy that forwards
    * neither `x-forwarded-host` nor a usable `Host`. Normally unset: the origin

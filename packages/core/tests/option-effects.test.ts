@@ -239,6 +239,7 @@ const COVERED: Record<string, string> = {
   McpLazyDiscoveryConfig: 'entrypoints/tools/mcp.ts',
   BootoutLaunchdJobOptions: 'entrypoints/service-host.ts',
   InspectLaunchdJobOptions: 'entrypoints/service-host.ts',
+  ResolveLaunchdDomainOptions: 'entrypoints/service-host.ts',
   LintLaunchdPlistOptions: 'entrypoints/service-host.ts',
   ReadLaunchdPlistOptions: 'entrypoints/service-host.ts',
   SystemdUnitQueryOptions: 'entrypoints/service-host.ts',

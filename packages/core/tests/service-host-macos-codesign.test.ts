@@ -505,8 +505,16 @@ describe('service-host/macos codesign verification and signing', () => {
       timestamp: false,
       runner,
     });
-    expect(calls[1]?.args).toEqual(['--force', '--sign', VALID_DEV_ID, '--deep', bundlePath]);
+    expect(calls[1]?.args).toEqual([
+      '--force',
+      '--sign',
+      VALID_DEV_ID,
+      '--timestamp=none',
+      '--deep',
+      bundlePath,
+    ]);
     expect(calls[1]?.args).toContain('--deep');
+    expect(calls[1]?.args).toContain('--timestamp=none');
     expect(calls[1]?.args).not.toContain('--options');
     expect(calls[1]?.args).not.toContain('runtime');
     expect(calls[1]?.args).not.toContain('--timestamp');
@@ -538,6 +546,23 @@ describe('service-host/macos codesign verification and signing', () => {
       VALID_DEV_ID,
       '--options',
       'runtime',
+      '--timestamp=none',
+      bundlePath,
+    ]);
+
+    await signBundle({
+      bundlePath,
+      identity: VALID_DEV_ID,
+      timestamp: true,
+      runner,
+    });
+    expect(calls[4]?.args).toEqual([
+      '--force',
+      '--sign',
+      VALID_DEV_ID,
+      '--options',
+      'runtime',
+      '--timestamp',
       bundlePath,
     ]);
 
@@ -547,7 +572,7 @@ describe('service-host/macos codesign verification and signing', () => {
       deep: true,
       runner,
     });
-    expect(calls[4]?.args).toEqual([
+    expect(calls[5]?.args).toEqual([
       '--force',
       '--sign',
       VALID_DEV_ID,

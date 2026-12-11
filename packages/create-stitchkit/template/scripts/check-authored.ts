@@ -4,21 +4,17 @@ import { parseSync, Visitor } from 'oxc-parser';
 import databasePackage from '../packages/db/package.json';
 
 const roots = ['packages', 'scripts', 'e2e'];
-const rootFiles = ['playwright.config.ts', 'ecosystem.config.cjs', 'ecosystem.dev.config.cjs'];
+const rootFiles = ['playwright.config.ts', 'devkit.config.ts'];
 const processEnvMarker = ['process', 'env'].join('.');
 const replacedThemePackage = ['next', 'themes'].join('-');
-const generatedDirectories = new Set(['.git', '.next', 'dist', 'node_modules']);
-// Roles read their own validated bindings; supervision passes no environment
-// values in argv. Runtime and tooling schemas are environment boundaries, and so
-// are the generated supervision files: PM2 applies only an app's \`env\` block on
-// reload, so they hand each role the variables \`project.json\` declares — names
-// derived from the one environment schema, never a value of their own.
+const generatedDirectories = new Set(['.devkit', '.git', '.next', 'dist', 'node_modules']);
+// Roles read their own validated bindings; DevKit supervision passes no
+// environment values in argv. Runtime and tooling schemas are the only
+// environment boundaries.
 const processEnvBoundaries = new Set([
   'packages/frontend/src/env.ts',
   'packages/config/src/server.ts',
   'scripts/tooling-env.ts',
-  'ecosystem.config.cjs',
-  'ecosystem.dev.config.cjs',
 ]);
 
 function lineAt(source: string, offset: number): number {

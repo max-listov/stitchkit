@@ -19,6 +19,7 @@ config({ path: path.resolve(process.cwd(), '../../.env'), quiet: true });
 export const env = createEnv({
   server: {
     BIND_HOST: applicationVariables.BIND_HOST,
+    PORT: applicationVariables.PORT,
     WEB_PORT: applicationVariables.WEB_PORT,
     PUBLIC_WEB_ORIGIN: applicationVariables.PUBLIC_WEB_ORIGIN,
     PUBLIC_WEB_HOSTS: applicationVariables.PUBLIC_WEB_HOSTS,
@@ -29,6 +30,7 @@ export const env = createEnv({
   },
   runtimeEnv: {
     BIND_HOST: process.env.BIND_HOST,
+    PORT: process.env.PORT,
     WEB_PORT: process.env.WEB_PORT,
     PUBLIC_WEB_ORIGIN: process.env.PUBLIC_WEB_ORIGIN,
     PUBLIC_WEB_HOSTS: process.env.PUBLIC_WEB_HOSTS,

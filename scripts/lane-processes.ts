@@ -1,6 +1,6 @@
 import { readdir, readFile, readlink, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, parse, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 
 /**
  * A lane owns the processes it starts — including when it dies badly.
@@ -64,56 +64,7 @@ export async function abandonedLaneProcesses(): Promise<number[]> {
     if (!cwd.endsWith(DELETED_SUFFIX) || !looksLikeALaneDirectory(cwd)) continue;
     abandoned.push(pid);
   }
-  return [...abandoned, ...(await abandonedSupervisorDaemons())];
-}
-
-/**
- * A supervisor daemon whose isolated home is gone.
- *
- * The supervised lane points `PM2_HOME` at its own temporary directory, so its
- * daemon is separate from the developer's. That also means a lane that dies
- * leaves a daemon nobody will ever talk to again — and its own working
- * directory is not inside the lane tree, so the cwd sweep above cannot see it.
- */
-async function abandonedSupervisorDaemons(): Promise<number[]> {
-  const abandoned: number[] = [];
-  for (const pid of await processIds()) {
-    if (pid === process.pid) continue;
-    let environment: string;
-    try {
-      environment = await readFile(`/proc/${pid}/environ`, 'utf8');
-    } catch {
-      continue;
-    }
-    const home = environment
-      .split('\0')
-      .find((entry) => entry.startsWith('PM2_HOME='))
-      ?.slice('PM2_HOME='.length);
-    if (!home || !looksLikeALaneDirectory(home)) continue;
-    if (await exists(home)) continue;
-    // Build children inherit PM2_HOME before PM2 creates it. Only a missing
-    // lane root proves abandonment; a missing future home does not.
-    const absoluteHome = resolve(home);
-    const root = parse(absoluteHome).root;
-    const parts = absoluteHome.slice(root.length).split(sep);
-    const laneIndex = parts.findIndex((part) =>
-      LANE_DIRECTORY_PREFIXES.some((prefix) => part.startsWith(prefix)),
-    );
-    if (laneIndex < 0 || (await exists(join(root, ...parts.slice(0, laneIndex + 1))))) {
-      continue;
-    }
-    abandoned.push(pid);
-  }
   return abandoned;
-}
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function signal(pid: number, name: 'SIGTERM' | 'SIGKILL'): void {
@@ -220,31 +171,6 @@ export function reapOnTermination(cleanup: () => Promise<void> | void): void {
       process.removeAllListeners(name);
       handle(name);
     });
-  }
-}
-
-/**
- * The supervisor daemon a lane started in its own isolated home, if it is still
- * alive.
- *
- * Asked of the DAEMON, through the pid file it writes itself, because the
- * command that was supposed to kill it succeeding is not the same fact. A
- * daemon left running keeps restarting the roles it owns, and its own working
- * directory is not inside the lane tree — so the cwd sweep cannot see it.
- */
-export async function supervisorPidIn(home: string): Promise<number | undefined> {
-  let pid: number;
-  try {
-    pid = Number((await readFile(join(home, 'pm2.pid'), 'utf8')).trim());
-  } catch {
-    return undefined;
-  }
-  if (!Number.isInteger(pid) || pid <= 0) return undefined;
-  try {
-    process.kill(pid, 0);
-    return pid;
-  } catch {
-    return undefined;
   }
 }
 

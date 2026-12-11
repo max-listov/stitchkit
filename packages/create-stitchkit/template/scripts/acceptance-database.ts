@@ -1,8 +1,8 @@
 /**
  * The database the local acceptance gate is allowed to write to.
  *
- * `acceptance:local` creates and destroys its own deployment — its own PM2 home,
- * its own ephemeral ports, its own host allowlist and its own database. Runtime
+ * `acceptance:local` creates and destroys its own deployment — isolated process
+ * groups, its own ephemeral ports, its own host allowlist and its own database. Runtime
  * gates WRITE: the repository example posts `/api/repository/refresh`, which
  * upserts. Inheriting `DATABASE_URL` would let a verification run write to the
  * deployment named by `.env`, including production.

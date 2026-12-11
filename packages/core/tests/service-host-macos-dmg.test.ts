@@ -274,6 +274,7 @@ describe('service-host/macos DMG verification and atomic builder', () => {
       expect(rebuilt.volumeName).toBe('Example');
       expect(rebuilt.format).toBe('UDZO');
       expect(sawApplicationsLink).toBe(false);
+      expect(secondSignArgs).toContain('--timestamp=none');
       expect(secondSignArgs).not.toContain('--timestamp');
       expect(await readFile(outputPath, 'utf8')).toBe('v2-bytes');
     } finally {

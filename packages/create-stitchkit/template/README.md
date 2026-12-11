@@ -15,11 +15,12 @@ could still be written into a free-text field, a filter refuses the known
 shapes of a machine name. Change the slug, display name, version or description there and package
 names, process names, MCP/OpenAPI identity, UI copy and SEO follow.
 
-Four things are **generated** from it — `ecosystem.config.cjs`,
-`ecosystem.dev.config.cjs`, `packages/config/src/app-identity.generated.ts` and
-the `env.variables` block of the declaration itself. Run
-`bun run gen:declaration` after changing a role; the test suite refuses a stale
-copy.
+Two things are **generated** from it — `packages/config/src/app-identity.generated.ts`
+and the `env.variables` block of the declaration itself. Run
+`bun run gen:declaration` after changing a role or environment variable; the
+test suite refuses a stale copy. Local development stands and production
+releases are declared in [`devkit.config.ts`](devkit.config.ts) with
+`defineApp` (`stitchdevkit/app`) — no ports, host paths or machine facts.
 
 ## Start
 
@@ -40,16 +41,16 @@ role — the sensible default for a shared server — fails with `P3014: could n
 create the shadow database`. Grant `CREATEDB` to the development role, or point
 Prisma at a shadow database you create yourself.
 
-The command validates the environment, generates the Prisma client, applies any
-database migrations you add and starts the two roles under PM2 as
-`<slug>-api-dev` and `<slug>-web-dev`. It prints only its own processes, and
-returns once both answer; the roles keep running with `--watch`. PM2 is one
-daemon shared with every other project on the machine, so these two commands
-address this application's processes by name and nothing else:
+The command drives the local development stand declared in `devkit.config.ts`
+through the unified `devkit` CLI (`devkit dev up`), isolating this project's
+processes and ports without touching any other application on the machine:
 
 ```bash
-bun run dev:logs   # follow both roles' output
-bun run dev:stop   # remove both roles from PM2
+bun run dev:status  # inspect stand status and ports
+bun run dev:logs    # follow both roles' output
+bun run dev:restart # restart the stand
+bun run dev:down    # stop the stand
+bun run dev:explain # inspect the resolved dev plan
 ```
 
 `dev` reads only the variables the application declares: the
@@ -145,18 +146,26 @@ assume your development database is already set up — see [Start](#start).
 
 `acceptance:local` is the last one because `runtime:smoke` and `e2e` check a
 **running** deployment rather than a source tree — so it creates one and
-destroys it: its own PM2 home, ephemeral ports, its own public-host allowlist,
-and a stop that names the roles the declaration declares. It reloads nothing
-you are running.
+destroys it: isolated process groups for the declared roles, ephemeral ports,
+and its own public-host allowlist. It touches nothing you are running.
 
 It also brings its own database, `ACCEPTANCE_DATABASE_URL`, and applies this
 project's migrations to that — not to yours. The gates WRITE (the repository
 example's smoke posts a refresh, and that upserts), so borrowing `DATABASE_URL`
 would make a gate a writer in whatever database your `.env` names. It refuses to
 start when the variable is unset or names the same database, and says what to
-add. It needs `pm2` (see [Requirements](#requirements)).
+add.
 
-Deploying is a separate, deliberate command — `bun run pm2:prod` under
+For DevKit quality, doctor, and release preflight verification:
+
+```bash
+bun run quality:check
+bun run devkit:verify
+bun run devkit:doctor
+bun run release:check
+```
+
+Deploying is a separate, deliberate command — `bun run deploy` under
 [Production](#production) — and it is not a gate.
 
 To run the two runtime gates against a deployment that already exists somewhere,
@@ -174,24 +183,24 @@ Both read the catalogue or `/openapi.json`, so that deployment needs
 - **PostgreSQL** — external infrastructure, in development and production
   alike. This project owns its schema and migrations, never the database
   process.
-- **PM2** on `PATH` (`bun add --global pm2`) for `bun run dev`,
-  `bun run acceptance:local` and `bun run pm2:prod`.
 - **Playwright browsers** (`bunx playwright install`) for `bun run e2e`.
 
 ## Production
 
-Provide a production `.env`, then:
+Provide a production environment and declare your target sites in
+`.passport.json`, then inspect and deploy through `devkit`:
 
 ```bash
-bun run build
-bun run pm2:prod
+bun run release:explain
+bun run release:check
+bun run deploy
 ```
 
-`pm2:prod` is the release: it checks every artifact `build.artifacts` declares,
-applies the migrations `release.migrations` declares, and only then starts the
-roles from the generated supervision file. There is no separate `db:deploy`
-step to remember — the declaration already says the migrations exist, and one
-place saying it is the point.
+`deploy` (`devkit deploy`) builds from committed source, checks every declared
+gate, applies the Prisma migrations declared in `devkit.config.ts`, verifies
+readiness on the node-allocated `PORT` for each role, and activates the
+release. Use `bun run releases` and `bun run rollback` to inspect or roll back
+releases.
 
 The roles are separate processes and can also be deployed independently.
 
@@ -206,5 +215,3 @@ that is a conscious opt-in, typically behind a reverse proxy or firewall.
 Always drive Prisma through the root `bun run db:*` scripts — invoking the
 `prisma` CLI directly fails because the datasource URL is wired through the
 `@app/db` package environment, not a static config.
-
-`bun run dev` and `bun run pm2:dev` use the same direct PM2 development path.

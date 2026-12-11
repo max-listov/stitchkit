@@ -176,9 +176,17 @@ describe('scaffoldProject', () => {
     expect(JSON.parse(await readFile(join(destination, 'package.json'), 'utf8')).name).toBe(
       'talk-control',
     );
-    expect(await readFile(join(destination, 'ecosystem.config.cjs'), 'utf8')).toContain(
-      'identity.slug',
+    expect(await readFile(join(destination, 'devkit.config.ts'), 'utf8')).toContain(
+      'defineApp',
     );
+    expect(
+      JSON.parse(await readFile(join(destination, '.passport.json'), 'utf8')),
+    ).toMatchObject({
+      identity: {
+        repositoryId: 'example/talk-control',
+        project: 'talk-control',
+      },
+    });
     expect(await readFile(join(destination, 'AGENTS.md'), 'utf8')).toContain(
       'Application agent guide',
     );
@@ -308,42 +316,54 @@ describe('scaffoldProject', () => {
     expect(browserMetadata).not.toContain('request.get(');
   });
 
-  test('runs PM2 apps from their own directories, with no launcher in between', async () => {
+  test('declares roles in devkit.config.ts and exposes canonical devkit scripts without PM2', async () => {
     const templateRoot = join(import.meta.dir, '..', 'template');
-    for (const configName of ['ecosystem.dev.config.cjs', 'ecosystem.config.cjs']) {
-      const file = await readFile(join(templateRoot, configName), 'utf8');
-      // Assertions read the CODE, not the prose explaining it — the comments in
-      // this generated file deliberately name the shape they rule out.
-      const config = file
-        .split('\n')
-        .filter((line) => !line.trimStart().startsWith('//'))
-        .join('\n');
-      // Each role runs where it lives. A workspace filter would insert a
-      // launcher process, and SIGTERM sent to a launcher never reaches the
-      // role behind it — the drain simply would not run. Proved in the
-      // template's own scripts/supervision-signal.test.ts.
-      expect(config).toContain('cwd: path.join(__dirname, "packages/backend")');
-      expect(config).toContain('cwd: path.join(__dirname, "packages/frontend")');
-      expect(config).not.toContain('--filter');
-      // And no launcher of any kind: a supervisor that starts a script runner
-      // instead of the role makes the role receive the stop signal twice, and
-      // the second press forces the shutdown before the declared drain runs.
-      expect(config).not.toMatch(/args: \["run"/);
+    const config = await readFile(join(templateRoot, 'devkit.config.ts'), 'utf8');
+    expect(config).toContain("from 'stitchdevkit/app'");
+    expect(config).toContain('defineApp');
+    expect(config).toContain("dir: 'packages/backend'");
+    expect(config).toContain("dir: 'packages/frontend'");
+    expect(config).not.toContain('port:');
+    expect(config).not.toContain('--port');
+    expect(config).not.toContain('--hostname');
+    expect(config).not.toContain('0.0.0.0');
+    expect(config).not.toContain('127.0.0.1');
 
-      // No binding value and no argv invented by the supervisor: the role
-      // reads its port and interface from the environment inside its own
-      // command, so a deployment only ever sets variables.
-      expect(config).not.toContain('--port');
-      expect(config).not.toContain('--hostname');
-      expect(config).not.toContain('0.0.0.0');
-      expect(config).not.toContain('127.0.0.1');
+    const rootManifest = JSON.parse(
+      await readFile(join(templateRoot, 'package.json'), 'utf8'),
+    );
+    expect(rootManifest.scripts).toMatchObject({
+      dev: 'devkit dev up',
+      'dev:down': 'devkit dev down',
+      'dev:restart': 'devkit dev restart',
+      'dev:status': 'devkit dev status',
+      'dev:logs': 'devkit dev logs',
+      'dev:explain': 'devkit dev explain',
+      'devkit:verify': 'devkit verify --gate .',
+      'devkit:doctor': 'devkit doctor .',
+      'devkit:update': 'devkit consumer-update .',
+      'devkit:deps': 'devkit deps upgrade',
+      'quality:check': 'devkit quality check',
+      'release:explain': 'devkit explain',
+      'release:check': 'devkit check',
+      deploy: 'devkit deploy',
+      releases: 'devkit releases',
+      rollback: 'devkit rollback',
+    });
+    expect(JSON.stringify(rootManifest.scripts)).not.toMatch(/pm2|devkit-/i);
+    await expect(
+      readFile(join(templateRoot, 'ecosystem.config.cjs'), 'utf8'),
+    ).rejects.toThrow();
+    await expect(
+      readFile(join(templateRoot, 'ecosystem.dev.config.cjs'), 'utf8'),
+    ).rejects.toThrow();
 
-      expect(file).toStartWith('// GENERATED FILE — do not edit.');
-    }
-
-    expect(
-      await readFile(join(templateRoot, 'packages/backend/src/index.ts'), 'utf8'),
-    ).toContain('hostname: env.BIND_HOST');
+    const backendIndex = await readFile(
+      join(templateRoot, 'packages/backend/src/index.ts'),
+      'utf8',
+    );
+    expect(backendIndex).toContain('hostname: env.BIND_HOST');
+    expect(backendIndex).toContain('env.PORT ?? env.API_PORT');
   });
 
   test('every executable template TypeScript file is covered by its package tsconfig', async () => {
@@ -411,21 +431,18 @@ describe('scaffoldProject', () => {
   test('uses an external PostgreSQL connection without shipping database containers', async () => {
     const templateRoot = join(import.meta.dir, '..', 'template');
     const rootManifest = await readFile(join(templateRoot, 'package.json'), 'utf8');
-    const developmentScript = await readFile(join(templateRoot, 'scripts/dev.ts'), 'utf8');
+    const devkitConfig = await readFile(join(templateRoot, 'devkit.config.ts'), 'utf8');
     const environment = await readFile(join(templateRoot, '_env.example'), 'utf8');
 
     expect(rootManifest).toContain('"db:setup": "bun run db:generate && bun run db:deploy"');
-    // Development applies migrations through the DECLARED release step, the
-    // same one production runs, so the two paths cannot drift on what
-    // "up to date" means. The generated client stays a build artifact.
-    expect(developmentScript).toContain("await run(['bun', 'run', 'db:generate']");
-    expect(developmentScript).toContain('await runDeclaredReleaseSteps(environmentForRun)');
+    expect(devkitConfig).toContain("schema: 'packages/db/schema.prisma'");
+    expect(devkitConfig).toContain("config: 'packages/db/prisma.config.ts'");
     const releaseScript = await readFile(
       join(templateRoot, 'scripts/release-steps.ts'),
       'utf8',
     );
     expect(releaseScript).toContain("prisma: ['bun', 'run', 'db:deploy']");
-    expect(`${rootManifest}${developmentScript}${environment}`).not.toContain('docker');
+    expect(`${rootManifest}${devkitConfig}${environment}`).not.toContain('docker');
     expect(environment).toContain('DATABASE_URL=postgresql://');
     expect(environment).not.toContain('COMPOSE_PROJECT_NAME');
     expect(environment).not.toContain('POSTGRES_PORT');
@@ -532,6 +549,7 @@ describe('scaffoldProject', () => {
     // The board's local database reached the published 0.6.23 package and every
     // project generated from it.
     expect(isTemplateSourcePathIncluded('.data/board.sqlite')).toBeFalse();
+    expect(isTemplateSourcePathIncluded('.devkit/gates.json')).toBeFalse();
     expect(isTemplateSourcePathIncluded('packages/frontend/next-env.d.ts')).toBeFalse();
     expect(isTemplateSourcePathIncluded('packages/backend/dist/index.js')).toBeFalse();
     expect(isTemplateSourcePathIncluded('packages/db/src/generated/client.ts')).toBeFalse();

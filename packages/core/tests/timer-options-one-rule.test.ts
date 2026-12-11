@@ -523,6 +523,7 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
       "browser/session-refresh-policy.ts: assertOptionInRange('storageRetryMs', storageRetryMs, 1, 3_600_000);",
       "browser/session-refresh-policy.ts: assertOptionInRange('refreshAhead.leadMs', leadMs, 1, 86_400_000);",
       "browser/session-refresh-policy.ts: assertOptionInRange('refreshAhead.cooldownMs', cooldownMs, 1, 3_600_000);",
+      "service-host/launchd-inspect.ts: assertLaunchdWaitMs('timeoutMs', timeoutMs, false);",
       "service-host/launchd.ts: assertLaunchdWaitMs('settleTimeoutMs', settleTimeoutMs, false);",
       "service-host/launchd.ts: assertLaunchdWaitMs('pollIntervalMs', pollIntervalMs, false);",
       "service-host/launchd.ts: assertLaunchdWaitMs('stabilityMs', stabilityMs, true);",

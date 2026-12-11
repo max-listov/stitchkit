@@ -10,13 +10,12 @@
 export interface AcceptanceAddresses {
   readonly apiPort: number;
   readonly webPort: number;
-  readonly home: string;
   readonly databaseUrl: string;
 }
 
 export function acceptanceEnvironment(
   base: Readonly<Record<string, string | undefined>>,
-  { apiPort, webPort, home, databaseUrl }: AcceptanceAddresses,
+  { apiPort, webPort, databaseUrl }: AcceptanceAddresses,
 ): Record<string, string> {
   const apiOrigin = `http://127.0.0.1:${apiPort}`;
   const webOrigin = `http://127.0.0.1:${webPort}`;
@@ -32,7 +31,6 @@ export function acceptanceEnvironment(
     SERVICE_SURFACES: 'open',
     // The one address every role, every migration and every gate here will see.
     DATABASE_URL: databaseUrl,
-    PM2_HOME: home,
     API_PORT: String(apiPort),
     WEB_PORT: String(webPort),
     INTERNAL_API_URL: apiOrigin,

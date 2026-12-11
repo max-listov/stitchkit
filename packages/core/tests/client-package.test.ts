@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildClientArtifact } from '../src/files/client-artifact';
 import { buildClientPackage } from '../src/files/client-package';
 import { ClientPackageError } from '../src/files/client-package-contract';
+import { proveClientPackage } from '../src/files/client-package-proof';
 import { declarationSpecifiers } from '../src/files/declaration-specifiers';
 import {
   clientPackageOptions,
@@ -265,5 +267,171 @@ describe('a typed client built into an npm package', () => {
     });
     expect(bundled.modules.some((module) => module.startsWith(`${ZOD}/`))).toBe(true);
     expect(await readFile(bundled.file, 'utf8')).toContain('ZodObject');
+  }, 120_000);
+
+  test('proveClientPackage packs peers and dependencies as tarballs so peer devDependencies are never installed', async () => {
+    const devOnlyDir = join(project, 'fixtures/dev-only-dep');
+    await writeFiles(project, {
+      'fixtures/dev-only-dep/package.json': JSON.stringify({
+        name: '@example/dev-only-dep',
+        version: '1.0.0',
+        type: 'module',
+        exports: { '.': './index.js' },
+      }),
+      'fixtures/dev-only-dep/index.js': 'export const devOnly = true;\n',
+      'node_modules/@example/heavy-peer/package.json': JSON.stringify({
+        name: '@example/heavy-peer',
+        version: '1.0.0',
+        type: 'module',
+        exports: { '.': { types: './index.d.ts', default: './index.js' } },
+        devDependencies: {
+          '@example/dev-only-dep': `file:${devOnlyDir}`,
+          '@example/nonexistent-dev-dep-for-proof': '^99.0.0',
+        },
+        peerDependencies: {
+          '@example/nonexistent-optional-peer-for-proof': '^99.0.0',
+        },
+        peerDependenciesMeta: {
+          '@example/nonexistent-optional-peer-for-proof': { optional: true },
+        },
+      }),
+      'node_modules/@example/heavy-peer/index.js': "export const heavyPeer = 'ok';\n",
+      'node_modules/@example/heavy-peer/index.d.ts':
+        'export declare const heavyPeer: string;\n',
+      'src/client/with-heavy-peer.ts':
+        "import { heavyPeer } from '@example/heavy-peer';\nexport const readHeavyPeer = (): string => heavyPeer;\n",
+    });
+
+    const options = {
+      ...clientPackageOptions(project),
+      entries: { '.': join(project, 'src/client/with-heavy-peer.ts') },
+      peerDependencies: { '@example/heavy-peer': '^1.0.0' },
+    };
+
+    // Build end-to-end: fails on directory-based `fromBuild` (resolves peer devDependencies),
+    // succeeds when peers are packed into tarballs.
+    const built = await buildClientPackage(options);
+    expect(built.proof.externals).toEqual({ '@example/heavy-peer': '1.0.0' });
+
+    // Run `proveClientPackage` directly against a known consumer directory to count installed
+    // packages and assert peer devDependencies are absent from `consumer/node_modules`.
+    const work = await mkdtemp(join(tmpdir(), 'stitchkit-client-proof-peers-'));
+    temporary.push(work);
+    const staged = join(work, 'staged');
+    const consumer = join(work, 'consumer');
+    await mkdir(staged);
+    await mkdir(consumer);
+    await writeFiles(staged, {
+      'package.json': `${JSON.stringify(
+        {
+          name: NAME,
+          version: '1.4.0',
+          type: 'module',
+          exports: { '.': { types: './index.d.ts', import: './index.js' } },
+          peerDependencies: { '@example/heavy-peer': '^1.0.0' },
+        },
+        null,
+        2,
+      )}\n`,
+      'index.js':
+        "import { heavyPeer } from '@example/heavy-peer';\nexport const readHeavyPeer = () => heavyPeer;\n",
+      'index.d.ts': 'export declare const readHeavyPeer: () => string;\n',
+    });
+    const packedPath = join(work, 'client.tgz');
+    const packRes = await runTool(
+      process.execPath,
+      ['pm', 'pack', '--filename', packedPath, '--ignore-scripts', '--quiet'],
+      staged,
+    );
+    expect(packRes.exitCode).toBe(0);
+
+    const externals = new Map([
+      [
+        '@example/heavy-peer',
+        { directory: join(project, 'node_modules/@example/heavy-peer'), version: '1.0.0' },
+      ],
+    ]);
+    await proveClientPackage({
+      options: {
+        ...options,
+        entries: { '.': join(staged, 'index.js') },
+      },
+      step: { timeoutMs: 60_000 },
+      tools: { bun: process.execPath, node: 'node', tsc: { executable: TSC, args: [] } },
+      consumer,
+      staged,
+      tarball: packedPath,
+      externals,
+      root: project,
+      exportedFiles: new Map(),
+    });
+
+    // Only the client package and its declared peer should exist in consumer/node_modules/@example.
+    const installedScoped = (await readdir(join(consumer, 'node_modules/@example'))).sort();
+    expect(installedScoped).toEqual(['control-client', 'heavy-peer']);
+    expect(existsSync(join(consumer, 'node_modules/@example/dev-only-dep'))).toBe(false);
+
+    // Negative control: `bundled-peer` still catches a client archive that brings its own peer copy.
+    const bundledWork = await mkdtemp(join(tmpdir(), 'stitchkit-client-proof-bundled-'));
+    temporary.push(bundledWork);
+    const bundledStaged = join(bundledWork, 'staged');
+    const bundledConsumer = join(bundledWork, 'consumer');
+    await mkdir(bundledStaged);
+    await mkdir(bundledConsumer);
+    await writeFiles(bundledWork, {
+      'alt-peer/package.json': JSON.stringify({
+        name: '@example/heavy-peer',
+        version: '1.0.1',
+        type: 'module',
+        exports: { '.': './index.js' },
+      }),
+      'alt-peer/index.js': "export const heavyPeer = 'nested';\n",
+    });
+    const altPeerTgz = join(bundledWork, 'alt-peer.tgz');
+    const altPack = await runTool(
+      process.execPath,
+      ['pm', 'pack', '--filename', altPeerTgz, '--ignore-scripts', '--quiet'],
+      join(bundledWork, 'alt-peer'),
+    );
+    expect(altPack.exitCode).toBe(0);
+    await writeFiles(bundledStaged, {
+      'package.json': JSON.stringify({
+        name: NAME,
+        version: '1.4.0',
+        type: 'module',
+        exports: { '.': { types: './index.d.ts', import: './index.js' } },
+        dependencies: { '@example/heavy-peer': `file:${altPeerTgz}` },
+        peerDependencies: { '@example/heavy-peer': '^1.0.0' },
+      }),
+      'index.js':
+        "import { heavyPeer } from '@example/heavy-peer';\nexport const readHeavyPeer = () => heavyPeer;\n",
+      'index.d.ts': 'export declare const readHeavyPeer: () => string;\n',
+    });
+    const bundledTarball = join(bundledWork, 'bundled.tgz');
+    const bundledPack = await runTool(
+      process.execPath,
+      ['pm', 'pack', '--filename', bundledTarball, '--ignore-scripts', '--quiet'],
+      bundledStaged,
+    );
+    expect(bundledPack.exitCode).toBe(0);
+    const bundledRefusal = await proveClientPackage({
+      options: {
+        ...options,
+        entries: { '.': join(bundledStaged, 'index.js') },
+      },
+      step: { timeoutMs: 60_000 },
+      tools: { bun: process.execPath, node: 'node', tsc: { executable: TSC, args: [] } },
+      consumer: bundledConsumer,
+      staged: bundledStaged,
+      tarball: bundledTarball,
+      externals,
+      root: project,
+      exportedFiles: new Map(),
+    }).catch((error: unknown) => error);
+    expect(bundledRefusal).toBeInstanceOf(ClientPackageError);
+    expect(bundledRefusal).toMatchObject({
+      reason: 'bundled-peer',
+      details: { package: '@example/heavy-peer' },
+    });
   }, 120_000);
 });

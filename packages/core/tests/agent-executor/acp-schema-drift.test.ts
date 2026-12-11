@@ -48,7 +48,7 @@ function collectDriverMethods(sourceText: string): { agent: string[]; client: st
   )) {
     if (match[1] !== undefined) agent.push(match[1]);
   }
-  for (const match of sourceText.matchAll(/method\s*!==\s*'(session\/[a-z_]+)'/g)) {
+  for (const match of sourceText.matchAll(/\bmethod\s*(?:===|!==)\s*'([a-z]+\/[a-z_]+)'/g)) {
     if (match[1] !== undefined) client.push(match[1]);
   }
   // Dynamic reopen chooses between `session/resume` and `session/load`.
@@ -80,11 +80,17 @@ describe('ACP v1 protocol coverage and schema drift', () => {
     expect([...seenAgent].sort()).toEqual([...ACP_V1_AGENT_METHODS].sort());
     expect([...seenClient].sort()).toEqual([...ACP_V1_CLIENT_METHODS].sort());
 
-    // Negative control: an undeclared method string in driver code is caught.
+    // Negative controls: undeclared agent and client method strings in driver code are caught.
     const declaredAgent = new Set<string>(ACP_V1_AGENT_METHODS);
-    const bogus = collectDriverMethods(`peer.request('session/does_not_exist', {});`);
+    const bogus = collectDriverMethods(
+      `peer.request('session/does_not_exist', {}); if (method === 'fs/read_text_file') {}`,
+    );
     expect(bogus.agent.filter((method) => !declaredAgent.has(method))).toEqual([
       'session/does_not_exist',
+    ]);
+    const declaredClient = new Set<string>(ACP_V1_CLIENT_METHODS);
+    expect(bogus.client.filter((method) => !declaredClient.has(method))).toEqual([
+      'fs/read_text_file',
     ]);
   });
 

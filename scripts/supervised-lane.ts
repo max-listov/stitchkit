@@ -1,24 +1,24 @@
 /**
- * The supervised lane — the roles under a REAL supervisor, started and stopped.
+ * The supervised lane — the roles started directly in their own directories
+ * (the exact execution shape DevKit systemd units use), explained by DevKit,
+ * verified serving, and cleanly drained on SIGTERM.
  *
  * Everything this repository knows about supervised behaviour was found by
- * running it, not by reading it: a launcher between PM2 and the role made the
- * stop signal arrive twice and collapsed a declared 15 s drain into 1.3 ms; a
- * workspace filter swallowed the signal entirely; renaming the processes made a
- * new pair fight the old one for the same ports under `autorestart`. Not one of
- * those is visible in a diff, and each one shipped.
+ * running it, not by reading it: a launcher between a supervisor and the role
+ * made the stop signal arrive twice and collapsed a declared 15 s drain into
+ * 1.3 ms; a workspace filter swallowed the signal entirely. Not one of those
+ * is visible in a diff, and each one shipped.
  *
- * So the class of check belongs to a machine. This lane scaffolds a project,
- * builds it, hands it to PM2 exactly as `bun run pm2:prod` does, asks for a
- * stop, and requires the drain to have actually run.
- *
- * It never touches a developer's PM2: `PM2_HOME` points at a temporary
- * directory, which gives the lane its own daemon, its own process list and its
- * own logs. Nothing is saved, and the daemon is killed on the way out.
+ * This lane scaffolds a project, builds it, validates its `devkit.config.ts`
+ * with `bun run release:explain` and `bun run dev:explain`, starts each
+ * declared production role directly in its own working directory with `PORT`
+ * injected, sends `SIGTERM`, and requires both roles to exit 0 with the API
+ * reporting a clean drain.
  */
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { parseProjectDeclaration } from '../packages/core/src/entrypoints/declaration';
 import { builtByVerify } from './lane-build';
 import {
   assertNothingSurvives,
@@ -26,7 +26,7 @@ import {
   reapOnTermination,
   reapProcessesUnder,
   releaseLaneDirectory,
-  supervisorPidIn,
+  stopProcessGroup,
   sweepAbandonedLaneProcesses,
   sweepAbandonedTemporaryDirectories,
 } from './lane-processes';
@@ -94,45 +94,10 @@ async function waitFor(url: string, label: string): Promise<void> {
   throw new Error(`${label} never became ready at ${url}`);
 }
 
-interface SupervisedProcess {
-  name: string;
-  status: string;
-  exitCode: number | undefined;
-}
-
-function readProcessList(output: string): SupervisedProcess[] {
-  const parsed: unknown = JSON.parse(output);
-  if (!Array.isArray(parsed)) throw new Error('pm2 jlist did not return a list');
-  return parsed.map((entry) => {
-    const name =
-      typeof entry === 'object' && entry !== null ? Reflect.get(entry, 'name') : null;
-    const environment =
-      typeof entry === 'object' && entry !== null ? Reflect.get(entry, 'pm2_env') : null;
-    const status =
-      typeof environment === 'object' && environment !== null
-        ? Reflect.get(environment, 'status')
-        : null;
-    const exitCode =
-      typeof environment === 'object' && environment !== null
-        ? Reflect.get(environment, 'exit_code')
-        : null;
-    return {
-      name: typeof name === 'string' ? name : '<unnamed>',
-      status: typeof status === 'string' ? status : '<unknown>',
-      exitCode: typeof exitCode === 'number' ? exitCode : undefined,
-    };
-  });
-}
-
-// Same rule as the packed lane: sweep what an earlier run abandoned before
-// adding to it. This lane leaves the worse kind behind — a supervisor daemon
-// with its own isolated home, which keeps restarting the roles it owns.
 const swept = await sweepAbandonedLaneProcesses();
 if (swept > 0) {
   console.log(`[supervised-lane] reaped ${swept} process(es) abandoned by an earlier run`);
 }
-// And their trees: the `rm` at the end of this file runs on no path a signal or
-// the OOM killer takes, so every such run used to leave its workspace on disk.
 const reclaimed = await sweepAbandonedTemporaryDirectories();
 if (reclaimed.length > 0) {
   console.log(
@@ -142,91 +107,36 @@ if (reclaimed.length > 0) {
 
 const workspace = await mkdtemp(join(tmpdir(), 'supervised-lane-'));
 await claimLaneDirectory(workspace);
-const pm2Home = join(workspace, 'pm2');
 
-/**
- * The environment every child of this lane runs in.
- *
- * `PM2_HOME` points at a temporary directory so the lane never touches a
- * developer's own PM2, and the workspace `node_modules/.bin` is prepended so
- * `pm2` resolves to the version this repository PINS rather than to whatever
- * happens to be installed globally.
- *
- * The pin is the point. This lane used to require a global `pm2`, which kept it
- * out of `verify` — it was the one gate a release commit could not see locally,
- * and the release commit is the one whose red CI run cannot be repaired in
- * place. A pinned devDependency arrives with the `bun install` every
- * contributor already runs, so the prerequisite is not documented, it is gone.
- * It also takes a live `npm install` off the release-critical path, the same
- * reason the Playwright image is pinned by digest and Bun by tarball hash.
- */
 function laneEnvironment(): Record<string, string | undefined> {
   const bin = join(repositoryRoot, 'node_modules', '.bin');
   const path = Bun.env.PATH ? `${bin}:${Bun.env.PATH}` : bin;
-  return { ...Bun.env, PATH: path, PM2_HOME: pm2Home };
+  return { ...Bun.env, PATH: path };
 }
-// The directory name becomes the project's identity slug, and the slug becomes
-// the supervised process names — which is one of the things this lane checks.
+
 const generated = join(workspace, 'supervised-lane');
-let daemonStarted = false;
+let runningRoles: Array<{
+  name: string;
+  process: ReturnType<typeof Bun.spawn>;
+  stdout: Promise<string>;
+  stderr: Promise<string>;
+}> = [];
 let database: Awaited<ReturnType<typeof createStarterLaneDatabase>> | undefined;
-// Boxed, so a thrown `undefined` is still recorded as a failure.
 let laneFailure: { error: unknown } | undefined;
 
-const shutDownSupervisor = async (): Promise<void> => {
-  if (!daemonStarted) return;
-  daemonStarted = false;
-  const env = laneEnvironment();
-  // `delete` before `kill`, and never `save`: this daemon is the lane's own,
-  // and its resurrect list must not outlive it.
-  //
-  // Both results are CHECKED. Ignoring them let the lane finish green after a
-  // failed `pm2 kill`, leaving a daemon that goes on restarting its roles —
-  // and a gate that goes green wrongly is worse than no gate.
-  for (const command of [
-    ['pm2', 'delete', 'all'],
-    ['pm2', 'kill'],
-  ]) {
-    const result = await capture(command, repositoryRoot, env);
-    if (result.exitCode !== 0) {
-      throw new Error(
-        `${command.join(' ')} failed with exit code ${result.exitCode}\n${result.stdout}\n${result.stderr}`,
-      );
-    }
-  }
-
-  // And the command succeeding is still not the fact. Checked while PM2_HOME
-  // exists, because once it is removed there is nothing left to look at.
-  const deadline = Date.now() + 10_000;
-  let survivor = await supervisorPidIn(pm2Home);
-  while (survivor !== undefined && Date.now() < deadline) {
-    await Bun.sleep(200);
-    survivor = await supervisorPidIn(pm2Home);
-  }
-  if (survivor !== undefined) {
-    throw new Error(
-      `The lane's supervisor daemon (pid ${survivor}) is still running after pm2 kill. It owns this lane's roles and will keep restarting them.`,
-    );
-  }
+const stopRunningRoles = async (): Promise<void> => {
+  const current = runningRoles;
+  runningRoles = [];
+  await Promise.allSettled(current.map((role) => stopProcessGroup(role.process)));
 };
-// A signal to the lane is exactly the case that used to leave a daemon behind:
-// it keeps its roles alive, and restarts them, long after the tree is gone.
+
 reapOnTermination(async () => {
-  await shutDownSupervisor();
+  await stopRunningRoles();
   await releaseLaneDirectory(workspace);
 });
 
 try {
-  if (!Bun.which('pm2', { PATH: laneEnvironment().PATH })) {
-    throw new Error(
-      'pm2 is not resolvable. This lane runs the generated supervision files through the REAL supervisor, and the supervisor is a pinned devDependency of this repository — run `bun install`.',
-    );
-  }
-
-  // The same disposable database the starter lane creates, from the same
-  // admin URL, so this lane needs no second way to be configured.
   database = await createStarterLaneDatabase('target');
-
   const env = laneEnvironment();
 
   if (!builtByVerify(env)) {
@@ -256,6 +166,7 @@ try {
       `DATABASE_URL=${database.url}`,
       `API_PORT=${apiPort}`,
       `WEB_PORT=${webPort}`,
+      `INTERNAL_API_URL=${apiOrigin}`,
       `SMOKE_API_ORIGIN=${apiOrigin}`,
       `SMOKE_WEB_ORIGIN=${webOrigin}`,
       `PUBLIC_WEB_HOSTS=127.0.0.1:${webPort}`,
@@ -277,32 +188,45 @@ try {
     throw new Error(`bun run build failed with exit code ${build.exitCode}\n${build.output}`);
   }
 
-  // Exactly the entry point the README gives an operator — not a hand-built
-  // pm2 command that could differ from what a project actually runs.
-  daemonStarted = true;
-  await run(['bun', 'run', 'pm2:prod'], generated, env);
+  // Validate the DevKit release and development declarations expand cleanly.
+  await run(['bun', 'run', 'release:explain'], generated, env);
+  await run(['bun', 'run', 'dev:explain'], generated, env);
 
-  const declaration: unknown = JSON.parse(
-    await readFile(join(generated, 'project.json'), 'utf8'),
+  const declaration = parseProjectDeclaration(
+    JSON.parse(await readFile(join(generated, 'project.json'), 'utf8')),
   );
-  const identity =
-    typeof declaration === 'object' && declaration !== null
-      ? Reflect.get(declaration, 'identity')
-      : null;
-  const slug =
-    typeof identity === 'object' && identity !== null ? Reflect.get(identity, 'slug') : null;
-  if (typeof slug !== 'string')
-    throw new Error('the generated declaration has no identity slug');
+  const rolePorts: Record<string, number> = { api: apiPort, web: webPort };
 
-  const expected = [`${slug}-api`, `${slug}-web`];
-  const registered = readProcessList(await run(['pm2', 'jlist'], generated, env));
-  const registeredNames = registered.map((entry) => entry.name).sort();
-  if (JSON.stringify(registeredNames) !== JSON.stringify([...expected].sort())) {
-    // A renamed role that leaves the old process behind is how two supervised
-    // pairs end up fighting for one port under `autorestart`.
-    throw new Error(
-      `Supervised process names differ from the declared roles: ${registeredNames.join(', ')} (expected ${expected.join(', ')})`,
-    );
+  for (const role of declaration.roles) {
+    const command = role.commands.production;
+    if (!command) throw new Error(`Role "${role.name}" declares no production command`);
+    const port = rolePorts[role.name];
+    if (port === undefined) throw new Error(`Unexpected role "${role.name}" in declaration`);
+    const roleEnv: Record<string, string | undefined> = {
+      ...env,
+      NODE_ENV: 'production',
+      DATABASE_URL: database.url,
+      BIND_HOST: '127.0.0.1',
+      PORT: String(port),
+      API_PORT: String(apiPort),
+      WEB_PORT: String(webPort),
+      INTERNAL_API_URL: apiOrigin,
+      PUBLIC_WEB_HOSTS: `127.0.0.1:${webPort}`,
+      LOG_FORMAT: 'json',
+    };
+    const child = Bun.spawn([command.executable, ...command.args], {
+      cwd: join(generated, role.workingDirectory ?? '.'),
+      env: roleEnv,
+      detached: true,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    runningRoles.push({
+      name: role.name,
+      process: child,
+      stdout: new Response(child.stdout).text(),
+      stderr: new Response(child.stderr).text(),
+    });
   }
 
   await Promise.all([
@@ -310,25 +234,31 @@ try {
     waitFor(`${webOrigin}/en`, 'supervised web role'),
   ]);
 
-  // THE POINT OF THE LANE. A stop the supervisor asked for must run the role's
-  // own shutdown and end with a zero exit code. Anything else — a forced
-  // outcome, a non-zero code, a missing line — means the drain the declaration
-  // promises did not happen, which is invisible from the outside.
-  await run(['pm2', 'stop', 'all'], generated, env);
+  // THE POINT OF THE LANE. A stop asked via SIGTERM must run each role's own
+  // shutdown directly and end with exit code 0.
+  const startedRoles = runningRoles;
+  runningRoles = [];
+  for (const role of startedRoles) {
+    role.process.kill('SIGTERM');
+  }
+  const results = await Promise.all(
+    startedRoles.map(async (role) => {
+      const exitCode = await role.process.exited;
+      const [stdout, stderr] = await Promise.all([role.stdout, role.stderr]);
+      return { name: role.name, exitCode, stdout, stderr };
+    }),
+  );
 
-  const stopped = readProcessList(await run(['pm2', 'jlist'], generated, env));
-  for (const entry of stopped) {
-    if (entry.status !== 'stopped') {
-      throw new Error(`${entry.name} is ${entry.status} after a requested stop`);
-    }
-    if (entry.exitCode !== 0) {
+  for (const result of results) {
+    if (result.exitCode !== 0) {
       throw new Error(
-        `${entry.name} exited with ${entry.exitCode ?? 'no code'} on a requested stop — a stop the supervisor asked for is a success`,
+        `${result.name} exited with ${result.exitCode} on SIGTERM — a requested stop is a success\n${result.stdout}\n${result.stderr}`,
       );
     }
   }
 
-  const apiLog = await readFile(join(pm2Home, 'logs', `${slug}-api-out.log`), 'utf8');
+  const apiResult = results.find((entry) => entry.name === 'api');
+  const apiLog = apiResult?.stdout ?? '';
   const shutdown = /Shutdown (\w+)(?: \((\w+)\))? in ([\d.]+)ms/.exec(apiLog);
   if (!shutdown) {
     throw new Error(
@@ -343,19 +273,15 @@ try {
   }
 
   console.log(
-    `Supervised lane passed: ${expected.join(' and ')} started under PM2, answered, and stopped clean with exit code 0`,
+    `Supervised lane passed: ${startedRoles.map((role) => role.name).join(' and ')} validated with DevKit, answered, and stopped clean on SIGTERM with exit code 0`,
   );
 } catch (error) {
   laneFailure = { error };
 }
 
-// Cleanup is no longer only cleanup: a surviving daemon is a red gate. So it
-// has to be able to fail — and a `finally` that throws DISCARDS whatever the
-// lane was already failing on, which is why this is not one. Both outcomes are
-// collected and reported together.
 const cleanupFailures: unknown[] = [];
 for (const step of [
-  shutDownSupervisor,
+  stopRunningRoles,
   async () => database?.dispose(),
   () => reapProcessesUnder(workspace),
   () => assertNothingSurvives(workspace),

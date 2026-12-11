@@ -1,5 +1,7 @@
 node_modules/
 .data/
+.devkit/gates.json
+.devkit/consumer-update.lock
 dist/
 .next/
 next-env.d.ts
@@ -7,6 +9,7 @@ next-env.d.ts
 .build-stamp.json
 coverage/
 *.log
+*.tsbuildinfo
 packages/db/src/generated/
 playwright-report/
 test-results/

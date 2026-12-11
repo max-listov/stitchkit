@@ -2,7 +2,7 @@
  * What the artifact was built FROM, so a release can tell whether it still is.
  *
  * `assertBuildArtifacts()` checks that the declared paths exist. Existence is
- * not freshness: `pm2:prod` run without a build applies the migrations this
+ * not freshness: deploying without a fresh build applies the migrations this
  * source declares and then starts the `dist` and `.next` of an earlier one. The
  * schema moves ahead of the code, which is the worst direction — rolling the
  * code back does not roll the schema back with it.
@@ -52,6 +52,7 @@ export const BUILD_STAMP_PATH = '.build-stamp.json';
 /** Not this project's source, and state a test run leaves behind. */
 const IGNORED_DIRECTORIES = new Set([
   'node_modules',
+  '.devkit',
   '.git',
   'coverage',
   'test-results',
@@ -67,7 +68,8 @@ function isIgnoredFile(name: string): boolean {
     name === 'next-env.d.ts' ||
     // A binding, not an input. See the note above.
     name.startsWith('.env') ||
-    name.endsWith('.log')
+    name.endsWith('.log') ||
+    name.endsWith('.tsbuildinfo')
   );
 }
 

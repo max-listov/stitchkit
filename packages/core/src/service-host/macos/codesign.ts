@@ -61,7 +61,7 @@ export interface SignBundleOptions {
   identity: string;
   /** Enable hardened runtime (`--options runtime`, default: `true`). */
   hardenedRuntime?: boolean;
-  /** Include Apple secure timestamp (`--timestamp`, default: `true`). */
+  /** Include Apple secure timestamp (`--timestamp`, default: `true`; `false` passes `--timestamp=none`). */
   timestamp?: boolean;
   /** Pass `--deep` when signing nested helpers (default: `false`). */
   deep?: boolean;
@@ -240,7 +240,7 @@ export async function signBundle(options: SignBundleOptions): Promise<void> {
 
   const args = ['--force', '--sign', validatedIdentity];
   if (options.hardenedRuntime ?? true) args.push('--options', 'runtime');
-  if (options.timestamp ?? true) args.push('--timestamp');
+  args.push((options.timestamp ?? true) ? '--timestamp' : '--timestamp=none');
   if (options.deep === true) args.push('--deep');
   if (options.identifier !== undefined) {
     if (!SAFE_REQUIREMENT_BUNDLE_ID_PATTERN.test(options.identifier)) {

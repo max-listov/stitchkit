@@ -571,7 +571,7 @@ describe('ACP handlers and runAcpPrompt deterministic liveness guards', () => {
     );
     expect(transformCalls).toBe(1);
 
-    // 2. Closed peer drops both permission and unknown requests silently (sent === [], no -32601/-32603).
+    // 2. Closed peer drops permission, elicitation, and unknown requests silently (sent === [], no -32601/-32603).
     peer.receive(
       JSON.stringify({
         jsonrpc: '2.0',
@@ -581,6 +581,19 @@ describe('ACP handlers and runAcpPrompt deterministic liveness guards', () => {
           sessionId: 's-u',
           toolCall: { toolCallId: 'tc-1', title: 'Closed' },
           options: [{ optionId: 'a', kind: 'allow_once', name: 'Allow' }],
+        },
+      }),
+    );
+    peer.receive(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'closed-elicit',
+        method: 'elicitation/create',
+        params: {
+          sessionId: 's-u',
+          mode: 'form',
+          message: 'Closed elicitation',
+          requestedSchema: { type: 'object', properties: {} },
         },
       }),
     );
@@ -665,7 +678,10 @@ describe('ACP handlers and runAcpPrompt deterministic liveness guards', () => {
       const turn = newAcpTurn('t-resolve-after-abort');
       let resolvedPending = false;
       turn.pending.set('p-1', {
-        detail: { options: [{ optionId: 'a', kind: 'allow_once', name: 'Allow' }] },
+        detail: {
+          method: 'session/request_permission',
+          options: [{ optionId: 'a', kind: 'allow_once', name: 'Allow' }],
+        },
         answeredBy: { source: 'acp', type: 'session/request_permission' },
         resolve: () => {
           resolvedPending = true;

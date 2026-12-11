@@ -2,7 +2,13 @@
  * In-flight upstream open outcome, timeout bounding, and unavailable state helpers
  * for {@link createWatchFanout}.
  */
-import type { WatchAccepted, WatchKey, WatchStateFrame } from './watch-contract';
+import type {
+  WatchAccepted,
+  WatchKey,
+  WatchOpenInput,
+  WatchStateFrame,
+} from './watch-contract';
+import { countClientRoutes, createFanoutEntry, type FanoutEntry } from './watch-fanout-frame';
 
 export type UpstreamOpenOutcome =
   | { readonly kind: 'accepted' }
@@ -86,4 +92,56 @@ export function awaitWithOptionalTimeout(
       clear();
     },
   };
+}
+
+export interface FanoutOpenLimits {
+  readonly maxKeys: number;
+  readonly maxHoldersPerKey: number;
+  readonly maxKeysPerClient: number | undefined;
+}
+
+/** Validate args parity and per-client/key/holder limits before attaching a route. */
+export function admitFanoutOpen<TClient>(
+  entries: Map<string, FanoutEntry<TClient>>,
+  clientKeys: Map<TClient, Set<string>>,
+  limits: FanoutOpenLimits,
+  client: TClient,
+  id: string,
+  routeId: string,
+  input: WatchOpenInput,
+  argsSignature: string,
+): { readonly entry: FanoutEntry<TClient> } | { readonly refused: WatchAccepted } {
+  let entry = entries.get(id);
+  if (entry && entry.argsSignature !== argsSignature) {
+    return {
+      refused: {
+        accepted: false,
+        reason: 'Watch arguments do not match existing subscription for this key',
+      },
+    };
+  }
+  const existingRoute = entry?.holders.get(client)?.get(routeId);
+  if (existingRoute === undefined && limits.maxKeysPerClient !== undefined) {
+    const watched = countClientRoutes(entries, clientKeys, client);
+    if (watched >= limits.maxKeysPerClient) {
+      return {
+        refused: {
+          accepted: false,
+          reason: `this client is already watching ${watched} reads (limit ${limits.maxKeysPerClient})`,
+        },
+      };
+    }
+  }
+  if (!entry) {
+    if (entries.size >= limits.maxKeys) {
+      return { refused: { accepted: false, reason: 'Watch key capacity exceeded' } };
+    }
+    entry = createFanoutEntry(id, input.key, input.args, argsSignature);
+    entries.set(id, entry);
+  }
+  if (existingRoute === undefined && entry.holderCount >= limits.maxHoldersPerKey) {
+    if (entry.holderCount === 0 && !entry.inFlight) entries.delete(id);
+    return { refused: { accepted: false, reason: 'Watch holder capacity exceeded' } };
+  }
+  return { entry };
 }

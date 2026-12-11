@@ -75,7 +75,7 @@ export async function awaitRolesAnswering(
     }
     if (Date.now() >= deadline) {
       throw new Error(
-        `${role.name} did not answer at ${role.url} within ${Math.round(timeoutMs / 1000)}s. It is under the supervisor but not serving — read its output with \`pm2 logs\`.`,
+        `${role.name} did not answer at ${role.url} within ${Math.round(timeoutMs / 1000)}s. It is under supervision but not serving — read its output with \`bun run dev:logs\`.`,
       );
     }
     await Bun.sleep(250);

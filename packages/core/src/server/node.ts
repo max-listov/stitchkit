@@ -1,5 +1,6 @@
 import type { Server as HttpServer, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
+import type { Server as SrvxServer } from 'srvx';
 import { serve } from 'srvx/node';
 import { isFetchBlockedPort } from '../internal/fetch-port';
 import { createHandler } from './create';
@@ -24,7 +25,10 @@ export interface NodeServerConfig extends HandlerConfig, FetchComposition {
   socket?: NodeSocketLifecycle;
 }
 
-export type NodeRuntimeServer = ReturnType<typeof serve>;
+// Type via the root `srvx` entrypoint instead of `ReturnType<typeof serve>` from `srvx/node`:
+// `srvx@1.0.10/dist/adapters/node.d.mts` references DOM-only `HeadersInit` on an internal helper,
+// breaking strict `--lib ES2023 --skipLibCheck false` consumers without DOM libs.
+export type NodeRuntimeServer = SrvxServer;
 export type NodeServerHandle = ManagedServerHandle<NodeRuntimeServer>;
 
 export async function serveNode(config: NodeServerConfig): Promise<NodeServerHandle> {

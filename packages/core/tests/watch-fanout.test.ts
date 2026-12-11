@@ -405,6 +405,106 @@ describe('createWatchFanout', () => {
     expect(fanout.size()).toBe(0);
   });
 
+  test('maxKeysPerClient caps each client independently without affecting upstream or other clients', async () => {
+    const noopUpstream = { open: () => ({ accepted: true }), close: () => undefined };
+    const noopDeliver = { value: () => undefined, state: () => undefined };
+    for (const invalid of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() =>
+        createWatchFanout({
+          maxKeysPerClient: invalid,
+          upstream: noopUpstream,
+          deliver: noopDeliver,
+        }),
+      ).toThrow(TypeError);
+    }
+
+    const opens: WatchOpenInput[] = [];
+    const closes: WatchKey[] = [];
+    const deliveredA: WatchValueFrame[] = [];
+    const deliveredB: WatchValueFrame[] = [];
+
+    const fanout = createWatchFanout<string>({
+      maxKeysPerClient: 2,
+      upstream: {
+        open: (input) => {
+          opens.push(input);
+          return { accepted: true };
+        },
+        close: (key) => {
+          closes.push(key);
+        },
+      },
+      deliver: {
+        value: (client, frame) => {
+          if (client === 'A') deliveredA.push(frame);
+          if (client === 'B') deliveredB.push(frame);
+        },
+        state: () => undefined,
+      },
+    });
+
+    const k1: WatchKey = { service: '/s', action: 'a', digest: 'd1' };
+    const k2: WatchKey = { service: '/s', action: 'b', digest: 'd2' };
+    const k3: WatchKey = { service: '/s', action: 'c', digest: 'd3' };
+    const k4: WatchKey = { service: '/s', action: 'd', digest: 'd4' };
+
+    // Client A opens 2 keys and hits its per-client cap.
+    expect(await fanout.open('A', { key: k1, args: { id: 1 } })).toEqual({ accepted: true });
+    expect(await fanout.open('A', { key: k2, args: { id: 2 } })).toEqual({ accepted: true });
+    expect(opens).toHaveLength(2);
+
+    // Re-opening A's own route does not spend quota or touch upstream.
+    expect(await fanout.open('A', { key: k1, args: { id: 1 } })).toEqual({ accepted: true });
+    expect(opens).toHaveLength(2);
+
+    // A's 3rd route (new key) is refused with exact wording and does not open upstream.
+    expect(await fanout.open('A', { key: k3, args: { id: 3 } })).toEqual({
+      accepted: false,
+      reason: 'this client is already watching 2 reads (limit 2)',
+    });
+    expect(opens).toHaveLength(2);
+    expect(fanout.size()).toBe(2);
+
+    // Client B on the same upstream opens shared k1 (counts toward B, zero extra upstream opens)
+    // and new k3 (counts toward B, one new upstream open).
+    expect(await fanout.open('B', { key: k1, args: { id: 1 } })).toEqual({ accepted: true });
+    expect(opens).toHaveLength(2);
+    expect(await fanout.open('B', { key: k3, args: { id: 3 } })).toEqual({ accepted: true });
+    expect(opens).toHaveLength(3);
+
+    // A is still refused even when opening k3 (already held by B), leaving B & upstream untouched.
+    expect(await fanout.open('A', { key: k3, args: { id: 3 } })).toEqual({
+      accepted: false,
+      reason: 'this client is already watching 2 reads (limit 2)',
+    });
+    expect(opens).toHaveLength(3);
+    expect(closes).toHaveLength(0);
+
+    // B's 3rd route is also refused at limit 2 (shared k1 counted toward B).
+    expect(await fanout.open('B', { key: k4, args: { id: 4 } })).toEqual({
+      accepted: false,
+      reason: 'this client is already watching 2 reads (limit 2)',
+    });
+
+    // Upstream frames still reach existing holders cleanly.
+    const val1 = { ok: 1 };
+    fanout.value({ kind: 'full', key: k1, revision: 1, fingerprint: fp(val1), value: val1 });
+    expect(deliveredA).toHaveLength(1);
+    expect(deliveredB).toHaveLength(1);
+
+    // Closing one route for A frees a slot; A can now join k3 without an extra upstream open.
+    fanout.close('A', k2);
+    expect(closes).toHaveLength(1);
+    expect(await fanout.open('A', { key: k3, args: { id: 3 } })).toEqual({ accepted: true });
+    expect(opens).toHaveLength(3);
+
+    // Releasing B frees all of B's slots while k1 and k3 stay open for A.
+    fanout.release('B');
+    expect(closes).toHaveLength(1);
+    expect(await fanout.open('B', { key: k4, args: { id: 4 } })).toEqual({ accepted: true });
+    expect(opens).toHaveLength(4);
+  });
+
   test('end-to-end: WatchHub -> createWatchFanout -> createLocalHostClients -> two createWatchClient survive cloud hub restart (revision reset 2 -> 1)', async () => {
     const notesContract = defineContract(
       { prefix: '/notes' },

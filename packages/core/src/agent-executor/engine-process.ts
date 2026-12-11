@@ -136,6 +136,13 @@ export interface EngineProcess {
   stop(): Promise<void>;
 }
 
+const closeInputByEngine = new WeakMap<EngineProcess, () => void>();
+
+/** Close an engine process's stdin cleanly so queued lines flush before EOF without signalling termination. */
+export function closeEngineInput(engine: EngineProcess): void {
+  closeInputByEngine.get(engine)?.();
+}
+
 /**
  * Spawn an engine through `stitchkit/process`: no shell, the declared
  * environment only, the process group terminated if the executor dies, and
@@ -259,7 +266,7 @@ export function spawnEngineProcess(input: {
       if (trimmed.length > 0) yield trimmed;
     }
   }
-  return {
+  const engine: EngineProcess = {
     get pid() {
       return pid;
     },
@@ -290,4 +297,6 @@ export function spawnEngineProcess(input: {
       await command.stop();
     },
   };
+  closeInputByEngine.set(engine, closeInput);
+  return engine;
 }

@@ -180,14 +180,58 @@ function ranOrRefuse(
 async function install(input: ClientPackageProofInput): Promise<ProvenPackage['files']> {
   const { options, consumer } = input;
   const peers = Object.keys(options.peerDependencies ?? {});
-  const fromBuild = (names: readonly string[]): Record<string, string> =>
-    Object.fromEntries(
-      names.map((name) => [name, `file:${input.externals.get(name)?.directory ?? ''}`]),
-    );
-  const types: Record<string, string> = {};
-  for (const name of options.proof?.types ?? []) {
-    types[name] = `file:${(await resolveExternalPackage(input.root, name)).directory}`;
+  const deps = Object.keys(options.dependencies ?? {});
+  const typeNames = options.proof?.types ?? [];
+  const packDir = join(consumer, '.proof-tarballs');
+  if (peers.length > 0 || deps.length > 0 || typeNames.length > 0) {
+    await mkdir(packDir, { recursive: true });
   }
+  // Pack resolved externals into temporary tarballs so `bun install` resolves only their published
+  // runtime graph and never installs peer `devDependencies` or optional `peerDependencies`.
+  const packed = new Map<string, string>();
+  const packOne = async (name: string, directory: string): Promise<string> => {
+    const cached = packed.get(directory);
+    if (cached !== undefined) return cached;
+    const filename = join(
+      packDir,
+      `${packed.size}-${name.replaceAll(/[^A-Za-z0-9._-]+/g, '-')}.tgz`,
+    );
+    ranOrRefuse(
+      await runClientTool(
+        input.step,
+        input.tools.bun,
+        ['pm', 'pack', '--filename', filename, '--ignore-scripts', '--quiet'],
+        directory,
+      ),
+      'install',
+      `pack "${name}"`,
+      { package: name },
+    );
+    packed.set(directory, filename);
+    return filename;
+  };
+  const packFromBuild = async (names: readonly string[]): Promise<Record<string, string>> => {
+    const entries: [string, string][] = [];
+    for (const name of names) {
+      const external = input.externals.get(name);
+      if (!external) {
+        throw new ClientPackageError(
+          'install',
+          `Client package proof has no resolved directory for "${name}"`,
+          { package: name },
+        );
+      }
+      entries.push([name, `file:${await packOne(name, external.directory)}`]);
+    }
+    return Object.fromEntries(entries);
+  };
+  const types: Record<string, string> = {};
+  for (const name of typeNames) {
+    const resolved = await resolveExternalPackage(input.root, name);
+    types[name] = `file:${await packOne(name, resolved.directory)}`;
+  }
+  const peerDeps = await packFromBuild(peers);
+  const depOverrides = await packFromBuild(deps);
   await writeFile(
     join(consumer, 'package.json'),
     `${JSON.stringify(
@@ -197,11 +241,11 @@ async function install(input: ClientPackageProofInput): Promise<ProvenPackage['f
         type: 'module',
         dependencies: {
           ...types,
-          ...fromBuild(peers),
+          ...peerDeps,
           [options.name]: `file:${input.tarball}`,
         },
         // The archive's own dependencies resolve to what the build resolved.
-        overrides: fromBuild(Object.keys(options.dependencies ?? {})),
+        overrides: depOverrides,
       },
       null,
       2,

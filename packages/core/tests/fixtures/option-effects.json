@@ -2546,6 +2546,18 @@
     "permissionRequestDelivery": {
       "test": "AcpSession.providerPid, open-only onProviderPid, probeCapabilities (independent of probeMode + close and delete cleanup), acpOptionChoices, and permissionRequestDelivery all"
     },
+    "elicitation": {
+      "test": "advertises clientCapabilities.elicitation on open() and omits it on non-inference probes"
+    },
+    "onElicitationRequest": {
+      "test": "handles URL mode elicitation, elicitation/complete notifications, request-scoped pre-open and mid-turn requests, elicitationRequestDelivery all, and observer error isolation"
+    },
+    "elicitationRequestDelivery": {
+      "test": "handles URL mode elicitation, elicitation/complete notifications, request-scoped pre-open and mid-turn requests, elicitationRequestDelivery all, and observer error isolation"
+    },
+    "onElicitationComplete": {
+      "test": "handles URL mode elicitation, elicitation/complete notifications, request-scoped pre-open and mid-turn requests, elicitationRequestDelivery all, and observer error isolation"
+    },
     "onProviderPid": {
       "test": "AcpSession.providerPid, open-only onProviderPid, probeCapabilities (independent of probeMode + close and delete cleanup), acpOptionChoices, and permissionRequestDelivery all"
     },
@@ -3078,6 +3090,9 @@
     "environmentVariables": {
       "test": "renders XML-escaped LaunchAgent plist including &#13;, AssociatedBundleIdentifiers, LimitLoadToSessionType, and sorted EnvironmentVariables"
     },
+    "exitTimeoutSec": {
+      "test": "renders ExitTimeOut, StartInterval, and StartCalendarInterval (single dict, empty dict, and array) and rejects invalid bounds"
+    },
     "keepAlive": {
       "test": "renders XML-escaped LaunchAgent plist including &#13;, AssociatedBundleIdentifiers, LimitLoadToSessionType, and sorted EnvironmentVariables"
     },
@@ -3102,6 +3117,12 @@
     "standardOutPath": {
       "test": "renders XML-escaped LaunchAgent plist including &#13;, AssociatedBundleIdentifiers, LimitLoadToSessionType, and sorted EnvironmentVariables"
     },
+    "startCalendarInterval": {
+      "test": "renders ExitTimeOut, StartInterval, and StartCalendarInterval (single dict, empty dict, and array) and rejects invalid bounds"
+    },
+    "startInterval": {
+      "test": "renders ExitTimeOut, StartInterval, and StartCalendarInterval (single dict, empty dict, and array) and rejects invalid bounds"
+    },
     "throttleInterval": {
       "test": "renders XML-escaped LaunchAgent plist including &#13;, AssociatedBundleIdentifiers, LimitLoadToSessionType, and sorted EnvironmentVariables"
     },
@@ -3115,6 +3136,9 @@
     },
     "content": {
       "test": "uses plutil -lint + bootout + bootstrap (never kickstart -k) and supports validatePlist: none"
+    },
+    "domain": {
+      "test": "inspectLaunchdJob, bootoutLaunchdJob, and reloadLaunchdJob support explicit user/<uid>, system, and auto domains while preserving backward-compatible defaults"
     },
     "expectedProgram": {
       "test": "uses plutil -lint + bootout + bootstrap (never kickstart -k) and supports validatePlist: none"
@@ -3868,6 +3892,9 @@
     "adapter": {
       "test": "bootoutLaunchdJob unloads job and polls launchctl print until absent"
     },
+    "domain": {
+      "test": "inspectLaunchdJob, bootoutLaunchdJob, and reloadLaunchdJob support explicit user/<uid>, system, and auto domains while preserving backward-compatible defaults"
+    },
     "label": {
       "test": "bootoutLaunchdJob unloads job and polls launchctl print until absent"
     },
@@ -3885,11 +3912,25 @@
     "adapter": {
       "test": "inspectLaunchdJob returns loaded: false when launchctl print exits non-zero"
     },
+    "domain": {
+      "test": "inspectLaunchdJob, bootoutLaunchdJob, and reloadLaunchdJob support explicit user/<uid>, system, and auto domains while preserving backward-compatible defaults"
+    },
     "label": {
       "test": "inspectLaunchdJob returns loaded: false when launchctl print exits non-zero"
     },
     "uid": {
       "test": "inspectLaunchdJob returns loaded: false when launchctl print exits non-zero"
+    }
+  },
+  "ResolveLaunchdDomainOptions": {
+    "adapter": {
+      "test": "resolveLaunchdDomain resolves system for root, gui/<uid> when GUI session responds, and user/<uid> fallback in headless sessions"
+    },
+    "timeoutMs": {
+      "test": "resolveLaunchdDomain resolves system for root, gui/<uid> when GUI session responds, and user/<uid> fallback in headless sessions"
+    },
+    "uid": {
+      "test": "resolveLaunchdDomain resolves system for root, gui/<uid> when GUI session responds, and user/<uid> fallback in headless sessions"
     }
   },
   "LintLaunchdPlistOptions": {
@@ -6339,6 +6380,9 @@
     },
     "maxKeys": {
       "test": "forget() announces unavailable without closing dead upstream, reopen() offers host have, and capacity/error isolation hold"
+    },
+    "maxKeysPerClient": {
+      "test": "maxKeysPerClient caps each client independently without affecting upstream or other clients"
     },
     "onDeliveryError": {
       "test": "forget() announces unavailable without closing dead upstream, reopen() offers host have, and capacity/error isolation hold"

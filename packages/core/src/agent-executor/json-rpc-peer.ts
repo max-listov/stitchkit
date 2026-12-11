@@ -44,9 +44,12 @@ export class JsonRpcError extends Error {
 
 /** Standard JSON-RPC 2.0 error code (`-32601`) returned for unhandled methods. */
 export const JSON_RPC_METHOD_NOT_FOUND = -32601;
+/** Standard JSON-RPC 2.0 error code (`-32602`) returned for invalid method parameters. */
+export const JSON_RPC_INVALID_PARAMS = -32602;
 /** Local client-side timeout code, distinct from ACP `-32000` (`AUTH_REQUIRED`). */
 export const JSON_RPC_LOCAL_TIMEOUT = -32099;
-const JSON_RPC_INTERNAL_ERROR = -32603;
+/** Standard JSON-RPC 2.0 error code (`-32603`) returned for internal peer errors. */
+export const JSON_RPC_INTERNAL_ERROR = -32603;
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;

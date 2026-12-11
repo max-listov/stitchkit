@@ -28,6 +28,11 @@ const RULE = 'options refused by assertTimerMs where they are taken';
 
 /** File → how many timer calls it makes, and why each delay stays inside the timer range. */
 const timerCalls: Record<string, { calls: number; delays: string }> = {
+  'agent-executor/acp/v1-permission.ts': {
+    calls: 1,
+    delays:
+      'constant GRACEFUL_CANCEL_FLUSH_MS (250 ms) bounding EOF stdin flush of drained cancel responses on graceful close',
+  },
   'agent-executor/claude-sdk/session.ts': {
     calls: 1,
     delays:

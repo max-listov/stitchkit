@@ -44,7 +44,7 @@ export interface SignMultiComponentAppBundleOptions {
   forbiddenEntitlements?: readonly string[];
   /** Enable hardened runtime (`--options runtime`, default: `true`). */
   hardenedRuntime?: boolean;
-  /** Include Apple secure timestamp (`--timestamp`, default: `true`). */
+  /** Include Apple secure timestamp (`--timestamp`, default: `true`; `false` passes `--timestamp=none`). */
   timestamp?: boolean;
   /** Optional keychain path passed to `/usr/bin/security find-identity` during identity discovery. */
   keychain?: string;

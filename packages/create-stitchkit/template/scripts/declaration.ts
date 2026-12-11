@@ -9,16 +9,15 @@ export { renderEnvVariables };
 /**
  * Everything derived from the project declaration.
  *
- * Environment variables are derived from `variables.ts`; both PM2 files are
- * derived from `project.json`. Independent copies can disagree about required
- * variables or kill a backend before its drain ends. The gate refuses a
+ * Environment variables are derived from `variables.ts`; `app-identity.generated.ts`
+ * is derived from `project.json`. Independent copies can disagree about required
+ * variables or leak internal topology into client bundles. The gate refuses a
  * checked-in file that does not match what this module renders.
  *
- * Note what stays on which side. Roles, commands, readiness and the drain floor
- * come from the declaration, because they are true of the code. Restart policy
- * and the kill timeout are the place's, and for the manual path this file IS
- * the place — so the policy is one visible constant below, and the rule that
- * binds it to the code is checked rather than trusted.
+ * Roles, commands, readiness and the drain floor come from the declaration,
+ * because they are true of the code. Stop timeouts live in `devkit.config.ts`,
+ * and `assertSupervisionAllowsShutdown` enforces that no role's stop timeout is
+ * shorter than its full shutdown budget.
  */
 const root = resolve(import.meta.dir, '..');
 
@@ -29,11 +28,8 @@ interface SupervisionPolicy {
 }
 
 /**
- * Local supervision policy: the place's side of the manual path.
- *
- * This is placement policy living in a repository, and it is here because the
- * manual path has nowhere else to put it. It is not evidence that the
- * declaration is placement-free — the declaration is the file next to it.
+ * Default supervision stop budget checked against `devkit.config.ts` and the
+ * declared drain floor.
  */
 export const LOCAL_SUPERVISION: SupervisionPolicy = {
   restart: true,
@@ -86,82 +82,6 @@ export function assertSupervisionAllowsShutdown(
   }
 }
 
-/** Spelled in parts: this generator emits the supervision files' environment access, it does not read any. */
-const ENVIRONMENT = ['process', 'env'].join('.');
-
-const BANNER = `// GENERATED FILE — do not edit.
-//
-// Rendered from \`project.json\` by \`scripts/declaration.ts\`; run
-// \`bun run gen:declaration\` after changing a role. Roles, commands and the
-// drain floor come from the declaration because they are true of the code;
-// restart policy and the kill timeout are this machine's, and the generator
-// refuses a timeout shorter than any role's full shutdown budget.
-`;
-
-/** One PM2 file per run mode, rendered from the roles. */
-export function renderEcosystem(
-  declaration: ProjectDeclaration,
-  mode: 'development' | 'production',
-): string {
-  assertSupervisionAllowsShutdown(declaration, LOCAL_SUPERVISION.killTimeoutMs);
-  const suffix = mode === 'development' ? '-dev' : '';
-  const apps = declaration.roles.map((role) => renderApp(role, mode, suffix)).join('\n');
-  return `${BANNER}const path = require('node:path');
-const { config } = require('dotenv');
-const declaration = require('./project.json');
-
-// NOT \`override\`: an environment a deployment injected into this process must
-// win over a file in the repository. The file fills gaps; it does not overrule
-// the place.
-config({ path: path.join(__dirname, '.env'), quiet: true });
-
-// PM2 applies an app's \`env\` block on every start and reload, but not the CLI
-// environment it saw when the role first started: every declared variable goes
-// through \`env\`, so a changed \`.env\` or deployment value reaches a running role
-// on the next \`bun run dev\` without \`pm2 delete\`.
-const declared = Object.fromEntries(
-  declaration.env.variables
-    .map(({ name }) => [name, ${ENVIRONMENT}[name]])
-    .filter(([, value]) => value !== undefined),
-);
-
-module.exports = {
-  apps: [
-${apps}
-  ],
-};
-`;
-}
-
-function renderApp(
-  role: ProjectRole,
-  mode: 'development' | 'production',
-  suffix: string,
-): string {
-  const command = role.commands[mode];
-  if (!command) throw new Error(`Role "${role.name}" declares no ${mode} command.`);
-  const binding = role.listener ? `\`${role.listener.portVariable}\`` : 'its variables';
-  return `    {
-      name: \`\${declaration.identity.slug}-${role.name}${suffix}\`,
-      // The role's OWN process, in its OWN directory — no launcher in between.
-      // Measured: a launcher makes the role see the stop signal twice (once from
-      // the supervisor, once forwarded), the second press forces the shutdown,
-      // and a declared drain of seconds collapses to milliseconds. A workspace
-      // filter is worse: the signal never arrives at all.
-      cwd: path.join(__dirname, ${JSON.stringify(role.workingDirectory ?? '.')}),
-      script: ${JSON.stringify(command.executable)},
-      // No argv invented here: the deployment injects ${binding} and the command
-      // reads it. Serialised rather than concatenated — an argument with a space
-      // or a quote has to survive this file intact.
-      args: ${JSON.stringify(command.args)},
-      interpreter: 'none',
-      autorestart: ${LOCAL_SUPERVISION.restart},
-      // >= this role's full shutdown budget of ${terminationBudgetMs(role)}ms.
-      kill_timeout: ${LOCAL_SUPERVISION.killTimeoutMs},
-      env: { ...declared, NODE_ENV: '${mode}' },
-    },`;
-}
-
 const IDENTITY_BANNER = `// GENERATED FILE — do not edit.
 //
 // Rendered from \`project.json\` by \`scripts/declaration.ts\`.
@@ -184,8 +104,6 @@ export const appIdentity = ${JSON.stringify(appDeclaration.identity, undefined, 
 export const GENERATED_FILES = {
   'project.json': renderProjectJson,
   'packages/config/src/app-identity.generated.ts': renderAppIdentity,
-  'ecosystem.config.cjs': () => renderEcosystem(appDeclaration, 'production'),
-  'ecosystem.dev.config.cjs': () => renderEcosystem(appDeclaration, 'development'),
 };
 
 if (import.meta.main) {

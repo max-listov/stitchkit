@@ -393,7 +393,7 @@ jobs:
       - run: bun scripts/universal-native-run.ts "$RUNNER_TEMP/universal-native/universal-native.tar"
 
   supervised:
-    name: Supervised roles under PM2
+    name: Supervised roles
     if: needs.plan.outputs.supervised == 'true'
     needs: plan
     runs-on: ubuntu-latest

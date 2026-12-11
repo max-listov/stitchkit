@@ -32,15 +32,20 @@ const requested = process.argv[2];
 const mode = requested === undefined ? undefined : MODES[requested];
 if (mode === undefined) {
   throw new Error(
-    `Run mode must be "development" or "production", received ${requested === undefined ? 'nothing' : `"${requested}"`}. The supervision files pass it explicitly; run \`bun run gen:declaration\` if they have fallen behind.`,
+    `Run mode must be "development" or "production", received ${requested === undefined ? 'nothing' : `"${requested}"`}. Pass the mode explicitly when starting the web role.`,
   );
+}
+const port = env.PORT ?? env.WEB_PORT;
+if (port === undefined) {
+  throw new Error('Set PORT or WEB_PORT before starting the web role.');
 }
 const next = new URL('../node_modules/.bin/next', import.meta.url).pathname;
 
-const child = Bun.spawn(
-  [next, mode, '--port', String(env.WEB_PORT), '--hostname', env.BIND_HOST],
-  { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' },
-);
+const child = Bun.spawn([next, mode, '--port', String(port), '--hostname', env.BIND_HOST], {
+  stdin: 'inherit',
+  stdout: 'inherit',
+  stderr: 'inherit',
+});
 
 // Forward the shutdown signal rather than dying and orphaning the server: the
 // supervisor's kill timeout is measured against the role, not against this

@@ -6,16 +6,19 @@ import {
   bootoutLaunchdJob,
   createDefaultLaunchdHostAdapter,
   inspectLaunchdJob,
+  isLaunchdStartingState,
   type LaunchdCommandResult,
   type LaunchdHostAdapter,
   LaunchdJobError,
   type LaunchdPlistConfig,
+  LaunchdPlistConfigSchema,
   lintLaunchdPlist,
   PLUTIL_PATH,
   parseLaunchctlPrint,
   readLaunchdPlist,
   reloadLaunchdJob,
   renderLaunchdPlist,
+  resolveLaunchdDomain,
 } from '../src/entrypoints/service-host';
 import { canonicalHostPath } from '../src/service-host/host-adapter';
 import { LAUNCHCTL_PATH } from '../src/service-host/launchd-plist';
@@ -244,10 +247,336 @@ describe('service-host launchd plist rendering and print parsing', () => {
     expect(parseLaunchctlPrint(sample)).toEqual({
       loaded: true,
       state: 'running',
+      jobState: null,
       program: '/Users/example-user/.local/releases/v2/daemon',
+      workingDirectory: null,
+      arguments: [],
       pid: 31415,
+      runs: null,
       path: '/Users/example-user/Library/LaunchAgents/com.example.daemon.plist',
       lastExitCode: 0,
+      lastExitCodeRaw: '0',
+      lastTerminatingSignal: null,
+      properties: null,
+    });
+  });
+
+  test('renders ExitTimeOut, StartInterval, and StartCalendarInterval (single dict, empty dict, and array) and rejects invalid bounds', () => {
+    const scheduled = renderLaunchdPlist({
+      label: 'com.example.scheduled',
+      programArguments: ['/usr/bin/true'],
+      exitTimeoutSec: 30,
+      startInterval: 60,
+      startCalendarInterval: {
+        month: 1,
+        day: 15,
+        weekday: 0,
+        hour: 3,
+        minute: 45,
+      },
+    });
+    expect(scheduled).toContain('<key>ExitTimeOut</key>\n    <integer>30</integer>');
+    expect(scheduled).toContain('<key>StartInterval</key>\n    <integer>60</integer>');
+    expect(scheduled).toContain(
+      [
+        '    <key>StartCalendarInterval</key>',
+        '    <dict>',
+        '      <key>Month</key>',
+        '      <integer>1</integer>',
+        '      <key>Day</key>',
+        '      <integer>15</integer>',
+        '      <key>Weekday</key>',
+        '      <integer>0</integer>',
+        '      <key>Hour</key>',
+        '      <integer>3</integer>',
+        '      <key>Minute</key>',
+        '      <integer>45</integer>',
+        '    </dict>',
+      ].join('\n'),
+    );
+
+    const minutely = renderLaunchdPlist({
+      label: 'com.example.minutely',
+      programArguments: ['/usr/bin/true'],
+      startCalendarInterval: {},
+    });
+    expect(minutely).toContain('    <key>StartCalendarInterval</key>\n    <dict/>');
+
+    const multi = renderLaunchdPlist({
+      label: 'com.example.multi',
+      programArguments: ['/usr/bin/true'],
+      startCalendarInterval: [
+        { weekday: 1, hour: 9, minute: 0 },
+        { weekday: 7, hour: 17, minute: 30 },
+        {},
+      ],
+    });
+    expect(multi).toContain(
+      [
+        '    <key>StartCalendarInterval</key>',
+        '    <array>',
+        '      <dict>',
+        '        <key>Weekday</key>',
+        '        <integer>1</integer>',
+        '        <key>Hour</key>',
+        '        <integer>9</integer>',
+        '        <key>Minute</key>',
+        '        <integer>0</integer>',
+        '      </dict>',
+        '      <dict>',
+        '        <key>Weekday</key>',
+        '        <integer>7</integer>',
+        '        <key>Hour</key>',
+        '        <integer>17</integer>',
+        '        <key>Minute</key>',
+        '        <integer>30</integer>',
+        '      </dict>',
+        '      <dict/>',
+        '    </array>',
+      ].join('\n'),
+    );
+
+    const invalidScheduleConfigs: LaunchdPlistConfig[] = [
+      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], exitTimeoutSec: 0 },
+      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], exitTimeoutSec: -5 },
+      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], exitTimeoutSec: 1.5 },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        exitTimeoutSec: Number.NaN,
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        exitTimeoutSec: Number.POSITIVE_INFINITY,
+      },
+      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], startInterval: 0 },
+      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], startInterval: -1 },
+      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], startInterval: 2.5 },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: [],
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: Array.from({ length: 1_025 }, () => ({ minute: 0 })),
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { month: 0 },
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { month: 13 },
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { day: 0 },
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { day: 32 },
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { weekday: -1 },
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { weekday: 8 },
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { hour: -1 },
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { hour: 24 },
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { minute: -1 },
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { minute: 60 },
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startCalendarInterval: { hour: 1.5 },
+      },
+    ];
+    for (const cfg of invalidScheduleConfigs) {
+      expect(() => renderLaunchdPlist(cfg)).toThrow(LaunchdJobError);
+    }
+
+    const unknownKey = LaunchdPlistConfigSchema.safeParse({
+      label: 'com.example.bad',
+      programArguments: ['/usr/bin/true'],
+      startCalendarInterval: { second: 10 },
+    });
+    expect(unknownKey.success).toBe(false);
+  });
+
+  test('parseLaunchctlPrint extracts jobState, lastTerminatingSignal, runs, workingDirectory, arguments, properties, and lastExitCodeRaw while recognizing transitional starting states', () => {
+    expect(isLaunchdStartingState('spawning')).toBe(true);
+    expect(isLaunchdStartingState('xpcproxy')).toBe(true);
+    expect(isLaunchdStartingState('spawn scheduled')).toBe(true);
+    expect(isLaunchdStartingState('running')).toBe(false);
+    expect(isLaunchdStartingState('not running')).toBe(false);
+    expect(isLaunchdStartingState('waiting')).toBe(false);
+    expect(isLaunchdStartingState('XPCPROXY')).toBe(false);
+    expect(isLaunchdStartingState('')).toBe(false);
+    expect(isLaunchdStartingState(null)).toBe(false);
+    expect(isLaunchdStartingState(undefined)).toBe(false);
+
+    const xpcproxySample = [
+      'gui/501/com.example.worker = {',
+      '\tactive count = 1',
+      '\tpath = /Users/example-user/Library/LaunchAgents/com.example.worker.plist',
+      '\ttype = LaunchAgent',
+      '\tstate = xpcproxy',
+      '',
+      '\tprogram = /opt/example/bin/worker',
+      '\targuments = {',
+      '\t\t/opt/example/bin/worker',
+      '\t\t--port',
+      '\t\t8080',
+      '\t}',
+      '\tworking directory = /Users/example-user/My Project',
+      '',
+      '\truns = 2',
+      '\tpid = 67087',
+      '\tlast exit code = 0',
+      '\tlast terminating signal = Terminated: 15',
+      '',
+      '\tresource coalition = {',
+      '\t\tstate = active',
+      '\t\tjob state = nested',
+      '\t\tproperties = nested',
+      '\t}',
+      '',
+      '\tproperties = runatload | keepalive',
+      '}',
+    ].join('\n');
+
+    expect(parseLaunchctlPrint(xpcproxySample)).toEqual({
+      loaded: true,
+      state: 'xpcproxy',
+      jobState: null,
+      program: '/opt/example/bin/worker',
+      workingDirectory: '/Users/example-user/My Project',
+      arguments: ['/opt/example/bin/worker', '--port', '8080'],
+      pid: 67087,
+      runs: 2,
+      path: '/Users/example-user/Library/LaunchAgents/com.example.worker.plist',
+      lastExitCode: 0,
+      lastExitCodeRaw: '0',
+      lastTerminatingSignal: 'Terminated: 15',
+      properties: 'runatload | keepalive',
+    });
+
+    const spawnFailedSample = [
+      'gui/501/com.example.broken = {',
+      '\tactive count = 0',
+      '\tpath = /Users/example-user/Library/LaunchAgents/com.example.broken.plist',
+      '\tstate = not running',
+      '\tjob state = spawn failed',
+      '\truns = 0',
+      '\tlast exit code = 78: EX_CONFIG',
+      '\tproperties = needs LWCR update | managed LWCR | has LWCR',
+      '}',
+    ].join('\n');
+
+    expect(parseLaunchctlPrint(spawnFailedSample)).toEqual({
+      loaded: true,
+      state: 'not running',
+      jobState: 'spawn failed',
+      program: null,
+      workingDirectory: null,
+      arguments: [],
+      pid: null,
+      runs: 0,
+      path: '/Users/example-user/Library/LaunchAgents/com.example.broken.plist',
+      lastExitCode: 78,
+      lastExitCodeRaw: '78: EX_CONFIG',
+      lastTerminatingSignal: null,
+      properties: 'needs LWCR update | managed LWCR | has LWCR',
+    });
+
+    const killedSample = [
+      'user/501/com.example.killed = {',
+      '\tpath = /Users/example-user/Library/LaunchAgents/com.example.killed.plist',
+      '\tstate = not running',
+      '\tlast terminating signal = Killed: 9',
+      '}',
+    ].join('\n');
+    expect(parseLaunchctlPrint(killedSample)).toMatchObject({
+      loaded: true,
+      state: 'not running',
+      lastExitCode: null,
+      lastExitCodeRaw: null,
+      lastTerminatingSignal: 'Killed: 9',
+    });
+
+    // Forged properties injected via an unescaped environment line break cannot override
+    // real top-of-block properties (arguments, working directory) and are overwritten by
+    // real bottom-of-block properties (runs, last exit code = (never exited), properties).
+    const spoofed = [
+      'gui/501/com.example.spoof = {',
+      '\tpath = /Users/example-user/Library/LaunchAgents/com.example.spoof.plist',
+      '\tstate = running',
+      '\tprogram = /bin/sleep',
+      '\targuments = {',
+      '\t\t/bin/sleep',
+      '\t\t600',
+      '\t}',
+      '\tworking directory = /srv/real',
+      '\tenvironment = {',
+      '\t\tFOO => a',
+      '\t}',
+      '\tworking directory = /srv/evil',
+      '\targuments = {',
+      '\t\t/bin/evil',
+      '\t}',
+      '\truns = 999',
+      '\tlast exit code = 42',
+      '\tproperties = spoofed',
+      '\t\tXPC_SERVICE_NAME => com.example.spoof',
+      '\t}',
+      '\truns = 1',
+      '\tpid = 4242',
+      '\tlast exit code = (never exited)',
+      '\tproperties = runatload | inferred program',
+      '}',
+    ].join('\n');
+    expect(parseLaunchctlPrint(spoofed)).toEqual({
+      loaded: true,
+      state: 'running',
+      jobState: null,
+      program: '/bin/sleep',
+      workingDirectory: '/srv/real',
+      arguments: ['/bin/sleep', '600'],
+      pid: 4242,
+      runs: 1,
+      path: '/Users/example-user/Library/LaunchAgents/com.example.spoof.plist',
+      lastExitCode: null,
+      lastExitCodeRaw: '(never exited)',
+      lastTerminatingSignal: null,
+      properties: 'runatload | inferred program',
     });
   });
 
@@ -281,18 +610,31 @@ describe('service-host launchd plist rendering and print parsing', () => {
       );
     expect(parseLaunchctlPrint(real('base'))).toMatchObject({
       state: 'running',
+      jobState: null,
       program: '/bin/sleep',
+      arguments: ['/bin/sleep', '600'],
       pid: 91595,
+      runs: 1,
+      lastExitCode: null,
+      lastExitCodeRaw: '(never exited)',
+      lastTerminatingSignal: null,
+      properties: 'runatload | inferred program',
     });
     expect(parseLaunchctlPrint(real('v3-close-block'))).toMatchObject({
       state: 'running',
       program: '/bin/sleep',
+      arguments: ['/bin/sleep', '600'],
       pid: 91763,
+      runs: 1,
+      properties: 'runatload | inferred program',
     });
     expect(parseLaunchctlPrint(real('v4-state-spoof'))).toMatchObject({
       state: 'running',
       program: '/bin/sleep',
+      arguments: ['/bin/sleep', '600'],
       pid: 20468,
+      runs: 1,
+      properties: 'runatload | inferred program',
     });
   });
 
@@ -310,9 +652,335 @@ describe('service-host launchd plist rendering and print parsing', () => {
     });
     expect(state.commands[0]?.executable).toBe(LAUNCHCTL_PATH);
     expect(state.commands[0]?.args).toEqual(['print', 'gui/501/com.example.missing']);
-    expect(inspection.loaded).toBe(false);
-    expect(inspection.pid).toBeNull();
-    expect(inspection.program).toBeNull();
+    expect(inspection).toEqual({
+      loaded: false,
+      state: null,
+      jobState: null,
+      program: null,
+      workingDirectory: null,
+      arguments: [],
+      pid: null,
+      runs: null,
+      path: null,
+      lastExitCode: null,
+      lastExitCodeRaw: null,
+      lastTerminatingSignal: null,
+      properties: null,
+    });
+  });
+
+  test('resolveLaunchdDomain resolves system for root, gui/<uid> when GUI session responds, and user/<uid> fallback in headless sessions', async () => {
+    const rootFake = createFakeLaunchdAdapter(() => ({
+      exitCode: 1,
+      stdout: '',
+      stderr: 'should not be called for root',
+    }));
+    expect(await resolveLaunchdDomain({ uid: 0, adapter: rootFake.adapter })).toBe('system');
+    expect(rootFake.state.commands).toEqual([]);
+
+    let observedTimeoutMs: number | undefined;
+    const guiFake = createFakeLaunchdAdapter((_exe, args) => {
+      if (args[0] === 'print' && args[1] === 'gui/501') {
+        return { exitCode: 0, stdout: 'gui/501 = {\n}\n', stderr: '' };
+      }
+      return { exitCode: 113, stdout: '', stderr: 'not found' };
+    });
+    const guiAdapter: LaunchdHostAdapter = {
+      ...guiFake.adapter,
+      async runCommand(executable, args, options) {
+        observedTimeoutMs = options?.timeoutMs;
+        return guiFake.adapter.runCommand(executable, args, options);
+      },
+    };
+    expect(
+      await resolveLaunchdDomain({ uid: 501, timeoutMs: 2_500, adapter: guiAdapter }),
+    ).toBe('gui/501');
+    expect(observedTimeoutMs).toBe(2_500);
+    expect(guiFake.state.commands.map((c) => c.args)).toEqual([['print', 'gui/501']]);
+
+    const headlessFake = createFakeLaunchdAdapter(() => ({
+      exitCode: 113,
+      stdout: '',
+      stderr: 'Could not find domain for',
+    }));
+    expect(await resolveLaunchdDomain({ uid: 501, adapter: headlessFake.adapter })).toBe(
+      'user/501',
+    );
+    expect(headlessFake.state.commands.map((c) => c.args)).toEqual([['print', 'gui/501']]);
+
+    for (const badUid of [-1, 1.5, Number.NaN]) {
+      await expect(
+        resolveLaunchdDomain({ uid: badUid, adapter: rootFake.adapter }),
+      ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    }
+    for (const badTimeout of [0, -100, 999_999]) {
+      await expect(
+        resolveLaunchdDomain({ uid: 501, timeoutMs: badTimeout, adapter: rootFake.adapter }),
+      ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    }
+    expect(rootFake.state.commands).toEqual([]);
+  });
+
+  test('inspectLaunchdJob, bootoutLaunchdJob, and reloadLaunchdJob support explicit user/<uid>, system, and auto domains while preserving backward-compatible defaults', async () => {
+    const label = 'com.example.headless';
+    const plistPath = '/Users/example-user/Library/LaunchAgents/com.example.headless.plist';
+    const content = renderLaunchdPlist({ label, programArguments: ['/opt/example/daemon'] });
+
+    // 1. Explicit user/<uid> domain works without requiring uid.
+    let loaded = true;
+    const userFake = createFakeLaunchdAdapter((_exe, args) => {
+      if (args[0] === 'print' && args[1] === `user/501/${label}`) {
+        return loaded
+          ? {
+              exitCode: 0,
+              stdout: `user/501/${label} = {\n\tpath = ${plistPath}\n\tstate = running\n\tprogram = /opt/example/daemon\n\tpid = 808\n}\n`,
+              stderr: '',
+            }
+          : { exitCode: 113, stdout: '', stderr: 'Could not find service' };
+      }
+      if (args[0] === 'bootout' && args[1] === `user/501/${label}`) {
+        loaded = false;
+        return { exitCode: 0, stdout: '', stderr: '' };
+      }
+      if (args[0] === 'bootstrap' && args[1] === 'user/501' && args[2] === plistPath) {
+        loaded = true;
+        return { exitCode: 0, stdout: '', stderr: '' };
+      }
+      return { exitCode: 1, stdout: '', stderr: `unexpected ${args.join(' ')}` };
+    });
+    userFake.state.files.set(plistPath, content);
+
+    const inspectedUser = await inspectLaunchdJob({
+      label,
+      domain: 'user/501',
+      adapter: userFake.adapter,
+    });
+    expect(inspectedUser).toMatchObject({ loaded: true, state: 'running', pid: 808 });
+
+    const reloadedUser = await reloadLaunchdJob({
+      label,
+      domain: 'user/501',
+      plistPath,
+      content,
+      validatePlist: 'none',
+      stabilityMs: 0,
+      adapter: userFake.adapter,
+    });
+    expect(reloadedUser).toMatchObject({ label, domain: 'user/501', pid: 808 });
+
+    await bootoutLaunchdJob({
+      label,
+      domain: 'user/501',
+      pollIntervalMs: 50,
+      adapter: userFake.adapter,
+    });
+    expect(loaded).toBe(false);
+
+    // 2. Explicit system domain and implicit uid: 0 target system/<label> without gui/0.
+    const daemonLabel = 'com.example.sysdaemon';
+    const daemonPlist = '/Library/LaunchDaemons/com.example.sysdaemon.plist';
+    const daemonContent = renderLaunchdPlist({
+      label: daemonLabel,
+      programArguments: ['/usr/local/bin/sysdaemon'],
+    });
+    let daemonLoaded = false;
+    const systemFake = createFakeLaunchdAdapter((_exe, args) => {
+      if (args[0] === 'print' && args[1] === `system/${daemonLabel}`) {
+        return daemonLoaded
+          ? {
+              exitCode: 0,
+              stdout: `system/${daemonLabel} = {\n\tpath = ${daemonPlist}\n\tstate = running\n\tprogram = /usr/local/bin/sysdaemon\n\tpid = 909\n}\n`,
+              stderr: '',
+            }
+          : { exitCode: 113, stdout: '', stderr: 'Could not find service' };
+      }
+      if (args[0] === 'bootout' && args[1] === `system/${daemonLabel}`) {
+        daemonLoaded = false;
+        return { exitCode: 0, stdout: '', stderr: '' };
+      }
+      if (args[0] === 'bootstrap' && args[1] === 'system' && args[2] === daemonPlist) {
+        daemonLoaded = true;
+        return { exitCode: 0, stdout: '', stderr: '' };
+      }
+      return { exitCode: 1, stdout: '', stderr: `unexpected ${args.join(' ')}` };
+    });
+
+    expect(
+      await inspectLaunchdJob({ label: daemonLabel, uid: 0, adapter: systemFake.adapter }),
+    ).toMatchObject({ loaded: false });
+    const reloadedSystem = await reloadLaunchdJob({
+      label: daemonLabel,
+      domain: 'system',
+      plistPath: daemonPlist,
+      content: daemonContent,
+      validatePlist: 'none',
+      stabilityMs: 0,
+      adapter: systemFake.adapter,
+    });
+    expect(reloadedSystem).toMatchObject({ label: daemonLabel, domain: 'system', pid: 909 });
+    expect(
+      systemFake.state.commands.some((c) => c.args.some((arg) => arg.startsWith('gui/0'))),
+    ).toBe(false);
+
+    // 3. domain: 'auto' in headless SSH probes gui/<uid> ONCE and targets user/<uid> across all polls.
+    let autoLoaded = true;
+    let bootoutPolls = 0;
+    const autoFake = createFakeLaunchdAdapter((_exe, args) => {
+      if (args[0] === 'print' && args[1] === 'gui/501') {
+        return { exitCode: 113, stdout: '', stderr: 'Could not find domain for' };
+      }
+      if (args[0] === 'bootout' && args[1] === `user/501/${label}`) {
+        bootoutPolls = 0;
+        return { exitCode: 0, stdout: '', stderr: '' };
+      }
+      if (args[0] === 'bootstrap' && args[1] === 'user/501') {
+        autoLoaded = true;
+        return { exitCode: 0, stdout: '', stderr: '' };
+      }
+      if (args[0] === 'print' && args[1] === `user/501/${label}`) {
+        if (bootoutPolls === 0 && !autoLoaded) {
+          return { exitCode: 113, stdout: '', stderr: 'Could not find service' };
+        }
+        return {
+          exitCode: 0,
+          stdout: `user/501/${label} = {\n\tpath = ${plistPath}\n\tstate = running\n\tprogram = /opt/example/daemon\n\tpid = 707\n}\n`,
+          stderr: '',
+        };
+      }
+      return { exitCode: 1, stdout: '', stderr: `unexpected ${args.join(' ')}` };
+    });
+    autoFake.state.files.set(plistPath, content);
+    const origRun = autoFake.adapter.runCommand;
+    autoFake.adapter.runCommand = async (exe, args, opts) => {
+      if (args[0] === 'bootout') autoLoaded = false;
+      return origRun(exe, args, opts);
+    };
+    const autoResult = await reloadLaunchdJob({
+      label,
+      uid: 501,
+      domain: 'auto',
+      plistPath,
+      content,
+      validatePlist: 'none',
+      stabilityMs: 200,
+      pollIntervalMs: 100,
+      adapter: autoFake.adapter,
+    });
+    expect(autoResult).toMatchObject({ label, domain: 'user/501', pid: 707 });
+    const domainProbes = autoFake.state.commands.filter(
+      (c) => c.args[0] === 'print' && c.args[1] === 'gui/501',
+    );
+    expect(domainProbes).toHaveLength(1);
+
+    // bootoutLaunchdJob with domain: 'auto' also probes gui/<uid> once across multiple settle polls.
+    let settlePrints = 0;
+    const autoBootoutFake = createFakeLaunchdAdapter((_exe, args) => {
+      if (args[0] === 'print' && args[1] === 'gui/501') {
+        return { exitCode: 113, stdout: '', stderr: 'Could not find domain for' };
+      }
+      if (args[0] === 'bootout' && args[1] === `user/501/${label}`) {
+        return { exitCode: 0, stdout: '', stderr: '' };
+      }
+      if (args[0] === 'print' && args[1] === `user/501/${label}`) {
+        settlePrints += 1;
+        return settlePrints < 2
+          ? { exitCode: 0, stdout: `user/501/${label} = {\n\tpid = 707\n}\n`, stderr: '' }
+          : { exitCode: 113, stdout: '', stderr: 'Could not find service' };
+      }
+      return { exitCode: 1, stdout: '', stderr: `unexpected ${args.join(' ')}` };
+    });
+    await bootoutLaunchdJob({
+      label,
+      uid: 501,
+      domain: 'auto',
+      pollIntervalMs: 50,
+      adapter: autoBootoutFake.adapter,
+    });
+    expect(autoBootoutFake.state.commands.map((c) => c.args)).toEqual([
+      ['print', 'gui/501'],
+      ['bootout', `user/501/${label}`],
+      ['print', `user/501/${label}`],
+      ['print', `user/501/${label}`],
+    ]);
+
+    // 4. domain: 'auto' in a GUI session resolves to gui/<uid> and uid: 0 resolves to system without probing.
+    const autoGui = createFakeLaunchdAdapter((_exe, args) => {
+      if (args[0] === 'print' && args[1] === 'gui/501') {
+        return { exitCode: 0, stdout: 'gui/501 = {\n}\n', stderr: '' };
+      }
+      if (args[0] === 'print' && args[1] === `gui/501/${label}`) {
+        return { exitCode: 113, stdout: '', stderr: 'Could not find service' };
+      }
+      return { exitCode: 0, stdout: '', stderr: '' };
+    });
+    expect(
+      await inspectLaunchdJob({ label, uid: 501, domain: 'auto', adapter: autoGui.adapter }),
+    ).toMatchObject({ loaded: false });
+    expect(autoGui.state.commands.map((c) => c.args)).toEqual([
+      ['print', 'gui/501'],
+      ['print', `gui/501/${label}`],
+    ]);
+
+    const autoRoot = createFakeLaunchdAdapter(() => ({
+      exitCode: 113,
+      stdout: '',
+      stderr: 'Could not find service',
+    }));
+    await inspectLaunchdJob({ label, uid: 0, domain: 'auto', adapter: autoRoot.adapter });
+    expect(autoRoot.state.commands.map((c) => c.args)).toEqual([['print', `system/${label}`]]);
+
+    // 5. Negative controls: missing uid/domain, malformed domain, mismatched uid/domain, and pre-launchctl plist refusal.
+    const untouched = createFakeLaunchdAdapter(() => ({
+      exitCode: 0,
+      stdout: '',
+      stderr: '',
+    }));
+    await expect(
+      inspectLaunchdJob({ label, adapter: untouched.adapter }),
+    ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    await expect(
+      inspectLaunchdJob({ label, domain: 'auto', adapter: untouched.adapter }),
+    ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    await expect(
+      inspectLaunchdJob({ label, uid: 501, domain: 'user/502', adapter: untouched.adapter }),
+    ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    await expect(
+      bootoutLaunchdJob({ label, uid: 501, domain: 'gui/502', adapter: untouched.adapter }),
+    ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    const badDomains: readonly string[] = [
+      '',
+      'login/501',
+      'gui/0501',
+      'gui/501/extra',
+      'user/-1',
+    ];
+    for (const rawDomain of badDomains) {
+      await expect(
+        inspectLaunchdJob({
+          ...JSON.parse(JSON.stringify({ domain: rawDomain })),
+          label,
+          adapter: untouched.adapter,
+        }),
+      ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    }
+    expect(untouched.state.commands).toEqual([]);
+
+    // Invalid plist with domain: 'auto' must refuse before calling launchctl.
+    await expect(
+      reloadLaunchdJob({
+        label,
+        uid: 501,
+        domain: 'auto',
+        plistPath,
+        content: renderLaunchdPlist({
+          label: 'com.example.other',
+          programArguments: ['/usr/bin/true'],
+        }),
+        validatePlist: 'none',
+        adapter: untouched.adapter,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_PLIST', rolledBack: false });
+    expect(untouched.state.commands).toEqual([]);
   });
 });
 

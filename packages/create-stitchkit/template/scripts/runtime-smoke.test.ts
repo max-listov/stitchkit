@@ -101,10 +101,10 @@ describe('the portability check dials addresses the deployment claims', () => {
 
 describe('a gate list is not a deploy instruction', () => {
   // `runtime:smoke` and `e2e` check a running deployment, so the list has to
-  // bring one up. It must not do that through `pm2:prod`:
-  // `pm2:prod` applies the declared migrations and reloads the deployment the
-  // developer is running. A gate creates and destroys its OWN deployment, and
-  // that is `acceptance:local`.
+  // bring one up. It must not do that through `deploy`:
+  // `deploy` applies the declared migrations and activates a production
+  // release. A gate creates and destroys its OWN deployment, and that is
+  // `acceptance:local`.
   const root = resolve(import.meta.dir, '..');
   const guidance = ['README.md', 'AGENTS.md'];
 
@@ -119,7 +119,8 @@ describe('a gate list is not a deploy instruction', () => {
 
     test(`${file} puts no deployment command in the gate list`, () => {
       for (const body of gates) {
-        expect(body).not.toContain('pm2:prod');
+        expect(body).not.toContain('bun run deploy');
+        expect(body).not.toContain('devkit deploy');
       }
     });
 
@@ -137,12 +138,6 @@ describe('a gate list is not a deploy instruction', () => {
         expect(start).toBeGreaterThanOrEqual(0);
         for (const command of dialling) expect(start).toBeLessThan(lines.indexOf(command));
       }
-    });
-
-    test(`${file} never tells anyone to delete every supervised application`, () => {
-      // `pm2 delete all` empties the daemon it is pointed at, including
-      // applications that have nothing to do with this project.
-      expect(text).not.toContain('pm2 delete all');
     });
   }
 });

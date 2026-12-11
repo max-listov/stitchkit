@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "repositoryId": "example/stitchkit-starter",
+    "project": "stitchkit-starter"
+  },
+  "domain": {
+    "placement": {
+      "routes": {
+        "notApplicable": "Replace with domain.sites before production deploy."
+      }
+    }
+  },
+  "rules": {
+    "scan": {
+      "roots": ["packages", "scripts", "e2e"]
+    }
+  }
+}

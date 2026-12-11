@@ -2,17 +2,24 @@ import { messageOf } from '../internal/error-message';
 import { computeSha256Hex } from './artifact-manifest';
 import { sameHostPath } from './host-adapter';
 import {
+  assertLaunchdWaitMs,
+  assertValidLaunchdDomainOptions,
+  assertValidLaunchdLabel,
+  type LaunchdDomain,
+  type LaunchdDomainTarget,
+  type LaunchdJobInspection,
+  parseLaunchctlPrint,
+  resolveLaunchdTarget,
+  unloadedLaunchdJobInspection,
+} from './launchd-inspect';
+import {
   assertAbsolutePlistPath,
   createDefaultLaunchdHostAdapter,
   LAUNCHCTL_PATH,
   type LaunchdHostAdapter,
   lintLaunchdPlist,
 } from './launchd-plist';
-import {
-  LaunchdJobError,
-  type LaunchdJobInspection,
-  parseLaunchctlPrint,
-} from './launchd-render';
+import { LaunchdJobError } from './launchd-render';
 import { extractPlistLabel } from './plist-xml';
 
 const DEFAULT_PLIST_MODE = 0o644;
@@ -20,26 +27,42 @@ const DEFAULT_STABILITY_MS = 5_000;
 const DEFAULT_POLL_INTERVAL_MS = 250;
 const DEFAULT_STARTUP_TIMEOUT_MS = 10_000;
 const DEFAULT_BOOTOUT_SETTLE_TIMEOUT_MS = 5_000;
-const MAX_WAIT_MS = 300_000;
 /** `launchctl print` exit status for "Could not find service": the one answer meaning "not loaded". */
 const LAUNCHCTL_SERVICE_NOT_FOUND_EXIT = 113;
 
 /** Options for {@link inspectLaunchdJob}. */
 export interface InspectLaunchdJobOptions {
-  /** LaunchAgent label such as `com.example.daemon`. */
+  /** LaunchAgent / LaunchDaemon label such as `com.example.daemon`. */
   label: string;
-  /** Numeric POSIX UID of the `gui/<uid>` domain. */
-  uid: number;
+  /**
+   * Numeric POSIX UID used when `domain` is omitted (`'system'` for `0`, `'gui/<uid>'`
+   * otherwise) or set to `'auto'`. Optional when an explicit `domain` is given.
+   */
+  uid?: number;
+  /**
+   * Target launchd domain: explicit `'system'`, `'gui/<uid>'`, or `'user/<uid>'`,
+   * or `'auto'` to resolve via `resolveLaunchdDomain`. Defaults to `'system'` for
+   * `uid === 0` and `'gui/<uid>'` otherwise.
+   */
+  domain?: LaunchdDomainTarget;
   /** Custom host adapter; defaults to the real macOS `launchctl` adapter. */
   adapter?: LaunchdHostAdapter;
 }
 
 /** Options for {@link bootoutLaunchdJob}. */
 export interface BootoutLaunchdJobOptions {
-  /** LaunchAgent label such as `com.example.daemon`. */
+  /** LaunchAgent / LaunchDaemon label such as `com.example.daemon`. */
   label: string;
-  /** Numeric POSIX UID of the `gui/<uid>` domain. */
-  uid: number;
+  /**
+   * Numeric POSIX UID used when `domain` is omitted (`'system'` for `0`, `'gui/<uid>'`
+   * otherwise) or set to `'auto'`. Optional when an explicit `domain` is given.
+   */
+  uid?: number;
+  /**
+   * Target launchd domain: explicit `'system'`, `'gui/<uid>'`, or `'user/<uid>'`,
+   * or `'auto'` to resolve once via `resolveLaunchdDomain`.
+   */
+  domain?: LaunchdDomainTarget;
   /** Maximum time to wait for `launchctl print` to confirm unloading (default: 5,000 ms). */
   settleTimeoutMs?: number;
   /** Polling interval while waiting for unloading (default: 250 ms). */
@@ -50,10 +73,18 @@ export interface BootoutLaunchdJobOptions {
 
 /** Options for {@link reloadLaunchdJob}. */
 export interface ReloadLaunchdJobOptions {
-  /** LaunchAgent label such as `com.example.daemon`. */
+  /** LaunchAgent / LaunchDaemon label such as `com.example.daemon`. */
   label: string;
-  /** Numeric POSIX UID of the `gui/<uid>` domain. */
-  uid: number;
+  /**
+   * Numeric POSIX UID used when `domain` is omitted (`'system'` for `0`, `'gui/<uid>'`
+   * otherwise) or set to `'auto'`. Optional when an explicit `domain` is given.
+   */
+  uid?: number;
+  /**
+   * Target launchd domain: explicit `'system'`, `'gui/<uid>'`, or `'user/<uid>'`,
+   * or `'auto'` to resolve once via `resolveLaunchdDomain`.
+   */
+  domain?: LaunchdDomainTarget;
   /** Destination path for the `.plist` file. */
   plistPath: string;
   /** Rendered `.plist` XML content to install. */
@@ -82,47 +113,15 @@ export interface ReloadLaunchdJobOptions {
 /** Result returned when {@link reloadLaunchdJob} succeeds. */
 export interface LaunchdReloadResult {
   label: string;
+  domain: LaunchdDomain;
   digest: string;
   pid: number;
   program: string | null;
   stableForMs: number;
 }
 
-function assertValidLaunchdTarget(
-  label: string,
-  uid: number,
-): { domain: string; service: string } {
-  if (
-    label.length === 0 ||
-    label.includes('/') ||
-    label.includes('\\') ||
-    label.includes('\0') ||
-    /\s/.test(label)
-  ) {
-    throw new LaunchdJobError(
-      'INVALID_CONFIG',
-      `Invalid launchd label: ${JSON.stringify(label)}`,
-    );
-  }
-  if (!Number.isSafeInteger(uid) || uid < 0) {
-    throw new LaunchdJobError('INVALID_CONFIG', `Invalid launchd uid: ${uid}`);
-  }
-  const domain = `gui/${uid}`;
-  return { domain, service: `${domain}/${label}` };
-}
-
-function assertLaunchdWaitMs(name: string, value: number, allowZero: boolean): void {
-  const min = allowZero ? 0 : 1;
-  if (!Number.isSafeInteger(value) || value < min || value > MAX_WAIT_MS) {
-    throw new LaunchdJobError(
-      'INVALID_CONFIG',
-      `Invalid ${name}: expected integer in [${min}, ${MAX_WAIT_MS}], got ${value}`,
-    );
-  }
-}
-
 /**
- * Inspect a macOS LaunchAgent via `launchctl print gui/<uid>/<label>`, returning
+ * Inspect a macOS launchd job via `launchctl print <domain>/<label>`, returning
  * `{ loaded: false, ... }` when the service is absent from the domain (exit 113, "Could not
  * find service"). Any other failure of `launchctl print` throws `COMMAND_FAILED`: whether
  * the job is loaded is then unknown, not "no".
@@ -130,8 +129,13 @@ function assertLaunchdWaitMs(name: string, value: number, allowZero: boolean): v
 export async function inspectLaunchdJob(
   options: InspectLaunchdJobOptions,
 ): Promise<LaunchdJobInspection> {
-  const { service } = assertValidLaunchdTarget(options.label, options.uid);
   const adapter = options.adapter ?? createDefaultLaunchdHostAdapter();
+  const { service } = await resolveLaunchdTarget(
+    options.label,
+    options.uid,
+    options.domain,
+    adapter,
+  );
   const result = await adapter.runCommand(LAUNCHCTL_PATH, ['print', service]);
   if (result.exitCode !== 0 && result.exitCode !== LAUNCHCTL_SERVICE_NOT_FOUND_EXIT) {
     throw new LaunchdJobError(
@@ -140,21 +144,14 @@ export async function inspectLaunchdJob(
     );
   }
   if (result.exitCode !== 0) {
-    return {
-      loaded: false,
-      state: null,
-      program: null,
-      pid: null,
-      path: null,
-      lastExitCode: null,
-    };
+    return unloadedLaunchdJobInspection();
   }
   return parseLaunchctlPrint(result.stdout);
 }
 
 async function bootoutAndSettle(
   label: string,
-  uid: number,
+  domain: LaunchdDomain,
   service: string,
   settleTimeoutMs: number,
   pollIntervalMs: number,
@@ -165,7 +162,7 @@ async function bootoutAndSettle(
   await adapter.runCommand(LAUNCHCTL_PATH, ['bootout', service]);
   const deadline = adapter.now() + settleTimeoutMs;
   for (;;) {
-    const inspected = await inspectLaunchdJob({ label, uid, adapter });
+    const inspected = await inspectLaunchdJob({ label, domain, adapter });
     if (!inspected.loaded) return;
     if (adapter.now() >= deadline) {
       throw new LaunchdJobError(
@@ -178,19 +175,26 @@ async function bootoutAndSettle(
 }
 
 /**
- * Unload a macOS LaunchAgent via `launchctl bootout gui/<uid>/<label>` and poll
+ * Unload a macOS launchd job via `launchctl bootout <domain>/<label>` and poll
  * `launchctl print` until the service is confirmed absent from the domain.
  */
 export async function bootoutLaunchdJob(options: BootoutLaunchdJobOptions): Promise<void> {
-  const { service } = assertValidLaunchdTarget(options.label, options.uid);
+  assertValidLaunchdLabel(options.label);
+  assertValidLaunchdDomainOptions(options.uid, options.domain);
   const settleTimeoutMs = options.settleTimeoutMs ?? DEFAULT_BOOTOUT_SETTLE_TIMEOUT_MS;
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   assertLaunchdWaitMs('settleTimeoutMs', settleTimeoutMs, false);
   assertLaunchdWaitMs('pollIntervalMs', pollIntervalMs, false);
   const adapter = options.adapter ?? createDefaultLaunchdHostAdapter();
-  await bootoutAndSettle(
+  const { domain, service } = await resolveLaunchdTarget(
     options.label,
     options.uid,
+    options.domain,
+    adapter,
+  );
+  await bootoutAndSettle(
+    options.label,
+    domain,
     service,
     settleTimeoutMs,
     pollIntervalMs,
@@ -200,7 +204,7 @@ export async function bootoutLaunchdJob(options: BootoutLaunchdJobOptions): Prom
 
 async function waitForStableLaunchdJob(
   label: string,
-  uid: number,
+  domain: LaunchdDomain,
   expectedProgram: string | undefined,
   startupTimeoutMs: number,
   stabilityMs: number,
@@ -212,7 +216,7 @@ async function waitForStableLaunchdJob(
   let observedProgram: string | null = null;
 
   for (;;) {
-    const inspected = await inspectLaunchdJob({ label, uid, adapter });
+    const inspected = await inspectLaunchdJob({ label, domain, adapter });
     if (inspected.loaded && expectedProgram !== undefined && inspected.program !== null) {
       if (inspected.program !== expectedProgram) {
         throw new LaunchdJobError(
@@ -245,7 +249,7 @@ async function waitForStableLaunchdJob(
   const stableDeadline = stableSince + stabilityMs;
   while (adapter.now() < stableDeadline) {
     await adapter.sleep(Math.min(pollIntervalMs, Math.max(1, stableDeadline - adapter.now())));
-    const inspected = await inspectLaunchdJob({ label, uid, adapter });
+    const inspected = await inspectLaunchdJob({ label, domain, adapter });
     if (
       !inspected.loaded ||
       inspected.pid !== candidatePid ||
@@ -266,7 +270,7 @@ async function waitForStableLaunchdJob(
 }
 
 /**
- * Validate (`plutil -lint` by default), atomically write a LaunchAgent `.plist`,
+ * Validate (`plutil -lint` by default), atomically write a launchd `.plist`,
  * reload it using `launchctl bootout` followed by `launchctl bootstrap` (never
  * `kickstart -k`), verify the loaded `program` and `pid` hold across
  * `stabilityMs`, and automatically roll back to the previous `.plist` on failure.
@@ -274,7 +278,8 @@ async function waitForStableLaunchdJob(
 export async function reloadLaunchdJob(
   options: ReloadLaunchdJobOptions,
 ): Promise<LaunchdReloadResult> {
-  const { domain, service } = assertValidLaunchdTarget(options.label, options.uid);
+  assertValidLaunchdLabel(options.label);
+  assertValidLaunchdDomainOptions(options.uid, options.domain);
   assertAbsolutePlistPath(options.plistPath);
   const stabilityMs = options.stabilityMs ?? DEFAULT_STABILITY_MS;
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
@@ -312,7 +317,13 @@ export async function reloadLaunchdJob(
     );
   }
 
-  const before = await inspectLaunchdJob({ label: options.label, uid: options.uid, adapter });
+  const { domain, service } = await resolveLaunchdTarget(
+    options.label,
+    options.uid,
+    options.domain,
+    adapter,
+  );
+  const before = await inspectLaunchdJob({ label: options.label, domain, adapter });
   // A job of this label loaded from another plist is not ours: bootout would stop it, and
   // nothing below could load it again.
   // launchd names the plist with the links in its directories resolved (`/private/tmp` for a
@@ -348,7 +359,7 @@ export async function reloadLaunchdJob(
   try {
     await bootoutAndSettle(
       options.label,
-      options.uid,
+      domain,
       service,
       bootoutSettleTimeoutMs,
       pollIntervalMs,
@@ -370,7 +381,7 @@ export async function reloadLaunchdJob(
 
     const settled = await waitForStableLaunchdJob(
       options.label,
-      options.uid,
+      domain,
       options.expectedProgram,
       startupTimeoutMs,
       stabilityMs,
@@ -380,6 +391,7 @@ export async function reloadLaunchdJob(
 
     return {
       label: options.label,
+      domain,
       digest: computeSha256Hex(options.content),
       pid: settled.pid,
       program: settled.program,
@@ -392,7 +404,7 @@ export async function reloadLaunchdJob(
       if (bootstrapped) {
         await bootoutAndSettle(
           options.label,
-          options.uid,
+          domain,
           service,
           bootoutSettleTimeoutMs,
           pollIntervalMs,
@@ -406,7 +418,7 @@ export async function reloadLaunchdJob(
         });
         const inspected = await inspectLaunchdJob({
           label: options.label,
-          uid: options.uid,
+          domain,
           adapter,
         });
         // A job that was not loaded before the reload is left as it was found.
@@ -433,7 +445,7 @@ export async function reloadLaunchdJob(
       // Loaded or not, the job must be as it was found, whichever way a step went wrong.
       const after = await inspectLaunchdJob({
         label: options.label,
-        uid: options.uid,
+        domain,
         adapter,
       });
       if (after.loaded !== wasLoaded) {
