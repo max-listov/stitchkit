@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-12
+
 Generate projects with StitchKit 0.143.0 and run agent and Telegram type checks with TypeScript 7.
 
 ### Changed
