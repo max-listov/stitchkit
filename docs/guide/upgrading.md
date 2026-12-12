@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: client-declaration-imports
+## Released migration: 0.143.0
+
+### client-declaration-imports
 
 **Who must act:** callers of `buildClientPackage` whose `forbiddenModules` rules name packages
 or subpaths used only in declarations.
@@ -19,7 +21,7 @@ For `example/server/internal` imported in `dist/session.d.ts`, catch `ForbiddenM
 and inspect `module`, `importedBy` and `rule` (`example/server`). See the
 [package guide](./native-io.md#declarations-for-bundler-and-nodenext).
 
-## Unreleased migration: agent-authorization
+### agent-authorization
 
 **Who must act:** apps using separate versions of the agent browser and realtime bindings, custom readers of `resync-required` or an `authorize` hook with side effects.
 

@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.143.0] - 2026-12-12
+
 Recheck revoked agent access, guard client types and browser imports, add typed JSON POST SDKs and speech controls, and fix unanswered tool history.
 
 ### ⚠️ Breaking changes
@@ -57,7 +59,8 @@ Recheck revoked agent access, guard client types and browser imports, add typed 
 
 ### Fixed
 
-- `stitchkit/agent-runtime` — a new user message after an unanswered `tool-input-request` or `tool-approval-request` no longer breaks history projection. The open call stays answerable but stops gating later rounds, so later turns with two or more tool calls are projected instead of omitted as `incomplete-tool-turn`, and answering a later question no longer fails the run with `Invalid tool continuation`.
+- `stitchkit/agent-runtime` — a new user message after an unanswered `tool-input-request` or `tool-approval-request` no longer breaks history projection. The open call stays answerable and later rounds can proceed.
+  - Later turns with two or more tool calls now appear in history instead of being omitted as `incomplete-tool-turn`. Answering a later question no longer fails the run with `Invalid tool continuation`.
   - An earlier question answered after the person wrote on still continues its call. Native provider drivers (`normalizeProviderHistory`) send that late `tool-result` as a user-role `[late tool result]` note, because on the wire the call was already closed with a synthetic missing-result error and providers refuse a tool result that does not answer the call before it.
   **Affects:** `stitchkit/agent-runtime` projectAgentHistory, projectAgentHistoryDetailed
 
