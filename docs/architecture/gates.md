@@ -40,6 +40,12 @@ starter lanes and the supervised PM2 lane. Its prerequisites are listed in
 [`CONTRIBUTING.md`](../../CONTRIBUTING.md), and all of them arrive with `bun install` except a
 reachable PostgreSQL and the Playwright browsers.
 
+CI plans jobs and reads release metadata before building the workspace. Keep the copy of
+`stitchkit` used by `stitchdevkit` on its published version, even when the workspace has the
+same version. A workspace link can pass locally with an existing `dist` and fail on a fresh
+checkout. After changing release tooling, run `bun test scripts/release-lockfile.test.ts`
+to check the installed dependency and its version from the tool's directory.
+
 The only CI-only qualifier is work another kernel cannot execute: real macOS arm64/x64 builds and
 packed Bun/Node process/files probes, plus relocated JS and standalone native artifacts
 with integrity and refusal controls (ADR 0135). Every other CI lane has a local step, and

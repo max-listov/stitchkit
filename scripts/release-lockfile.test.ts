@@ -1,15 +1,30 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
 import {
   assertLockfileMatchesManifests,
   assertLockfileWorkspaceVersions,
   lockedWorkspaceVersion,
   lockfileManifestDrift,
+  manifestVersion,
   WORKSPACE_PACKAGE_DIRS,
   workspaceManifests,
 } from './release-lockfile';
+
+test('release tooling resolves its published stitchkit before the workspace build', () => {
+  // CI plans its first jobs before core has a dist. A local build can hide a workspace link.
+  const tool = Bun.resolveSync('stitchdevkit/package.json', import.meta.dir);
+  const installed = Bun.resolveSync('stitchkit/package.json', dirname(tool));
+  const workspace = resolve(import.meta.dir, '../packages/core/package.json');
+  expect(realpathSync(installed)).not.toBe(realpathSync(workspace));
+
+  const { dependencies } = z
+    .object({ dependencies: z.object({ stitchkit: z.string() }) })
+    .parse(JSON.parse(readFileSync(tool, 'utf8')));
+  const version = manifestVersion(readFileSync(installed, 'utf8'), dirname(installed));
+  expect(Bun.semver.satisfies(version, dependencies.stitchkit)).toBe(true);
+});
 
 describe('the lockfile names the versions the manifests carry', () => {
   // `bun pm pack` writes `workspace:^` from bun.lock, not from package.json:
