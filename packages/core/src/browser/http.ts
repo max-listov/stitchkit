@@ -18,7 +18,7 @@ import {
 import { createTraceContext, formatTraceparent } from '../observability/trace';
 import { ApiError } from './api-error';
 import { classifyBridgeTransportRetry } from './bridge-errors';
-import { createRequestCancellation, RequestCancellationError } from './cancellation';
+import { createRequestCancellation, isAbortLikeError } from './cancellation';
 import {
   createRetryAwareFetch,
   type ParamArrayValue,
@@ -48,21 +48,6 @@ export type ApiEventListener = (event: ApiEvent) => void;
 
 /** Exact pathname policy used to suppress an expected `401` event. */
 export type UnauthorizedMatcher = (pathname: string) => boolean;
-
-/**
- * An abort or a deadline the caller chose — `RequestCancellationError`, a
- * `DOMException` or any error named `AbortError` / `TimeoutError`. Never a
- * reason to retry, on either side of the fetch.
- */
-export function isAbortLikeError(error: unknown): boolean {
-  if (error instanceof RequestCancellationError) return true;
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'name' in error &&
-    (error.name === 'AbortError' || error.name === 'TimeoutError')
-  );
-}
 
 /**
  * Bun's codes for a connection that gave no answer: refused before the request

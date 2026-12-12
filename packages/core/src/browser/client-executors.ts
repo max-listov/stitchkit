@@ -20,7 +20,11 @@ import {
 import { sleep } from '../internal/timers';
 import { ApiError } from './api-error';
 import { classifyBridgeTransportRetry } from './bridge-errors';
-import { createRequestCancellation, RequestCancellationError } from './cancellation';
+import {
+  createRequestCancellation,
+  isAbortLikeError,
+  RequestCancellationError,
+} from './cancellation';
 import type { ClientConfig, ContractClientConfig } from './client';
 import { buildMultipartForm } from './client-multipart';
 import { joinClientBaseUrl, planClientRequest } from './client-url';
@@ -28,7 +32,6 @@ import { parseContractStream } from './contract-stream';
 import {
   classifyUnixTransportRetry,
   type HttpClient as HttpAdapter,
-  isAbortLikeError,
   parseApiErrorBody,
   type RequestOptions,
 } from './http';

@@ -15,6 +15,14 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Keep zod out of the React data layer again.
+
+### Fixed
+
+- `stitchkit/react` — importing the entry no longer loads zod. Since 0.143.0, `createQueryClientFactory` and `apiErrorRetry` pulled in the zod-validating response client through a retry helper, so zod landed in the first chunk of every page that mounts the query client.
+  - The build now refuses a `stitchkit/react` chunk graph that imports zod.
+  **Affects:** `stitchkit/react` behaviour
+
 ## [0.143.0] - 2026-12-12
 
 Recheck revoked agent access, guard client types and browser imports, add typed JSON POST SDKs and speech controls, and fix unanswered tool history.

@@ -118,6 +118,20 @@ const LAZY_PEERS = ['socket.io-client'];
 const staticPeerRe = (name) =>
   new RegExp(`(?:^|[^.])(?:import|from)\\s*["']${name.replace(/[.]/g, '\\.')}["']`);
 
+/**
+ * Packages one browser-safe entry must not reach at all, statically or lazily.
+ *
+ * `stitchkit/react` runs in the root providers of a client app, on every route,
+ * so whatever its graph imports lands in the first chunk a page loads. It needs
+ * no schema validation: the response client that validates with zod belongs to
+ * `stitchkit` and `stitchkit/http`. 0.143.0 shipped `react` importing a retry
+ * helper from the HTTP module, and that one import brought zod into a consumer's
+ * storefront chunks, where its own chunk gate refused it.
+ */
+const ENTRY_FORBIDDEN_PACKAGES = { 'entrypoints/react.js': ['zod'] };
+const packageImportRe = (name) =>
+  new RegExp(`(?:^|[^.\\w$])(?:import|from)\\s*\\(?\\s*["']${name}(?:/[^"']*)?["']`);
+
 /** All dist files reachable from `entryRel` via relative import/from specifiers. */
 function reachable(entryRel, seen = new Set()) {
   if (seen.has(entryRel)) return seen;
@@ -191,6 +205,20 @@ for (const entry of ENTRIES) {
         offenders.push(`${entry} → ${file}: static import of lazy peer "${name}"`);
       }
     }
+
+    for (const name of ENTRY_FORBIDDEN_PACKAGES[entry] ?? []) {
+      if (packageImportRe(name).test(code)) {
+        offenders.push(
+          `${entry} → ${file}: imports "${name}", which this entry must not reach`,
+        );
+      }
+    }
+  }
+}
+// A rule for an entry the manifest no longer builds would pass forever, checking nothing.
+for (const entry of Object.keys(ENTRY_FORBIDDEN_PACKAGES)) {
+  if (!ENTRIES.includes(entry)) {
+    offenders.push(`${entry}: has forbidden packages, but is not a browser-safe entry`);
   }
 }
 

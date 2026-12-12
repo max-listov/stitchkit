@@ -18,6 +18,21 @@ export class RequestCancellationError extends Error {
 }
 
 /**
+ * An abort or a deadline the caller chose — `RequestCancellationError`, a
+ * `DOMException` or any error named `AbortError` / `TimeoutError`. Never a
+ * reason to retry, on either side of the fetch.
+ */
+export function isAbortLikeError(error: unknown): boolean {
+  if (error instanceof RequestCancellationError) return true;
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    (error.name === 'AbortError' || error.name === 'TimeoutError')
+  );
+}
+
+/**
  * Whether the response body is read inside `run` (`'read'`) or handed to the caller to read after
  * it (`'handed-out'`): a handed-out body keeps the caller link until the caller or its source aborts.
  */

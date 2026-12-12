@@ -7,7 +7,7 @@ import {
   type QueryClientConfig,
 } from '@tanstack/react-query';
 import { ApiError } from '../browser/api-error';
-import { isAbortLikeError } from '../browser/http';
+import { isAbortLikeError } from '../browser/cancellation';
 
 export interface ApiErrorRetryConfig {
   /** Maximum retries after the initial query attempt. */
