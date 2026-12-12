@@ -15,10 +15,12 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-Keep zod out of the React data layer again.
+Keep zod out of React and low-level HTTP client bundles.
 
 ### Fixed
 
+- `stitchkit/http` — using `createHttpClient` alone no longer pulls response schema validation into storefront bundles. Contract clients still validate responses.
+  **Affects:** `stitchkit/http` behaviour
 - `stitchkit/react` — importing the entry no longer loads zod. Since 0.143.0, `createQueryClientFactory` and `apiErrorRetry` pulled in the zod-validating response client through a retry helper, so zod landed in the first chunk of every page that mounts the query client.
   - The build now refuses a `stitchkit/react` chunk graph that imports zod.
   **Affects:** `stitchkit/react` behaviour

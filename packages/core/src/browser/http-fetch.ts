@@ -6,7 +6,7 @@ import type { Options, ResponsePromise } from 'ky';
 import { abortReason, untilAborted } from '../internal/abort-race';
 import { transportResult } from '../internal/typed';
 import { responseTraceId } from './request-id';
-import { responseContractMismatch, VOID_RESPONSE_DATA_MESSAGE } from './response-contract';
+import { responseContractMismatch, VOID_RESPONSE_DATA_MESSAGE } from './response-mismatch';
 import type { ClientFetch } from './transport';
 
 export type ParamValue = string | number | boolean | undefined;

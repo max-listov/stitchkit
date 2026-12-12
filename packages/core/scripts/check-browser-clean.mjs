@@ -145,6 +145,25 @@ function reachable(entryRel, seen = new Set()) {
 
 const offenders = [];
 
+// The HTTP entry also exports schema-aware clients. Follow only the chunk
+// defining the raw transport and its imports, as a tree-shaking bundler does.
+// Bun may suffix the local binding when splitting shared chunks.
+const transportChunks = [...reachable('entrypoints/http.js')].filter((file) =>
+  /\bfunction createHttpClient\d*\(/.test(readFileSync(new URL(file, DIST), 'utf8')),
+);
+if (transportChunks.length !== 1) {
+  offenders.push(
+    `Expected one createHttpClient implementation, found ${transportChunks.length}`,
+  );
+}
+for (const chunk of transportChunks) {
+  for (const file of reachable(chunk)) {
+    if (packageImportRe('zod').test(readFileSync(new URL(file, DIST), 'utf8'))) {
+      offenders.push(`createHttpClient → ${file}: imports "zod"`);
+    }
+  }
+}
+
 const published = new Set(
   Object.values(pkg.exports ?? {})
     .map((entry) => entry?.import)

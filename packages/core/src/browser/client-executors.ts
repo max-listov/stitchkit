@@ -37,7 +37,8 @@ import {
 } from './http';
 import { resolveClientFetch } from './native-fetch';
 import { responseTraceId } from './request-id';
-import { attachResponseMismatchOperation, parseClientResponse } from './response-contract';
+import { parseClientResponse } from './response-contract';
+import { attachResponseMismatchOperation } from './response-mismatch';
 import type { ClientFetch } from './transport';
 import { uploadProgressRoute, withUploadProgress } from './upload-progress';
 
