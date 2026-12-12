@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "catalog": {
-    "stitchkit-tui": "^0.5.16"
+    "stitchkit-tui": "^0.5.17"
   },
   "overrides": {
     "zod": "4.6.7"

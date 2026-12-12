@@ -12,11 +12,11 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
-Refresh the starter, agent and Telegram templates and run their type checks with TypeScript 7.
+Generate projects with StitchKit 0.143.0 and run agent and Telegram type checks with TypeScript 7.
 
 ### Changed
 
-- The starter catalog tracks StitchKit 0.142.2. The agent and Telegram templates use the TypeScript 7 compiler directly for `check` and no longer require a separate native preview.
+- The starter catalog tracks `stitchkit@^0.143.0` and the agent template uses `stitchkit-tui@^0.5.17`. The agent and Telegram templates run `check` directly with TypeScript 7 and no longer require a separate native preview.
 
 ## [0.9.6] - 2026-12-05
 
