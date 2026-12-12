@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.143.1] - 2026-12-12
+
 Keep zod out of React and low-level HTTP client bundles.
 
 ### Fixed
