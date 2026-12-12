@@ -1439,7 +1439,7 @@ queue or model-provider implementation of its own.
 | `AgentHarnessFileLimitsSchema` / `AgentHarnessFileLimits` | schema / _type_ | file count, depth, per-file and aggregate byte ceilings |
 | `AgentHarnessFileResources` | _type_ | loader plus direct `read_resource` definition for lazy exact content |
 | `createAgentHarnessControlServer` | function | transport-neutral correlated requests, observer attachments and concurrent authorized controller attachments |
-| `AgentHarnessControlServer` / `AgentHarnessControlConnection` | _type_ | host server and detachable connection lifecycle; `deliver` is serialized, while required out-of-band `onOverflow` closes/aborts a slow transport before reconnect |
+| `AgentHarnessControlServer` / `AgentHarnessControlConnection` | _type_ | host server and detachable connection lifecycle. Pending `deliver` calls can overlap. The required out-of-band `onOverflow` closes a slow transport before reconnect |
 | `AgentHarnessControlServerConfig` | _type_ | explicit per-connection pending-event and server-wide concurrent attachment-snapshot bounds for failure-isolated control delivery |
 | `AgentHarnessPendingApproval` / `AgentHarnessApprovalDecision` | _type_ | exact durable pending request and allow/deny successor input |
 | `AgentHarnessApprovalRequest` | _type_ | the pending request as a response-time policy sees it: approval id, call id, tool name and input |
@@ -1561,6 +1561,8 @@ disconnected, error and closed and retains the canonical full `view` plus safe e
 code/message. Errors in automatic attach/refresh appear there, and so does an
 `access-denied` delivery: the server detached the conversation, the state becomes
 `error` with code `FORBIDDEN`, and nothing arrives until the controller attaches again.
+On `resync-required` with reason `authorization-changed` the controller requests a fresh
+snapshot. The `overflow` reason requires reconnecting the transport.
 Reconnect attaches again and reads a snapshot; requests of the previous connection are
 rejected at once and release their capacity, snapshot gaps coalesce, stale generations
 cannot overwrite state, and buffers/queues are bounded. Overflow or failed refresh is visible and requires
@@ -1597,7 +1599,9 @@ Server-only, peer-free native OpenRouter provider over Web `fetch` and Chat Comp
 | `openRouterAudioTranscription` / `OpenRouterAudioTranscriptionInput` / `OpenRouterAudioSource` / `OpenRouterAudioTranscriptionResponseSchema` / `OpenRouterAudioTranscriptionResponse` / `OpenRouterAudioTranscriptionResult` / `OpenRouterTranscriptionSegment` / `OpenRouterTranscriptionWord` | function / schema / _types_ | typed client for OpenRouter's `POST /audio/transcriptions` speech-to-text endpoint supporting `base64` JSON (`input_audio: { data, format }`), remote `url` (`input_audio: { url, format? }`), and multipart `file` uploads (`Blob` / `Uint8Array` / `ArrayBuffer`), `verbose_json`, `timestampGranularities`, `diarize` (enforcing `verbose_json`; segments and words carry an integer `speaker` index and optional `speakerLabel`), `provider` routing, `generationId`, and `costUsd` |
 | `OpenRouterUsageSchema` / `OpenRouterUsage` / `OpenRouterResponseMeta` | schema / _types_ | what the non-chat clients share: one `usage` schema (tokens, `seconds`, `cost`, `is_byok`) on every non-chat response schema, and the result metadata (`status`, `generationId`, `requestId`, `costUsd`, `headers`) every non-chat result extends; each client validates its request fields with Zod before any request |
 | `createOpenRouterClient` / `OpenRouterClient` / `OpenRouterClientOptions` | function / _types_ | one client for the non-chat endpoints: transport settings (`apiKey`, `baseUrl`, `fetch`, `headers`, `appName`, `appUrl`, `providerApiKeys`, `timeoutMs`, `maxErrorBytes`) stated once; methods `audioTranscription`, `audioSpeech`, `systemOne`, `generateImages`, `submitVideo`, `getVideo`, `downloadVideo`, `embeddings`, `rerank`, `requestJson`, `requestStream` are the `openRouter*` functions of the same name with those settings under each call's own (`headers` and `providerApiKeys` merge key by key); an invalid `baseUrl` or static `apiKey` is refused at creation |
-| `openRouterAudioSpeech` / `OpenRouterAudioSpeechInput` / `OpenRouterSpeechFormat` / `OpenRouterSpeechTurn` / `OpenRouterAudioSpeechResult` / `OpenRouterAudioSpeechUrlResult` / `OpenRouterSpeechUrlResponseSchema` / `OpenRouterSpeechUrlResponse` | function / schema / _types_ | text-to-speech client for OpenRouter's `POST /audio/speech` endpoint: `input` as text or multi-speaker turns (`{ text, voice?, instructions? }`), optional `voice`, request-wide `instructions`, `responseFormat` `mp3` / `pcm` / `wav`; by default resolves `{ delivery: 'stream' }` with binary audio `ReadableStream<Uint8Array>`, `contentType`, and `generationId`, and with `outputDelivery: 'url'` resolves `{ delivery: 'url', url, expiresAt, mediaType }` or the byte stream when zero-data-retention applies |
+| `openRouterAudioSpeech` / `OpenRouterAudioSpeechInput` / `OpenRouterSpeechFormat` / `OpenRouterSpeechTurn` / `OpenRouterAudioSpeechResult` / `OpenRouterAudioSpeechUrlResult` / `OpenRouterSpeechUrlResponseSchema` / `OpenRouterSpeechUrlResponse` | function / schema / _types_ | text-to-speech client for OpenRouter's `POST /audio/speech` endpoint: `input` as text or multi-speaker turns (`{ text, voice?, instructions? }`), optional `voice`, request-wide `instructions`, `responseFormat` `mp3` / `pcm` / `wav`, output `sampleRate` and mp3 `bitRate` (sent where the upstream takes them — `xai` mp3 — and checked on every route); by default resolves `{ delivery: 'stream' }` with binary audio `ReadableStream<Uint8Array>`, `contentType`, `format` and `generationId`, and with `outputDelivery: 'url'` resolves `{ delivery: 'url', url, expiresAt, mediaType }` or the byte stream when zero-data-retention applies |
+| `OpenRouterSpeechAudioFormat` | _type_ | what a speech stream carries: `codec`, `sampleRate`, `channels`, `bitRate`, read from `content-type` and the first mp3 frame or WAV `fmt ` chunk |
+| `OpenRouterSpeechFormatError` | class | thrown by `openRouterAudioSpeech` when the audio does not match the requested `sampleRate` / `bitRate`: `reason` `'mismatch'` (another rate) or `'unverifiable'` (the response does not show it), with `requested`, `received` and `generationId`; the stream is cancelled |
 | `openRouterGenerateImages` / `OpenRouterImageGenerationInput` / `OpenRouterImageGenerationResponseSchema` / `OpenRouterImageGenerationResponse` / `OpenRouterImageGenerationResult` | function / schema / _types_ | typed client for OpenRouter's Unified Image API (`POST /images`) supporting `prompt`, `n`, `aspectRatio`, `resolution`, `responseFormat` (`'b64_json' \| 'url'`), `inputReferences`, `provider` routing, `generationId`, and `costUsd` |
 | `openRouterSubmitVideo` / `openRouterGetVideo` / `openRouterDownloadVideo` / `OpenRouterVideoSubmitInput` / `OpenRouterVideoJobInput` / `OpenRouterVideoSubmitResponseSchema` / `OpenRouterVideoSubmitResponse` / `OpenRouterVideoSubmitResult` / `OpenRouterVideoStatusResponseSchema` / `OpenRouterVideoStatusResponse` / `OpenRouterVideoStatusResult` | functions / schemas / _types_ | typed submit (`POST /videos`), status poll (`GET /videos/{jobId}`), and authenticated binary stream download (`GET /videos/{jobId}/content`, optional zero-based output `index`) clients for OpenRouter's asynchronous Video Generation API with `jobId` path-segment validation, `frameImages`, `inputReferences`, `generateAudio`, `callbackUrl`, `generationId`, and `costUsd` |
 | `openRouterEmbeddings` / `OpenRouterEmbeddingsInput` / `OpenRouterEmbeddingsResponseSchema` / `OpenRouterEmbeddingsResponse` / `OpenRouterEmbeddingsResult` / `openRouterRerank` / `OpenRouterRerankInput` / `OpenRouterRerankResponseSchema` / `OpenRouterRerankResponse` / `OpenRouterRerankResult` | functions / schemas / _types_ | typed clients for OpenRouter's `POST /embeddings` vector generation and `POST /rerank` document rescoring endpoints (string or `{ text?, image? }` documents, results echoing `text` and/or `image`) with `provider` routing, `generationId`, and `costUsd` |
@@ -3523,9 +3527,12 @@ not grant mutation (`LEASE_REQUIRED`); multiple authorized `control` attachments
 
 `maxPendingEvents` and `maxPendingAttachments` forward to the canonical control server;
 `maxPendingRequests` bounds in-flight authorization/control requests per socket (32);
-`authorizationTimeoutMs` bounds each authorization (10000 ms). Honor its AbortSignal.
-`onError` receives internal errors; peers receive generic denials. Revoking a conversation
-releases only its attachment. Event overflow closes the socket; explicitly reconnect the
+`authorizationTimeoutMs` bounds all attempts for one decision (10000 ms). Honor its AbortSignal.
+A matching revoke during a check discards the answer and retries with the same request.
+Keep side effects idempotent. Three invalidated attempts cancel a request (`REQUEST_CANCELLED`)
+or discard buffered events and request a snapshot (`resync-required`, reason `authorization-changed`).
+`onError` receives internal errors. A hook failure or timeout still denies access.
+Event overflow closes the socket. Explicitly reconnect the
 application transport. A transport's Engine.IO payload limit remains application-owned.
 
 ## `stitchkit/agent-runtime/react`
@@ -3629,13 +3636,13 @@ It also owns the two builds of a client — one self-contained file, and a typed
 | `buildClientArtifact` | function | bundle a client entry into one self-contained file with its SHA-256 and refuse forbidden modules in the graph — [guide](../guide/native-io.md#a-client-as-one-self-contained-file) |
 | `ClientArtifactOptions` | _type_ | entry, output file, runtime, forbidden modules, `executables.bun`, deadline and signal |
 | `ClientArtifact` | _type_ | the built file, its SHA-256 and size, and the bundled modules |
-| `buildClientPackage` | function | build several entries of a typed client into one npm archive over one module graph, with peers and dependencies outside and declarations that resolve under Bundler and NodeNext, and return it only after the archive was installed, imported in Node and Bun and typechecked by a strict consumer — [guide](../guide/native-io.md#a-typed-client-as-an-npm-package), [ADR 0331](../decisions/0331-a-client-package-is-one-module-graph-proven-installed.md) |
-| `ClientPackageOptions` | _type_ | name, version, `entries` by subpath, `tsconfig`, peers and dependencies, forbidden modules, runtime, output directory, `manifest`, extra `files`, `exportedFiles` (`./package.json` and packed files a consumer imports by subpath), `replaceModules` (a module built from given contents), `proof` (consumer sources, required and distinct exports, type packages), `executables`, deadline and signal |
+| `buildClientPackage` | function | build one graph with external peers and dependencies, install the archive, import it in the target runtimes and typecheck it under Bundler and NodeNext. Optionally bundle selected installed entries for browsers with Bun and load them in Node's VM — [guide](../guide/native-io.md#what-the-proof-runs), [ADR 0331](../decisions/0331-a-client-package-is-one-module-graph-proven-installed.md) |
+| `ClientPackageOptions` | _type_ | name, version, `entries` by subpath, `tsconfig`, peers and dependencies, forbidden modules, runtime, output directory, `manifest`, extra `files`, `exportedFiles` (`./package.json` and packed files a consumer imports by subpath), `replaceModules` (a module built from given contents), `proof` (consumer sources, required and distinct exports, type packages, optional `browserEntries` selected from `entries`), `executables`, deadline and signal |
 | `ClientPackageManifest` | _type_ | descriptive `package.json` fields of the package; a field the build writes itself is refused |
-| `ClientPackage` | _type_ | the archive with its SHA-256 and size, every packed file with its digest, the bundled modules, exports per subpath, the names proven shared across subpaths, and what the proof ran, the exported files it resolved included |
+| `ClientPackage` | _type_ | archive digest and size, packed file digests, bundled modules, exports, shared names, runtimes, resolutions and resolved files. Optional `proof.browser` reports `entries`, `target: 'browser'` and `execution: 'node:vm'` |
 | `ClientPackageError` | class | the refusal of a client package: a closed `reason` and `details` naming the file, specifier, package or names |
 | `ForbiddenModule` | _type_ | a package name or subpath, a source path fragment or a `RegExp` over module paths |
-| `ForbiddenModuleError` | class | the refusal of a client that reaches a forbidden module, bundled or left external: `module` and `importedBy` |
+| `ForbiddenModuleError` | class | a forbidden JS or declaration import. `module`, `importedBy` and `rule` identify the match. The installed browser graph also names its selected `subpath`. For declarations the importer is relative to the archive root |
 
 ## `stitchkit/handler`
 
@@ -3660,6 +3667,14 @@ An HTTP-only entrypoint for browsers, React Native/Hermes and servers. It export
 import { createClients, createHttpClient } from 'stitchkit/http';
 import { defineContract } from 'stitchkit/contract';
 ```
+
+### JSON POST clients
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `createJsonPostClients` | function | project a scoped registry of static JSON POST operations into an SDK with an explicit signal argument — [guide](../guide/client.md#static-json-post-sdks) |
+| `JsonPostClients` | _type_ | named SDK surface for a registry, preserving each method's wire input and result |
+| `JsonPostAdapter` | _type_ | callback with namespace, name, endpoint, input, options and a bound `call`. For compatible schemas, `await op.prepare()` returns a validation error or a zero-argument call bound to the parsed input and signal |
 
 ### Bridge client & wire envelope
 

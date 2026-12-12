@@ -1,5 +1,48 @@
 # Upgrading stitchkit
 
+## Unreleased migration: client-declaration-imports
+
+**Who must act:** callers of `buildClientPackage` whose `forbiddenModules` rules name packages
+or subpaths used only in declarations.
+
+The same string rule now guards the installed type surface. A declared peer can still have
+forbidden subpaths. Move the type to an allowed module or export it from the contract.
+
+```ts
+// Before, with forbiddenModules: ['example/server']
+export type { Session } from 'example/server'
+// After
+export type { Session } from 'example/contract'
+```
+
+For `example/server/internal` imported in `dist/session.d.ts`, catch `ForbiddenModuleError`
+and inspect `module`, `importedBy` and `rule` (`example/server`). See the
+[package guide](./native-io.md#declarations-for-bundler-and-nodenext).
+
+## Unreleased migration: agent-authorization
+
+**Who must act:** apps using separate versions of the agent browser and realtime bindings, custom readers of `resync-required` or an `authorize` hook with side effects.
+
+Update the browser reader before the server. An older strict reader rejects the new
+`authorization-changed` reason. The built-in controller requests a fresh snapshot automatically.
+In a custom reader, distinguish an authorization change from loss of the transport.
+
+```ts
+// Before
+if (delivery.type === 'resync-required') reconnect()
+
+// After
+if (delivery.type === 'resync-required') {
+  if (delivery.reason === 'overflow') reconnect()
+  else await readSnapshot(delivery.conversationId)
+}
+```
+
+When `revoke` overlaps a check, the binding discards the old decision and asks again.
+Read current permissions on each call. Deduplicate side effects by principal, conversation
+and request ID. All three attempts share one deadline. Repeated changes cancel a request
+with `REQUEST_CANCELLED` and discard queued events pending a fresh snapshot.
+
 ## Released migration: 0.142.0
 
 ### response-contract-mismatch

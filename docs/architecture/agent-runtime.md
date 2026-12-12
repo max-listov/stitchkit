@@ -106,7 +106,8 @@ provider-origin by construction; HTTP and stream failures raise `AgentProviderEr
 `AgentProviderStreamCutError`. Three peer-free native providers (`openrouter`, `openai`,
 `anthropic`) sit over a shared Web Fetch-clean `provider-*` transport (strict `redirect: 'error'`,
 bounded error/JSON reads, `Retry-After` parsing, secret redaction, O(N) WHATWG SSE decoding with
-keepalive `ping`, surrogate sanitization, orphan tool-call repair, deterministic sorted-key JSON,
+keepalive `ping`, surrogate sanitization, orphan tool-call repair (a result that settles after its
+call was closed as an orphan travels as a user-role `[late tool result]` note), deterministic sorted-key JSON,
 cache-breakpoint budgeting ≤ 4, and provenance-honest usage normalization). Applications bridging
 an AI SDK (`LanguageModelV4` from `ai@7`) or `ToolSet` use `stitchkit/agent-runtime/ai-sdk` (`fromAiSdkModel`
 calling `model.doStream()` directly and `fromAiSdkTools` normalizing external tool outputs); no

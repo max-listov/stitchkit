@@ -145,7 +145,7 @@ class ConversationController implements AgentController {
       this.failure('FORBIDDEN', 'Access to the conversation was withdrawn; attach again');
       return;
     }
-    if (delivery.type === 'resync-required') {
+    if (delivery.type === 'resync-required' && delivery.reason === 'overflow') {
       this.failure('EVENT_OVERFLOW', 'Reconnect the transport to restore agent state');
       return;
     }

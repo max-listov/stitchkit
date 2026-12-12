@@ -15,6 +15,52 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Recheck revoked agent access, guard client types and browser imports, add typed JSON POST SDKs and speech controls, and fix unanswered tool history.
+
+### ⚠️ Breaking changes
+
+**Who must act:** apps shipping the agent browser separately from the realtime server, custom readers of `resync-required`, authors of `authorize` hooks with side effects and client packages importing forbidden modules in declarations.
+
+- `stitchkit/files/packaging` — `buildClientPackage` applies string bans to type imports too. This closes a gap where forbidden peers appeared in published declarations ([migration](./docs/guide/upgrading.md#client-declaration-imports)).
+  ```ts
+  // Before, with forbiddenModules: ['example/server']
+  export type { Session } from 'example/server'
+  // After
+  export type { Session } from 'example/contract'
+  ```
+  **Affects:** `stitchkit/files/packaging` buildClientPackage, ClientPackageOptions, ForbiddenModuleError
+
+- `stitchkit/agent-runtime/browser`, `stitchkit/agent-runtime/realtime` — `revoke` during authorization retries the same check. A stream that cannot get a current decision after three attempts requests a snapshot with reason `authorization-changed` ([migration](./docs/guide/upgrading.md#agent-authorization)).
+  - Update browser readers before enabling the new sender. Keep hook side effects idempotent by request identity. A current refusal still withdraws access.
+  ```ts
+  // Before, on resync-required
+  reconnect()
+  // After, on resync-required
+  if (delivery.reason === 'overflow') reconnect()
+  else await readSnapshot(delivery.conversationId)
+  ```
+  **Affects:** `stitchkit/agent-runtime/browser` AgentControlDelivery, AgentControlDeliverySchema, createAgentController, agentControlRealtimeContract; `stitchkit/agent-runtime/realtime` bindAgentHarnessRealtime, AgentHarnessRealtimeConfig
+
+### Added
+
+- `stitchkit/http` — [`createJsonPostClients`](./docs/guide/client.md#static-json-post-sdks) gives SDK adapters a scoped static JSON POST method, its endpoint and a bound call. Use `await op.prepare()` to apply schema defaults across methods while preserving their wire inputs, results and signals.
+  - `JsonPostClients` names the generated surface. `JsonPostAdapter` types a reusable adapter.
+- `stitchkit/files/packaging` — `buildClientPackage` accepts [`proof.browserEntries`](./docs/guide/native-io.md#what-the-proof-runs) for selected imports of the installed archive. Each browser build checks `forbiddenModules` through installed peers before Node's VM loads it without server globals.
+  - The result lists those entries in `proof.browser`. A forbidden module in the installed graph names its entry in `ForbiddenModuleError.subpath`.
+- `stitchkit/agent-runtime/openrouter` — `openRouterAudioSpeech` takes `sampleRate` and `bitRate` (mp3) for the synthesized audio and reports what came back as `format`, refusing audio that does not match ([guide](./docs/guide/agent-runtime.md#openrouter-non-chat-endpoints-and-shared-transport)).
+  - Asked of upstreams whose field is known: `xai` mp3 (`provider.options.xai.output_format`; 8000–48000 Hz, 32000–192000 bit/s). Any other route is still checked: the stream result's `format` (`codec`, `sampleRate`, `channels`, `bitRate`) is read from `content-type` and the first mp3 frame or WAV `fmt ` chunk.
+  - A response at another rate, or one that does not show it, throws `OpenRouterSpeechFormatError` (`reason: 'mismatch' | 'unverifiable'`, `requested`, `received`) and cancels the stream. `bitRate` needs `responseFormat: 'mp3'`; both need stream delivery.
+
+### Changed
+
+- Update the HTTP client dependency to ky 2.3.0.
+
+### Fixed
+
+- `stitchkit/agent-runtime` — a new user message after an unanswered `tool-input-request` or `tool-approval-request` no longer breaks history projection. The open call stays answerable but stops gating later rounds, so later turns with two or more tool calls are projected instead of omitted as `incomplete-tool-turn`, and answering a later question no longer fails the run with `Invalid tool continuation`.
+  - An earlier question answered after the person wrote on still continues its call. Native provider drivers (`normalizeProviderHistory`) send that late `tool-result` as a user-role `[late tool result]` note, because on the wire the call was already closed with a synthetic missing-result error and providers refuse a tool result that does not answer the call before it.
+  **Affects:** `stitchkit/agent-runtime` projectAgentHistory, projectAgentHistoryDetailed
+
 ## [0.142.2] - 2026-12-11
 
 Add ACP v1 elicitation, extend launchd and watch-limit primitives, and fix ACP tool results, codesign timestamps, and srvx/node types.

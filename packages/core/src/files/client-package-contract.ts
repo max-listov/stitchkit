@@ -73,10 +73,11 @@ export interface ClientPackageOptions {
   /**
    * Modules the client must not reach, bundled or external. A bare or scoped
    * name or subpath (`'chalk'`, `'@scope/name'`, `'stitchkit/server'`) is
-   * matched by the specifier that imports it and by its installed path; a
+   * matched by the import specifier in JS and declarations, and by its installed JS path. A
    * string with a slash that names no import is a fragment of the project's own
    * source path (`'src/terminal/'`); a `RegExp` is tested against each bundled
-   * module's absolute path.
+   * module's absolute path. With proof.browserEntries the same JS rules
+   * also cover each selected installed bundle, including code from peers.
    */
   forbiddenModules?: readonly ForbiddenModule[];
   /**
@@ -117,6 +118,8 @@ export interface ClientPackageOptions {
      * relative.
      */
     typecheck?: readonly string[];
+    /** Nonempty selection of entries to bundle by package name for browsers and load in Node's vm. */
+    browserEntries?: readonly ('.' | `./${string}`)[];
     /** Per subpath: names the installed package must export. */
     exports?: Readonly<Record<string, readonly string[]>>;
     /** Names that more than one subpath exports as deliberately different values. */
@@ -156,6 +159,12 @@ export interface ClientPackage {
   proof: {
     /** The runtimes that imported every subpath of the installed package. */
     runtimes: readonly ('node' | 'bun')[];
+    /** Only when requested: installed entries bundled with Bun and executed without Node globals. */
+    browser?: {
+      entries: readonly string[];
+      target: 'browser';
+      execution: 'node:vm';
+    };
     /** The module resolutions a strict consumer typechecked under. */
     resolutions: readonly ('bundler' | 'NodeNext')[];
     /** Version of the compiler that emitted the declarations and ran the typecheck. */
@@ -169,7 +178,7 @@ export interface ClientPackage {
 
 /** Every reason `buildClientPackage` refuses with. */
 export const ClientPackageRefusalSchema = z.enum([
-  /** The bundler failed. */
+  /** Bundling the package or a selected browser import failed. */
   'build',
   /** A module in `replaceModules` is imported by no bundled module. */
   'replacement-unused',
@@ -183,7 +192,7 @@ export const ClientPackageRefusalSchema = z.enum([
   'bundled-peer',
   /** `manifest` carries a field the build writes itself. */
   'manifest-owned-field',
-  /** Packing or installing the archive failed, or a peer is not installed for the build. */
+  /** Packing, installing or importing the archive failed, or a peer is missing. */
   'install',
   /** The installed version of a peer or dependency is outside its declared range. */
   'peer-range',

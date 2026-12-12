@@ -238,13 +238,14 @@ export type ScopedUrlBuilderRegistry<
   [P in keyof T]: ScopedUrlNamespace<T[P], Configs>;
 };
 
-function buildScopedRegistry<Output>(
+export function buildScopedRegistry<Output>(
   contracts: Record<string, ClientRegistryValue>,
   scopeConfigs: Record<string, ContractClientConfig<string, Record<string, unknown>>>,
   surfaceName: string,
   build: (
     contract: ClientContract,
     config: ContractClientConfig<string, Record<string, unknown>>,
+    namespace: string,
   ) => object,
 ): Output {
   const registry: Record<string, object> = {};
@@ -260,7 +261,9 @@ function buildScopedRegistry<Output>(
       if (!scopeConfig) {
         throw new Error(`Missing ${surfaceName} config for scope: ${scope}`);
       }
-      for (const [methodName, method] of Object.entries(build(contract, scopeConfig))) {
+      for (const [methodName, method] of Object.entries(
+        build(contract, scopeConfig, namespace),
+      )) {
         if (Object.hasOwn(surface, methodName)) {
           throw new Error(
             `${surfaceName[0]?.toUpperCase()}${surfaceName.slice(1)} namespace "${namespace}" has duplicate method: ${methodName}`,

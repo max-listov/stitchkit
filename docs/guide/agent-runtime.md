@@ -357,6 +357,12 @@ loopback host only; no credentials, query or fragment; the API root, not an endp
   without manual `Content-Type`), `verbose_json`, `timestampGranularities`, and `diarize`;
   `openRouterAudioSpeech` streams synthesized audio bytes (`ReadableStream<Uint8Array>`), takes
   text or multi-speaker turns, and with `outputDelivery: 'url'` returns a signed download URL instead.
+  The stream result's `format` says what the audio is (`codec`, `sampleRate`, `channels`, `bitRate`,
+  read from `content-type` and the first bytes). `sampleRate` and `bitRate` (mp3) choose the output
+  where the upstream takes them (`xai` mp3, 8000–48000 Hz), and every route is checked: audio at
+  another rate throws `OpenRouterSpeechFormatError` (`reason: 'mismatch' | 'unverifiable'`) instead of
+  arriving silently at the provider's default. Ask for less where less is enough —
+  `sampleRate: 16000` for telephony, `48000` with `bitRate: 192000` for a voice someone listens to.
 - **Images & Video (`POST /images` and `/videos`):** `openRouterGenerateImages` targets OpenRouter's
   Unified Image API (`b64_json` or signed `url`), while `openRouterSubmitVideo`,
   `openRouterGetVideo`, and `openRouterDownloadVideo` cover the async submit → poll → stream

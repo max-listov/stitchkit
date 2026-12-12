@@ -28,6 +28,7 @@ import {
   runClientTool,
 } from './client-build';
 import { emitClientDeclarations, normalizeClientDeclarations } from './client-declarations';
+import { planBrowserEntries } from './client-package-browser';
 import { bundleClientPackage, REPLACEMENT_LOADERS } from './client-package-bundle';
 import {
   CLIENT_PACKAGE_OWNED_FIELDS,
@@ -309,6 +310,7 @@ export async function buildClientPackage(
   const work = await mkdtemp(join(tmpdir(), 'stitchkit-client-package-'));
   await rm(planned.tarball, { force: true });
   try {
+    const browserEntries = planBrowserEntries(options.proof?.browserEntries, planned.entries);
     const externals = new Map<string, ExternalPackage>();
     for (const name of planned.external) {
       externals.set(name, await resolveExternalPackage(planned.root, name));
@@ -345,11 +347,12 @@ export async function buildClientPackage(
       work,
       outDir: join(staged, 'dist'),
     });
-    normalizeClientDeclarations(join(staged, 'dist'), {
+    await stage(options, planned, graph, staged);
+    normalizeClientDeclarations(staged, {
       packages: new Set(planned.external),
+      forbidden: options.forbiddenModules ?? [],
       runtime: options.runtime ?? 'node',
     });
-    await stage(options, planned, graph, staged);
 
     await mkdir(dirname(planned.tarball), { recursive: true });
     const packed = await runClientTool(
@@ -377,6 +380,7 @@ export async function buildClientPackage(
       externals,
       root: planned.root,
       exportedFiles: planned.exportedFiles,
+      browserEntries,
     });
     const archive = await readFile(planned.tarball);
     return {

@@ -30,7 +30,10 @@ test('failed snapshot after cancelled attachment cannot poison later attaches or
   const connection = server.connect({
     id: 'one',
     deliver: () => undefined,
-    onOverflow: () => undefined,
+    onOverflow: (delivery) => {
+      const reason: 'overflow' = delivery.reason;
+      throw new Error(`Unexpected ${reason}`);
+    },
   });
   const other = server.connect({
     id: 'two',

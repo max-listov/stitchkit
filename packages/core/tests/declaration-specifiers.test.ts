@@ -77,6 +77,59 @@ describe('the modules a declaration file names', () => {
     }
   });
 
+  test('escaped package names match the compiler while offsets keep their original spelling', () => {
+    const source = String.raw`export type A = import('zod/\u00764').T;
+export type B = import('zod/\x764').T;
+export type C = import('zod/\u{76}4').T;`;
+    const tokens = declarationSpecifiers(source);
+    expect(tokens.map(({ start, text }) => `${start}:${text}`).sort()).toEqual(
+      parsedSpecifiers('api.d.ts', source),
+    );
+    expect(tokens.map((token) => token.text)).toEqual(['zod/v4', 'zod/v4', 'zod/v4']);
+    expect(tokens.map((token) => source.slice(token.start, token.end))).toEqual([
+      String.raw`zod/\u00764`,
+      String.raw`zod/\x764`,
+      String.raw`zod/\u{76}4`,
+    ]);
+  });
+
+  test('a line comment ends at every TypeScript line terminator and directives must precede code', () => {
+    for (const end of ['\r', '\n', '\r\n', '\u2028', '\u2029']) {
+      const source = `// note${end}export type T=import('zod/v4').ZodType; /// <reference types="node" />`;
+      const tokens = declarationSpecifiers(source);
+      expect(tokens.map(({ start, text }) => `${start}:${text}`)).toEqual(
+        parsedSpecifiers('api.d.ts', source),
+      );
+      expect(tokens.map((token) => token.text)).toEqual(['zod/v4']);
+    }
+  });
+
+  test('reference attributes match the compiler regardless of order, case and quoting', () => {
+    const source = [
+      '/// <reference preserve="true" types="node" />',
+      "/// <REFERENCE TYPES='react' />",
+      '/// <reference resolution-mode="import" path="./local.d.ts" />',
+      '/// <reference path="ignored" types="zod" />',
+      '/// <reference no-default-lib="true" types="ignored" />',
+      '/// <reference types="incomplete"',
+    ].join('\n');
+    const parsed = ts.createSourceFile('api.d.ts', source, ts.ScriptTarget.Latest, true);
+    const expected = [...parsed.typeReferenceDirectives, ...parsed.referencedFiles];
+    expect(expected.map((ref) => ref.fileName)).toEqual([
+      'node',
+      'react',
+      'zod',
+      './local.d.ts',
+    ]);
+    expect(
+      declarationSpecifiers(source).map(({ start, end, text }) => ({ start, end, text })),
+    ).toEqual(
+      expected
+        .map(({ pos, end, fileName }) => ({ start: pos, end, text: fileName }))
+        .sort((a, b) => a.start - b.start),
+    );
+  });
+
   test('the tokenizer finds exactly what the compiler parser finds in real declarations', () => {
     const packages = ['zod', 'ky', '@typescript/typescript6'].map((name) =>
       realpathSync(join(import.meta.dir, '../node_modules', name)),

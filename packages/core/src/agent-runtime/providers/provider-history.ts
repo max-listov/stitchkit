@@ -83,6 +83,30 @@ function normalizeToolOutput(output: AgentToolModelOutput): AgentToolModelOutput
   }
 }
 
+/** Model-readable text of a tool output that can no longer travel as a `tool-result`. */
+function toolOutputText(output: AgentToolModelOutput): string {
+  switch (output.type) {
+    case 'text':
+    case 'error-text':
+      return output.value;
+    case 'json':
+    case 'error-json':
+      return JSON.stringify(output.value);
+    case 'execution-denied':
+      return output.reason ?? 'execution denied';
+    case 'content':
+      return output.value
+        .map((part) => (part.type === 'text' ? part.text : `[${part.type}]`))
+        .join('\n');
+  }
+}
+
+function lateToolResultNote(
+  part: Extract<AgentModelToolContentPart, { type: 'tool-result' }>,
+) {
+  return `[late tool result] ${part.toolName} (${part.toolCallId}) settled after the conversation moved on: ${toolOutputText(part.output)}`;
+}
+
 function safeToolCallInput(input: unknown): Record<string, unknown> {
   if (isRecord(input)) return sanitizeRecord(input);
   if (typeof input === 'string') {
@@ -103,6 +127,9 @@ function safeToolCallInput(input: unknown): Record<string, unknown> {
  * 3. Replaces empty tool outputs with `"(no tool output)"`.
  * 4. Inserts synthetic error `tool-result` entries for orphan client `tool-call`s whose results
  *    never arrived (e.g. interrupted turn followed by a new user message).
+ * 5. Renders a `tool-result` whose call is no longer open on the wire — a question or approval
+ *    answered after the person wrote on — as a user-role note: providers refuse a tool result
+ *    that does not answer the call right before it.
  */
 export function normalizeProviderHistory(
   messages: readonly AgentModelMessage[],
@@ -126,10 +153,16 @@ export function normalizeProviderHistory(
     if (message.role === 'tool') {
       const settledIds = new Set<string>();
       const cleanedContent: AgentModelToolContentPart[] = [];
+      const lateNotes: string[] = [];
       for (const part of message.content) {
         if (part.type === 'tool-result') {
+          const output = normalizeToolOutput(part.output);
+          if (!pendingClientCalls.some((call) => call.toolCallId === part.toolCallId)) {
+            lateNotes.push(sanitizeSurrogates(lateToolResultNote({ ...part, output })));
+            continue;
+          }
           settledIds.add(part.toolCallId);
-          cleanedContent.push({ ...part, output: normalizeToolOutput(part.output) });
+          cleanedContent.push({ ...part, output });
         } else if (part.type === 'tool-approval-response' && part.providerExecuted === true) {
           cleanedContent.push(part);
         }
@@ -139,6 +172,10 @@ export function normalizeProviderHistory(
       );
       if (cleanedContent.length > 0) {
         result.push({ ...message, content: cleanedContent });
+      }
+      if (lateNotes.length > 0) {
+        flushOrphans();
+        result.push({ role: 'user', content: lateNotes.join('\n') });
       }
       continue;
     }

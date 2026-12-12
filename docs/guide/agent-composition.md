@@ -4,7 +4,7 @@ description: "Compose contract tools, authenticated realtime control, React view
 type: architecture
 status: active
 created: 2026-09-30 22:45 +07:00
-updated: 2026-09-30 23:03 +07:00
+updated: 2026-12-12 13:16 +04:00
 ---
 
 # Compose an agent application
@@ -77,11 +77,20 @@ binding.revoke(conversationId, (identity) => identity.userId === userId);
 
 `socket` is the existing `createSocketIOServer` handle, attached to `createServer` (Bun)
 or the Node adapter. The access policy checks every request, file/reference and metadata, and
-the attach that opens a stream. Events then flow under that grant without a call per token;
-Without a `revoke()` call a grant lasts until the socket disconnects or the conversation is detached: events keep flowing even if your own permission data changed. That fail-open default is deliberate (one check per request, not one per token), so call `revoke` whenever access is withdrawn. `revoke` ends the grant, the next event is re-authorized (`source: 'delivery'`), and a refusal
-or failure detaches the conversation and delivers `access-denied`, which puts the controller in
-`error` with code `FORBIDDEN` instead of leaving a frozen view. Session handshake
-authentication alone is insufficient.
+the attach that opens a stream. Events then flow under that grant without a call per token.
+Call `revoke` whenever permission data changes. Otherwise the grant can last until detach or
+disconnect. The next batch of events shares one snapshot check (`source: 'delivery'`).
+A refusal or hook failure detaches the conversation and delivers `access-denied`. The
+controller enters `error` with code `FORBIDDEN`.
+
+A matching revoke during a request or delivery check invalidates either answer. The hook
+can run up to three times with the same request under one `authorizationTimeoutMs` deadline.
+Read access again and make any side effects idempotent. Only a fresh grant can admit the
+operation or release queued events. If every attempt is revoked, the request returns
+`REQUEST_CANCELLED` or the stream drops that batch and sends `resync-required` with reason
+`authorization-changed`. The controller then requests a snapshot. A timeout or thrown error
+still fails closed and goes to `onError`.
+
 Conversation ownership, observer/controller roles, and any optional single-writer policy belong
 to `authorize`; the canonical control server allows multiple authorized `access: 'control'`
 connections concurrently while keeping `'observe'` attachments read-only (`LEASE_REQUIRED`).

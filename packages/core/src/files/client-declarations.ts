@@ -13,7 +13,14 @@
 import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
 import { dirname, join, relative } from 'node:path';
-import { type ClientBuildStep, type ClientToolCommand, runClientTool } from './client-build';
+import {
+  type ClientBuildStep,
+  type ClientToolCommand,
+  type ForbiddenModule,
+  ForbiddenModuleError,
+  forbiddenSpecifier,
+  runClientTool,
+} from './client-build';
 import { ClientPackageError } from './client-package-contract';
 import {
   declarationOutputSpecifier,
@@ -145,6 +152,7 @@ function packageOf(specifier: string): string {
 export interface DeclarationClosure {
   /** Peers and dependencies of the package. */
   packages: ReadonlySet<string>;
+  forbidden: readonly ForbiddenModule[];
   runtime: 'node' | 'bun' | 'browser';
 }
 
@@ -163,8 +171,17 @@ export function normalizeClientDeclarations(
   directory: string,
   closure: DeclarationClosure,
 ): void {
+  const dist = join(directory, 'dist');
   rewriteDeclarationTree(directory, (specifier, file) => {
-    const shown = relative(directory, file);
+    const packed = relative(directory, file).replaceAll('\\', '/');
+    if (specifier.kind !== 'reference-path' && !isRelativeSpecifier(specifier.text)) {
+      const rule = forbiddenSpecifier(specifier.text, closure.forbidden);
+      if (rule !== undefined) throw new ForbiddenModuleError(specifier.text, packed, rule);
+    }
+    // Extra declarations are caller-owned assets. Enforce the import policy
+    // without rewriting their contents or changing how the compiler emitted dist.
+    if (!packed.startsWith('dist/')) return undefined;
+    const shown = relative(dist, file);
     if (specifier.kind === 'reference-types') {
       const declared =
         closure.packages.has(specifier.text) ||

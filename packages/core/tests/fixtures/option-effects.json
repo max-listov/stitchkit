@@ -1901,7 +1901,7 @@
       "test": "a replaced project manifest ships one field, and the unreplaced one ships its scripts"
     },
     "proof": {
-      "test": "an export that differs between entries is refused by name"
+      "test": "only selected entries of the installed client are bundled and executed for browsers"
     },
     "executables": {
       "test": "executables, timeoutMs and signal bound every tool of the package build"
@@ -5867,6 +5867,12 @@
     },
     "responseFormat": {
       "test": "fails fast on invalid diarize, temperature, filename, source_url, and streams openRouterAudioSpeech"
+    },
+    "sampleRate": {
+      "test": "sends sampleRate and bitRate as the xai output_format and returns the audio that matches"
+    },
+    "bitRate": {
+      "test": "sends sampleRate and bitRate as the xai output_format and returns the audio that matches"
     },
     "signal": {
       "test": "disarms open-phase timeoutMs after 2xx headers arrive and cancels body when caller signal aborts"

@@ -125,12 +125,16 @@ export {
   type OpenRouterAudioSpeechInput,
   type OpenRouterAudioSpeechResult,
   type OpenRouterAudioSpeechUrlResult,
-  type OpenRouterSpeechFormat,
   type OpenRouterSpeechTurn,
   type OpenRouterSpeechUrlResponse,
   OpenRouterSpeechUrlResponseSchema,
   openRouterAudioSpeech,
 } from '../../agent-runtime/providers/openrouter-speech';
+export {
+  type OpenRouterSpeechAudioFormat,
+  type OpenRouterSpeechFormat,
+  OpenRouterSpeechFormatError,
+} from '../../agent-runtime/providers/openrouter-speech-format';
 export {
   createOpenRouterSpendReconciler,
   openRouterSpendProvider,

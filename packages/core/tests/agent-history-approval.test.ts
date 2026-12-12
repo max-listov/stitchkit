@@ -44,6 +44,17 @@ const result = (id: string, outcome: 'success' | 'error' = 'success'): AgentMess
   outcome,
   output: { ok: true },
 });
+const ask = (id: string): AgentMessagePart => ({
+  type: 'tool-input-request',
+  callId: id,
+  inputId: `input-${id}`,
+  prompt: 'Which?',
+});
+const answer = (id: string): AgentMessagePart => ({
+  type: 'tool-input-response',
+  inputId: `input-${id}`,
+  answer: { answers: { day: 'two' } },
+});
 const user = record('user', 'user', [{ type: 'text', text: 'apply' }]);
 
 describe('approval history chronology', () => {
@@ -241,6 +252,70 @@ describe('approval history chronology', () => {
       record('result', 'assistant', [result('read')]),
     ]);
     expect(projected.decisions.every(({ action }) => action === 'projected')).toBe(true);
+  });
+
+  test('an unanswered question does not gate the rounds after a new user message', async () => {
+    const projected = await projectAgentHistoryDetailed([
+      user,
+      record('asked', 'assistant', [call('s1'), result('s1'), call('q1'), ask('q1')]),
+      record('wrote-on', 'user', [{ type: 'text', text: 'say a word' }]),
+      record('two-rounds', 'assistant', [
+        call('s2'),
+        result('s2'),
+        call('s3'),
+        result('s3'),
+        { type: 'text', text: 'lighthouse' },
+      ]),
+      record('again', 'user', [{ type: 'text', text: 'plan every morning' }]),
+      record('asked-again', 'assistant', [call('s4'), result('s4'), call('q2'), ask('q2')]),
+      record('answered', 'tool', [answer('q2')]),
+      record('continued', 'assistant', [result('q2')]),
+    ]);
+    expect(projected.decisions.map(({ messageId, action }) => [messageId, action])).toEqual([
+      ['user', 'projected'],
+      ['asked', 'projected'],
+      ['wrote-on', 'projected'],
+      ['two-rounds', 'projected'],
+      ['again', 'projected'],
+      ['asked-again', 'projected'],
+      ['answered', 'projected'],
+      ['continued', 'projected'],
+    ]);
+  });
+
+  test('a question left open across user messages still continues when answered', async () => {
+    const projected = await projectAgentHistoryDetailed([
+      user,
+      record('asked', 'assistant', [call('q1'), ask('q1')]),
+      record('wrote-on', 'user', [{ type: 'text', text: 'something else' }]),
+      record('round', 'assistant', [call('s1'), result('s1'), call('s2'), result('s2')]),
+      record('again', 'user', [{ type: 'text', text: 'and another' }]),
+      record('late-answer', 'tool', [answer('q1')]),
+      record('late-result', 'assistant', [result('q1')]),
+      // Negative control: the late call settled once; a second result is still refused.
+      record('second-result', 'assistant', [result('q1')]),
+    ]);
+    expect(projected.decisions.map(({ action }) => action)).toEqual([
+      'projected',
+      'projected',
+      'projected',
+      'projected',
+      'projected',
+      'projected',
+      'projected',
+      'omitted',
+    ]);
+  });
+
+  test('a dependent round still cannot start while the same round owes a result', async () => {
+    const projected = await projectAgentHistoryDetailed([
+      user,
+      record('parallel', 'assistant', [call('a'), call('b'), result('a'), call('c')]),
+    ]);
+    expect(projected.decisions.at(-1)).toMatchObject({
+      action: 'omitted',
+      reason: 'incomplete-tool-turn',
+    });
   });
 
   test('approval state cannot cross a conversation boundary', async () => {

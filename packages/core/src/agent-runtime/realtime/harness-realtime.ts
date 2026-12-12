@@ -6,7 +6,11 @@ import {
   type AgentBrowserRequest,
   agentControlRealtimeContract,
 } from '../browser/browser-control-contract';
-import type { AgentControlErrorCode, AgentControlResponse } from '../browser/control-schema';
+import type {
+  AgentControlDelivery,
+  AgentControlErrorCode,
+  AgentControlResponse,
+} from '../browser/control-schema';
 import type { HeadlessAgentHarness } from '../harness/harness-contract';
 import {
   type AgentHarnessControlServerConfig,
@@ -26,6 +30,8 @@ export interface AgentHarnessRealtimeConfig<IDENTITY, CONTEXT>
    * latest successful request created, without one call per event; the binding's
    * `revoke()` ends that grant, and the next event is delivered only if this hook
    * answers again for an `operation: 'snapshot'` request of that conversation.
+   * If revoked while deciding, the hook can run up to three times for the same
+   * request under one deadline. Keep side effects idempotent by request identity.
    */
   authorize(input: {
     identity: IDENTITY;
@@ -67,48 +73,76 @@ interface SocketGrants<IDENTITY> {
    * runs, so a revoke of a conversation this socket is not authorizing leaves nothing.
    */
   authorizing: Map<string, Set<{ revoked: boolean }>>;
-  /** Conversations refused during delivery; their queued events are dropped. */
-  refused: Set<string>;
 }
 
+const AUTHORIZATION_ATTEMPTS = 3;
+
+type Decision<CONTEXT> = { context: CONTEXT } | null | 'unstable';
+
 /**
- * Ask the application's `authorize` hook under a deadline. A hook failure or timeout is reported
- * and answers "no access". The hook's signal also aborts once it settles, so a hook cannot keep
- * working for a decision nobody awaits.
+ * Only consume a result that survived the last revoke. Dispatch in the same
+ * turn as the freshness check: even awaiting an already resolved answer here
+ * gives a revoke a chance to overtake it. The deadline covers the checks only.
  */
-async function askAuthorizationHook<IDENTITY, CONTEXT>(input: {
-  config: AgentHarnessRealtimeConfig<IDENTITY, CONTEXT>;
-  identity: IDENTITY;
-  request: AgentBrowserRequest;
-  source: 'request' | 'delivery';
-  timeoutMs: number;
-  report(error: unknown): void;
-}): Promise<{ context: CONTEXT } | null> {
-  const { config, identity, request, source, timeoutMs, report } = input;
-  const settled = new AbortController();
-  try {
-    return await withSignalDeadline(
-      timeoutMs,
-      undefined,
-      () => new Error('Agent authorization timed out'),
-      (deadline) => {
-        // `settled` aborts in every outcome (`finally` below), and the link detaches on that abort.
-        const { signal } = linkAbortSignals(deadline, settled.signal);
-        return raceAbort(
-          Promise.resolve().then(() =>
-            config.authorize({ identity, request, source, signal }),
-          ),
-          signal,
-        );
-      },
-    );
-  } catch (error) {
-    report(error);
-    return null;
-  } finally {
-    settled.abort();
-  }
+function socketAuthorization<IDENTITY, CONTEXT>(
+  grants: SocketGrants<IDENTITY>,
+  config: AgentHarnessRealtimeConfig<IDENTITY, CONTEXT>,
+  timeoutMs: number,
+  report: (error: unknown) => void,
+) {
+  return async function authorize<T>(
+    request: AgentBrowserRequest,
+    source: 'request' | 'delivery',
+    cancelled: () => boolean,
+    consume: (decision: Decision<CONTEXT>) => T | Promise<T>,
+  ): Promise<T> {
+    const { conversationId } = request;
+    const attempt = { revoked: false };
+    const inFlight = grants.authorizing.get(conversationId) ?? new Set();
+    grants.authorizing.set(conversationId, inFlight);
+    inFlight.add(attempt);
+    try {
+      const dispatched = await withSignalDeadline(
+        timeoutMs,
+        undefined,
+        () => new Error('Agent authorization timed out'),
+        async (deadline) => {
+          for (let n = 0; n < AUTHORIZATION_ATTEMPTS; n++) {
+            attempt.revoked = false;
+            const settled = new AbortController();
+            const { signal } = linkAbortSignals(deadline, settled.signal);
+            let answer: { context: CONTEXT } | null;
+            try {
+              answer = await raceAbort(
+                Promise.resolve().then(() =>
+                  config.authorize({ identity: grants.identity, request, source, signal }),
+                ),
+                signal,
+              );
+              // An untyped hook that falls through must never grant a stream.
+              if (answer !== null && (typeof answer !== 'object' || !('context' in answer)))
+                throw new TypeError('Agent authorization must return { context } or null');
+            } catch (error) {
+              report(error);
+              return { result: consume(null) };
+            } finally {
+              settled.abort();
+            }
+            if (cancelled() || !attempt.revoked) return { result: consume(answer) };
+          }
+          report(new Error('Agent authorization was revoked on every attempt'));
+          return { result: consume('unstable') };
+        },
+      );
+      return dispatched.result;
+    } finally {
+      inFlight.delete(attempt);
+      if (inFlight.size === 0) grants.authorizing.delete(conversationId);
+    }
+  };
 }
+
+type EventDelivery = Extract<AgentControlDelivery, { type: 'event' }>;
 
 /**
  * Bind the canonical control server to an existing, application-owned Socket.IO server.
@@ -129,89 +163,88 @@ export function bindAgentHarnessRealtime<CONTEXT, IDENTITY>(
   const unsubscribe = realtime.onConnection(({ raw, events }) => {
     let closed = false;
     const grants: SocketGrants<IDENTITY> = {
-      identity: raw.data,
+      get identity() {
+        return raw.data;
+      },
       granted: new Set(),
       authorizing: new Map(),
-      refused: new Set(),
     };
     sockets.add(grants);
     const pending = new Set<{ conversationId: string; cancelled: boolean }>();
-    const deciding = new Map<string, ReturnType<typeof authorize>>();
+    const deciding = new Map<string, { batch: EventDelivery[]; done: Promise<void> }>();
     const report = (error: unknown) =>
       reportAgentControlError(config, error, 'agent control authorization failed');
-    const authorize = async (
-      request: AgentBrowserRequest,
-      source: 'request' | 'delivery' = 'request',
-    ) => {
-      const { conversationId } = request;
-      const attempt = { revoked: false };
-      const inFlight = grants.authorizing.get(conversationId) ?? new Set();
-      inFlight.add(attempt);
-      grants.authorizing.set(conversationId, inFlight);
-      let allowed: { context: CONTEXT } | null;
-      try {
-        allowed = await askAuthorizationHook({
-          config,
-          identity: raw.data,
-          request,
-          source,
-          timeoutMs: authTimeout,
-          report,
-        });
-      } finally {
-        inFlight.delete(attempt);
-        if (inFlight.size === 0 && grants.authorizing.get(conversationId) === inFlight)
-          grants.authorizing.delete(conversationId);
-      }
-      // A revoke that arrived while the hook was deciding outranks its answer.
-      if (attempt.revoked) allowed = null;
-      if (allowed && request.operation !== 'detach') {
-        grants.granted.add(request.conversationId);
-        if (request.operation === 'attach') grants.refused.delete(request.conversationId);
-      } else grants.granted.delete(request.conversationId);
-      return allowed;
+    const authorize = socketAuthorization(grants, config, authTimeout, report);
+    const detach = (conversationId: string) => {
+      grants.granted.delete(conversationId);
+      deciding.delete(conversationId);
+      return connection.request({
+        schemaVersion: 1,
+        requestId: crypto.randomUUID(),
+        operation: 'detach',
+        conversationId,
+      });
+    };
+    const authorizeBatch = (conversationId: string, batch: EventDelivery[]): Promise<void> => {
+      const cancelled = () => closed || deciding.get(conversationId)?.batch !== batch;
+      const done = authorize<void>(
+        {
+          schemaVersion: 1,
+          requestId: crypto.randomUUID(),
+          operation: 'snapshot',
+          conversationId,
+        },
+        'delivery',
+        cancelled,
+        (answer) => {
+          if (cancelled()) return;
+          deciding.delete(conversationId);
+          if (answer === 'unstable') {
+            events.emit('agent:delivery', {
+              schemaVersion: 1,
+              type: 'resync-required',
+              reason: 'authorization-changed',
+              conversationId,
+            });
+          } else if (answer === null) {
+            void detach(conversationId);
+            events.emit('agent:delivery', {
+              schemaVersion: 1,
+              type: 'access-denied',
+              conversationId,
+            });
+          } else {
+            grants.granted.add(conversationId);
+            for (const [index, frame] of batch.entries()) {
+              // Outgoing Socket.IO listeners can revoke synchronously during emit.
+              if (closed) return;
+              if (!grants.granted.has(conversationId))
+                return authorizeBatch(conversationId, batch.slice(index));
+              events.emit('agent:delivery', frame);
+            }
+          }
+        },
+      );
+      deciding.set(conversationId, { batch, done });
+      return done;
     };
     const connection = control.connect({
       id: raw.id,
-      async deliver(delivery) {
+      deliver(delivery) {
         const { conversationId } = delivery.event;
-        if (grants.refused.has(conversationId)) return;
-        if (!grants.granted.has(conversationId)) {
-          // Deliveries that arrive while the hook is deciding share its one answer.
-          let decision = deciding.get(conversationId);
-          if (!decision) {
-            decision = authorize(
-              {
-                schemaVersion: 1,
-                requestId: crypto.randomUUID(),
-                operation: 'snapshot',
-                conversationId,
-              },
-              'delivery',
-            ).finally(() => deciding.delete(conversationId));
-            deciding.set(conversationId, decision);
-          }
-          const allowed = await decision;
-          if (!allowed) {
-            if (grants.refused.has(conversationId)) return;
-            grants.refused.add(conversationId);
-            await connection.request({
-              schemaVersion: 1,
-              requestId: crypto.randomUUID(),
-              operation: 'detach',
-              conversationId,
-            });
-            if (!closed) {
-              events.emit('agent:delivery', {
-                schemaVersion: 1,
-                type: 'access-denied',
-                conversationId,
-              });
-            }
-            return;
-          }
+        if (closed) return;
+        const active = deciding.get(conversationId);
+        if (active) {
+          active.batch.push(delivery);
+          return active.done;
         }
-        if (!closed) events.emit('agent:delivery', delivery);
+        if (grants.granted.has(conversationId)) {
+          events.emit('agent:delivery', delivery);
+          return;
+        }
+        // Every queued write waits on this same promise, so the control
+        // server's maxPendingEvents also bounds this batch.
+        return authorizeBatch(conversationId, [delivery]);
       },
       onOverflow(delivery) {
         events.emit('agent:delivery', delivery);
@@ -229,29 +262,32 @@ export function bindAgentHarnessRealtime<CONTEXT, IDENTITY>(
         grants.granted.delete(request.conversationId);
         for (const entry of pending)
           if (entry.conversationId === request.conversationId) entry.cancelled = true;
-        // A peer may always detach its own conversation, including while authorization is pending.
-        void connection.request(request);
+        // Detach immediately, even at capacity. Never repeat it after a new attach.
+        deciding.delete(request.conversationId);
       }
+      const detached =
+        request.operation === 'detach' ? connection.request(request) : undefined;
       if (pending.size >= maxPending) {
         ack(fail('REQUEST_CAPACITY', 'Too many agent requests are pending'));
         return;
       }
       const entry = { conversationId: request.conversationId, cancelled: false };
       pending.add(entry);
-      const execute = async (): Promise<AgentControlResponse> => {
-        const allowed = await authorize(request);
+      const cancelled = () => closed || entry.cancelled;
+      void authorize(request, 'request', cancelled, (allowed) => {
         if (entry.cancelled) return fail('REQUEST_CANCELLED', 'Agent request was detached');
+        if (closed) return fail('CONNECTION_CLOSED', 'Connection is closed');
+        if (allowed === 'unstable')
+          return fail(
+            'REQUEST_CANCELLED',
+            'Agent access changed repeatedly; retry the request',
+          );
         if (!allowed) {
-          // Revocation affects only the requested conversation on a shared transport.
-          await connection.request({
-            schemaVersion: 1,
-            requestId: crypto.randomUUID(),
-            operation: 'detach',
-            conversationId: request.conversationId,
-          });
+          if (!detached) void detach(request.conversationId);
           return fail('FORBIDDEN', 'Agent access denied');
         }
-        if (closed) return fail('CONNECTION_CLOSED', 'Connection is closed');
+        if (detached) return detached;
+        grants.granted.add(request.conversationId);
         return connection.request(
           request.operation === 'submit' ||
             request.operation === 'respond-approval' ||
@@ -260,8 +296,7 @@ export function bindAgentHarnessRealtime<CONTEXT, IDENTITY>(
             ? { ...request, context: allowed.context }
             : request,
         );
-      };
-      void execute()
+      })
         .then(ack)
         .catch(report)
         .finally(() => {

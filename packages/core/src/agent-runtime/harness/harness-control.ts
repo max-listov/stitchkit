@@ -21,7 +21,11 @@ export interface AgentHarnessControlServer {
     id: string;
     deliver(delivery: Extract<AgentControlDelivery, { type: 'event' }>): void | Promise<void>;
     /** Out-of-band: close/abort the transport, then reconnect and request a snapshot. */
-    onOverflow(delivery: Extract<AgentControlDelivery, { type: 'resync-required' }>): void;
+    onOverflow(
+      delivery: Extract<AgentControlDelivery, { type: 'resync-required' }> & {
+        reason: 'overflow';
+      },
+    ): void;
   }): AgentHarnessControlConnection;
   close(): void;
 }
@@ -169,7 +173,12 @@ function connectionState(
     cancelledAttachments: new Set<string>(),
     overflowed: false,
     sink: createAgentRuntimeEventSink({
-      write: (event) => deliver({ schemaVersion: 1, type: 'event', event }),
+      // Publication and the queued write are different turns. A detach in
+      // between cancels the write, including a queued authorization check.
+      write(event) {
+        if (state.attached.has(event.conversationId))
+          return deliver({ schemaVersion: 1, type: 'event', event });
+      },
       maxPending: config.maxPendingEvents ?? 128,
       onDrop: ({ event }) => {
         if (state.overflowed) return;

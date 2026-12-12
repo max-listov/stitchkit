@@ -4,7 +4,7 @@ description: Native IO for Bun and Node with an explicitly chosen durability, sa
 type: guide
 status: active
 created: 2026-10-01 20:44 +07:00
-updated: 2026-12-06 21:45 +04:00
+updated: 2026-12-12 13:16 +04:00
 ---
 
 # Native IO
@@ -1009,8 +1009,10 @@ const artifact = await buildClientArtifact({
   (`'chalk'`, `'@scope/pkg'`, `'node:child_process'`) is a package or a platform module: it is
   matched by the specifier that imports it, so a linked or workspace package is caught wherever
   it really lives and a platform module is caught although it is never bundled, and by its
-  installed path. A string with a slash matches a fragment of the project's own source path; a
-  `RegExp` is tested against each bundled module's absolute path. Nothing is left at `outFile`
+  installed path. A package subpath such as `@scope/pkg/http` also covers relative imports
+  of `http.js` or files under `http/` in that package. It allows `http-extra.js`. A string
+  with a slash can also match a fragment of the project's own source path. A `RegExp`
+  is tested against each bundled module's absolute path. Nothing is left at `outFile`
   when the build is refused.
 - **`runtime`** is the platform the file is built for — `node` by default, which Bun also runs,
   or `bun` or `browser`; a module the platform does not have fails the build.
@@ -1067,6 +1069,17 @@ version is outside the range you declared.
 - `forbiddenModules` takes the rules of `buildClientArtifact` and also reads imports left
   outside: `'stitchkit/server'` refuses a client that imports that subpath of a peer, while
   `stitchkit/contract` stays allowed.
+- String rules also match **module names in declarations**, including type-only imports,
+  re-exports, `import('…')`, platform modules and the literal name in a
+  `/// <reference types="…" />` directive. Matching uses the whole name or a child separated
+  by `/`. A ban on `pkg/http` covers `pkg/http/internal` and allows `pkg/httpx`.
+  This includes generated declarations and extra `.d.ts`, `.d.mts` and `.d.cts` files in
+  `files`. Relative imports keep their resolution checks in generated declarations.
+  Source-path matching and regular expressions apply only to JS graphs. Each path
+  test starts at index zero and leaves the caller's `RegExp.lastIndex` unchanged.
+- On a forbidden declaration import, `ForbiddenModuleError.module` is the specifier,
+  `importedBy` is the path in the archive and `rule` is the matching string.
+  Comments and string literal types do not count as imports.
 
 ### Declarations for Bundler and NodeNext
 
@@ -1125,16 +1138,49 @@ The archive is installed into an empty directory beside its peers. There the bui
 2. imports every subpath by the package name — in Node and Bun for `runtime: 'node'` (the
    default), in Bun for `'bun'` and `'browser'` — and checks `proof.exports` and shared names,
    and resolves every exported file;
-3. typechecks a strict consumer (`strict`, `skipLibCheck: false`) that re-exports every subpath,
+3. optionally bundles and loads each selected browser entry in the same installation,
+4. typechecks a strict consumer (`strict`, `skipLibCheck: false`) that re-exports every subpath,
    under `moduleResolution: bundler` and under `NodeNext`.
 
 ```ts
 proof: {
   typecheck: ['src/client/consumer-proof.ts'],   // your own consumer source, both resolutions
+  browserEntries: ['.', './monitoring'],        // leave a server-only ./socket out
   exports: { '.': ['createApiClient'], './monitoring': ['readSessions'] },
   types: ['@types/node'],                        // type packages the declarations need
 }
 ```
+
+Use `proof.browserEntries` for a mixed package. Supply a nonempty array of unique keys of
+`entries`. Unknown keys, duplicates and data exports such as `./package.json` throw a
+`TypeError` before tools run. Omit the option to skip this step and the `proof.browser` field.
+
+For each selected key, Bun resolves the package name through the installed `exports` and
+bundles the import with `target: 'browser'`, including installed peers. Server builtins
+are refused at resolution, even when the bundler could replace one with an empty module.
+
+Before the VM runs, `forbiddenModules` checks the inputs and imports reported by **that
+browser build**, including transitive modules of installed peers and dependencies. For
+example, `'peer/private'` can catch a module under `node_modules/peer/private/` reached by
+a relative import. A `RegExp` sees absolute paths in the temporary installation. The
+generated proof entry is excluded from path checks. On a match, `ForbiddenModuleError`
+identifies the selected `subpath`, matching `rule`, `module` and, when reported, `importedBy`.
+Unselected entries keep the ordinary package checks. `client.modules` still lists only
+the modules bundled into the package. A separate `buildClientArtifact` pass is unnecessary
+when the goal is to enforce these rules on the selected browser graphs.
+
+Node then loads the bundle in a fresh VM context with web APIs such as `URL` and
+`TextEncoder` and without `process`, `Buffer`, `require` or `Bun`. Its exported names
+must match the installed module. This step requires Node even for `runtime: 'bun'` or
+`'browser'`. It checks module initialization only. There is no DOM, real browser or security
+isolation. Use trusted code and test application behavior separately.
+
+The example returns `client.proof.browser` with `entries: ['.', './monitoring']`,
+`target: 'browser'` and `execution: 'node:vm'`. The ordinary `proof.runtimes` and
+`proof.resolutions` still cover the whole package. A failed bundle or import names `details.subpath`
+and `details.stage`, either `browser-bundle` (reason `build`) or `browser-execution` (reason
+`install`). As in the other build steps, a missing executable, timeout or cancellation
+propagates the underlying command error.
 
 A `proof.typecheck` file imports the package by name and nothing relative. Give it a negative
 assertion — a `// @ts-expect-error` over a value the types must reject — so a type that silently

@@ -50,6 +50,11 @@ export {
   type UnauthorizedMatcher,
 } from '../browser/http';
 export {
+  createJsonPostClients,
+  type JsonPostAdapter,
+  type JsonPostClients,
+} from '../browser/json-post-client';
+export {
   BRIDGE_ORIGIN,
   type BridgeAbortFrame,
   BridgeAbortFrameSchema,

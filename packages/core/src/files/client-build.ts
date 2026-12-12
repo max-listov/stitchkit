@@ -25,10 +25,15 @@ export class ForbiddenModuleError extends Error {
     readonly module: string,
     /** A module that imports it, when the graph names one. */
     readonly importedBy: string | undefined,
+    /** The matching rule. Declaration failures name the importing file relative to the archive. */
+    readonly rule?: ForbiddenModule,
+    /** Selected package entry when the installed browser graph caused the refusal. */
+    readonly subpath?: string,
   ) {
     super(
       `Client artifact contains forbidden module "${module}"` +
-        (importedBy === undefined ? '' : ` (imported by "${importedBy}")`),
+        (importedBy === undefined ? '' : ` (imported by "${importedBy}")`) +
+        (subpath === undefined ? '' : ` in browser entry "${subpath}" (rule: ${rule})`),
     );
     this.name = 'ForbiddenModuleError';
   }
@@ -161,22 +166,39 @@ export async function readClientBuildGraph(
 }
 
 function matchesPath(rule: ForbiddenModule, modulePath: string): boolean {
-  if (rule instanceof RegExp) return rule.test(modulePath);
-  // A package name (bare or scoped) matches only as an installed package: a
-  // bare `ink` must not refuse `src/thinking.ts`. Anything else with a slash is
-  // a fragment of the project's own source path.
-  if (rule.startsWith('@') || !rule.includes('/')) {
-    return modulePath.includes(`/node_modules/${rule}/`);
+  // A stateful pattern must start at zero for every path and leave the caller's cursor intact.
+  if (rule instanceof RegExp)
+    return (rule.global || rule.sticky ? new RegExp(rule) : rule).test(modulePath);
+  // A peer can import its own subpath relatively. Match the installed package
+  // and subpath at a boundary: pkg/http covers http.js and http/, never httpx.
+  const marker = '/node_modules/';
+  const at = modulePath.lastIndexOf(marker);
+  if (at >= 0) {
+    const installed = modulePath.slice(at + marker.length);
+    if (installed.startsWith(rule)) {
+      const rest = installed.slice(rule.length);
+      return (
+        rest === '' ||
+        rest.startsWith('/') ||
+        rule.endsWith('/') ||
+        /^\.[cm]?[jt]sx?$/.test(rest)
+      );
+    }
   }
+  // A bare package name must not match a fragment of the project's own path.
+  if (rule.startsWith('@') || !rule.includes('/')) return false;
   return modulePath.includes(rule.startsWith('/') ? rule : `/${rule}`);
 }
 
 /** Whether an import specifier names the rule: the package or subpath itself, or a path inside it. */
-function namesPackage(specifier: string | undefined, rule: ForbiddenModule): boolean {
-  return (
-    typeof rule === 'string' &&
-    specifier !== undefined &&
-    (specifier === rule || specifier.startsWith(`${rule}/`))
+export function forbiddenSpecifier(
+  specifier: string | undefined,
+  forbidden: readonly ForbiddenModule[],
+): string | undefined {
+  if (specifier === undefined) return;
+  return forbidden.find(
+    (rule): rule is string =>
+      typeof rule === 'string' && (specifier === rule || specifier.startsWith(`${rule}/`)),
   );
 }
 
@@ -184,6 +206,7 @@ function namesPackage(specifier: string | undefined, rule: ForbiddenModule): boo
 export function refuseForbiddenModules(
   graph: ClientBuildGraph,
   forbidden: readonly ForbiddenModule[],
+  browser?: { subpath: string; probe: string },
 ): void {
   // By specifier first: a linked or workspace package resolves to a real path
   // outside `node_modules`, and an external import has no path at all — only the
@@ -191,16 +214,20 @@ export function refuseForbiddenModules(
   for (const [importer, imports] of graph.modules) {
     for (const imported of imports) {
       const specifier = imported.external ? imported.path : imported.original;
-      if (forbidden.some((rule) => namesPackage(specifier, rule))) {
-        throw new ForbiddenModuleError(imported.path, importer);
+      const rule = forbiddenSpecifier(specifier, forbidden);
+      if (rule !== undefined) {
+        throw new ForbiddenModuleError(imported.path, importer, rule, browser?.subpath);
       }
     }
   }
   for (const modulePath of graph.modules.keys()) {
-    if (!forbidden.some((rule) => matchesPath(rule, modulePath))) continue;
+    // The generated importer is a proof tool, not a module of the installed client.
+    if (modulePath === browser?.probe) continue;
+    const rule = forbidden.find((candidate) => matchesPath(candidate, modulePath));
+    if (rule === undefined) continue;
     const importer = [...graph.modules].find(([, imports]) =>
       imports.some((imported) => !imported.external && imported.path === modulePath),
     );
-    throw new ForbiddenModuleError(modulePath, importer?.[0]);
+    throw new ForbiddenModuleError(modulePath, importer?.[0], rule, browser?.subpath);
   }
 }

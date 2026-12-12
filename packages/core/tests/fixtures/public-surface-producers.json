@@ -30,6 +30,7 @@
     "ClientFetch": ["createBridgeFetch"],
     "ConfiguredHttpClient": ["createHttpClient"],
     "ContractIdentity": ["readContractIdentity"],
+    "JsonPostClients": ["createJsonPostClients"],
     "ScopedClientRegistry": ["createScopedClients"],
     "ScopedUrlBuilderRegistry": ["createScopedUrlBuilders"],
     "UnauthorizedMatcher": ["contractEndpointMatchers"]

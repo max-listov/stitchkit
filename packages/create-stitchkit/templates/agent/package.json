@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "catalog": {
-    "stitchkit-tui": "^0.5.9"
+    "stitchkit-tui": "^0.5.16"
   },
   "overrides": {
     "zod": "4.6.7"
@@ -12,16 +12,16 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
-    "check": "bun x tsgo --noEmit",
+    "check": "bun x tsc --noEmit",
     "lint": "bun x biome check --error-on-warnings .",
     "lint:fix": "bun x biome check --write .",
     "test": "bun test",
     "build": "bun build src/index.ts --outdir dist --target bun --packages external"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.4.0",
-    "@opentui/core": "^0.9.13",
-    "@opentui/react": "^0.9.13",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@opentui/core": "^0.9.17",
+    "@opentui/react": "^0.9.17",
     "react": "^19.3.1",
     "stitchkit": "link:../../../core",
     "stitchkit-tui": "link:../../../tui",
@@ -30,8 +30,8 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
-    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "typescript": "^7.0.2"
   },
   "engines": {

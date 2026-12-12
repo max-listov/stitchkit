@@ -2,6 +2,11 @@ import type { AgentMessagePart } from './schemas';
 
 interface CallState {
   toolName: string;
+  /**
+   * Left open across a later user message. It still accepts its own answer and
+   * result, but no longer owes one to the rounds that came after it.
+   */
+  detached?: true;
   phase:
     | 'called'
     | 'requested'
@@ -91,11 +96,34 @@ export function advanceToolChronology(
       )
         return undefined;
       calls.set(part.callId, { ...call, phase: 'result' });
-      pending -= 1;
-      resultsStarted = true;
+      if (!call.detached) {
+        pending -= 1;
+        resultsStarted = true;
+      }
     }
   }
   return { calls, approvals, inputs, pending, resultsStarted };
+}
+
+/**
+ * A user message starts a new round. A call still open then — a question or an
+ * approval the person did not answer — stays answerable, but stops gating the
+ * calls of later rounds. Settled calls release their identities.
+ */
+export function detachUnsettledToolCalls(previous: ToolChronology): ToolChronology {
+  const calls = new Map<string, CallState>();
+  for (const [callId, call] of previous.calls) {
+    if (call.phase !== 'result') calls.set(callId, { ...call, detached: true });
+  }
+  const keep = (entries: ReadonlyMap<string, string>) =>
+    new Map([...entries].filter(([, callId]) => calls.has(callId)));
+  return {
+    calls,
+    approvals: keep(previous.approvals),
+    inputs: keep(previous.inputs),
+    pending: 0,
+    resultsStarted: false,
+  };
 }
 
 /** Only approvals and input requests may suspend a projected record with a result still outstanding. */

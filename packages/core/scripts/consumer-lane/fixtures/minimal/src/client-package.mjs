@@ -6,7 +6,15 @@
  * imports both entries in Node and Bun and typechecks a strict consumer under both resolutions.
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  watch,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +61,7 @@ try {
     exportedFiles: ['./package.json', './stream-profile.json'],
     proof: {
       typecheck: [consumerProof],
+      browserEntries: ['.', './monitoring'],
       exports: { '.': ['sessions'], './monitoring': ['isBusy'] },
       types: ['@types/node'],
     },
@@ -76,6 +85,11 @@ try {
   // The contract, its schema and its error class are one object across both entries.
   assert.deepEqual(built.sharedExports, ['SessionError', 'SessionSchema', 'sessions']);
   assert.deepEqual(built.proof.runtimes, ['node', 'bun']);
+  assert.deepEqual(built.proof.browser, {
+    entries: ['.', './monitoring'],
+    target: 'browser',
+    execution: 'node:vm',
+  });
   assert.deepEqual(built.proof.resolutions, ['bundler', 'NodeNext']);
   assert.deepEqual(built.proof.exportedFiles, ['./package.json', './stream-profile.json']);
   assert.deepEqual(built.exports['./package.json'], ['default']);
@@ -91,6 +105,76 @@ try {
     `archive of ${built.bytes} bytes carries more than the client`,
   );
 
+  const sdkProof = join(work, 'sdk-proof.ts');
+  writeFileSync(
+    sdkProof,
+    `
+    import { sdk } from '@example/projected';
+    const api = sdk({ baseUrl: 'https://service.test' });
+    const text: Promise<string> = api.account.grants();
+    const number: Promise<number> = api.admin.grants({id: 1});
+    const signal = AbortSignal.abort();
+    api.admin.ping();
+    api.admin.lookup({id:'i'});
+    api.admin.lookup({slug:'s'});
+    api.admin.search();
+    api.admin.search({query:'term'});
+    // @ts-expect-error a disjoint union still requires one of its variants
+    api.admin.lookup();
+    api.account.empty();
+    api.account.grants({}, {signal});
+    api.admin.run({value:'before parsing'}, {signal});
+    // @ts-expect-error input is required
+    api.admin.grants();
+    // @ts-expect-error wire value precedes the string transform
+    api.admin.run({value:2});
+    // @ts-expect-error another namespace owns run
+    api.account.run({value:'x'});
+    // @ts-expect-error the CLI-only operation is absent
+    api.account.hidden();
+    // @ts-expect-error the result is concrete
+    const wrong: Promise<number> = api.account.grants();
+    // @ts-expect-error only signal is exposed
+    api.account.empty({}, {timeout: 200});
+    const request = {signal, timeout: 1};
+    // @ts-expect-error named options cannot carry transport overrides
+    api.admin.ping({}, request);
+    // @ts-expect-error a top-level array is not a request argument object
+    api.admin.list(['a']);
+    // @ts-expect-error ping takes no fields
+    api.admin.ping({id:1});
+  `,
+  );
+  const projected = await buildClientPackage({
+    name: '@example/projected',
+    version: '1.0.0',
+    entries: { '.': join(source, 'sdk.ts'), './inferred': join(source, 'sdk-inferred.ts') },
+    tsconfig: options.tsconfig,
+    peerDependencies: options.peerDependencies,
+    outDir: options.outDir,
+    proof: { typecheck: [sdkProof, join(source, 'sdk-prepare.ts')], types: ['@types/node'] },
+  });
+  const size = (name) =>
+    projected.files.find((file) => file.path.endsWith(`/${name}.d.ts`))?.bytes;
+  assert.ok(size('sdk') > 0 && size('sdk') < size('sdk-inferred'));
+  console.log('SDK declaration bytes, named and inferred', size('sdk'), size('sdk-inferred'));
+
+  // Only the installed browser bundle follows zod past the peer boundary.
+  await assert.rejects(
+    buildClientPackage({
+      ...options,
+      proof: { browserEntries: ['.'] },
+      forbiddenModules: ['zod/v4/core'],
+    }),
+    (error) =>
+      error instanceof ForbiddenModuleError &&
+      error.subpath === '.' &&
+      error.rule === 'zod/v4/core' &&
+      error.module.includes('/node_modules/zod/v4/core/') &&
+      error.importedBy?.includes('/node_modules/zod/'),
+  );
+  assert.equal(existsSync(built.tarball), false);
+
   // A subpath of the external peer is refused by the import that names it.
   await assert.rejects(
     buildClientPackage({ ...options, forbiddenModules: ['stitchkit/contract'] }),
@@ -98,6 +182,15 @@ try {
       error instanceof ForbiddenModuleError &&
       error.module === 'stitchkit/contract' &&
       error.importedBy.endsWith('contract.ts'),
+  );
+  // The runtime graph never imports this peer subpath. Only the declaration does.
+  await assert.rejects(
+    buildClientPackage({ ...options, forbiddenModules: ['stitchkit/http'] }),
+    (error) =>
+      error instanceof ForbiddenModuleError &&
+      error.module === 'stitchkit/http' &&
+      error.rule === 'stitchkit/http' &&
+      error.importedBy === 'dist/src/client-package/index.d.ts',
   );
   // A range the installed framework is outside of is a typed refusal, and leaves no archive.
   await assert.rejects(

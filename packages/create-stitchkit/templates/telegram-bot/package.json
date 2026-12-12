@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun dist/index.js",
-    "check": "bun x tsgo --noEmit",
+    "check": "bun x tsc --noEmit",
     "lint": "bun x biome check --error-on-warnings .",
     "lint:fix": "bun x biome check --write .",
     "test": "bun test",
@@ -24,7 +24,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/bun": "^1.4.5",
-    "@typescript/native-preview": "7.0.0-dev.20260707.2",
+    "@types/node": "^26.6.12",
     "typescript": "^7.0.2"
   },
   "engines": {

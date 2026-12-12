@@ -8,6 +8,7 @@ import {
   advanceToolChronology,
   canProjectToolChronology,
   createToolChronology,
+  detachUnsettledToolCalls,
 } from '../history-chronology';
 import type { AgentMessage, AgentMessagePart } from '../schemas';
 import {
@@ -200,9 +201,10 @@ export async function projectAgentHistoryDetailed(
     }
     if (message.role === 'user') {
       const user = await projectUserMessage(message, options);
-      // An intervening user message is not an approval cancellation. Keep any
-      // unresolved request; only a settled turn can release its call identities.
-      if (chronology.pending === 0) chronology = createToolChronology();
+      // An intervening user message is not an approval or input cancellation: an
+      // unresolved request stays answerable. It no longer gates later rounds,
+      // though — the person may write on without answering it.
+      chronology = detachUnsettledToolCalls(chronology);
       observedUser = true;
       if (user.message) {
         projected.push(user.message);

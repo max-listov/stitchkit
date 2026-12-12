@@ -35,7 +35,23 @@ interface Token {
   end: number;
 }
 
-const REFERENCE = /^\/\/\/\s*<reference\s+(path|types)\s*=\s*(["'])([^"']*)\2/;
+// Match the compiler's precedence, independent of attribute order and case.
+function referenceDirective(line: string, offset: number): DeclarationSpecifier | undefined {
+  if (!/^\/\/\/\s*<reference\s.*?\/>/i.test(line)) return;
+  if (/\sno-default-lib\s*=\s*(["'])(.*?)\1/i.exec(line)?.[2] === 'true') return;
+  const types = /\stypes\s*=\s*(["'])(.*?)\1/i.exec(line);
+  if (!types && /\slib\s*=\s*(["'])(.*?)\1/i.test(line)) return;
+  const match = types ?? /\spath\s*=\s*(["'])(.*?)\1/i.exec(line);
+  if (!match) return;
+  const text = match[2] ?? '';
+  const end = offset + match.index + match[0].length - 1;
+  return {
+    kind: types ? 'reference-types' : 'reference-path',
+    text,
+    start: end - text.length,
+    end,
+  };
+}
 
 /** Split declaration source into tokens, reporting reference directives on the way. */
 function tokenize(source: string, references: DeclarationSpecifier[]): Token[] {
@@ -66,18 +82,11 @@ function tokenize(source: string, references: DeclarationSpecifier[]): Token[] {
   };
 
   const readLineComment = (): void => {
-    const lineEnd = source.indexOf('\n', index);
-    const end = lineEnd === -1 ? source.length : lineEnd;
-    const match = REFERENCE.exec(source.slice(index, end));
-    if (match) {
-      const text = match[3] ?? '';
-      const start = index + match[0].length - 1 - text.length;
-      references.push({
-        kind: match[1] === 'path' ? 'reference-path' : 'reference-types',
-        text,
-        start,
-        end: start + text.length,
-      });
+    let end = index + 2;
+    while (end < source.length && !/[\r\n\u2028\u2029]/.test(source[end] ?? '')) end++;
+    if (tokens.length === 0) {
+      const directive = referenceDirective(source.slice(index, end), index);
+      if (directive) references.push(directive);
     }
     index = end;
   };
@@ -88,6 +97,26 @@ function tokenize(source: string, references: DeclarationSpecifier[]): Token[] {
     let text = '';
     while (index < source.length && source[index] !== quote) {
       if (source[index] === '\\') {
+        // TypeScript resolves the decoded string, while rewriting still needs
+        // offsets into the original quoted text.
+        const escapedPoint = /^\\(?:u\{([\da-f]+)\}|u([\da-f]{4})|x([\da-f]{2}))/i.exec(
+          source.slice(index),
+        );
+        if (escapedPoint) {
+          const point = Number.parseInt(
+            escapedPoint[1] ?? escapedPoint[2] ?? escapedPoint[3] ?? '',
+            16,
+          );
+          if (point <= 0x10ffff) {
+            text += String.fromCodePoint(point);
+            index += escapedPoint[0].length;
+            continue;
+          }
+        }
+        if (source[index + 1] === '\n' || source[index + 1] === '\r') {
+          index += source.startsWith('\\\r\n', index) ? 3 : 2;
+          continue;
+        }
         text += source[index + 1] ?? '';
         index += 2;
       } else {

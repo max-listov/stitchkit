@@ -21,6 +21,7 @@ import {
   type ClientToolResult,
   runClientTool,
 } from './client-build';
+import { proveBrowserEntries } from './client-package-browser';
 import {
   type ClientPackage,
   ClientPackageError,
@@ -158,6 +159,7 @@ export interface ClientPackageProofInput {
   root: string;
   /** Exported file subpath → the packed file it names, `./`-relative. */
   exportedFiles: ReadonlyMap<string, string>;
+  browserEntries?: readonly string[];
 }
 
 type ProvenPackage = Pick<ClientPackage, 'files' | 'exports' | 'sharedExports' | 'proof'>;
@@ -461,13 +463,16 @@ async function proveTypes(input: ClientPackageProofInput): Promise<string> {
   return version.trim();
 }
 
-/** Prove the packed archive; every refusal is a `ClientPackageError`. */
+/** Prove the packed archive, preserving forbidden-module errors from the browser graph. */
 export async function proveClientPackage(
   input: ClientPackageProofInput,
 ): Promise<ProvenPackage> {
   const files = await install(input);
   const externals = await proveRanges(input);
   const identity = await proveIdentity(input);
+  const browser =
+    input.browserEntries &&
+    (await proveBrowserEntries(input, input.browserEntries, identity.exports));
   const typescript = await proveTypes(input);
   return {
     files,
@@ -475,6 +480,7 @@ export async function proveClientPackage(
     sharedExports: identity.sharedExports,
     proof: {
       runtimes: identity.runtimes,
+      ...(browser && { browser }),
       resolutions: RESOLUTIONS.map(({ resolution }) => resolution),
       typescript,
       externals,

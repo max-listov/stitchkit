@@ -139,7 +139,7 @@ export const AgentControlDeliverySchema = z.discriminatedUnion('type', [
       schemaVersion: z.literal(1),
       type: z.literal('resync-required'),
       conversationId: z.string().min(1),
-      reason: z.literal('overflow'),
+      reason: z.enum(['overflow', 'authorization-changed']),
     })
     .strict(),
   // Access to the conversation ended while events were flowing: the server has

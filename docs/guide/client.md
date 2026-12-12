@@ -748,6 +748,75 @@ repeated fails with the network error, and its outcome is unknown: the server ma
 Declare `idempotent: true` on a write that is safe twice — a `PUT` of a whole value, a delete, a
 write keyed by an idempotency key — and it survives a restart of the server it talks to.
 
+## Static JSON POST SDKs
+
+Use `createJsonPostClients` from `stitchkit/http` when an SDK needs a second positional
+argument for cancellation. Ordinary client methods still ignore a callback's extra
+arguments. This factory uses the same scoped registry and dispatches through the original
+`withOptions`. Each adapter invocation sees the exact endpoint, wire input and signal.
+
+```ts
+import { createJsonPostClients, type ClientConfig, type JsonPostClients } from 'stitchkit/http'
+import { registry } from './contracts'
+
+export function sdk(config: ClientConfig): JsonPostClients<typeof registry> {
+  return createJsonPostClients(registry, config, { account: {}, admin: {} }, async op => {
+    if (op.namespace === 'account' && op.name === 'grants') {
+      const { limit } = op.endpoint.input.parse(op.input)
+      if (limit > 100) throw new Error('Choose a smaller page')
+      return op.call({ limit })
+    }
+    try {
+      return await op.call()
+    } catch {
+      throw new Error('Request failed')
+    }
+  })
+}
+```
+
+In this example `account.grants` takes `z.object({ limit: z.number().default(20) })`.
+Both `account.grants()` and `account.grants({}, { signal })` work. A required wire
+field stays required. Narrow the operation before replacing the input with `op.call(wire)`.
+
+For one policy across different methods, prepare the call inside the operation. For
+example, a page method can default `limit` to 20 while an item method requires a string
+`id`. The same adapter handles both without dispatching on the name.
+
+```ts
+import type { JsonPostAdapter } from 'stitchkit/http'
+
+const checked: JsonPostAdapter<typeof registry> = async op => {
+  const prepared = await op.prepare()
+  if (!prepared.success) throw new Error('Invalid input')
+  return prepared.call()
+}
+```
+
+`prepare()` runs the input schema's `safeParseAsync` once if present. It sends nothing.
+On failure, `prepared.error` is the Zod error and there is no call. On success,
+`prepared.call()` takes no arguments and forwards the parsed value with the original
+signal. Aborting before dispatch still prevents a request. The server validates as usual.
+
+TypeScript permits preparation when every possible parsed value fits that method's
+wire input. Narrow a mixed registry first. For example, if the schema turns a string into
+a number, use `op.call()` to forward the original string. Type compatibility alone cannot
+prove that a transform is safe to repeat on the server. Use preparation only for schemas
+that accept their own normalized JSON.
+
+The adapter decides whether to parse, reject, forward, retry or redact errors.
+Each `call()` invokes the underlying
+`withOptions` once. The transport's cancellation and retry policies still apply.
+`call(wire, { signal })` replaces the original arguments. Only `signal` is exposed.
+Use an object for the wire input. A top-level array is not a request argument object.
+Keep the named return type on an exported SDK to avoid expanding the registry in its declarations.
+
+Give each contract scope a configuration. A static `pathPrefix` is allowed. Bound
+arguments, dynamic prefixes and stripped keys are refused. Arrays compose a namespace,
+and methods hidden from HTTP stay hidden. The factory refuses an HTTP operation with
+path parameters (including inferred ones), multipart, streaming, raw body, raw response
+or a method other than POST. Group these operations separately and use the ordinary client.
+
 ## Contract URL builders
 
 Browser-native consumers such as `<img src>`, downloads and navigation need a

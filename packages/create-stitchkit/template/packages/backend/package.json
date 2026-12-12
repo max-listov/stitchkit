@@ -14,7 +14,7 @@
     "@app/config": "workspace:*",
     "@app/db": "workspace:*",
     "@app/shared": "workspace:*",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@socket.io/bun-engine": "^0.1.2",
     "socket.io": "^4.8.4",
