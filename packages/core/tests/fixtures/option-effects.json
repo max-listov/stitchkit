@@ -1,4 +1,94 @@
 {
+  "SwiftSDKOptions": {
+    "operations": {
+      "test": "Swift operations and events are deterministic and check detects a different path"
+    },
+    "events": {
+      "test": "Swift operations and events are deterministic and check detects a different path"
+    },
+    "check": {
+      "test": "Swift operations and events are deterministic and check detects a different path"
+    },
+    "projections": {
+      "test": "Swift projections require each named field and reject unsupported schemas and conflicts"
+    }
+  },
+  "SnapshotDefinition": {
+    "path": {
+      "test": "an authorized Bun socket delivers complete snapshots, stays idle and reconnects once"
+    },
+    "schema": {
+      "test": "reject invalid or oversized outbound data and abort an unresolved read"
+    },
+    "maxBytes": {
+      "test": "reject invalid or oversized outbound data and abort an unresolved read"
+    }
+  },
+  "CachePolicy": {
+    "scope": {
+      "test": "scope, maxAge, sMaxAge, mustRevalidate and both stale allowances use whole seconds"
+    },
+    "maxAge": {
+      "test": "scope, maxAge, sMaxAge, mustRevalidate and both stale allowances use whole seconds"
+    },
+    "sMaxAge": {
+      "test": "scope, maxAge, sMaxAge, mustRevalidate and both stale allowances use whole seconds"
+    },
+    "mustRevalidate": {
+      "test": "scope, maxAge, sMaxAge, mustRevalidate and both stale allowances use whole seconds"
+    },
+    "staleWhileRevalidate": {
+      "test": "scope, maxAge, sMaxAge, mustRevalidate and both stale allowances use whole seconds"
+    },
+    "staleIfError": {
+      "test": "scope, maxAge, sMaxAge, mustRevalidate and both stale allowances use whole seconds"
+    }
+  },
+  "CacheLoadOptions": {
+    "maxAgeSeconds": {
+      "test": "zero maxAgeSeconds and a pre-aborted signal do not reuse an old load"
+    },
+    "signal": {
+      "test": "zero maxAgeSeconds and a pre-aborted signal do not reuse an old load"
+    },
+    "staleWhileRevalidateSeconds": {
+      "test": "only explicit stale readers share one refresh and failures never move the stale boundary"
+    }
+  },
+  "LoggingConfig": {
+    "path": {
+      "test": "template path and includeIp protect format, logger and enrich output from ingress through completion"
+    },
+    "includeIp": {
+      "test": "logger defaults expose pathname on both lines and includeIp can be disabled independently"
+    },
+    "logger": {
+      "test": "template mode keeps IP by default and isolates throwing request sinks"
+    },
+    "format": {
+      "test": "template path and includeIp protect format, logger and enrich output from ingress through completion"
+    },
+    "enrich": {
+      "test": "template path and includeIp protect format, logger and enrich output from ingress through completion"
+    },
+    "skip": {
+      "test": "template path and includeIp protect format, logger and enrich output from ingress through completion"
+    }
+  },
+  "CacheOptions": {
+    "maxEntries": {
+      "test": "maxEntries fences late success and failure across eviction, replacement and invalidation"
+    },
+    "maxLoads": {
+      "test": "maxWaiters detaches individual callers and maxLoads counts abandoned work until settlement"
+    },
+    "maxWaiters": {
+      "test": "maxWaiters detaches individual callers and maxLoads counts abandoned work until settlement"
+    },
+    "loadTimeoutMs": {
+      "test": "loadTimeoutMs and destroy release waiters without admitting late writes"
+    }
+  },
   "AgentCodingSearchLimits": {
     "maxSearchResults": {
       "test": "result cap stops before reading the next file and path mode reads no content"

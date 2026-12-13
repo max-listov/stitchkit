@@ -209,6 +209,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'react/cache-bridge.ts': { calls: 1, delays: `freshWindow: ${RULE}` },
   'release/watcher.ts': { calls: 4, delays: `maxDeferMs: ${RULE}; the host seam` },
   'server/bun.ts': { calls: 2, delays: 'constant' },
+  'server/cache.ts': { calls: 1, delays: `loadTimeoutMs: ${RULE} at createCache` },
   'server/contract-stream.ts': {
     calls: 1,
     delays: `stream lifetimeMs: ${RULE} at defineContract`,

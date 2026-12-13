@@ -14,13 +14,13 @@ import {
   logOutgoing,
   type RequestLog,
   type RequestLogLevel,
+  requestLogPolicy,
   resolveLogFormat,
-  shouldLog,
 } from './logger';
+import type { LoggingConfig } from './logging';
 import { collectExtraLogFields, shouldSkipLog } from './logging';
 import { isProtocolOutcome } from './protocol-outcome';
 import { DEFAULT_REQUEST_BODY_BYTES } from './request-body';
-import type { LoggingConfig } from './types';
 
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -47,6 +47,7 @@ async function readPayload(clone: Request, maxBytes: number): Promise<PayloadRea
 
 /** What the window needs to know about the request it times. */
 export interface RequestWindow {
+  template?: string;
   req: Request;
   url: URL;
   traceId: string;
@@ -55,17 +56,22 @@ export interface RequestWindow {
   context?: RequestContext;
 }
 
+function logPath(window: RequestWindow, config: LoggingConfig | null): string {
+  return config?.path === 'template' ? (window.template ?? 'unmatched') : window.url.pathname;
+}
+
 /** Open the window — writes the incoming breadcrumb — and return its closer. */
 export function openRequestCompletion<TServer>(
   state: HandlerState<TServer>,
   window: RequestWindow,
 ): CompleteRequest {
   const { logConfig, customLogger, useDefaultLog, observability } = state;
-  const { req, url, traceId, startedAt, ipAddress } = window;
+  const { req, url, traceId, startedAt } = window;
+  const ipAddress = logConfig?.includeIp === false ? null : window.ipAddress;
+  const path = logPath(window, logConfig);
+  const policy = logConfig && requestLogPolicy(url.pathname, req.method);
   const shouldLogRequest =
-    logConfig !== null &&
-    shouldLog(url.pathname, req.method) &&
-    !shouldSkipLog(logConfig, req, url);
+    logConfig && policy === 'all' && !shouldSkipLog(logConfig, req, url);
   const payloadRead =
     observability?.includePayload && BODY_METHODS.has(req.method)
       ? readPayload(
@@ -82,18 +88,18 @@ export function openRequestCompletion<TServer>(
 
   let reqLog: RequestLog | undefined;
   if (shouldLogRequest && useDefaultLog) {
-    reqLog = logIncoming(req, url.pathname, traceId, logFormat, ipAddress);
+    reqLog = logIncoming(req, path, traceId, logFormat, ipAddress);
   }
   if (shouldLogRequest && customLogger) {
     // The timing window opens regardless: a breadcrumb that fails must cost
     // the breadcrumb, not the completion line — and never the request.
     reqLog = { traceId };
     try {
-      customLogger.debug(`${req.method} ${url.pathname}`, {
+      customLogger.debug(`${req.method} ${path}`, {
         traceId,
         method: req.method,
-        path: url.pathname,
-        ip: ipAddress,
+        path,
+        ...(ipAddress !== null && { ip: ipAddress }),
       });
     } catch {
       // A logger must never break the request it observes.
@@ -112,6 +118,16 @@ export function openRequestCompletion<TServer>(
     const status = typeof answer === 'number' ? answer : answer.status;
     const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
 
+    // OPTIONS has no arrival line. Run the application filter only for an
+    // actual failure, then use the same completion path as every other method.
+    if (
+      logConfig &&
+      policy === 'errors' &&
+      status >= 400 &&
+      !shouldSkipLog(logConfig, req, url)
+    ) {
+      reqLog = { traceId };
+    }
     if (reqLog && logConfig) {
       try {
         writeCompletionLine(state, logConfig, window, {
@@ -170,7 +186,9 @@ function writeCompletionLine<TServer>(
   line: CompletionLine,
 ): void {
   const { customLogger, useDefaultLog, warnedEnrichKeys, warn } = state;
-  const { req, url, ipAddress } = window;
+  const { req, url } = window;
+  const path = logPath(window, logConfig);
+  const ipAddress = logConfig.includeIp === false ? null : window.ipAddress;
   const { reqLog, status, level, durationMs, errorCode, logFormat } = line;
   const collected = collectExtraLogFields(
     logConfig,
@@ -185,7 +203,7 @@ function writeCompletionLine<TServer>(
   );
   const frameworkFields = buildLogFields(
     req.method,
-    url.pathname,
+    path,
     status,
     durationMs,
     reqLog.traceId,
@@ -204,10 +222,11 @@ function writeCompletionLine<TServer>(
     }
   }
   const extra = collected.fields;
+  if (ipAddress === null) delete extra.ip;
   if (useDefaultLog) {
     logOutgoing({
       req,
-      pathname: url.pathname,
+      pathname: path,
       status,
       level,
       log: reqLog,
@@ -220,13 +239,13 @@ function writeCompletionLine<TServer>(
   }
   if (customLogger) {
     customLogger[level](
-      `${req.method} ${url.pathname} ${status}${errorCode ? ` ${errorCode}` : ''} ${durationMs}ms`,
+      `${req.method} ${path} ${status}${errorCode ? ` ${errorCode}` : ''} ${durationMs}ms`,
       {
         ...extra,
         ...frameworkFields,
         // Written last for the same reason as the rest, and present here
         // as well as on the built-in line so both sinks carry one shape.
-        ip: ipAddress,
+        ...(ipAddress !== null && { ip: ipAddress }),
       },
     );
   }

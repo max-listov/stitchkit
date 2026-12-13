@@ -4,6 +4,8 @@ export {
   type FileStateStoreOptions,
 } from '../application/file-state-store';
 export { errorCode, type NormalizeErrorOptions, normalizeError } from '../contract/normalize';
+export { type CookieDuplicatesPolicy, parseCookieHeader } from '../internal/cookie-header';
+export { cacheHeaders, weakETag } from '../internal/http-cache';
 export {
   type ClientIpOptions,
   extractIp,
@@ -51,7 +53,11 @@ export {
   type ServerPassthrough,
   type UnixListenConfig,
 } from '../server/bun';
-export { type CacheOptions, cacheHeaders, createCache } from '../server/cache';
+export {
+  type CacheLoadOptions,
+  type CacheOptions,
+  createCache,
+} from '../server/cache';
 export { withContractIdentity } from '../server/contract-identity';
 export { createHandler } from '../server/create';
 export {
@@ -82,7 +88,6 @@ export {
   type StaticRouteOptions,
   serveFile,
   staticRoute,
-  weakETag,
 } from '../server/file';
 export {
   createImplement,
@@ -152,6 +157,7 @@ export {
   type LocalHostClientsSetup,
 } from '../server/local-host-clients';
 export type { LogFormat } from '../server/logger';
+export type { LoggingConfig, LogOutcome } from '../server/logging';
 export {
   type AuthHook,
   type AuthHookConfig,
@@ -172,10 +178,8 @@ export {
 } from '../server/middleware/auth';
 export {
   type CookieDef,
-  type CookieDuplicatesPolicy,
   type CookieOptions,
   defineCookie,
-  parseCookieHeader,
   parseCookies,
   serializeCookie,
 } from '../server/middleware/cookies';
@@ -288,14 +292,13 @@ export {
   sseRoute,
   streamingRoute,
 } from '../server/streaming-route';
+export { generateSwiftSDK, type SwiftSDKOptions } from '../server/swift-sdk';
 export type {
   AuthorizationContext,
   EffectiveScope,
   EndpointHandlerContext,
   Handlers,
   LifecycleHooks,
-  LoggingConfig,
-  LogOutcome,
   MethodDef,
   MultipartFileMetadata,
   MultipartReceiver,

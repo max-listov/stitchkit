@@ -32,6 +32,7 @@
     "verify:fast": "bun scripts/verify.ts --fast",
     "smoke:node": "bun --filter stitchkit smoke:node",
     "smoke:next-ssr": "bun --filter stitchkit smoke:next-ssr",
+    "smoke:next-ssr:full": "bun scripts/node-queue.ts --label stitchkit-next-ssr --kind acceptance --step 'build core::bun --filter stitchkit build' --step 'crawl::node packages/core/scripts/next-ssr-retry-smoke.mjs --full'",
     "consumer-lane": "bun --filter stitchkit consumer-lane",
     "contained-files-packed-lane": "bun --filter stitchkit consumer-lane --contained-files-only",
     "tui-packed-lane": "bun scripts/tui-packed-lane.ts",

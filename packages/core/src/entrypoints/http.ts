@@ -76,4 +76,11 @@ export {
 } from '../contract/bridge-envelope';
 export { type BoundedBodyOptions, readBoundedBody } from '../internal/bounded-body';
 export { StreamLineLimitError, StreamTruncatedLineError } from '../internal/bounded-lines';
+export { parseCookieHeader, readCookie } from '../internal/cookie-header';
+export {
+  type CachePolicy,
+  cacheHeaders,
+  conditionalResponse,
+  weakETag,
+} from '../internal/http-cache';
 export type { StreamByteSource } from '../internal/stream-chunks';

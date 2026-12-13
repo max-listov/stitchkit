@@ -34,6 +34,7 @@ interface RawRouteShape {
 export type RouteMap = Map<string, RouteEntry[]>;
 
 export interface RouteMatch {
+  pattern: string;
   method: MethodDef;
   pathParams: Record<string, string>;
   groupHooks?: LifecycleHooks;
@@ -201,6 +202,7 @@ export function matchRoute(
     if (pathParams) {
       return {
         method: entry.method,
+        pattern: entry.pattern,
         pathParams,
         groupHooks: entry.groupHooks,
       };

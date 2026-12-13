@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
-import { cacheHeaders, createCache } from '../src/server/cache';
-import { createRateLimiter } from '../src/server/rate-limit';
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
+import { cacheHeaders, createCache, createRateLimiter } from '../src/entrypoints/server';
 
 describe('cache', () => {
   test('set and get', () => {
@@ -143,35 +142,112 @@ describe('rate limiter', () => {
     }
   });
 
-  test('token bucket enforces burst max at one instant and refills continuously within the window', () => {
-    const limiter = createRateLimiter();
-    const perMinute = { window: 60, max: 60 };
-    const start = Date.UTC(2026, 11, 8, 12, 0, 0, 0);
-    setSystemTime(new Date(start));
+  test('sweeping preserves partial balances until the refill boundary', () => {
+    const timer = spyOn(globalThis, 'setInterval');
+    const swept = createRateLimiter();
     try {
-      for (let i = 0; i < 60; i += 1) {
-        expect(limiter.check('client', perMinute)).toBe(true);
+      const tick = timer.mock.calls[0]?.[0];
+      if (typeof tick !== 'function') throw new Error('Missing sweep callback');
+      const start = 1_000_000;
+      for (const window of [5, 3600, 86400]) {
+        const key = String(window);
+        const policy = { window, max: 8 };
+        setSystemTime(start);
+        for (let i = 0; i < 4; i++) swept.check(key, policy);
+        setSystemTime(start - 1000);
+        tick();
+        expect(swept.remaining(key, policy)).toBe(4);
+        for (const elapsed of [250 * window, 500 * window - 1, 500 * window, 501 * window]) {
+          setSystemTime(start - 1000 + elapsed);
+          tick();
+          expect(swept.remaining(key, policy)).toBe(
+            Math.min(8, Math.floor(4 + (8 * elapsed) / (1000 * window))),
+          );
+        }
       }
-      expect(limiter.remaining('client', perMinute)).toBe(0);
-      expect(limiter.check('client', perMinute)).toBe(false);
+      const deny = { max: 0, window: 86400 };
+      expect(swept.check('zero', deny)).toBe(false);
+      tick();
+      expect(swept.check('zero', deny)).toBe(false);
+    } finally {
+      swept.destroy();
+      timer.mockRestore();
+    }
+  });
 
-      // 1 second later (still inside the 60-second window), 1 token has refilled.
-      setSystemTime(new Date(start + 1_000));
-      expect(limiter.remaining('client', perMinute)).toBe(1);
-      expect(limiter.check('client', perMinute)).toBe(true);
-      expect(limiter.check('client', perMinute)).toBe(false);
-
-      // Across [0s, 60s), burst 60 + 59 refilled tokens = 119 allowed (> max).
-      let allowedInSpan = 61;
-      for (let second = 2; second < 60; second += 1) {
-        setSystemTime(new Date(start + second * 1_000));
-        if (limiter.check('client', perMinute)) allowedInSpan += 1;
-        expect(limiter.check('client', perMinute)).toBe(false);
-      }
-      expect(allowedInSpan).toBe(119);
+  test('recovered keys free capacity before forced eviction of the least recently checked bucket', () => {
+    const timer = spyOn(globalThis, 'setInterval');
+    const limiter = createRateLimiter();
+    try {
+      const tick = timer.mock.calls[0]?.[0];
+      if (typeof tick !== 'function') throw new Error('Missing sweep callback');
+      const slow = { max: 1, window: 86400 };
+      setSystemTime(1_000_000);
+      limiter.check('keep', slow);
+      limiter.check('evict', slow);
+      limiter.check('short', { max: 1, window: 1 });
+      for (let i = 0; i < 99_997; i++) limiter.check(String(i), slow);
+      setSystemTime(1_001_000);
+      tick();
+      limiter.check('fits', slow);
+      expect(limiter.check('keep', slow)).toBe(false);
+      limiter.check('overflow', slow);
+      expect(limiter.remaining('evict', slow)).toBe(1);
+      expect(limiter.remaining('keep', slow)).toBe(0);
     } finally {
       limiter.destroy();
-      setSystemTime();
+      timer.mockRestore();
+    }
+  });
+
+  test('token bucket enforces burst max at one instant and refills continuously within the window', () => {
+    const timer = spyOn(globalThis, 'setInterval');
+    const clear = spyOn(globalThis, 'clearInterval');
+    const swept = createRateLimiter();
+    const control = createRateLimiter();
+    const pair = [swept, control];
+    try {
+      const tick = timer.mock.calls[0]?.[0];
+      if (typeof tick !== 'function') throw new Error('Missing sweep callback');
+      expect(timer.mock.calls[0]?.[1]).toBe(60_000);
+
+      // Compare a fast and a slow refill with and without the real sweep.
+      // A slow bucket is still almost empty after six minutes of inactivity.
+      const start = Date.UTC(2026, 11, 8, 12);
+      for (const policy of [
+        { window: 60, max: 60 },
+        { window: 3600, max: 10 },
+      ]) {
+        const key = String(policy.window);
+        const stepMs = (policy.window * 1000) / policy.max;
+        setSystemTime(start);
+        for (const limiter of pair) {
+          for (let i = 0; i < policy.max; i++) expect(limiter.check(key, policy)).toBe(true);
+          expect(limiter.remaining(key, policy)).toBe(0);
+          expect(limiter.check(key, policy)).toBe(false);
+        }
+
+        // Initial burst + max - 1 refills on [0, window). Both admit exactly
+        // 119 requests in a minute or 19 in an hour, with no second burst.
+        let allowed = policy.max;
+        for (let step = 1; step < policy.max; step++) {
+          setSystemTime(start + step * stepMs);
+          tick();
+          expect(pair.map((l) => l.remaining(key, policy))).toEqual([1, 1]);
+          if (swept.check(key, policy)) allowed++;
+          expect(swept.check(key, policy)).toBe(false);
+          expect(control.check(key, policy)).toBe(true);
+          expect(control.check(key, policy)).toBe(false);
+        }
+        expect(allowed).toBe(policy.max === 60 ? 119 : 19);
+      }
+    } finally {
+      swept.destroy();
+      control.destroy();
+      timer.mockRestore();
+      const cleared = clear.mock.calls.length;
+      clear.mockRestore();
+      expect(cleared).toBe(2);
     }
   });
 

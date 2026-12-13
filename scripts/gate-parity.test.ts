@@ -17,6 +17,24 @@ const PACKAGE = JSON.parse(readFileSync(join(import.meta.dir, '../package.json')
   scripts?: Record<string, string>;
 };
 
+test('ordinary Next smoke always runs the packed public profile', () => {
+  const runner = readFileSync(
+    join(import.meta.dir, '../packages/core/scripts/next-ssr-retry-smoke.mjs'),
+    'utf8',
+  );
+  const required =
+    "run('node', ['--expose-gc', 'public-profile.mjs', profile], appRoot, true);";
+  const check = (text: string) => {
+    if (!text.split('\n').includes(`  ${required}`))
+      throw new Error('missing public SSR profile');
+    if (!text.includes("const profile = process.argv[2] ?? '--short';"))
+      throw new Error('missing short default');
+  };
+  check(runner);
+  expect(() => check(runner.replace(required, ''))).toThrow('missing public SSR profile');
+  expect(() => check(runner.replace('--short', '--full'))).toThrow('missing short default');
+});
+
 const StepSchema = z.looseObject({
   run: z.string().optional(),
   env: z.record(z.string(), z.string()).optional(),

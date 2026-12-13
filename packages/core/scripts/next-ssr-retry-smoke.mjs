@@ -16,8 +16,17 @@ const workspace = mkdtempSync(join(tmpdir(), 'stitchkit-next-ssr-'));
 const appRoot = join(workspace, 'app');
 const tarball = join(workspace, 'stitchkit.tgz');
 
-function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8', stdio: 'pipe' });
+const profile = process.argv[2] ?? '--short';
+assert.ok(['--short', '--full'].includes(profile));
+
+function run(command, args, cwd, stream = false) {
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: stream ? 'inherit' : 'pipe',
+    timeout: stream && profile === '--full' ? 1_800_000 : 240_000,
+  });
+  if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(
       `${command} ${args.join(' ')} failed\n${result.stdout ?? ''}${result.stderr ?? ''}`,
@@ -121,6 +130,11 @@ try {
   manifest.dependencies.stitchkit = `file:${tarball}`;
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   run('bun', ['install', '--no-save'], appRoot);
+  run(
+    'bun',
+    ['build', 'catalog.ts', '--target=node', '--packages=external', '--outfile=catalog.mjs'],
+    appRoot,
+  );
   const buildOutput = run('bun', ['run', 'build', '--', '--webpack'], appRoot);
   assert.doesNotMatch(
     buildOutput,
@@ -128,6 +142,10 @@ try {
     `the supported Socket.IO loader must compile without an expression dependency warning\n${buildOutput}`,
   );
 
+  for (const mode of ['control', 'standard']) {
+    console.log(run('node', ['http-probe.mjs', mode], appRoot).trim());
+  }
+  run('node', ['--expose-gc', 'public-profile.mjs', profile], appRoot, true);
   await listen(originReservation);
   const originAddress = originReservation.address();
   assert(originAddress && typeof originAddress === 'object');

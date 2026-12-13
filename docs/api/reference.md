@@ -433,6 +433,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 |--------|------|---------|
 | `createServer` | function | build the router and start `Bun.serve` — [guide](../guide/server.md#createserver) |
 | `createHandler` | function | the router as a bare `(req) => Response` — [guide](../guide/server.md#createserver) |
+| `generateSwiftSDK` / `SwiftSDKOptions` | function / _type_ | emit or verify a Foundation client for selected JSON operations, response fields and one-way snapshots — [guide](../guide/server.md#swift-clients) |
 | `createLocalHostGuard` / `LocalHostGuard` / `LocalHostGuardConfig` / `LocalHostRefusal` | function / _types_ | a host that serves only its own machine's windows: loopback `Host`, allowed `Origin`, a constant-time Bearer secret — as `hooks.onRequest` and as Socket.IO `allowRequest` and `handshake`, with `cors` for the same origins (`undefined` when `origins` is empty for native-only hosts) — [guide](../guide/server.md#a-host-beside-its-own-window) |
 | `secretsEqual` | function | constant-time string comparison that hides both byte position and length differences; pure JavaScript for custom bearer/token/webhook verification alongside `createLocalHostGuard` |
 | `createLocalHostClients` / `DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER` / `HostClient` / `LocalHostClientData` / `LocalHostClients` / `LocalHostClientsConfig` / `LocalHostClientsSetup` | function / const / _types_ | per-window identity (`labelSchema` + `guard` handshake), targeted `sendTo(client, ...)`, HTTP `callerFromRequest(req)`, `clients()`, `onClientGone` / `onLastClientGone`, and CORS header extension for multi-window local hosts — [guide](../guide/server.md#tracking-multiple-windows-createlocalhostclients) |
@@ -465,7 +466,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `serveFile` | function | serve a file with `Range` / `304` / `HEAD` — [guide](../guide/server.md#serving-files--range-requests) |
 | `parseByteRange` | function | parse a single `Range` header → range / `unsatisfiable` / `null` |
 | `isWithinDir` | function | path containment — `(root, resolvedTarget) => boolean`; call it before `serveFile` on any URL-derived path |
-| `weakETag` | function | a weak `ETag` from size + mtime |
+| `weakETag` | function | a weak `ETag` from content (`string` / `Uint8Array`) or from size + mtime |
 | `ServeFileOptions` | _type_ | options for `serveFile` |
 | `ByteRange` | _type_ | an inclusive `{ start, end }` byte range |
 | `respondJson` | function | a raw route's JSON response (`204` for null/undefined) |
@@ -501,7 +502,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `BunServer` | _type_ | the `Bun.serve` instance type |
 | `ServerPassthrough` | _type_ | extra `Bun.serve` options |
 | `StitchLogger` | _type_ | the custom-logger interface |
-| `LoggingConfig` | _type_ | the `logging` object — `logger` / `format` / `skip` / `enrich` |
+| `LoggingConfig` | _type_ | [request logging](../guide/server.md#request-logging) with `path`, `includeIp`, `logger`, `format`, `skip` and `enrich` |
 | `LogFormat` | _type_ | `'pretty'` or `'json'` — what the built-in formatter writes |
 | `LogOutcome` | _type_ | how a request finished, as `enrich` sees it |
 | `FetchHandler` | _type_ | what `createHandler` returns, bound to `BunServer` here |
@@ -619,8 +620,9 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `ProcessSignalName` | _type_ | signal names the binding accepts (owned, so the published types need no `@types/node`) |
 | `ShutdownTarget` | _type_ | the `shutdown`-only slice a binding needs — an interface, so a [composite target](../guide/testing-and-deployment.md#composite-shutdown-target--parallel-domain-drains) can drain several domains under one signal machine |
 | `createRateLimiter` | function | in-memory token-bucket rate limiter (burst capacity `max`, continuous refill `max / window` tokens/s, `window` in seconds) — [guide](../guide/server.md#rate-limiting) |
-| `createCache` | function | an in-memory TTL cache |
-| `CacheOptions` | _type_ | bounded-cache options, including the maximum retained entry count |
+| `createCache` | function | typed TTL cache with [shared loads, cancellation and optional background refresh](../guide/server.md#shared-snapshots) |
+| `CacheOptions` | _type_ | bounds for keys, loaders, waiting readers and load duration |
+| `CacheLoadOptions` | _type_ | per-read freshness and optional stale duration in seconds, and a caller signal |
 | `cacheHeaders` | function | build a `Cache-Control` header |
 | `EventBusOptions` | _type_ | options for `createEventBus` |
 | `EventHandler` | _type_ | one event-bus subscriber |
@@ -3407,6 +3409,7 @@ Browser- and server-render-safe React data-layer helpers. Needs the
 | `createCursorQuery` | function | a cursor-paginated infinite query — [guide](../guide/client.md#cursor-pagination) |
 | `apiErrorRetry` | function | build a bounded network/HTTP-status retry predicate using cross-bundle `ApiError.is` — [guide](../guide/react.md#api-error-retries) |
 | `createQueryClientFactory` | function | request-local SSR QueryClient through a supplied cache adapter plus a factory-local browser singleton — [guide](../guide/react.md#query-client-per-runtime) |
+| `browserGcTime` | function | inactive query lifetime in milliseconds on the client and Infinity for request-local SSR |
 | `createCacheBridge` | function | sync socket events into the Query cache — [guide](../guide/realtime.md#cache-bridge) |
 | `createRealtimeCacheBridge` | function | the same bridge fed by a **validated realtime contract**; the payload comes from the contract's args tuple instead of inferring `never` |
 | `createEntityCacheHandlers` | function | created/updated/deleted cache handlers for one entity — [guide](../guide/realtime.md#entity-cache-handlers) |
@@ -3661,6 +3664,13 @@ Portable Fetch handler and `postMessage` bridge host without Node built-ins; usa
 
 ## `stitchkit/http`
 
+| Export | Kind | Summary |
+|--------|------|---------|
+| `parseCookieHeader` / `readCookie` | functions | ordered pairs or one selected value, with optional raw comparison for forwarding |
+| `cacheHeaders` / `CachePolicy` | function / _type_ | explicit public, private or no-store HTTP policy in seconds |
+| `conditionalResponse` | function | [conditional GET and HEAD](../guide/server.md#dynamic-http-responses) after access checks and representation selection |
+| `weakETag` | function | a portable weak `ETag` from representation content (`string` / `Uint8Array`) or from size + mtime |
+
 An HTTP-only entrypoint for browsers, React Native/Hermes and servers. It exports the same `createClient`, `createClients`, `createHttpClient`, URL builders, client configuration types, `ApiError`, `readContractIdentity` (with its `ContractIdentity` result) and the stream line errors `StreamLineLimitError` / `StreamTruncatedLineError` as the root, without loading its optional Socket.IO graph, plus the `postMessage` bridge `ClientFetch` adapter and envelope schemas. Import shared contracts from `stitchkit/contract`.
 
 ```ts
@@ -3694,6 +3704,12 @@ import { defineContract } from 'stitchkit/contract';
 | `BridgeHeaderEntrySchema` / `BridgeHeaderEntry` | schema / _type_ | `[name, value]` header pair preserving repeated `Set-Cookie` entries |
 
 ## `stitchkit/realtime`
+
+[`defineSnapshot`](../guide/realtime.md#one-way-snapshots) takes a path, schema and optional byte limit and
+returns a `SnapshotDefinition` for one complete JSON value per text frame.
+`serveSnapshot` attaches a source and a bounded writer to an authorized connection.
+`subscribeSnapshot` validates incoming values for one session and resolves with a
+`SnapshotEnd` reason when the session ends.
 
 Hermes-safe realtime clients reuse the root transport and contract implementation. Both
 `createRealtimeClient` and `createSocketIOClient` require `peers.client` here; no default

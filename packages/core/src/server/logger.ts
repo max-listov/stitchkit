@@ -142,7 +142,8 @@ function statusColor(status: number): string {
   return c.green;
 }
 
-function ipLabel(ip: string): string {
+function ipLabel(ip: string | null | undefined): string {
+  if (ip === null) return '';
   if (!ip || ip === '::1' || ip === '127.0.0.1') return `${c.magenta}local${c.reset}`;
   return `${c.dim}${ip}${c.reset}`;
 }
@@ -153,9 +154,9 @@ export interface RequestLog {
 
 const SKIP_PREFIXES = ['/_bun/', '/_bundle', '/favicon'];
 
-export function shouldLog(pathname: string, method: string): boolean {
-  if (method === 'OPTIONS') return false;
-  return !SKIP_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+export function requestLogPolicy(pathname: string, method: string): 'off' | 'errors' | 'all' {
+  if (SKIP_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return 'off';
+  return method === 'OPTIONS' ? 'errors' : 'all';
 }
 
 /**
@@ -168,13 +169,13 @@ export function logIncoming(
   pathname: string,
   traceId: string,
   format: LogFormat,
-  ipAddress?: string,
+  ipAddress?: string | null,
 ): RequestLog {
   const log: RequestLog = { traceId };
   if (format === 'pretty') {
     const mc = METHOD_COLOR[req.method] ?? c.dim;
     console.log(
-      `${c.gray}[${timestamp()}]${c.reset} ${mc}${req.method}${c.reset} ${c.dim}${traceId}${c.reset} ${c.cyan}→${c.reset} ${safePath(pathname)} ${ipLabel(ipAddress ?? '')}`,
+      `${c.gray}[${timestamp()}]${c.reset} ${mc}${req.method}${c.reset} ${c.dim}${traceId}${c.reset} ${c.cyan}→${c.reset} ${safePath(pathname)} ${ipLabel(ipAddress)}`,
     );
   }
   return log;
@@ -204,7 +205,7 @@ export interface CompletedRequest {
   /** The level the caller chose for both sinks — one decision per request. */
   level: RequestLogLevel;
   log: RequestLog;
-  ipAddress?: string;
+  ipAddress?: string | null;
   errorCode?: string;
   /** Duration the caller already measured — the one `enrich` was shown. */
   durationMs: number;
@@ -247,7 +248,7 @@ export function logOutgoing(entry: CompletedRequest): void {
       level,
       msg: `${req.method} ${pathname} ${status}`,
       ...buildLogFields(req.method, pathname, status, durationMs, log.traceId, errorCode),
-      ip: ipAddress,
+      ip: ipAddress ?? undefined,
     };
     console.log(structuredLine(own, extra));
     return;
@@ -256,6 +257,6 @@ export function logOutgoing(entry: CompletedRequest): void {
   const mc = METHOD_COLOR[req.method] ?? c.dim;
   const code = errorCode ? ` ${c.red}${errorCode}${c.reset}` : '';
   console.log(
-    `${c.gray}[${timestamp()}]${c.reset} ${mc}${req.method}${c.reset} ${c.dim}${log.traceId}${c.reset} ${c.cyan}←${c.reset} ${safePath(pathname)} ${statusColor(status)}${status}${c.reset}${code} ${durationColor(ms)}${formatMs(ms)}${c.reset} ${ipLabel(ipAddress ?? '')}`,
+    `${c.gray}[${timestamp()}]${c.reset} ${mc}${req.method}${c.reset} ${c.dim}${log.traceId}${c.reset} ${c.cyan}←${c.reset} ${safePath(pathname)} ${statusColor(status)}${status}${c.reset}${code} ${durationColor(ms)}${formatMs(ms)}${c.reset} ${ipLabel(ipAddress)}`,
   );
 }

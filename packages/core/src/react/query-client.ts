@@ -8,6 +8,17 @@ import {
 } from '@tanstack/react-query';
 import { ApiError } from '../browser/api-error';
 import { isAbortLikeError } from '../browser/cancellation';
+import { assertTimerMs } from '../internal/deadline';
+
+function isServerRuntime(): boolean {
+  return environmentManager.isServer();
+}
+
+/** Retain inactive queries for this many milliseconds in the browser. Use with request-local SSR clients. */
+export function browserGcTime(ms: number): number {
+  assertTimerMs('browserGcTime', ms, { min: 0, absent: 'refused' });
+  return isServerRuntime() ? Infinity : ms;
+}
 
 export interface ApiErrorRetryConfig {
   /** Maximum retries after the initial query attempt. */
@@ -127,7 +138,7 @@ export function createQueryClientFactory(
     });
 
   const getServer = config.serverCache ? config.serverCache(create) : create;
-  const isServer = config.server ?? (() => environmentManager.isServer());
+  const isServer = config.server ?? isServerRuntime;
   let browserClient: QueryClient | undefined;
 
   return () => {

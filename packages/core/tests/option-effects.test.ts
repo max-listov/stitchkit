@@ -39,6 +39,12 @@ const REGISTRY = `${TESTS}/fixtures/option-effects.json`;
 
 /** Where each covered configuration type is exported from. */
 const COVERED: Record<string, string> = {
+  SwiftSDKOptions: 'entrypoints/server.ts',
+  SnapshotDefinition: 'entrypoints/realtime.ts',
+  CacheOptions: 'entrypoints/server.ts',
+  CacheLoadOptions: 'entrypoints/server.ts',
+  CachePolicy: 'entrypoints/http.ts',
+  LoggingConfig: 'entrypoints/server.ts',
   AgentCodingSearchLimits: 'agent-runtime/coding/coding-search-limits.ts',
   ContractFactoryConfig: 'entrypoints/contract.ts',
   ContractFactoryToolExposure: 'entrypoints/contract.ts',

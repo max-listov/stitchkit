@@ -37,6 +37,7 @@ export {
   implement,
   type MissingHandlerPolicy,
 } from '../server/implement';
+export type { LoggingConfig, LogOutcome } from '../server/logging';
 export type {
   CorsConfig,
   CorsOriginDecision,
@@ -47,8 +48,6 @@ export type {
   HandlerConfig,
   Handlers,
   LifecycleHooks,
-  LoggingConfig,
-  LogOutcome,
   RawRoute,
   RawRouteContext,
   RouteGroup,

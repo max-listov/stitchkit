@@ -45,7 +45,23 @@ import { serializeCanonicalJson } from './canonical-json';
  * question stops being worth asking. Each lane starts from its own constant and
  * mixes with its own multiplier, so they do not move together.
  */
-function mix128(input: string): [number, number, number, number] {
+function finishLanes(a: number, b: number, c: number, d: number): string {
+  // A final avalanche per lane, then one cross-mix, so a change in the last
+  // unit reaches every lane rather than only the one it landed in.
+  const a1 = a ^ (b >>> 15);
+  const b1 = b ^ (c >>> 13);
+  const c1 = c ^ (d >>> 11);
+  const d1 = d ^ (a1 >>> 9);
+  const lanes = [
+    Math.imul(a1 ^ (a1 >>> 16), 0x2246f4b3) >>> 0,
+    Math.imul(b1 ^ (b1 >>> 13), 0x9e3779b1) >>> 0,
+    Math.imul(c1 ^ (c1 >>> 16), 0x85ebca6b) >>> 0,
+    Math.imul(d1 ^ (d1 >>> 15), 0xc2b2ae35) >>> 0,
+  ];
+  return lanes.map((lane) => lane.toString(16).padStart(8, '0')).join('');
+}
+
+function mix128(input: string): string {
   let a = 0x9e3779b9;
   let b = 0x85ebca6b;
   let c = 0xc2b2ae35;
@@ -61,18 +77,27 @@ function mix128(input: string): [number, number, number, number] {
     c = (c << 7) | (c >>> 25);
     d = (d << 11) | (d >>> 21);
   }
-  // A final avalanche per lane, then one cross-mix, so a change in the last
-  // character reaches every lane rather than only the one it landed in.
-  a ^= b >>> 15;
-  b ^= c >>> 13;
-  c ^= d >>> 11;
-  d ^= a >>> 9;
-  return [
-    Math.imul(a ^ (a >>> 16), 0x2246f4b3) >>> 0,
-    Math.imul(b ^ (b >>> 13), 0x9e3779b1) >>> 0,
-    Math.imul(c ^ (c >>> 16), 0x85ebca6b) >>> 0,
-    Math.imul(d ^ (d >>> 15), 0xc2b2ae35) >>> 0,
-  ];
+  return finishLanes(a, b, c, d);
+}
+
+/** 128-bit deterministic identity over raw bytes — synchronous and portable across runtimes. */
+export function digestBytes(bytes: Uint8Array): string {
+  let a = 0x9e3779b9 ^ bytes.byteLength;
+  let b = 0x85ebca6b;
+  let c = 0xc2b2ae35;
+  let d = 0x27d4eb2f;
+  for (let index = 0; index < bytes.byteLength; index += 1) {
+    const byte = bytes[index] ?? 0;
+    a = Math.imul(a ^ byte, 0x85ebca77);
+    b = Math.imul(b ^ byte, 0xc2b2ae3d);
+    c = Math.imul(c ^ byte, 0x27d4eb2f);
+    d = Math.imul(d ^ byte, 0x165667b1);
+    a = (a << 13) | (a >>> 19);
+    b = (b << 17) | (b >>> 15);
+    c = (c << 7) | (c >>> 25);
+    d = (d << 11) | (d >>> 21);
+  }
+  return finishLanes(a, b, c, d);
 }
 
 /**
@@ -100,8 +125,7 @@ export function argumentsDigest(args: Record<string, unknown>): string {
  * directly instead of traversing the value a second time.
  */
 export function digestCanonicalText(canonical: string): string {
-  const lanes = mix128(canonical);
-  return lanes.map((lane) => lane.toString(16).padStart(8, '0')).join('');
+  return mix128(canonical);
 }
 
 /**

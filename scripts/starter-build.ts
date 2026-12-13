@@ -86,3 +86,36 @@ export async function spawnTee(
   await Promise.all([pump(child.stdout, process.stdout), pump(child.stderr, process.stderr)]);
   return { exitCode: await child.exited, output: chunks.join('') };
 }
+
+// WHATWG Fetch bad ports >= 1024 rejected by Chromium, WebKit and Node undici.
+const FETCH_BAD_PORTS = new Set([
+  1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668,
+  6669, 6697, 10080,
+]);
+
+/** Allocate a loopback port outside the WHATWG Fetch bad-port list. */
+export function freePort(exclude?: number): number {
+  const held: Array<{ stop(closeActiveConnections?: boolean): void }> = [];
+  try {
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const listener = Bun.listen({
+        hostname: '127.0.0.1',
+        port: 0,
+        socket: {
+          data() {
+            return;
+          },
+        },
+      });
+      held.push(listener);
+      if (listener.port !== exclude && !FETCH_BAD_PORTS.has(listener.port)) {
+        return listener.port;
+      }
+    }
+    throw new Error(
+      'Could not allocate an ephemeral port outside the WHATWG Fetch bad-port list',
+    );
+  } finally {
+    for (const listener of held) listener.stop(true);
+  }
+}

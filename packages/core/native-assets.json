@@ -1,5 +1,16 @@
 {
   "formatVersion": 2,
   "loader": "darwin-native.cjs",
-  "assets": {}
+  "assets": {
+    "arm64": {
+      "path": "native/darwin-arm64.node",
+      "size": 53488,
+      "sha256": "e74bde5040d4475970a522f972de3d36ac5aef01799a55e0e66b3bc635b4233d"
+    },
+    "x64": {
+      "path": "native/darwin-x64.node",
+      "size": 24328,
+      "sha256": "d6276d3d94459c15f81035dc9eef2372a9e96054c8334b8a62100dc70101869b"
+    }
+  }
 }

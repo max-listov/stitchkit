@@ -11,6 +11,7 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { matchesIfNoneMatch, weakETag } from '../internal/http-cache';
 import { isWithinDir, realPathWithinDir } from '../internal/within-dir';
 import { mimeForPath } from './mime';
 import type { RawRoute } from './types';
@@ -137,15 +138,6 @@ export function parseByteRange(
   return { start, end: end >= size ? size - 1 : end };
 }
 
-/**
- * A weak entity tag derived from size + mtime — cheap (no content hashing) and
- * stable across requests. Weak because two files with the same size and mtime
- * are treated as equivalent, which is the right trade for static media.
- */
-export function weakETag(size: number, mtimeMs: number): string {
-  return `W/"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`;
-}
-
 // Only the validators that are actually emitted participate — a disabled `etag`
 // or `lastModified` is `undefined` and never matched (a client cannot revalidate
 // against a validator the response does not advertise).
@@ -167,15 +159,7 @@ function leSeconds(aMs: number, bMs: number): boolean {
  */
 function isNotModified(req: Request, v: Validators): boolean {
   const inm = req.headers.get('if-none-match');
-  if (inm !== null) {
-    const value = inm.trim();
-    if (value === '*') return true;
-    if (v.etag === undefined) return false;
-    return value
-      .split(',')
-      .map((t) => t.trim())
-      .includes(v.etag);
-  }
+  if (inm !== null) return matchesIfNoneMatch(inm, v.etag);
   const ims = req.headers.get('if-modified-since');
   if (ims !== null) {
     if (v.lastModifiedMs === undefined) return false;

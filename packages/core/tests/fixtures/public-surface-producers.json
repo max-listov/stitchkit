@@ -43,6 +43,8 @@
     "RealtimeClient": ["createRealtimeClient"],
     "RealtimeContract": ["defineRealtimeContract"],
     "RetainedTopics": ["createRetainedTopics"],
+    "SnapshotDefinition": ["defineSnapshot"],
+    "SnapshotEnd": ["subscribeSnapshot"],
     "SocketIOClient": ["createSocketIOClient"]
   },
   "stitchkit/device-relay": {

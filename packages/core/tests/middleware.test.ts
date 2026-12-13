@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { DEADLINE_BUDGET_HEADER } from '../src/internal/deadline-budget';
-import { extractToken } from '../src/server/middleware/auth';
 import {
   defineCookie,
   parseCookieHeader,
   parseCookies,
   serializeCookie,
-} from '../src/server/middleware/cookies';
+} from '../src/entrypoints/server';
+import { DEADLINE_BUDGET_HEADER } from '../src/internal/deadline-budget';
+import { extractToken } from '../src/server/middleware/auth';
 import { corsHeaders, DEFAULT_CORS_ALLOW_HEADERS } from '../src/server/middleware/cors';
 import { verifyJwt } from '../src/server/middleware/jwt';
 

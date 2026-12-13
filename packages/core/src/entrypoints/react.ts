@@ -28,6 +28,7 @@ export {
 export {
   type ApiErrorRetryConfig,
   apiErrorRetry,
+  browserGcTime,
   createQueryClientFactory,
   type QueryClientFactoryConfig,
   type QueryClientServerCache,

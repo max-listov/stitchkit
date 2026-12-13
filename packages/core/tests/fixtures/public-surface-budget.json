@@ -47,12 +47,12 @@
     "stitchkit/voice": 6,
     "stitchkit/observability": 81,
     "stitchkit/primitives": 94,
-    "stitchkit/react": 30,
+    "stitchkit/react": 31,
     "stitchkit/react/keyboard": 23,
     "stitchkit/react/keyboard/testing": 16,
     "stitchkit/release": 17,
     "stitchkit/remote": 2,
-    "stitchkit/server": 277,
+    "stitchkit/server": 280,
     "stitchkit/telegram": 120,
     "stitchkit/telegram/grammy": 9,
     "stitchkit/telegram/html": 24,
@@ -73,8 +73,8 @@
     "stitchkit/tools/agent": 3,
     "stitchkit/tools/toolkit": 3,
     "stitchkit/handler": 41,
-    "stitchkit/http": 69,
-    "stitchkit/realtime": 58,
+    "stitchkit/http": 75,
+    "stitchkit/realtime": 63,
     "stitchkit/device-relay": 79,
     "stitchkit/sync": 51,
     "stitchkit/sync/postgres": 25,
@@ -84,6 +84,11 @@
     "stitchkit/service-host/work": 31
   },
   "overlaps": [
+    {
+      "entrypoints": ["stitchkit/http", "stitchkit/server"],
+      "names": ["cacheHeaders", "parseCookieHeader", "weakETag"],
+      "reason": "The Fetch-only HTTP leaf exposes the same cache, ETag and cookie implementations for SSR without loading server adapters."
+    },
     {
       "entrypoints": ["stitchkit", "stitchkit/contract"],
       "reason": "the browser root re-exports the whole contract layer",
@@ -864,6 +869,28 @@
     }
   ],
   "reviewed": [
+    {
+      "entrypoint": "stitchkit/react",
+      "names": ["browserGcTime"],
+      "reason": "The query factory and per-query options need a single environment decision for inactive browser timers."
+    },
+    {
+      "entrypoint": "stitchkit/http",
+      "names": [
+        "CachePolicy",
+        "cacheHeaders",
+        "conditionalResponse",
+        "parseCookieHeader",
+        "readCookie",
+        "weakETag"
+      ],
+      "reason": "Expose header selection, explicit cache policy and conditional Fetch responses without requiring a server engine."
+    },
+    {
+      "entrypoint": "stitchkit/server",
+      "names": ["CacheLoadOptions"],
+      "reason": "Name the caller's freshness and cancellation policy in the shared cache load signature."
+    },
     {
       "entrypoint": "stitchkit/geo/contract",
       "names": ["GeoAttributionSchema"],

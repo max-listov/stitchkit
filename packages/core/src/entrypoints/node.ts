@@ -78,6 +78,7 @@ export {
   type LocalHostClientsSetup,
 } from '../server/local-host-clients';
 export type { LogFormat } from '../server/logger';
+export type { LoggingConfig, LogOutcome } from '../server/logging';
 export {
   type NodeRuntimeServer,
   type NodeServerConfig,
@@ -129,8 +130,6 @@ export type {
   FetchComposition,
   FetchHandler,
   HandlerConfig,
-  LoggingConfig,
-  LogOutcome,
   RawRoute,
   RawRouteContext,
   ScopeContexts,

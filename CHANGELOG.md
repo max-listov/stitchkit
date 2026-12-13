@@ -15,6 +15,27 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Keep partial rate limits intact, bound shared work during server rendering and stream snapshots to native clients.
+
+### Added
+
+- `stitchkit/server` — [`generateSwiftSDK`](docs/guide/server.md#swift-clients) emits Swift Codable models, HTTP calls and URLSession snapshot subscriptions from selected contract operations and detects drift from checked-in Swift.
+  Snapshot subscriptions report the HTTP status and close code available from Foundation, keeping cancellation and invalid frames distinct.
+- `stitchkit/realtime` — `defineSnapshot`, `serveSnapshot` and `subscribeSnapshot` connect a [single state feed](docs/guide/realtime.md#one-way-snapshots) to an application-owned WebSocket.
+- `stitchkit/react` — `browserGcTime(ms)` sets an inactive query lifetime in the browser and avoids GC timers on [request-local SSR clients](docs/guide/react.md#query-client-per-runtime).
+- `stitchkit/server` — `createCache<T>()` shares concurrent loads by key with cancellable reads, finite loader and waiter limits, transparent rejoin after invalidation and optional stale-while-revalidate. See [shared snapshots](docs/guide/server.md#shared-snapshots).
+- [Request logs](docs/guide/server.md#request-logging) can use contract route templates and omit client IPs across built-in and custom loggers.
+- `stitchkit/http` now exposes [cookie selection, `weakETag(body)` and dynamic cache responses](docs/guide/server.md#dynamic-http-responses) without the server adapters. `cacheHeaders` accepts explicit shared, private and no-store policies.
+
+### Fixed
+
+- `stitchkit/server` — [request logging](docs/guide/server.md#request-logging) records one completion for failed OPTIONS requests and keeps successful preflights quiet. Raw routes accept OPTIONS in TypeScript.
+  **Affects:** `stitchkit/server` createHandler, createServer, RawRoute, ndjsonRoute, openApiRoute, sseRoute, staticRoute, streamingRoute; `stitchkit/handler` createHandler, RawRoute; `stitchkit/node` createHandler, serveNode, RawRoute
+- `stitchkit/server` — the rate limiter now sweeps only replenished buckets, preserving hourly and daily balances across idle periods.
+  **Affects:** `stitchkit/server` createRateLimiter
+- Package `prepack` now refuses to pack `stitchkit` without both Darwin native addons (`arm64` and `x64`) or when hydrated addons are stale against `native-src/`.
+  - Prevents silent tarballs with an empty `native-assets.json` on Linux; use `bun --filter stitchkit fetch:native-contained-files` to hydrate verified published addons when `native-src/` is unchanged from the last release tag.
+
 ## [0.143.1] - 2026-12-12
 
 Keep zod out of React and low-level HTTP client bundles.

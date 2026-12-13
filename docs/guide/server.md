@@ -4,6 +4,92 @@ stitchkit serves contracts on `Bun.serve()` directly — no Hono, no Elysia, no
 Express. You bind a contract to handlers with `implement()`, then mount the
 result on `createServer()`.
 
+## Swift clients
+
+Select the JSON operations a native client uses. Generate the file in a build
+step and compare it with the checked-in source in CI. The input is the same
+contract passed to `implement` and the same [snapshot declaration](realtime.md#one-way-snapshots)
+used by the socket owner.
+
+```ts
+import { generateSwiftSDK } from 'stitchkit/server'
+import { catalog, state } from './contracts'
+
+const selection = {
+  operations: ['read', 'update'],
+  projections: { read: ['title'] },
+  events: { state },
+}
+const file = 'Client.swift'
+if (process.argv.includes('--check')) {
+  generateSwiftSDK(catalog, { ...selection, check: await Bun.file(file).text() })
+} else {
+  await Bun.write(file, generateSwiftSDK(catalog, selection))
+}
+```
+
+In Swift instantiate `StitchClient(baseURL:authorize:transport:)`. Supply an
+async request decorator for authorization headers and an async transport such
+as `{ try await URLSession.shared.data(for: $0) }`. Use a base HTTP(S) URL
+without a query or credentials. The client escapes path segments and query
+values. GET and DELETE use query fields, including repeated scalar values.
+Other supported methods use a JSON body. Non-success HTTP responses throw
+`StitchClientError.http` with the status. Keep secrets in headers.
+
+The generated `stateRequest()` supplies the authorized WebSocket request.
+Use `watchState(session:next:)` inside an application task. Cancel and await
+that task before changing sessions. Socket closure, failed decoding or
+cancellation ends the subscription. The application owns reconnect and login.
+
+When a receive fails, the client reads the HTTP status and WebSocket close
+code from the task before cleanup. It omits response bodies, close reasons
+and transport error details. No session delegate is required.
+
+| What happened | What the caller receives |
+|---|---|
+| Upgrade refused | `StitchClientError.snapshotEnded(httpStatus: 403, closeCode: nil)` for a 403 |
+| Peer closed the socket | `snapshotEnded` with the close code reported by Foundation and the HTTP status when available (usually 101) |
+| Transport ended without a code | `snapshotEnded` with a nil close code |
+| Invalid JSON, incompatible data or a binary message | `StitchClientError.invalidFrame` |
+| Application cancelled a pending receive | `CancellationError` |
+| Application authorization or `next` threw | The application's error |
+
+Use the status and code to apply your own session policy. An absent value
+means Foundation supplied no value. A transport can also supply a generic
+close code. For example, Swift 6.4.3 on Linux reported 1003 for several
+application-defined codes in the loopback check. Verify the codes on each
+target platform before using them to decide whether to sign in again.
+
+Use fixed objects with Swift-compatible field names, strings, string enums,
+integers, numbers, booleans, arrays and nullable fields. An omitted optional
+field remains distinct from explicit null. A projection selects top-level
+response fields. Removing one fails generation. Schema constraints such as
+string patterns still belong to validation on the service. Unsupported unions,
+wildcards, binary bodies, streaming HTTP and conflicting names fail generation.
+
+To compile the [example](../../packages/core/tests/fixtures/swift-sdk/example.ts)
+and run its [offline checks](../../packages/core/tests/fixtures/swift-sdk/Check.swift)
+on a Mac with Swift 6, run from the repository root after installing dependencies.
+
+```sh
+out=$(mktemp -d)
+fixture=packages/core/tests/fixtures/swift-sdk
+bun "$fixture/example.ts" > "$out/Client.swift"
+swiftc -swift-version 6 -warnings-as-errors -parse-as-library "$out/Client.swift" "$fixture/Check.swift" -o "$out/check"
+"$out/check"
+```
+
+To exercise the generated client against a loopback WebSocket, use the same
+output directory. The [server](../../packages/core/tests/fixtures/swift-sdk/loopback.ts)
+passes its address to the [client](../../packages/core/tests/fixtures/swift-sdk/Watch.swift)
+and checks the connection count and cleanup. On Darwin this also checks
+application close codes 4003, 4401 and 4403 exactly.
+
+```sh
+swiftc -swift-version 6 -warnings-as-errors -parse-as-library "$out/Client.swift" "$fixture/Watch.swift" -o "$out/watch"
+bun "$fixture/loopback.ts" | "$out/watch"
+```
+
 ## `implement`
 
 `implement(contract, handlers)` type-checks each handler against its endpoint's
@@ -647,6 +733,30 @@ or starter behavior.
 
 ### Request logging
 
+When migrating from `logging: true`, choose which identifiers the request
+logger may write.
+
+```ts
+createHandler({ services, logging: { path: 'template', includeIp: false } })
+```
+
+By default both messages and fields use the pathname without the query, and
+include the resolved IP when available. With this policy the incoming path is
+`unmatched`. A matched contract completion uses the declared pattern including
+any group prefix, such as `/api/items/:id`. Early replies, raw routes and
+unknown operations keep `unmatched`. The independent IP switch omits the
+address. The same choices apply to pretty, JSON and custom request logs.
+
+The router, `skip`, and `enrich` still receive the original request.
+Enrichment cannot reclaim `path` or `ip`. Review your own fields, custom
+trace identifiers, context dimensions, exception diagnostics, payload
+capture and audit sinks separately. This policy covers framework request
+lines only.
+
+For `OPTIONS`, the logger waits for the response. A 4xx or 5xx produces a
+single completion line, subject to the same path, IP, `skip` and `enrich`
+settings. Successful preflights stay quiet. Request auditing is independent.
+
 `logging: true` is shorthand for `logging: {}` — **any object turns logging
 on**, and the fields tune it:
 
@@ -659,7 +769,7 @@ createServer({
     // Route lines into your stack instead of the built-in formatter.
     logger: myLogger,
     // Silence noise. Runs after the built-in filter (framework assets,
-    // favicon, preflights), so it can only quieten more.
+    // favicon, successful preflights), so it can only quieten more.
     skip: (_req, url) => url.pathname === '/health' || url.pathname.startsWith('/socket.io/'),
     // Extra fields on the completion line.
     enrich: (req, _url, { status }) => ({
@@ -1474,6 +1584,9 @@ createServer({
 })
 ```
 
+An `OPTIONS` raw route can handle a preflight when global `cors` is disabled.
+With global CORS enabled the server handles it before hooks and routing.
+
 `serviceName` and `action` are optional observability identity. Declare
 `serviceName` when audit, logging, sampling or another cross-cutting policy
 groups this raw route with a service; add `action` when the policy needs an
@@ -1873,6 +1986,86 @@ requests arrive, more than `max` requests can pass across a `window`-second span
 throughput stays bounded by `max / window` requests per second. Deterministic
 burst tests should either execute within one refill interval (`window / max` s)
 or freeze `Date.now()`.
+
+Use a distinct key per policy. The minute sweep drops only fully replenished
+buckets. At 100,000 keys a new key displaces the least recently checked bucket
+even when partially full. A displaced key returns with its full burst. Keep
+strict quotas in application storage and call `limiter.destroy()` at shutdown.
+
+### Dynamic HTTP responses
+
+Read the original Cookie header before a framework collapses duplicate
+names. `readCookie` decodes once by default and rejects conflicting values.
+For opaque forwarding compare the raw values. An empty value is distinct
+from an absent or conflicting cookie (`undefined`). Check both before fetching.
+
+```ts
+import { cacheHeaders, conditionalResponse, readCookie, weakETag } from 'stitchkit/http'
+
+const session = readCookie(request.headers.get('cookie'), 'sid', { raw: true })
+if (!session) return new Response(null, { status: 401 })
+return fetch(previewURL, { headers: { Cookie: `sid=${session}` }, signal: request.signal })
+```
+
+For a public XML route, authorize first. Choose the language and a quoted
+ETag identifying that exact version and variant. Never share a personalized
+representation under a public key. Send a generation failure separately
+with status 503, `Retry-After` and `cacheHeaders({ scope: 'no-store' })`.
+
+```ts
+const headers = {
+  ...cacheHeaders({ scope: 'public', maxAge: 0, sMaxAge: 300, mustRevalidate: true }),
+  'Content-Type': 'application/xml', Vary: 'Accept-Language', ETag: weakETag(xml),
+}
+return conditionalResponse(request, new Response(xml, { headers }))
+```
+
+Durations use whole seconds. A shared `sMaxAge` requires public scope.
+For an explicitly private response use `{ scope: 'private', maxAge: 30 }`.
+Use `staleWhileRevalidate` and `staleIfError` only when stale reuse is allowed.
+The numeric form keeps its public default. `conditionalResponse` compares
+`If-None-Match` on tagged 200 responses to GET and HEAD by
+[weak comparison](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.2).
+It skips no-store, keeps cache metadata on 304 and discards HEAD bodies
+without buffering streams.
+
+### Shared snapshots
+
+```ts
+import { createCache } from 'stitchkit/server'
+
+const snapshots = createCache<Catalog>({ maxEntries: 100, maxLoads: 4, maxWaiters: 500 })
+const catalog = (locale: string, signal: AbortSignal) =>
+  snapshots.getOrLoad(`public:${locale}`, shared => readCatalog(locale, shared), {
+    maxAgeSeconds: 60, signal,
+  })
+// On publication
+snapshots.invalidate('public:')
+```
+
+Give each key a single loader policy and include every access scope and variant.
+Use a separate authoritative read for a purchase. The first caller starts a load.
+All readers share the value, including `null`. Use `lookup(key)` to distinguish
+`{ hit: false }` from a stored null. `get` returns null on misses.
+
+Freshness starts at successful completion. At expiry, readers wait for one new
+load. Set `staleWhileRevalidateSeconds` on both the original load and a later
+read to allow an immediate stale result and one background refresh. A failed
+refresh leaves the original deadline intact. Ordinary loads can be retried
+immediately after failure.
+
+By default the oldest key is displaced at 1,000 entries, including loading
+keys. Prefix invalidation, `clear()` and same-key `set()` cancel the old load,
+fence its late writes and transparently rejoin waiting readers on the fresh
+load or value (bounded at three reloads per read). Capacity displacement and
+`destroy()` cancel affected loads and reject pending reads. Destroy also stops
+the sweep and closes the cache. A caller abort detaches that reader. Losing
+the last reader aborts a foreground load. Background refreshes run independently.
+
+Up to 32 loaders and 1,000 waiting readers share one cache. Excess work rejects
+with a RangeError unless an allowed stale value can be served immediately.
+`loadTimeoutMs` defaults to 30,000. Timed-out work loses write access and
+receives an abort signal. Even cancelled loaders occupy capacity until they settle.
 
 ### Event bus
 

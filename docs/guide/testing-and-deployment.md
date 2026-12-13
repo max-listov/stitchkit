@@ -411,6 +411,33 @@ Omit `peers` and nothing changes: the peers stay lazy and are resolved from the
 machine. Both peers must be listed as dependencies of the package you bundle,
 because they now genuinely are.
 
+## Profiling a public SSR route
+
+From a checkout with the workspace dependencies installed, run
+`bun run smoke:next-ssr:full` on an isolated worker. The command uses the host
+run queue when available, rebuilds and packs the framework, installs it in a
+temporary Next application and starts a production server and a local API.
+The [fixture](../../packages/core/tests/fixtures/next-ssr-retry/public-profile.mjs)
+uses synthetic data. The ordinary `smoke:next-ssr` gate runs the same checks
+over 64 addresses after the workspace build.
+
+The full run visits 20,000 keys in each of two locales, 12 requests at a time.
+Concurrent requests for one address also run before and after the crawl.
+The page and metadata share one typed read per render through React `cache`.
+Each response must match its key, locale, reader and trace. Only a declared
+missing item leads to a 404. Busy and unavailable states render separately.
+The API keeps a slot until slow work settles, even if the caller's deadline
+expires earlier. Checking the signal before the next stage prevents more work
+without assuming the dependency can cancel a running query.
+
+The local budgets for time to the first body byte are 350, 800 and 1,500 ms
+at p50, p95 and p99. After warm-up and repeated bursts the process may grow
+by at most 512 MiB RSS and 128 MiB of retained heap. The report includes
+coverage, statuses, peaks, and live timers after shutdown. The control cases
+exercise a delayed read against an 80 ms limit, swapped pages, a missing
+address, an unreleased slot and finite server query timers. These limits
+describe the fixture only. Measure production with its own data and traffic.
+
 ## Deployment
 
 ### Build

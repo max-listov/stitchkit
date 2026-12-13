@@ -1,10 +1,5 @@
 {
-  "files": {
-    "server/types.ts": {
-      "maxLines": 578,
-      "reason": "Type vocabulary only: handler contexts, method/service defs, hooks, raw routes, logging and handler config; no runtime code, size is the surface area of the server API."
-    }
-  },
+  "files": {},
   "functions": {},
   "scriptFiles": {
     "packages/core/scripts/consumer-lane/optional-peer-matrix.mjs": {

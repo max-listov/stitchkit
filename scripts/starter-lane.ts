@@ -14,7 +14,7 @@ import {
 } from './lane-processes';
 import { findNeutralIdentity } from './neutral-identity';
 import { runBrowserHttpRetrySmoke, runStarterBrowserSuite } from './starter-browser-smoke';
-import { buildStarter, spawnTee } from './starter-build';
+import { buildStarter, freePort, spawnTee } from './starter-build';
 import { createStarterLaneDatabase } from './starter-database';
 import { parseStarterLaneOptions } from './starter-lane-options';
 import {
@@ -130,21 +130,6 @@ async function assertGeneratedStarterSupportsHead(generatedRoot: string): Promis
   ) {
     throw new Error('Generated starter still contains an MCP v1 integration path');
   }
-}
-
-function freePort(): number {
-  const listener = Bun.listen({
-    hostname: '127.0.0.1',
-    port: 0,
-    socket: {
-      data() {
-        return;
-      },
-    },
-  });
-  const port = listener.port;
-  listener.stop(true);
-  return port;
 }
 
 function startGitHubFixture(): ReturnType<typeof Bun.serve> {
@@ -379,7 +364,7 @@ try {
     let laneFailure: { error: unknown } | undefined;
     try {
       const webPort = freePort();
-      const apiPort = freePort();
+      const apiPort = freePort(webPort);
       const webOrigin = `http://127.0.0.1:${webPort}`;
       const apiOrigin = `http://127.0.0.1:${apiPort}`;
       const environmentLines = [

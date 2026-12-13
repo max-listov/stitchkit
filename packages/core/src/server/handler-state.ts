@@ -10,17 +10,11 @@ import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { type ClientIpOptions, resolveTraceId } from '../internal/request';
 import { isRecord } from '../internal/typed';
 import type { RequestContext } from '../observability/context';
-import { resolveLoggingConfig } from './logging';
+import { type LoggingConfig, resolveLoggingConfig } from './logging';
 import { assertCorsConfig, type RequestCors } from './middleware/cors';
 import { compileRouteTable } from './route-table';
 import type { RouteMap } from './router';
-import type {
-  HandlerConfig,
-  LifecycleHooks,
-  LoggingConfig,
-  MethodDef,
-  StitchLogger,
-} from './types';
+import type { HandlerConfig, LifecycleHooks, MethodDef, StitchLogger } from './types';
 
 const trustProxyHandlers = new WeakSet<object>();
 

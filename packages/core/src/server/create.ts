@@ -31,7 +31,7 @@ import {
   type RequestCors,
   resolveRequestCors,
 } from './middleware/cors';
-import { openRequestCompletion } from './request-completion';
+import { openRequestCompletion, type RequestWindow } from './request-completion';
 import { allowedMethods, matchRawRoute, matchRoute } from './router';
 import type { FetchHandler, HandlerConfig } from './types';
 
@@ -129,14 +129,15 @@ async function dispatch<TServer>(
 ): Promise<Response> {
   const { hooks, config, routeMap } = state;
   const ipAddress = extractIp(req, clientIp) || undefined;
-  const complete = openRequestCompletion(state, {
+  const window: RequestWindow = {
     req,
     url,
     traceId,
     startedAt,
     ipAddress,
     context,
-  });
+  };
+  const complete = openRequestCompletion(state, window);
   // One CORS answer per request, decided before any work and read by every exit.
   let cors: RequestCors | undefined;
   let corsFailed = false;
@@ -181,8 +182,6 @@ async function dispatch<TServer>(
   };
 
   if (cors && req.method === 'OPTIONS') {
-    // No completion line: `shouldLog` drops `OPTIONS` before the timing
-    // window opens, so a preflight has nothing to close.
     const response = new Response(null, { status: 204, headers: cors.headers });
     complete(response.status);
     return response;
@@ -272,5 +271,6 @@ async function dispatch<TServer>(
     );
   }
 
+  window.template = match.pattern;
   return dispatchEndpoint(state, request, match);
 }

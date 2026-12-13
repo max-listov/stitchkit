@@ -1,45 +1,33 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
-import {
-  type NativeAssetManifest,
-  NativeAssetManifestSchema,
-  NativeLayoutSchema,
-  nativeAssetDigest,
-  nativeLoaderSource,
-} from '../src/files/native-packaging-layout';
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { assertPrepackNativeAssetsReady, generateNativeAssets } from './native-assets-lib';
 
 // Build step: the source layout yields the default loader and the published manifest. The
 // manifest records the size and SHA256 of every addon present now, so a release packed after
 // the Darwin addons are in place publishes the digests of exactly the bytes it ships.
-const root = resolve(import.meta.dir, '..');
-const layout = NativeLayoutSchema.parse(
-  JSON.parse(readFileSync(resolve(root, 'native-layout.json'), 'utf8')),
-);
-const loader = resolve(root, layout.loader);
-const specifiers = Object.fromEntries(
-  Object.entries(layout.assets).map(([arch, asset]) => {
-    const specifier = relative(dirname(loader), resolve(root, asset)).split('\\').join('/');
-    return [arch, specifier.startsWith('.') ? specifier : `./${specifier}`];
-  }),
-);
-
-function writeIfChanged(path: string, contents: string): void {
-  if (!existsSync(path) || readFileSync(path, 'utf8') !== contents)
-    writeFileSync(path, contents);
-}
-
-function publishedEntry(path: string): NativeAssetManifest['assets']['arm64'] {
-  const file = resolve(root, path);
-  return existsSync(file) ? { path, ...nativeAssetDigest(readFileSync(file)) } : undefined;
-}
-
-const manifest = NativeAssetManifestSchema.parse({
-  formatVersion: 2,
-  loader: layout.loader,
-  assets: {
-    arm64: publishedEntry(layout.assets.arm64),
-    x64: publishedEntry(layout.assets.x64),
+// Prepack calls this script with `--require-all` (upfront fail-fast) and `--verify-manifest`
+// (post-build confirmation) so a tarball is never silently packed with an empty manifest.
+const { values } = parseArgs({
+  args: Bun.argv.slice(2),
+  strict: true,
+  options: {
+    root: { type: 'string' },
+    'require-all': { type: 'boolean', default: false },
+    'verify-manifest': { type: 'boolean', default: false },
   },
 });
-writeIfChanged(loader, nativeLoaderSource(specifiers, 'beside-loader'));
-writeIfChanged(resolve(root, 'native-assets.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+
+const root = values.root ? resolve(values.root) : resolve(import.meta.dir, '..');
+
+try {
+  if (values['verify-manifest']) {
+    assertPrepackNativeAssetsReady(root, { verifyManifest: true });
+  } else if (values['require-all']) {
+    assertPrepackNativeAssetsReady(root);
+  } else {
+    generateNativeAssets(root);
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}

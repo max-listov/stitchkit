@@ -975,6 +975,53 @@ Notes:
 - For high throughput, handle backpressure in the raw lane: `ws.send()` returns
   `-1` under pressure; resume on the `drain` callback.
 
+## One-way snapshots
+
+Use one dedicated, application-owned WebSocket for a current value. The
+application chooses the origin, authenticates the upgrade, checks the browser
+Origin and chooses the authorized source. Use cookies or authorization headers
+for credentials. Each frame is one complete JSON value sent as text.
+
+```ts
+import { defineSnapshot, serveSnapshot, subscribeSnapshot } from 'stitchkit/realtime'
+import { z } from 'zod'
+
+const state = defineSnapshot('/updates/state', z.object({ n: z.number().int() }))
+
+// Server, once per accepted socket. Abort on close, expiry or revocation.
+await serveSnapshot(state, {
+  signal: session.signal,
+  read: () => source.current(),
+  listen: changed => source.onChange(changed), // returns an unsubscribe function
+  send: (frame, signal) => writer.sendAndWaitForDrain(frame, signal),
+})
+
+// Browser, once per session. Abort before switching accounts.
+const reason = await subscribeSnapshot(state, {
+  origin: 'wss://example.org',
+  signal: view.signal,
+  open: url => new WebSocket(url),
+  next: value => render(value.n),
+})
+```
+
+Attach the listener synchronously. An update during the initial read goes
+out immediately and supersedes its result, including a late error. While
+a write is pending, only the newest update is kept. The server serializes
+the schema output, so a plain Zod object strips undeclared fields before
+delivery. Use a JSON wire schema whose output the same schema can read
+unchanged. Apply application-specific transformations after receipt.
+With Bun, resolve the write immediately on a positive send result, wait for
+`drain` on backpressure and reject a dropped send. Close the socket on a
+failed producer. Both ends validate the schema and enforce a 256 KiB default
+frame limit, configurable as the third argument. Set the transport limit too.
+
+The browser promise reports `expired` (4401), `forbidden` (4403 or 1008),
+`closed` (1000), `offline`, `invalid` or `cancelled`. The caller decides when
+to open a fresh session. Each new connection gets its own current snapshot.
+The [Bun exchange](../../packages/core/tests/snapshot.test.ts) exercises
+delivery, idle time, cancellation, backpressure and reconnect without polling.
+
 ## Bring-your-own transport
 
 Sometimes the transport is neither HTTP nor Socket.IO — a desktop app whose UI

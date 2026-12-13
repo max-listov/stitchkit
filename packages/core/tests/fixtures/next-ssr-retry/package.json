@@ -8,9 +8,11 @@
     "start": "next start"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.108.7",
     "next": "16.3.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "react-query-kit": "3.4.1",
     "socket.io-client": "4.8.3",
     "stitchkit": "0.0.0-local",
     "zod": "4.4.3"

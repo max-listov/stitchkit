@@ -71,3 +71,10 @@ export {
   type DevicePresenceStateUpdateAck,
   type DevicePresenceStateUpdatePayload,
 } from '../realtime/device-presence-contract';
+export {
+  defineSnapshot,
+  type SnapshotDefinition,
+  type SnapshotEnd,
+  serveSnapshot,
+  subscribeSnapshot,
+} from '../realtime/snapshot';

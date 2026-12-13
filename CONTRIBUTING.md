@@ -33,6 +33,8 @@ bun run lint      # Biome (warnings fail) and the working-tree publication-priva
 bun run check     # tsc — framework, scaffolder and canonical template
 bun run test      # the test suite
 bun run build     # build dist/ (bun build + tsc declarations)
+bun --filter stitchkit build:native-contained-files --arch arm64  # compile Darwin addon on macOS (repeat for x64)
+bun --filter stitchkit fetch:native-contained-files               # hydrate verified Darwin addons on Linux when native-src/ is unchanged from the last release tag
 bun run consumer-lane  # install the packed tarball into a fixture app and use it
 bun run starter-lane       # both scaffold variants against the published StitchKit target
 bun run starter-head-lane  # both scaffold variants against packed framework HEAD

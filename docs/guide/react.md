@@ -20,15 +20,23 @@ inside this factory only:
 
 ```ts
 import { cache } from 'react'
-import { createQueryClientFactory } from 'stitchkit/react'
+import { browserGcTime, createQueryClientFactory } from 'stitchkit/react'
 
 export const getQueryClient = createQueryClientFactory({
   serverCache: cache,
   queryClient: {
-    defaultOptions: { queries: { staleTime: 30_000 } },
+    defaultOptions: { queries: { staleTime: 30_000, gcTime: browserGcTime(300_000) } },
   },
 })
 ```
+
+`staleTime` controls freshness. `gcTime` controls how long an inactive query
+stays in memory. Use `gcTime: browserGcTime(0)` on an individual query for
+immediate browser collection. The helper uses TanStack's environment manager
+and returns Infinity on the server so that no collection timer holds a render
+past its response. A process-global server client would retain those queries
+indefinitely. Use React `cache` per request. Pass a number directly to choose
+a finite lifetime in both environments.
 
 Pending queries are dehydrated so streaming SSR can resume them. Mutations do
 not retry by default. Every TanStack default may still be supplied through

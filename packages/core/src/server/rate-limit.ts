@@ -1,8 +1,9 @@
 import { createSweptMap } from './swept-map';
 
-interface BucketEntry {
+interface BucketEntry extends RateLimitConfig {
   tokens: number;
   lastRefill: number;
+  lastSeen: number;
 }
 
 /**
@@ -35,17 +36,26 @@ function assertRateLimitConfig(config: RateLimitConfig): void {
   }
 }
 
-/** Refill a bucket's tokens for the time elapsed since its last refill. */
-function refillBucket(entry: BucketEntry, config: RateLimitConfig, now: number): void {
-  if (now <= entry.lastRefill) {
-    // Re-anchor on backward clock steps without subtracting tokens so refill
-    // resumes immediately on the next forward tick instead of stalling.
-    entry.lastRefill = now;
-    return;
-  }
+// A sweep must project the same balance as a read without advancing the clock
+// or introducing extra rounding steps into a partially refilled bucket.
+function balance(entry: BucketEntry, config: RateLimitConfig, now: number): number {
+  if (config.max === 0) return 0;
+  if (now <= entry.lastRefill) return entry.tokens;
   const elapsed = (now - entry.lastRefill) / 1000;
-  entry.tokens = Math.min(config.max, entry.tokens + (elapsed / config.window) * config.max);
-  entry.lastRefill = now;
+  return Math.min(config.max, entry.tokens + (elapsed / config.window) * config.max);
+}
+
+function observe(entry: BucketEntry, config: RateLimitConfig, now: number): number {
+  // Reads and rejected attempts must not accumulate fractional rounding error.
+  // A backward step preserves the balance already observed at the old clock.
+  if (now < entry.lastSeen || entry.max !== config.max || entry.window !== config.window) {
+    entry.tokens = balance(entry, config, Math.max(entry.lastSeen, now));
+    entry.lastRefill = now;
+    entry.max = config.max;
+    entry.window = config.window;
+  }
+  entry.lastSeen = now;
+  return balance(entry, config, now);
 }
 
 /**
@@ -62,17 +72,16 @@ const MAX_BUCKETS = 100_000;
  *
  * `check(key, config)` consumes one token and returns whether the request is
  * allowed; `remaining(key, config)` reports whole available tokens without
- * consuming. Idle keys are swept on a 60-second timer and the map is capped at
+ * consuming. Full buckets are swept on a 60-second timer and the map is capped at
  * `MAX_BUCKETS` (least-recently-used eviction); `destroy()` stops the timer.
  *
- * `config` is per-call — reusing one `key` with two different configs lets
- * whichever call created the bucket fix its `max` / `window`. Key a bucket to
- * one config (one limiter per limit) if that matters.
+ * Use a distinct key per policy. The sweep uses the last observed policy.
+ * Forced eviction at capacity lets a returning key start full.
  */
 export function createRateLimiter() {
   const { store: buckets, destroy } = createSweptMap<BucketEntry>({
     intervalMs: 60_000,
-    isExpired: (entry, now) => now - entry.lastRefill > 300_000,
+    isExpired: (entry, now) => balance(entry, entry, now) >= entry.max,
   });
 
   return {
@@ -95,9 +104,10 @@ export function createRateLimiter() {
         // the genuinely least-recently-used key, not the oldest by birth.
         buckets.delete(key);
         buckets.set(key, entry);
-        refillBucket(entry, config, now);
-        if (entry.tokens < 1) return false;
-        entry.tokens -= 1;
+        const available = observe(entry, config, now);
+        if (available < 1) return false;
+        entry.tokens = available - 1;
+        entry.lastRefill = now;
         return true;
       }
 
@@ -107,7 +117,13 @@ export function createRateLimiter() {
         const lru = buckets.keys().next().value;
         if (lru !== undefined) buckets.delete(lru);
       }
-      const fresh: BucketEntry = { tokens: config.max, lastRefill: now };
+      const fresh: BucketEntry = {
+        max: config.max,
+        window: config.window,
+        tokens: config.max,
+        lastRefill: now,
+        lastSeen: now,
+      };
       buckets.set(key, fresh);
       if (fresh.tokens < 1) return false;
       fresh.tokens -= 1;
@@ -123,8 +139,7 @@ export function createRateLimiter() {
       assertRateLimitConfig(config);
       const entry = buckets.get(key);
       if (!entry) return Math.floor(config.max);
-      refillBucket(entry, config, Date.now());
-      return Math.floor(entry.tokens);
+      return Math.floor(observe(entry, config, Date.now()));
     },
   };
 }

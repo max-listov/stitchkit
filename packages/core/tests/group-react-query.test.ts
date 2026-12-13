@@ -1,7 +1,56 @@
-import { describe, expect, test } from 'bun:test';
-import { MutationCache } from '@tanstack/react-query';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { environmentManager, MutationCache } from '@tanstack/react-query';
 import { ApiError } from '../src/browser/api-error';
-import { apiErrorRetry, createQueryClientFactory } from '../src/react/query-client';
+import {
+  apiErrorRetry,
+  browserGcTime,
+  createQueryClientFactory,
+} from '../src/react/query-client';
+
+test('browserGcTime shares TanStack detection across defaults, individual queries and client lifetime', async () => {
+  const server = spyOn(environmentManager, 'isServer');
+  try {
+    for (const ssr of [true, false]) {
+      server.mockReturnValue(ssr);
+      for (const ms of [0, 300000]) {
+        const get = createQueryClientFactory({
+          queryClient: {
+            defaultOptions: { queries: { gcTime: browserGcTime(ms), staleTime: 71 } },
+          },
+        });
+        const client = get();
+        try {
+          expect(get() === client).toBe(!ssr);
+          client.setQueryData(['default'], 1);
+          await client.fetchQuery({
+            queryKey: ['override'],
+            queryFn: () => 2,
+            gcTime: browserGcTime(ms === 0 ? 300000 : 0),
+          });
+          expect(client.getQueryCache().find({ queryKey: ['default'] })?.gcTime).toBe(
+            ssr ? Infinity : ms,
+          );
+          expect(client.getQueryCache().find({ queryKey: ['override'] })?.gcTime).toBe(
+            ssr ? Infinity : ms === 0 ? 300000 : 0,
+          );
+          expect(client.getDefaultOptions().queries?.staleTime).toBe(71);
+          expect(browserGcTime(ms)).toBe(ssr ? Infinity : ms);
+        } finally {
+          client.clear();
+        }
+      }
+    }
+    for (const bad of [-1, 0.5, NaN, Infinity, 2 ** 31])
+      expect(() => browserGcTime(bad)).toThrow();
+    expect(
+      createQueryClientFactory({
+        queryClient: { defaultOptions: { queries: { gcTime: 42 } } },
+      })().getDefaultOptions().queries?.gcTime,
+    ).toBe(42);
+  } finally {
+    server.mockRestore();
+  }
+});
 
 describe('apiErrorRetry', () => {
   const retry = apiErrorRetry({ attempts: 2 });

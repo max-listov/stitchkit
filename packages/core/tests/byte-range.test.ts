@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { parseByteRange, weakETag } from '../src/server/file';
+import { weakETag } from '../src/entrypoints/http';
+import { parseByteRange } from '../src/server/file';
 
 describe('parseByteRange', () => {
   const SIZE = 1000;
