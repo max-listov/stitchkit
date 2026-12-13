@@ -50,6 +50,31 @@ export async function worktreeInputGeneration(root: string): Promise<string> {
   return symlinkInputs ? `unattested-symlinks:${fingerprint}` : fingerprint;
 }
 
+async function checkGitIgnore(root: string, candidate: string): Promise<boolean> {
+  const child = Bun.spawn(['git', 'check-ignore', '--no-index', '-q', '--', candidate], {
+    cwd: root,
+    stdout: 'ignore',
+    stderr: 'ignore',
+  });
+  return (await child.exited) === 0;
+}
+
+async function isIgnoredPath(root: string, path: string): Promise<boolean> {
+  if (await checkGitIgnore(root, path)) return true;
+  // A trailing-slash `.gitignore` rule (for example `dist/`) only matches a directory when
+  // `git check-ignore` sees one on disk or a trailing slash; during `rm -rf dist` the path can
+  // already be gone (ENOENT) by the time the fs.watch callback checks it.
+  try {
+    await lstat(join(root, path));
+    return false;
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return checkGitIgnore(root, `${path}/`);
+    }
+    return false;
+  }
+}
+
 /** Watch input directories without traversing ignored build/dependency trees. */
 export async function watchWorktreeInputs(
   root: string,
@@ -73,15 +98,7 @@ export async function watchWorktreeInputs(
     }
     let check = ignored.get(path);
     if (!check) {
-      check = (async () => {
-        const child = Bun.spawn(['git', 'check-ignore', '--no-index', '-q', '--', path], {
-          cwd: root,
-          stdout: 'ignore',
-          stderr: 'ignore',
-        });
-        const code = await child.exited;
-        return code === 0;
-      })().catch(() => false);
+      check = isIgnoredPath(root, path).catch(() => false);
       ignored.set(path, check);
     }
     const observation = check.then((isIgnored) => {

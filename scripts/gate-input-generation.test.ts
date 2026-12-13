@@ -105,3 +105,40 @@ test('symlink generations include ignored target changes, restoration, replaceme
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('watcher treats a deleted ignored directory as ignored while still catching absent non-ignored files and regular files matching a dir-only rule', async () => {
+  const root = await fixture();
+  try {
+    // 1. Absent directory matched by `ignored/` in .gitignore (TOCTOU during `rm -rf dist`).
+    let rootListener: ((event: string, filename: string | Buffer | null) => void) | undefined;
+    const ignoredGuard = await watchWorktreeInputs(root, (path, listener) => {
+      if (path === root) rootListener = listener;
+      return watch(path, listener);
+    });
+    rootListener?.('rename', 'ignored');
+    expect(await ignoredGuard.finish()).toBeUndefined();
+
+    // 2. Negative control: absent path NOT matched by `.gitignore` still refuses.
+    let transientListener:
+      | ((event: string, filename: string | Buffer | null) => void)
+      | undefined;
+    const transientGuard = await watchWorktreeInputs(root, (path, listener) => {
+      if (path === root) transientListener = listener;
+      return watch(path, listener);
+    });
+    transientListener?.('rename', 'transient.txt');
+    expect(await transientGuard.finish()).toBe('transient.txt');
+
+    // 3. Negative control: an existing regular file named `ignored` does not match `ignored/`.
+    await writeFile(join(root, 'ignored'), 'regular file');
+    let fileListener: ((event: string, filename: string | Buffer | null) => void) | undefined;
+    const fileGuard = await watchWorktreeInputs(root, (path, listener) => {
+      if (path === root) fileListener = listener;
+      return watch(path, listener);
+    });
+    fileListener?.('rename', 'ignored');
+    expect(await fileGuard.finish()).toBe('ignored');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
