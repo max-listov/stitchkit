@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.143.2] - 2026-12-13
+
 Keep partial rate limits intact, bound shared work during server rendering and stream snapshots to native clients.
 
 ### Added
