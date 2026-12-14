@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.144.0] - 2026-12-14
+
 Add auth crypto primitives, Apple OIDC, TrustFence guards, HTTP rate-limit hooks, API proxying, and cumulative deferred Agent tool selection.
 
 ### ⚠️ Breaking changes

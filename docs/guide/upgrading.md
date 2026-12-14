@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: host-cookie-invariants-and-trust-refusal-reason
+## Released migration: 0.144.0
+
+### host-cookie-invariants-and-trust-refusal-reason
 
 **Who must act:** callers of `defineCookie` on `stitchkit/server` using a `__Host-` cookie name without `secure: true` and `path: '/'` (or with `domain` set, e.g. in plain HTTP local development), and callers switching exhaustively over `TrustRefusalReason`.
 
@@ -19,7 +21,7 @@ const session = defineCookie({
 });
 ```
 
-## Unreleased migration: deferred-tool-cumulative-selection
+### deferred-tool-cumulative-selection
 
 **Who must act:** callers of `createDeferredAgentToolSurface` reading `DeferredAgentToolEvent.replacementTools`, or tests asserting that a second `tool_search` in the same run replaces earlier tools or that `request.tools` follows catalog declaration order instead of `prepareStep.activeTools` order.
 
