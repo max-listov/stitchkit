@@ -290,7 +290,7 @@ export const GUIDE_SLICES: GuideMap = {
   },
   'live.md': { primary: './live' },
   'auth-and-errors.md': { primary: './server', also: ['./node', './contract', '.'] },
-  'oauth.md': { primary: './oauth', also: ['./google'] },
+  'oauth.md': { primary: './oauth', also: ['./google', './apple'] },
   'observability.md': { primary: './observability' },
   'spend.md': { primary: './spend', also: ['./spend/testing'] },
   'testing-and-deployment.md': { primary: './testing', also: ['./server', './node'] },

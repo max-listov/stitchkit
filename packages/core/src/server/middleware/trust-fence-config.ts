@@ -1,5 +1,5 @@
 import type { StitchLogger } from '../../internal/logger';
-import type { CapabilityWriteRule, TrustFenceConfig } from './trust-fence';
+import type { CapabilityWriteRule, TrustFenceConfig, TrustLane } from './trust-fence';
 
 export interface Authority {
   /** WHATWG-normalised host, lowercased, IDN and IPv6 canonical. */
@@ -158,14 +158,96 @@ function reportPredicateError(
   }
 }
 
+const STRICT_BEARER_HEADER = /^Bearer +\S+$/i;
+
+/** Validate opt-in strict write-origin, non-browser bearer, and non-browser socket options. */
+export function parseStrictOriginPolicy(config: TrustFenceConfig): {
+  readonly strictWriteOrigin: boolean;
+  readonly allowNonBrowserBearer: boolean | ((request: Request, lane: TrustLane) => boolean);
+  readonly allowNonBrowserSockets:
+    | ((request: Request, lane: TrustLane) => boolean)
+    | undefined;
+} {
+  if (
+    config.strictWriteOrigin !== undefined &&
+    typeof config.strictWriteOrigin !== 'boolean'
+  ) {
+    throw new TypeError('[stitchkit] trust fence: `strictWriteOrigin` must be a boolean.');
+  }
+  if (
+    config.allowNonBrowserBearer !== undefined &&
+    typeof config.allowNonBrowserBearer !== 'boolean' &&
+    typeof config.allowNonBrowserBearer !== 'function'
+  ) {
+    throw new TypeError(
+      '[stitchkit] trust fence: `allowNonBrowserBearer` must be a boolean or a function `(request: Request, lane: TrustLane) => boolean`.',
+    );
+  }
+  if (
+    config.allowNonBrowserSockets !== undefined &&
+    typeof config.allowNonBrowserSockets !== 'function'
+  ) {
+    throw new TypeError(
+      '[stitchkit] trust fence: `allowNonBrowserSockets` must be a function `(request: Request, lane: TrustLane) => boolean`.',
+    );
+  }
+  const strictWriteOrigin = config.strictWriteOrigin ?? false;
+  const allowNonBrowserBearer = config.allowNonBrowserBearer ?? false;
+  const allowNonBrowserSockets = config.allowNonBrowserSockets;
+  if (allowNonBrowserBearer !== false && !strictWriteOrigin) {
+    throw new Error(
+      '[stitchkit] trust fence: `allowNonBrowserBearer` requires `strictWriteOrigin: true`.',
+    );
+  }
+  if (allowNonBrowserSockets !== undefined && !strictWriteOrigin) {
+    throw new Error(
+      '[stitchkit] trust fence: `allowNonBrowserSockets` requires `strictWriteOrigin: true`.',
+    );
+  }
+  return { strictWriteOrigin, allowNonBrowserBearer, allowNonBrowserSockets };
+}
+
+/** True when strict-origin policy demands an explicit trusted `Origin` header. */
+export function requiresStrictOrigin(request: Request, lane: TrustLane): boolean {
+  if (lane === 'socket') return true;
+  if (request.headers.get('upgrade') !== null) return true;
+  return request.method !== 'GET' && request.method !== 'HEAD';
+}
+
+/** True when the request is on the Socket.IO lane or asks for an HTTP upgrade (e.g. WebSocket). */
+export function isSocketUpgradeRequest(request: Request, lane: TrustLane): boolean {
+  return lane === 'socket' || request.headers.get('upgrade') !== null;
+}
+
+/** True when all browser CSRF headers (`Origin`, `Sec-Fetch-Site`, `Cookie`) are strictly absent. */
+export function hasNoBrowserSessionHeaders(request: Request): boolean {
+  return (
+    request.headers.get('origin') === null &&
+    request.headers.get('sec-fetch-site') === null &&
+    request.headers.get('cookie') === null
+  );
+}
+
+/**
+ * True only for a non-browser Bearer request: valid RFC 9110 §11.1 case-insensitive
+ * `Authorization: Bearer <token>` with `Origin`, `Sec-Fetch-Site`, and `Cookie` all absent.
+ */
+export function isNonBrowserBearerRequest(request: Request): boolean {
+  if (!hasNoBrowserSessionHeaders(request)) return false;
+  const auth = request.headers.get('authorization');
+  if (auth === null) return false;
+  return STRICT_BEARER_HEADER.test(auth.trim());
+}
+
 export function evaluateFencePredicate(
   label: string,
-  predicate: (request: Request) => boolean,
+  predicate: (request: Request, lane: TrustLane) => boolean,
   request: Request,
   logger: StitchLogger | undefined,
+  lane: TrustLane = 'http',
 ): 'allow' | 'deny' | 'error' {
   try {
-    const result: unknown = predicate(request);
+    const result: unknown = predicate(request, lane);
     if (result === true) return 'allow';
     if (result === false) return 'deny';
     if (

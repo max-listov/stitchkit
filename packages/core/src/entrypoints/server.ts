@@ -90,6 +90,15 @@ export {
   staticRoute,
 } from '../server/file';
 export {
+  createHttpRateLimitHook,
+  type HttpRateLimiterLike,
+  type HttpRateLimitHit,
+  type HttpRateLimitHook,
+  type HttpRateLimitHookConfig,
+  type HttpRateLimitRule,
+  type HttpRateLimitRuleContext,
+} from '../server/http-rate-limit';
+export {
   createImplement,
   createMultipartStream,
   createScopedImplement,
@@ -221,6 +230,12 @@ export {
   type TrustRefusalReason,
 } from '../server/middleware/trust-fence';
 export {
+  createTrustFenceFromEnv,
+  type TrustFenceEnvInput,
+  type TrustFenceFromEnvConfig,
+  trustedBrowserAuthorities,
+} from '../server/middleware/trust-fence-env';
+export {
   type MultipartLifecycle,
   type MultipartResult,
   parseMultipart,
@@ -262,6 +277,95 @@ export {
   type RequestIngress,
   type RequestIngressSource,
 } from '../server/request-ingress';
+export { MIN_SECRET_BYTES, type SecretInput } from '../server/security/crypto-shared';
+export { createHmacRequestSigner } from '../server/security/hmac-request';
+export type {
+  HmacRequestHeaderNames,
+  HmacRequestHeaderPrecheckReason,
+  HmacRequestHeaderPrecheckResult,
+  HmacRequestRefusalReason,
+  HmacRequestSigner,
+  HmacRequestSignerConfig,
+  HmacRequestSignInput,
+  HmacRequestVerifyInput,
+  HmacRequestVerifyResult,
+  PreviousHmacKey,
+} from '../server/security/hmac-request-types';
+export {
+  type BeginOAuthTransactionInput,
+  type BeginOAuthTransactionResult,
+  createOAuthTransactionCookie,
+  type OAuthTransactionConsumeResult,
+  type OAuthTransactionCookie,
+  type OAuthTransactionCookieConfig,
+  type OAuthTransactionRefusalReason,
+} from '../server/security/oauth-transaction-cookie';
+export {
+  createOneTimeCodeCodec,
+  generateOneTimeCode,
+  type IssuedOneTimeCode,
+  type OneTimeCodeCodec,
+  type OneTimeCodeCodecConfig,
+  type OneTimeCodeFormat,
+  type OneTimeCodeGenerateOptions,
+} from '../server/security/one-time-code';
+export {
+  defineOpaqueToken,
+  definePrefixedApiKey,
+  type GeneratedOpaqueToken,
+  MAX_OPAQUE_TOKEN_BYTES,
+  MIN_OPAQUE_TOKEN_BYTES,
+  type OpaqueTokenConfig,
+  type OpaqueTokenDigestAlgorithm,
+  type OpaqueTokenSpec,
+  type PrefixedApiKeyConfig,
+} from '../server/security/opaque-tokens';
+export {
+  createPasswordHasher,
+  type PasswordArgon2Options,
+  type PasswordHashAlgorithm,
+  type PasswordHasher,
+  type PasswordHasherConfig,
+  type PasswordLegacyVerifier,
+  type PasswordScryptOptions,
+} from '../server/security/password-hasher';
+export {
+  createRefreshRotation,
+  type DerivedRefreshToken,
+  type IssuedRefreshToken,
+  type RefreshFamilyState,
+  type RefreshRotation,
+  type RefreshRotationClassifyInput,
+  type RefreshRotationConfig,
+  type RefreshRotationVerdict,
+} from '../server/security/refresh-rotation';
+export {
+  createReplayGuard,
+  type ReplayConsumeResult,
+  type ReplayGuard,
+  type ReplayGuardConfig,
+  type ReplayGuardFullPolicy,
+} from '../server/security/replay-guard';
+export {
+  createSecretCipher,
+  type PreviousCipherKey,
+  type SecretCipher,
+  type SecretCipherAadOptions,
+  type SecretCipherConfig,
+  SecretCipherError,
+  type SecretCipherErrorCode,
+} from '../server/security/secret-cipher';
+export {
+  createSignedTokenCodec,
+  defineSignedCookie,
+  type SignedCookieConfig,
+  type SignedCookieDef,
+  type SignedCookieVerifyResult,
+  type SignedTokenCodec,
+  type SignedTokenCodecConfig,
+  type SignedTokenRefusalReason,
+  type SignedTokenVerifyResult,
+} from '../server/security/signed-token';
 export {
   type ManagedServerHandle,
   type ShutdownOptions,
@@ -276,6 +380,9 @@ export {
 export type {
   SocketIOHandshakeConfig,
   SocketIOPeerLoaders,
+  SocketIOReadmitCheckContext,
+  SocketIOReadmitConfig,
+  SocketIOReadmitRevokedEvent,
   SocketIORequestPolicy,
   SocketIOServerConfig,
   SocketIOServerHandle,
@@ -303,6 +410,7 @@ export type {
   MultipartFileMetadata,
   MultipartReceiver,
   MultipartReceiverResult,
+  OnRequestInfo,
   OperationIdentity,
   RouteGroup,
   RouteGroupHooks,

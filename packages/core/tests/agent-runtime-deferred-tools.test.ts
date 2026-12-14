@@ -155,8 +155,8 @@ describe('deferred Agent tool surface', () => {
       metadata: {},
     }).result;
 
-    expect(providerSurfaces[0]).toEqual(['ask_user', 'tool_search']);
-    expect(providerSurfaces[1]).toEqual(['operation_37', 'ask_user', 'tool_search']);
+    expect(providerSurfaces[0]).toEqual(['tool_search', 'ask_user']);
+    expect(providerSurfaces[1]).toEqual(['tool_search', 'ask_user', 'operation_37']);
     expect(calls).toEqual(['operation_37']);
     expect(lifecycle).toEqual(['tool_search', 'operation_37']);
     expect(result.message.parts).toContainEqual({ type: 'text', text: 'complete' });
@@ -284,7 +284,7 @@ describe('deferred Agent tool surface', () => {
     expect(surface({ present: 'opaque' })).not.toThrow();
   });
 
-  test('rebuilds replacement selection from durable receipts and isolates runs and surfaces', async () => {
+  test('rebuilds cumulative selection from durable receipts and isolates runs and surfaces', async () => {
     const memberTools = ['member_one', 'member_two', 'member_three', 'member_pin'].map(
       (name) => runtimeTool(name, []),
     );
@@ -358,7 +358,7 @@ describe('deferred Agent tool surface', () => {
     });
     expect(prepared).toMatchObject({
       instructions: 'application instruction',
-      activeTools: ['tool_search', 'member_pin', 'member_three'],
+      activeTools: ['tool_search', 'member_pin', 'member_one', 'member_two', 'member_three'],
     });
 
     const isolated = await prepare({

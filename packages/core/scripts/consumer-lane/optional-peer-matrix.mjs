@@ -26,6 +26,7 @@ const FIXTURE_PEERS = {
   geo: ['maxmind'],
   vitals: ['web-vitals'],
   google: ['google-auth-library'],
+  apple: ['jose'],
   node: [
     '@modelcontextprotocol/client',
     '@modelcontextprotocol/server',
@@ -472,6 +473,22 @@ console.log('tools-toolkit: ok');
       fixture: 'minimal',
       command: ['node', 'src/missing-google-peer.mjs'],
       expected: ['Cannot find package', "'google-auth-library'"],
+    },
+  },
+  {
+    id: 'apple-oidc',
+    subpath: './apple',
+    fixture: 'apple',
+    installedPeers: FIXTURE_PEERS.apple,
+    target: 'node',
+    source: featureSource('stitchkit/apple', 'createAppleOidcClient'),
+    runtimePeers: ['jose'],
+    declarationPeers: [],
+    execute: true,
+    missingPeer: {
+      fixture: 'minimal',
+      command: ['node', 'src/missing-apple-peer.mjs'],
+      expected: ['Cannot find package', "'jose'"],
     },
   },
   {

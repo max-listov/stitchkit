@@ -53,9 +53,14 @@ import {
   type Authority,
   comparablePort,
   evaluateFencePredicate,
+  hasNoBrowserSessionHeaders,
+  isNonBrowserBearerRequest,
+  isSocketUpgradeRequest,
   parseAuthorities,
   parseCapabilityWrites,
+  parseStrictOriginPolicy,
   readAuthority,
+  requiresStrictOrigin,
 } from './trust-fence-config';
 
 /** Which admission point refused. */
@@ -68,6 +73,8 @@ export type TrustRefusalReason =
   | 'untrusted-host'
   /** An `Origin` that disagrees with the `Host` it was sent to. */
   | 'origin-mismatch'
+  /** Missing or opaque (`'null'`) `Origin` on a write or socket upgrade when `strictWriteOrigin` is enabled. */
+  | 'missing-origin'
   /** The browser said this request came from another site. */
   | 'cross-site';
 
@@ -168,6 +175,42 @@ export interface TrustFenceConfig {
    * route-scoped CORS without global `cors` or calling `fence.check` before the handler.
    */
   readonly capabilityWrites?: readonly [CapabilityWriteRule, ...CapabilityWriteRule[]];
+  /**
+   * Require a trusted `Origin` header on state-changing HTTP requests (any method
+   * other than `GET`/`HEAD`), WebSocket upgrades, and the Socket.IO lane.
+   *
+   * Missing `Origin` and `Origin: null` are refused with `'missing-origin'`
+   * unless admitted by {@link capabilityWrites} or {@link allowNonBrowserBearer}.
+   */
+  readonly strictWriteOrigin?: boolean;
+  /**
+   * When {@link strictWriteOrigin} is enabled, admit non-browser clients carrying
+   * `Authorization: Bearer <token>` (case-insensitive per RFC 9110 §11.1) strictly
+   * when `Origin`, `Sec-Fetch-Site`, and `Cookie` headers are all absent.
+   *
+   * Pass `true` to allow on every route/lane, or a synchronous predicate
+   * `(request: Request, lane: TrustLane) => boolean` to scope bearer admission
+   * (for example excluding interactive `/api/auth/*` routes or cookie-only `/ws`).
+   * Any throw, non-boolean, or thenable logs via `logger.error` (or `console.error`)
+   * and fails closed to 403.
+   *
+   * Preserves `trustedHosts` first and never inspects peer IP addresses (ADR 0151).
+   * Presence of `Origin`, `Sec-Fetch-Site`, or `Cookie` always enforces full browser CSRF checks.
+   */
+  readonly allowNonBrowserBearer?: boolean | ((request: Request, lane: TrustLane) => boolean);
+  /**
+   * When {@link strictWriteOrigin} is enabled, optional synchronous predicate
+   * `(request: Request, lane: TrustLane) => boolean` admitting non-browser
+   * WebSocket upgrades or Socket.IO connections that authenticate without a
+   * browser `Origin` (for example HMAC-authenticated peer relays).
+   *
+   * Enforces fail-closed boundaries: checked strictly **after** `trustedHosts`,
+   * **only** on WebSocket upgrades (`Upgrade` header present) or `lane === 'socket'`,
+   * and **only** when `Origin`, `Sec-Fetch-Site`, and `Cookie` are all strictly absent.
+   * Any throw, non-boolean, or thenable logs via `logger.error` (or `console.error`)
+   * and fails closed to 403.
+   */
+  readonly allowNonBrowserSockets?: (request: Request, lane: TrustLane) => boolean;
   /** Called on every refusal, before the 403 is written. */
   readonly onRefused?: (refusal: TrustRefusal) => void;
   /** Refusals are logged at `warn` when a logger is supplied. */
@@ -224,6 +267,8 @@ export function createTrustFence(config: TrustFenceConfig): TrustFence {
   }
   const publicReads = config.publicReads;
   const capabilityWrites = parseCapabilityWrites(config.capabilityWrites);
+  const { strictWriteOrigin, allowNonBrowserBearer, allowNonBrowserSockets } =
+    parseStrictOriginPolicy(config);
 
   function isCrossSiteAdmitted(request: Request, lane: TrustLane): boolean {
     if (lane !== 'http' || request.headers.get('upgrade') !== null) return false;
@@ -289,33 +334,66 @@ export function createTrustFence(config: TrustFenceConfig): TrustFence {
       if (isCrossSiteAdmitted(request, lane)) return undefined;
       return refuse({ reason: 'cross-site', lane, host, origin, site });
     }
-    // `Origin: null` is a sandboxed or opaque origin. It states no authority, so
-    // there is nothing to compare it against — it is neither a match nor a
-    // mismatch, and treating it as either would be inventing a fact.
-    if (origin !== null && origin !== 'null') {
-      let originAuthority: Authority | undefined;
-      try {
-        const parsed = new URL(origin);
-        originAuthority = { hostname: parsed.hostname, port: parsed.port || null };
-      } catch {
-        originAuthority = undefined;
-      }
-      const sameAuthority =
-        originAuthority !== undefined &&
-        originAuthority.hostname === requested.hostname &&
-        comparablePort(originAuthority.port) === comparablePort(requested.port);
-      const declared =
-        originAuthority !== undefined &&
-        trustedOrigins.some(
-          (entry) =>
-            entry.hostname === originAuthority.hostname &&
-            (entry.port === null || entry.port === originAuthority.port),
-        );
-      const agrees = sameAuthority || declared;
-      if (!agrees) {
+    // `Origin: null` is a sandboxed or opaque origin. Without `strictWriteOrigin`
+    // it states no authority to compare; with `strictWriteOrigin`, writes and
+    // socket upgrades require a trusted `Origin` unless explicitly admitted.
+    if (origin === null || origin === 'null') {
+      if (strictWriteOrigin && requiresStrictOrigin(request, lane)) {
+        if (allowNonBrowserBearer !== false && isNonBrowserBearerRequest(request)) {
+          if (
+            allowNonBrowserBearer === true ||
+            evaluateFencePredicate(
+              'allowNonBrowserBearer',
+              allowNonBrowserBearer,
+              request,
+              config.logger,
+              lane,
+            ) === 'allow'
+          ) {
+            return undefined;
+          }
+        }
+        if (
+          allowNonBrowserSockets !== undefined &&
+          isSocketUpgradeRequest(request, lane) &&
+          hasNoBrowserSessionHeaders(request) &&
+          evaluateFencePredicate(
+            'allowNonBrowserSockets',
+            allowNonBrowserSockets,
+            request,
+            config.logger,
+            lane,
+          ) === 'allow'
+        ) {
+          return undefined;
+        }
         if (isCrossSiteAdmitted(request, lane)) return undefined;
-        return refuse({ reason: 'origin-mismatch', lane, host, origin, site });
+        return refuse({ reason: 'missing-origin', lane, host, origin, site });
       }
+      return undefined;
+    }
+    let originAuthority: Authority | undefined;
+    try {
+      const parsed = new URL(origin);
+      originAuthority = { hostname: parsed.hostname, port: parsed.port || null };
+    } catch {
+      originAuthority = undefined;
+    }
+    const sameAuthority =
+      originAuthority !== undefined &&
+      originAuthority.hostname === requested.hostname &&
+      comparablePort(originAuthority.port) === comparablePort(requested.port);
+    const declared =
+      originAuthority !== undefined &&
+      trustedOrigins.some(
+        (entry) =>
+          entry.hostname === originAuthority.hostname &&
+          (entry.port === null || entry.port === originAuthority.port),
+      );
+    const agrees = sameAuthority || declared;
+    if (!agrees) {
+      if (isCrossSiteAdmitted(request, lane)) return undefined;
+      return refuse({ reason: 'origin-mismatch', lane, host, origin, site });
     }
     return undefined;
   }

@@ -15,6 +15,57 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Add auth crypto primitives, Apple OIDC, TrustFence guards, HTTP rate-limit hooks, API proxying, and cumulative deferred Agent tool selection.
+
+### ⚠️ Breaking changes
+
+**Who must act:** callers of `defineCookie` using a `__Host-` cookie without `secure: true` and `path: '/'` (or with `domain`), callers switching exhaustively over `TrustRefusalReason`, and callers of `createDeferredAgentToolSurface` reading `DeferredAgentToolEvent.replacementTools` or asserting per-step replacement / catalog wire order.
+
+- `stitchkit/server` — `defineCookie` now enforces RFC 6265bis `__Host-` invariants and RFC 6265 token/path/domain validation at construction time, and `TrustRefusalReason` adds `'missing-origin'` ([ADR 0359](docs/decisions/0359-auth-crypto-primitives-apple-oidc-and-trust-fence-guards.md), [migration](docs/guide/upgrading.md#host-cookie-invariants-and-trust-refusal-reason)).
+  - Use a non-prefixed cookie name when `secure` is `false` in local HTTP development, and handle `'missing-origin'` in exhaustive switches over `TrustRefusalReason`.
+  ```ts
+  // Before
+  defineCookie({ name: '__Host-sid', secure: isProd, path: '/' })
+  // After
+  defineCookie({ name: isProd ? '__Host-sid' : 'sid', secure: isProd, path: '/' })
+  ```
+  **Affects:** `stitchkit/server` defineCookie, CookieOptions, TrustRefusalReason; `stitchkit/node` defineCookie, CookieOptions, TrustRefusalReason
+- `stitchkit/agent-runtime` — `createDeferredAgentToolSurface` now accumulates searched tools within a run with append-only `activeTools` wire order and deterministic LRU eviction, and replaces `DeferredAgentToolEvent.replacementTools` with `evictedTools` ([ADR 0360](docs/decisions/0360-deferred-agent-tools-accumulate-per-run.md), [migration](docs/guide/upgrading.md#deferred-tool-cumulative-selection)).
+  - Repeated `tool_search` calls append new tools instead of replacing earlier ones in the same run, keeping provider prompt-cache prefixes intact until `maxSelectedTools`, `maxActiveTools`, or `maxSchemaBytes` triggers LRU eviction.
+  ```ts
+  // Before
+  observe: (event) => log({ replaced: event.replacementTools })
+  // After
+  observe: (event) => log({ evicted: event.evictedTools })
+  ```
+  **Affects:** `stitchkit/agent-runtime` createDeferredAgentToolSurface, DeferredAgentToolEvent, createAgentRuntime, completeText, streamComplete, completeObject
+
+### Added
+
+- `stitchkit/server`, `stitchkit/node` — domain-free, crypto-agile authentication primitives ([ADR 0359](docs/decisions/0359-auth-crypto-primitives-apple-oidc-and-trust-fence-guards.md)).
+  - `defineOpaqueToken` / `definePrefixedApiKey` (256-bit floor, format check, domain-separated SHA-256/384).
+  - `createPasswordHasher` (Argon2id on Bun, async self-describing scrypt on Node, length bounds, constant-work `verifyOrDummy` on missing or malformed hashes, non-downgrading `needsRehash`, legacy verifiers).
+  - `createSecretCipher` (AES-256-GCM, HKDF-SHA256, version/kid/context and per-call AAD, rotation, `needsReseal`).
+- `stitchkit/server`, `stitchkit/node` — signed payload tokens, signed cookies, one-time codes, and channel HTTP HMAC signing.
+  - `createSignedTokenCodec` / `defineSignedCookie` (verify-before-parse `v1.<payload>.<mac>`, HKDF purpose and cookie-name isolation, Zod, TTL, `previousSecrets`).
+  - `generateOneTimeCode` / `createOneTimeCodeCodec` (CSPRNG `randomInt`, keyed HMAC, rotation).
+  - `createHmacRequestSigner` / `createReplayGuard` (HKDF channel `/v1`, per-request 128-bit CSPRNG nonce, body-free `precheckHeaders`, query-inclusive canonical string, fail-closed `ReplayGuard` with `onFull: 'reject' | 'evict'`).
+- `stitchkit/server`, `stitchkit/node` — strict `createTrustFence` browser/Bearer lanes, env wiring, and declarative HTTP rate-limit hooks.
+  - Opt-in `strictWriteOrigin`, fail-closed `allowNonBrowserBearer` (boolean or `(request, lane) => boolean`, RFC 9110 case-insensitive `Bearer`), and `allowNonBrowserSockets` without peer-IP mixing, plus `createTrustFenceFromEnv` / `trustedBrowserAuthorities`.
+  - `createHttpRateLimitHook` over `createRateLimiter()` using `ipAddress` from `onRequest` ([ADR 0340](docs/decisions/0340-the-http-input-boundary-trusts-nothing-by-default.md)), HTTP 429 `Retry-After`, and the canonical error envelope.
+- `stitchkit/server`, `stitchkit/node` — `createOAuthTransactionCookie`, pure `createRefreshRotation`, and periodic `readmit` on `createSocketIOServer`.
+  - `createOAuthTransactionCookie` issues signed one-shot PKCE S256 cookies reusing `safeInternalReturnPath`.
+  - `createRefreshRotation` provides deterministic idempotent replay windows, theft classification, and `previousSecrets` rotation.
+- `stitchkit/apple` — isolated evolving subpath (optional peer `jose ^6.1.0`) exporting `createAppleOidcClient` and `AppleOidcError`.
+  - Covers Apple Sign-In JWKS ID-token verification with constant-time nonce checks, asymmetric algorithm allowlists, client-secret JWT signing, code exchange, and token revocation.
+- `stitchkit/http` — Web-Fetch and React Native/Hermes-safe allowlist reverse proxy `forwardToApi` and `createApiProxy`.
+  - Blocks `//` SSRF, `//` open redirects, and hop-by-hop/spoofing headers, preserves multiple `Set-Cookie` headers, forwards `sec-fetch-site`, and imposes no `< 16 KB` `Authorization` cap.
+
+### Fixed
+
+- `stitchkit/files/packaging` — `buildClientPackage` now fails fast with a `TypeError` when `peerDependencies` or `dependencies` declare a local tarball path or non-registry protocol specifier instead of a semver range.
+  **Affects:** `stitchkit/files/packaging` buildClientPackage
+
 ## [0.143.2] - 2026-12-13
 
 Keep partial rate limits intact, bound shared work during server rendering and stream snapshots to native clients.

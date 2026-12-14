@@ -88,7 +88,7 @@ export interface DeferredAgentToolEvent {
   activeTools: number;
   activeSchemaBytes: number;
   rejectedNames: number;
-  replacementTools: number;
+  evictedTools: number;
   source: 'catalog' | 'current' | 'durable';
 }
 export interface DeferredAgentToolCommonConfig<CONTEXT> {

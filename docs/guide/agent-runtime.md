@@ -720,9 +720,18 @@ step receives the real selected tools by name, so their direct lifecycle,
 fencing, hooks, errors and `present.agent` output remain unchanged.
 
 Selection is a versioned receipt in the ordinary durable tool-result history.
-The latest valid same-run search replaces the earlier selection; parallel
-searches in one step merge in call order. Recovery reconstructs it, while a
-different run or finite surface cannot inherit it. Known inactive calls take a
+Each step replays valid same-run receipts in chronological order, accumulating
+selected tools in append-only insertion order and preserving `activeTools` order
+on the provider wire (`[search, ...alwaysOn, ...pins, ...selected]`) so prompt
+cache prefixes stay stable across steps. Re-searching or invoking an already
+active tool refreshes its recency without moving its wire position; `NO_MATCH`
+and `SELECTION_REFUSED` receipts keep existing selections active. When admitting
+a new tool would exceed `maxSelectedTools`, `maxActiveTools`, or
+`maxSchemaBytes`, previously admitted tools from earlier steps are evicted
+deterministically by least-recently-used order (tie-break: earliest insertion).
+Parallel searches in one step merge in call order without evicting each other.
+Recovery reconstructs the exact accumulated working set, while a different run
+or finite surface cannot inherit it. Known inactive calls take a
 recoverable `SEARCH_REQUIRED` search round; unknown names still fail. Inactive-call
 repair is the hook `deferred.repairToolCall(applicationRepairToolCall?)` returns, passed as
 `loop.repairToolCall` (runtime) or `repairToolCall` (`completeText` / `streamComplete`); the
@@ -743,7 +752,8 @@ names one is refused. It is useful for before/after
 comparison, but provider serialization and tokenization differ: use existing
 provider-reported input usage and cost to decide whether the extra search round
 is beneficial. Controller evidence intentionally omits query text, prompts,
-arguments and application context. → ADR 0129.
+arguments and application context, and reports `evictedTools` alongside active
+and selected counts. → ADR 0129, ADR 0360.
 
 ### Published headless harness and structured runner
 

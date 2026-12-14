@@ -25,199 +25,32 @@
     "UnauthorizedMatcher": ["contractEndpointMatchers"],
     "WithToolView": ["withToolView"]
   },
-  "stitchkit/http": {
-    "BridgeFetch": ["createBridgeFetch"],
-    "ClientFetch": ["createBridgeFetch"],
-    "ConfiguredHttpClient": ["createHttpClient"],
-    "ContractIdentity": ["readContractIdentity"],
-    "JsonPostClients": ["createJsonPostClients"],
-    "ScopedClientRegistry": ["createScopedClients"],
-    "ScopedUrlBuilderRegistry": ["createScopedUrlBuilders"],
-    "UnauthorizedMatcher": ["contractEndpointMatchers"]
+  "stitchkit/agent-executor": {
+    "DispatchOutcome": ["dispatchTurn"],
+    "EngineProcess": ["spawnEngineProcess"],
+    "ExecutorConnectionState": ["advanceExecutorConnection"],
+    "ExecutorLeaseStateStore": ["memoryExecutorLeaseStore"],
+    "InlineHandoffComposition": ["withInlineHandoffContext"]
   },
-  "stitchkit/realtime": {
-    "BoundRealtimeClient": ["bindRealtimeClient"],
-    "DevicePresenceClient": ["createDevicePresenceClient"],
-    "DevicePresenceContract": ["createDevicePresenceContract"],
-    "DevicePresenceRelayAdapter": ["createDevicePresenceRelayAdapter"],
-    "RealtimeClient": ["createRealtimeClient"],
-    "RealtimeContract": ["defineRealtimeContract"],
-    "RetainedTopics": ["createRetainedTopics"],
-    "SnapshotDefinition": ["defineSnapshot"],
-    "SnapshotEnd": ["subscribeSnapshot"],
-    "SocketIOClient": ["createSocketIOClient"]
+  "stitchkit/agent-executor/acp": {
+    "AcpConfigOptionChoice": ["acpOptionChoices"],
+    "AcpDriver": ["createAcpDriver"]
   },
-  "stitchkit/device-relay": {
-    "DeviceRelayAgent": ["createDeviceRelayAgent"],
-    "DeviceRelayHub": ["createDeviceRelayHub"],
-    "RelayBrokerPort": ["createMemoryRelayBroker"]
+  "stitchkit/agent-executor/claude-sdk": {
+    "ClaudeSdkDriver": ["createClaudeSdkDriver"]
   },
-  "stitchkit/live": {
-    "EventsDeclaration": ["defineEvents"],
-    "TypedWatchClient": ["createWatchClient"],
-    "WatchFanout": ["createWatchFanout"],
-    "WatchTransport": ["watchTransport"]
+  "stitchkit/agent-executor/codex": {
+    "CodexDriver": ["createCodexDriver"],
+    "IterateCodexPagesResult": ["iterateCodexPages"]
   },
-  "stitchkit/react": {
-    "CacheBridge": ["createCacheBridge", "createRealtimeCacheBridge"],
-    "EntityCacheHandlers": ["createEntityCacheHandlers"]
+  "stitchkit/agent-executor/testing": {
+    "AgentEngineDialectScenarios": ["replayDialectScenarios"],
+    "FakeCodexAppServer": ["createFakeCodexAppServer"],
+    "ReplayExecutorDriver": ["createReplayExecutorDriver"],
+    "ReplayGate": ["createReplayGate"]
   },
-  "stitchkit/react/keyboard": {
-    "NavZone": ["useNavZone"]
-  },
-  "stitchkit/react/keyboard/testing": {
-    "KeyLayerStack": ["createKeyLayerStack"],
-    "KeyboardTestBed": ["createKeyboardTestBed"],
-    "NavZoneController": ["createNavZone"]
-  },
-  "stitchkit/tools": {
-    "AgentTool": ["defineAgentTool"],
-    "AgentToolRegistryBuilder": ["defineToolRegistry"],
-    "AgentToolSet": ["mountAgentTools"],
-    "AsyncOperationSnapshotSchema": ["createAsyncOperationSnapshotSchema"],
-    "AsyncOperationSnapshotSchemaWithProgress": ["createAsyncOperationSnapshotSchema"],
-    "BoundAdaptedContractAsyncOperation": ["bindContractAsyncOperation"],
-    "CimdClientMetadataFetcher": ["createSecureClientMetadataFetcher"],
-    "DefinedAsyncOperationContract": ["defineAsyncOperationContract"],
-    "LocalStepDurability": ["createLocalStepDurability"],
-    "MountableTool": ["collectTools"],
-    "NonPortableFormat": ["findNonPortableFormats"],
-    "RuntimeAsyncOperation": ["defineAsyncOperation"],
-    "RuntimeToolDefinitionWithOutput": [
-      "createRuntimeToolFactory",
-      "defineDownloadTool",
-      "defineRuntimeTool",
-      "defineUploadTool",
-      "defineViewFileTool",
-      "defineWaitTool"
-    ],
-    "RuntimeToolDefinitionWithoutOutput": ["createRuntimeToolFactory", "defineRuntimeTool"],
-    "RuntimeToolFactory": ["createRuntimeToolFactory"],
-    "ToolCallHooks": ["createToolLogger"],
-    "ToolCatalogEntry": ["describeToolCatalog"],
-    "ToolGate": ["composeToolLifecycle"],
-    "ToolInvoker": ["createToolInvoker"],
-    "ToolManifestEntry": ["buildToolManifest"],
-    "ToolNameEntry": ["listContractToolNames", "listToolNames"],
-    "ToolPresentationSchema": ["flattenToolJsonSchema"],
-    "TransportSummary": ["summarizeTransports"],
-    "UntypedProperty": ["findUntypedProperties"]
-  },
-  "stitchkit/tools/mcp": {
-    "McpCatalogStamp": ["readMcpCatalogStamp"],
-    "McpHttpHandler": ["createMcpHandler"],
-    "McpStdioHandle": ["createStdioMcpServer"],
-    "StdioProcessSignalsBinding": ["bindStdioProcessSignals"]
-  },
-  "stitchkit/tools/toolkit": {
-    "Toolkit": ["createToolkit"]
-  },
-  "stitchkit/tools/contract": {
-    "AsyncOperationSnapshotSchema": ["createAsyncOperationSnapshotSchema"],
-    "AsyncOperationSnapshotSchemaWithProgress": ["createAsyncOperationSnapshotSchema"]
-  },
-  "stitchkit/tools/invoker": {
-    "ToolInvoker": ["createToolInvoker"]
-  },
-  "stitchkit/tools/connections": {
-    "McpClientConnection": ["defineMcpClientConnection"],
-    "OpenApiConnection": ["defineOpenApiConnection"]
-  },
-  "stitchkit/cli": {
-    "AppliedCliUpdate": ["applyCliUpdate"],
-    "CliArgvRoute": ["routeCliArgv"],
-    "CliCheckpoint": ["readCliCheckpoint"],
-    "CliCommandDefinitionWithOutput": ["defineCliCommand", "defineLocalKeyInitCommand"],
-    "CliCommandDefinitionWithoutOutput": [
-      "defineCliBatchCommand",
-      "defineCliCommand",
-      "defineCliStreamCommand"
-    ],
-    "CliGlobalOptionsParse": ["extractCliGlobalOptions"],
-    "CliInvocationResult": ["cliInvocationResult"],
-    "CliInvocationScan": ["scanCliInvocation"],
-    "CliInvoker": ["createCliInvoker"],
-    "CliProfileStore": ["createCliProfileStore"],
-    "CliResultPolicy": ["defineCliResult"],
-    "CliSignatureVerdict": ["verifyCliManifest"],
-    "CliUpdateCheck": ["checkCliUpdate"],
-    "CliViewOutput": ["renderCliView"],
-    "ParsedCliArgs": ["parseCliArgs"],
-    "RolledBackCliUpdate": ["rollbackCliUpdate"]
-  },
-  "stitchkit/contract": {
-    "ContractDef": ["defineContract"],
-    "DefinedErrors": ["defineErrors"],
-    "WithToolView": ["withToolView"]
-  },
-  "stitchkit/primitives": {
-    "Money": [
-      "addMoney",
-      "moneyFromDecimal",
-      "multiplyMoney",
-      "multiplyMoneyByDecimal",
-      "roundMoney",
-      "subtractMoney"
-    ],
-    "MoneyShare": ["shareMoney"],
-    "MoneySplit": ["splitMoney"],
-    "Quantity": ["addQuantity"],
-    "SourceRisk": ["scanMoneyNumberRisks", "scanOwnerFilterRisks"]
-  },
-  "stitchkit/handler": {
-    "BridgeHostHandle": ["serveBridge"],
-    "FetchHandler": ["createHandler"],
-    "ServiceDef": ["implement"]
-  },
-  "stitchkit/server": {
-    "BunServerHandle": ["createServer"],
-    "ByteRange": ["parseByteRange"],
-    "ComposedLane": ["socketIoLane", "webSocketLane"],
-    "CookieDef": ["defineCookie"],
-    "DevicePresenceServer": ["bindDevicePresence"],
-    "EventBus": ["createEventBus"],
-    "FetchHandler": ["createHandler"],
-    "JwtPayload": ["verifyJwt"],
-    "KeyedServices": ["implementRegistry"],
-    "LifecycleHooks": ["composeLifecycleHooks"],
-    "LocalConsentKeyIssuance": ["createLocalConsentKeyIssuance"],
-    "LocalControlGuard": ["createLocalControlGuard"],
-    "LocalControlJournal": ["createLocalControlJournal"],
-    "LocalHostClientsSetup": ["createLocalHostClients"],
-    "LocalHostGuard": ["createLocalHostGuard"],
-    "ManagedServerHandle": ["createServer"],
-    "MultipartResult": ["parseMultipart"],
-    "OpenApiDocument": ["generateOpenApiDocument"],
-    "ProcessSignalsBinding": ["bindProcessSignals"],
-    "RawRoute": ["ndjsonRoute", "openApiRoute", "sseRoute", "staticRoute", "streamingRoute"],
-    "RealtimeServer": ["bindRealtimeServer"],
-    "ReportedClient": ["extractReportedClient"],
-    "RequestIngress": ["defineRequestIngress"],
-    "SafeFetch": ["createSafeFetch"],
-    "ScopedAuthHook": ["composeAuthHooks", "createAuthHook"],
-    "ServiceDef": ["implement", "implementRegistry", "withContractIdentity"],
-    "SignedLinkVerdict": ["verifySignedLink"],
-    "SocketIOServerHandle": ["createSocketIOServer"],
-    "SocketRegistry": ["bindSocketRegistry"],
-    "StreamingMultipartImplementation": ["defineMultipartStream"],
-    "TrustFence": ["createTrustFence"],
-    "UnixClientTransport": ["createUnixClientTransport"]
-  },
-  "stitchkit/observability": {
-    "DimensionsProjector": ["createDimensionsProjector"],
-    "EventLoopDelayMonitor": ["createEventLoopDelayMonitor"],
-    "JsonValue": ["redact", "sanitizePayload", "truncatePreview"],
-    "Observability": ["createObservability"],
-    "RequestContext": ["getRequestContext"],
-    "SizeMeasure": ["measureSize"],
-    "SpooledSink": ["createSpooledSink"],
-    "TraceContext": [
-      "childSpan",
-      "createTraceContext",
-      "parseTraceparent",
-      "resolvePropagationContext",
-      "resolveTraceContext"
-    ]
+  "stitchkit/agent-executor/testing/claude-sdk": {
+    "FakeClaudeSdkQueryHarness": ["createFakeClaudeSdkQuery"]
   },
   "stitchkit/agent-runtime": {
     "AgentChildManager": ["createAgentChildManager"],
@@ -255,25 +88,6 @@
     "DeferredAgentToolController": ["createDeferredAgentToolSurface"],
     "ModelInvocationLedger": ["createModelInvocationLedger"]
   },
-  "stitchkit/agent-runtime/sandbox": {
-    "ProcessSandbox": ["createProcessSandbox"],
-    "SandboxBackend": ["createBubblewrapSandboxBackend"],
-    "SandboxSession": ["createSandboxSession"]
-  },
-  "stitchkit/agent-runtime/testing": {
-    "AgentRaceBarrier": ["createAgentRaceBarrier"],
-    "AgentRaceDriver": ["createAgentRaceDriver"],
-    "AgentRaceTrace": ["createAgentRaceTrace"],
-    "ScriptedModelDriver": ["createScriptedModelDriver"]
-  },
-  "stitchkit/agent-runtime/harness": {
-    "AgentHarnessControlServer": ["createAgentHarnessControlServer"],
-    "AgentHarnessFileResources": ["createAgentHarnessFileResources"],
-    "HeadlessAgentHarness": ["createHeadlessAgentHarness"]
-  },
-  "stitchkit/agent-runtime/coding-tools": {
-    "AgentCodingToolDefinition": ["createAgentCodingTools"]
-  },
   "stitchkit/agent-runtime/browser": {
     "AgentControlView": [
       "createAgentControlView",
@@ -284,8 +98,13 @@
     "AgentController": ["createAgentController"],
     "AgentRuntimeCursorAdvance": ["advanceAgentRuntimeEventCursor"]
   },
-  "stitchkit/agent-runtime/realtime": {
-    "AgentHarnessRealtimeBinding": ["bindAgentHarnessRealtime"]
+  "stitchkit/agent-runtime/coding-tools": {
+    "AgentCodingToolDefinition": ["createAgentCodingTools"]
+  },
+  "stitchkit/agent-runtime/harness": {
+    "AgentHarnessControlServer": ["createAgentHarnessControlServer"],
+    "AgentHarnessFileResources": ["createAgentHarnessFileResources"],
+    "HeadlessAgentHarness": ["createHeadlessAgentHarness"]
   },
   "stitchkit/agent-runtime/openrouter": {
     "OpenRouterAudioSpeechResult": ["openRouterAudioSpeech"],
@@ -304,35 +123,16 @@
     "OpenRouterVideoStatusResult": ["openRouterGetVideo"],
     "OpenRouterVideoSubmitResult": ["openRouterSubmitVideo"]
   },
-  "stitchkit/agent-executor": {
-    "DispatchOutcome": ["dispatchTurn"],
-    "EngineProcess": ["spawnEngineProcess"],
-    "ExecutorConnectionState": ["advanceExecutorConnection"],
-    "ExecutorLeaseStateStore": ["memoryExecutorLeaseStore"],
-    "InlineHandoffComposition": ["withInlineHandoffContext"]
-  },
-  "stitchkit/agent-executor/acp": {
-    "AcpConfigOptionChoice": ["acpOptionChoices"],
-    "AcpDriver": ["createAcpDriver"]
-  },
-  "stitchkit/agent-executor/claude-sdk": {
-    "ClaudeSdkDriver": ["createClaudeSdkDriver"]
-  },
-  "stitchkit/agent-executor/codex": {
-    "CodexDriver": ["createCodexDriver"],
-    "IterateCodexPagesResult": ["iterateCodexPages"]
-  },
-  "stitchkit/agent-executor/testing": {
-    "AgentEngineDialectScenarios": ["replayDialectScenarios"],
-    "FakeCodexAppServer": ["createFakeCodexAppServer"],
-    "ReplayExecutorDriver": ["createReplayExecutorDriver"],
-    "ReplayGate": ["createReplayGate"]
-  },
-  "stitchkit/agent-executor/testing/claude-sdk": {
-    "FakeClaudeSdkQueryHarness": ["createFakeClaudeSdkQuery"]
-  },
   "stitchkit/agent-runtime/postgres": {
     "PostgresAgentRuntimeStore": ["createPostgresAgentRuntimeStore"]
+  },
+  "stitchkit/agent-runtime/realtime": {
+    "AgentHarnessRealtimeBinding": ["bindAgentHarnessRealtime"]
+  },
+  "stitchkit/agent-runtime/sandbox": {
+    "ProcessSandbox": ["createProcessSandbox"],
+    "SandboxBackend": ["createBubblewrapSandboxBackend"],
+    "SandboxSession": ["createSandboxSession"]
   },
   "stitchkit/agent-runtime/sqlite/bun": {
     "SqliteAgentRuntimeStore": [
@@ -345,6 +145,15 @@
       "createNodeSqliteAgentRuntimeStore",
       "createSqliteAgentRuntimeStore"
     ]
+  },
+  "stitchkit/agent-runtime/testing": {
+    "AgentRaceBarrier": ["createAgentRaceBarrier"],
+    "AgentRaceDriver": ["createAgentRaceDriver"],
+    "AgentRaceTrace": ["createAgentRaceTrace"],
+    "ScriptedModelDriver": ["createScriptedModelDriver"]
+  },
+  "stitchkit/apple": {
+    "AppleOidcClient": ["createAppleOidcClient"]
   },
   "stitchkit/application": {
     "ActivityProjection": ["createActivityProjection"],
@@ -384,17 +193,42 @@
   "stitchkit/application/opentelemetry": {
     "ApplicationOpenTelemetryBinding": ["createApplicationOpenTelemetry"]
   },
-  "stitchkit/testing": {
-    "ManualClock": ["createManualClock"],
-    "SurfaceProbe": ["defineRealtimeProbe"],
-    "SurfaceProbeDriver": ["createRealtimeProbeDriver"],
-    "ToolSurfaceCheckReport": ["assertToolSurface", "checkToolSurface"],
-    "ToolSurfaceRatchetSnapshot": ["computeToolSurfaceRatchet"]
+  "stitchkit/cli": {
+    "AppliedCliUpdate": ["applyCliUpdate"],
+    "CliArgvRoute": ["routeCliArgv"],
+    "CliCheckpoint": ["readCliCheckpoint"],
+    "CliCommandDefinitionWithOutput": ["defineCliCommand", "defineLocalKeyInitCommand"],
+    "CliCommandDefinitionWithoutOutput": [
+      "defineCliBatchCommand",
+      "defineCliCommand",
+      "defineCliStreamCommand"
+    ],
+    "CliGlobalOptionsParse": ["extractCliGlobalOptions"],
+    "CliInvocationResult": ["cliInvocationResult"],
+    "CliInvocationScan": ["scanCliInvocation"],
+    "CliInvoker": ["createCliInvoker"],
+    "CliProfileStore": ["createCliProfileStore"],
+    "CliResultPolicy": ["defineCliResult"],
+    "CliSignatureVerdict": ["verifyCliManifest"],
+    "CliUpdateCheck": ["checkCliUpdate"],
+    "CliViewOutput": ["renderCliView"],
+    "ParsedCliArgs": ["parseCliArgs"],
+    "RolledBackCliUpdate": ["rollbackCliUpdate"]
   },
-  "stitchkit/process": {
-    "ManagedSubprocessResource": ["managedSubprocessResource"],
-    "NativeCommandStream": ["streamNativeCommand"],
-    "OperationProcesses": ["createOperationProcesses"]
+  "stitchkit/contract": {
+    "ContractDef": ["defineContract"],
+    "DefinedErrors": ["defineErrors"],
+    "WithToolView": ["withToolView"]
+  },
+  "stitchkit/device-relay": {
+    "DeviceRelayAgent": ["createDeviceRelayAgent"],
+    "DeviceRelayHub": ["createDeviceRelayHub"],
+    "RelayBrokerPort": ["createMemoryRelayBroker"]
+  },
+  "stitchkit/files": {
+    "ChunkSpool": ["createChunkSpool"],
+    "JsonFileReading": ["readJsonOnce"],
+    "ManagedFileBoundary": ["createManagedFileBoundary"]
   },
   "stitchkit/files/packaging": {
     "ClientArtifact": ["buildClientArtifact"],
@@ -403,19 +237,181 @@
     "NativePackagingEmbeddedResult": ["createNativePackaging"],
     "NativePackagingResult": ["createNativePackaging"]
   },
-  "stitchkit/files": {
-    "ChunkSpool": ["createChunkSpool"],
-    "JsonFileReading": ["readJsonOnce"],
-    "ManagedFileBoundary": ["createManagedFileBoundary"]
+  "stitchkit/geo": {
+    "GeoIpReaderLoader": ["createMaxMindGeoIpLoader"],
+    "GeoIpResolver": ["createGeoIpResolver"]
   },
-  "stitchkit/spend": {
-    "SpendGateway": ["createSpendGateway"],
-    "SpendReconcileResult": ["reconcilePendingSpend"],
-    "SpooledSpendStore": ["createSpooledSpendStore"]
+  "stitchkit/google": {
+    "GoogleOidcClient": ["createGoogleOidcClient"]
   },
-  "stitchkit/spend/testing": {
-    "SpendCoverageFinding": ["scanSpendCoverageSource"],
-    "SpendCoverageReport": ["assertSpendCoverage", "checkSpendCoverage"]
+  "stitchkit/handler": {
+    "BridgeHostHandle": ["serveBridge"],
+    "FetchHandler": ["createHandler"],
+    "ServiceDef": ["implement"]
+  },
+  "stitchkit/http": {
+    "BridgeFetch": ["createBridgeFetch"],
+    "ClientFetch": ["createBridgeFetch"],
+    "ConfiguredHttpClient": ["createHttpClient"],
+    "ContractIdentity": ["readContractIdentity"],
+    "JsonPostClients": ["createJsonPostClients"],
+    "ScopedClientRegistry": ["createScopedClients"],
+    "ScopedUrlBuilderRegistry": ["createScopedUrlBuilders"],
+    "UnauthorizedMatcher": ["contractEndpointMatchers"]
+  },
+  "stitchkit/live": {
+    "EventsDeclaration": ["defineEvents"],
+    "TypedWatchClient": ["createWatchClient"],
+    "WatchFanout": ["createWatchFanout"],
+    "WatchTransport": ["watchTransport"]
+  },
+  "stitchkit/node": {
+    "CookieDef": ["defineCookie"],
+    "FetchHandler": ["createHandler"],
+    "HmacRequestSigner": ["createHmacRequestSigner"],
+    "HttpRateLimitHook": ["createHttpRateLimitHook"],
+    "KeyedServices": ["implementRegistry"],
+    "LifecycleHooks": ["composeLifecycleHooks"],
+    "LocalConsentKeyIssuance": ["createLocalConsentKeyIssuance"],
+    "LocalControlGuard": ["createLocalControlGuard"],
+    "LocalControlJournal": ["createLocalControlJournal"],
+    "LocalHostClientsSetup": ["createLocalHostClients"],
+    "LocalHostGuard": ["createLocalHostGuard"],
+    "ManagedServerHandle": ["serveNode"],
+    "NodeServerHandle": ["serveNode"],
+    "OAuthTransactionCookie": ["createOAuthTransactionCookie"],
+    "OneTimeCodeCodec": ["createOneTimeCodeCodec"],
+    "OpaqueTokenSpec": ["defineOpaqueToken", "definePrefixedApiKey"],
+    "PasswordHasher": ["createPasswordHasher"],
+    "ProcessSignalsBinding": ["bindProcessSignals"],
+    "RealtimeServer": ["bindRealtimeServer"],
+    "RefreshRotation": ["createRefreshRotation"],
+    "ReplayGuard": ["createReplayGuard"],
+    "ReportedClient": ["extractReportedClient"],
+    "RequestIngress": ["defineRequestIngress"],
+    "SafeFetch": ["createSafeFetch"],
+    "SecretCipher": ["createSecretCipher"],
+    "ServiceDef": ["implement", "implementRegistry"],
+    "SignedCookieDef": ["defineSignedCookie"],
+    "SignedTokenCodec": ["createSignedTokenCodec"],
+    "TrustFence": ["createTrustFence", "createTrustFenceFromEnv"],
+    "UnixClientTransport": ["createUnixClientTransport"]
+  },
+  "stitchkit/oauth": {
+    "AuthorizationCodeClient": ["createAuthorizationCodeClient"]
+  },
+  "stitchkit/observability": {
+    "DimensionsProjector": ["createDimensionsProjector"],
+    "EventLoopDelayMonitor": ["createEventLoopDelayMonitor"],
+    "JsonValue": ["redact", "sanitizePayload", "truncatePreview"],
+    "Observability": ["createObservability"],
+    "RequestContext": ["getRequestContext"],
+    "SizeMeasure": ["measureSize"],
+    "SpooledSink": ["createSpooledSink"],
+    "TraceContext": [
+      "childSpan",
+      "createTraceContext",
+      "parseTraceparent",
+      "resolvePropagationContext",
+      "resolveTraceContext"
+    ]
+  },
+  "stitchkit/postgres": {
+    "PostgresConnectionConfig": ["postgresConnectionConfig"],
+    "RollbackTransactionResult": ["runRollbackTransaction"]
+  },
+  "stitchkit/primitives": {
+    "Money": [
+      "addMoney",
+      "moneyFromDecimal",
+      "multiplyMoney",
+      "multiplyMoneyByDecimal",
+      "roundMoney",
+      "subtractMoney"
+    ],
+    "MoneyShare": ["shareMoney"],
+    "MoneySplit": ["splitMoney"],
+    "Quantity": ["addQuantity"],
+    "SourceRisk": ["scanMoneyNumberRisks", "scanOwnerFilterRisks"]
+  },
+  "stitchkit/process": {
+    "ManagedSubprocessResource": ["managedSubprocessResource"],
+    "NativeCommandStream": ["streamNativeCommand"],
+    "OperationProcesses": ["createOperationProcesses"]
+  },
+  "stitchkit/react": {
+    "CacheBridge": ["createCacheBridge", "createRealtimeCacheBridge"],
+    "EntityCacheHandlers": ["createEntityCacheHandlers"]
+  },
+  "stitchkit/react/keyboard": {
+    "NavZone": ["useNavZone"]
+  },
+  "stitchkit/react/keyboard/testing": {
+    "KeyLayerStack": ["createKeyLayerStack"],
+    "KeyboardTestBed": ["createKeyboardTestBed"],
+    "NavZoneController": ["createNavZone"]
+  },
+  "stitchkit/realtime": {
+    "BoundRealtimeClient": ["bindRealtimeClient"],
+    "DevicePresenceClient": ["createDevicePresenceClient"],
+    "DevicePresenceContract": ["createDevicePresenceContract"],
+    "DevicePresenceRelayAdapter": ["createDevicePresenceRelayAdapter"],
+    "RealtimeClient": ["createRealtimeClient"],
+    "RealtimeContract": ["defineRealtimeContract"],
+    "RetainedTopics": ["createRetainedTopics"],
+    "SnapshotDefinition": ["defineSnapshot"],
+    "SnapshotEnd": ["subscribeSnapshot"],
+    "SocketIOClient": ["createSocketIOClient"]
+  },
+  "stitchkit/release": {
+    "ReleaseMarker": ["createReleaseMarker"],
+    "ReleaseWatcher": ["createReleaseWatcher"],
+    "ReleaseWatcherHost": ["browserReleaseHost"]
+  },
+  "stitchkit/server": {
+    "BunServerHandle": ["createServer"],
+    "ByteRange": ["parseByteRange"],
+    "ComposedLane": ["socketIoLane", "webSocketLane"],
+    "CookieDef": ["defineCookie"],
+    "DevicePresenceServer": ["bindDevicePresence"],
+    "EventBus": ["createEventBus"],
+    "FetchHandler": ["createHandler"],
+    "HmacRequestSigner": ["createHmacRequestSigner"],
+    "HttpRateLimitHook": ["createHttpRateLimitHook"],
+    "JwtPayload": ["verifyJwt"],
+    "KeyedServices": ["implementRegistry"],
+    "LifecycleHooks": ["composeLifecycleHooks"],
+    "LocalConsentKeyIssuance": ["createLocalConsentKeyIssuance"],
+    "LocalControlGuard": ["createLocalControlGuard"],
+    "LocalControlJournal": ["createLocalControlJournal"],
+    "LocalHostClientsSetup": ["createLocalHostClients"],
+    "LocalHostGuard": ["createLocalHostGuard"],
+    "ManagedServerHandle": ["createServer"],
+    "MultipartResult": ["parseMultipart"],
+    "OAuthTransactionCookie": ["createOAuthTransactionCookie"],
+    "OneTimeCodeCodec": ["createOneTimeCodeCodec"],
+    "OpaqueTokenSpec": ["defineOpaqueToken", "definePrefixedApiKey"],
+    "OpenApiDocument": ["generateOpenApiDocument"],
+    "PasswordHasher": ["createPasswordHasher"],
+    "ProcessSignalsBinding": ["bindProcessSignals"],
+    "RawRoute": ["ndjsonRoute", "openApiRoute", "sseRoute", "staticRoute", "streamingRoute"],
+    "RealtimeServer": ["bindRealtimeServer"],
+    "RefreshRotation": ["createRefreshRotation"],
+    "ReplayGuard": ["createReplayGuard"],
+    "ReportedClient": ["extractReportedClient"],
+    "RequestIngress": ["defineRequestIngress"],
+    "SafeFetch": ["createSafeFetch"],
+    "ScopedAuthHook": ["composeAuthHooks", "createAuthHook"],
+    "SecretCipher": ["createSecretCipher"],
+    "ServiceDef": ["implement", "implementRegistry", "withContractIdentity"],
+    "SignedCookieDef": ["defineSignedCookie"],
+    "SignedLinkVerdict": ["verifySignedLink"],
+    "SignedTokenCodec": ["createSignedTokenCodec"],
+    "SocketIOServerHandle": ["createSocketIOServer"],
+    "SocketRegistry": ["bindSocketRegistry"],
+    "StreamingMultipartImplementation": ["defineMultipartStream"],
+    "TrustFence": ["createTrustFence", "createTrustFenceFromEnv"],
+    "UnixClientTransport": ["createUnixClientTransport"]
   },
   "stitchkit/service-host": {
     "ActivatedArtifactResult": ["activateVersionedArtifact"],
@@ -467,6 +463,23 @@
     "WorkLaunch": ["launchWork"],
     "WorkMembership": ["checkWorkMembership"]
   },
+  "stitchkit/spend": {
+    "SpendGateway": ["createSpendGateway"],
+    "SpendReconcileResult": ["reconcilePendingSpend"],
+    "SpooledSpendStore": ["createSpooledSpendStore"]
+  },
+  "stitchkit/spend/testing": {
+    "SpendCoverageFinding": ["scanSpendCoverageSource"],
+    "SpendCoverageReport": ["assertSpendCoverage", "checkSpendCoverage"]
+  },
+  "stitchkit/sync": {
+    "OutboxBatchDecision": ["decideOutboxBatch"],
+    "RemoteRowDecision": ["decideRemoteRow"],
+    "SyncSession": ["createSyncSession"]
+  },
+  "stitchkit/sync/postgres": {
+    "SyncServerStore": ["createSyncServerStore", "memorySyncStore", "postgresSyncStore"]
+  },
   "stitchkit/telegram": {
     "TelegramBroadcastReport": ["runTelegramBroadcast"],
     "TelegramFetch": ["createTelegramBotTransport"],
@@ -492,11 +505,71 @@
     "TelegramHtmlNode": ["parseTelegramHtml"],
     "TelegramHtmlTextNode": ["parseTelegramHtml"]
   },
+  "stitchkit/telegram/screens": {
+    "ScreenTestChat": ["createScreenTestChat"]
+  },
   "stitchkit/telegram/voice": {
     "TelegramVoiceWaveformSupport": ["readTelegramVoiceWaveformSupport"]
   },
-  "stitchkit/telegram/screens": {
-    "ScreenTestChat": ["createScreenTestChat"]
+  "stitchkit/testing": {
+    "ManualClock": ["createManualClock"],
+    "SurfaceProbe": ["defineRealtimeProbe"],
+    "SurfaceProbeDriver": ["createRealtimeProbeDriver"],
+    "ToolSurfaceCheckReport": ["assertToolSurface", "checkToolSurface"],
+    "ToolSurfaceRatchetSnapshot": ["computeToolSurfaceRatchet"]
+  },
+  "stitchkit/tools": {
+    "AgentTool": ["defineAgentTool"],
+    "AgentToolRegistryBuilder": ["defineToolRegistry"],
+    "AgentToolSet": ["mountAgentTools"],
+    "AsyncOperationSnapshotSchema": ["createAsyncOperationSnapshotSchema"],
+    "AsyncOperationSnapshotSchemaWithProgress": ["createAsyncOperationSnapshotSchema"],
+    "BoundAdaptedContractAsyncOperation": ["bindContractAsyncOperation"],
+    "CimdClientMetadataFetcher": ["createSecureClientMetadataFetcher"],
+    "DefinedAsyncOperationContract": ["defineAsyncOperationContract"],
+    "LocalStepDurability": ["createLocalStepDurability"],
+    "MountableTool": ["collectTools"],
+    "NonPortableFormat": ["findNonPortableFormats"],
+    "RuntimeAsyncOperation": ["defineAsyncOperation"],
+    "RuntimeToolDefinitionWithOutput": [
+      "createRuntimeToolFactory",
+      "defineDownloadTool",
+      "defineRuntimeTool",
+      "defineUploadTool",
+      "defineViewFileTool",
+      "defineWaitTool"
+    ],
+    "RuntimeToolDefinitionWithoutOutput": ["createRuntimeToolFactory", "defineRuntimeTool"],
+    "RuntimeToolFactory": ["createRuntimeToolFactory"],
+    "ToolCallHooks": ["createToolLogger"],
+    "ToolCatalogEntry": ["describeToolCatalog"],
+    "ToolGate": ["composeToolLifecycle"],
+    "ToolInvoker": ["createToolInvoker"],
+    "ToolManifestEntry": ["buildToolManifest"],
+    "ToolNameEntry": ["listContractToolNames", "listToolNames"],
+    "ToolPresentationSchema": ["flattenToolJsonSchema"],
+    "TransportSummary": ["summarizeTransports"],
+    "UntypedProperty": ["findUntypedProperties"]
+  },
+  "stitchkit/tools/connections": {
+    "McpClientConnection": ["defineMcpClientConnection"],
+    "OpenApiConnection": ["defineOpenApiConnection"]
+  },
+  "stitchkit/tools/contract": {
+    "AsyncOperationSnapshotSchema": ["createAsyncOperationSnapshotSchema"],
+    "AsyncOperationSnapshotSchemaWithProgress": ["createAsyncOperationSnapshotSchema"]
+  },
+  "stitchkit/tools/invoker": {
+    "ToolInvoker": ["createToolInvoker"]
+  },
+  "stitchkit/tools/mcp": {
+    "McpCatalogStamp": ["readMcpCatalogStamp"],
+    "McpHttpHandler": ["createMcpHandler"],
+    "McpStdioHandle": ["createStdioMcpServer"],
+    "StdioProcessSignalsBinding": ["bindStdioProcessSignals"]
+  },
+  "stitchkit/tools/toolkit": {
+    "Toolkit": ["createToolkit"]
   },
   "stitchkit/tracking": {
     "OncePerPage": ["createOncePerPage"],
@@ -518,56 +591,11 @@
   "stitchkit/tracking/performance": {
     "PerformanceCollector": ["createPerformanceCollector"]
   },
-  "stitchkit/release": {
-    "ReleaseMarker": ["createReleaseMarker"],
-    "ReleaseWatcher": ["createReleaseWatcher"],
-    "ReleaseWatcherHost": ["browserReleaseHost"]
-  },
   "stitchkit/tracking/server": {
     "ActiveTimeInterval": ["activeIntervalOf"],
     "DispositionResult": ["dispositionTrackingBatch"],
     "IssuedVisitLease": ["issueVisitLease"],
     "PresenceRegistry": ["createPresenceRegistry"],
     "TrackingTelemetryHealth": ["trackingTelemetryHealth"]
-  },
-  "stitchkit/geo": {
-    "GeoIpReaderLoader": ["createMaxMindGeoIpLoader"],
-    "GeoIpResolver": ["createGeoIpResolver"]
-  },
-  "stitchkit/oauth": {
-    "AuthorizationCodeClient": ["createAuthorizationCodeClient"]
-  },
-  "stitchkit/sync": {
-    "OutboxBatchDecision": ["decideOutboxBatch"],
-    "RemoteRowDecision": ["decideRemoteRow"],
-    "SyncSession": ["createSyncSession"]
-  },
-  "stitchkit/sync/postgres": {
-    "SyncServerStore": ["createSyncServerStore", "memorySyncStore", "postgresSyncStore"]
-  },
-  "stitchkit/postgres": {
-    "PostgresConnectionConfig": ["postgresConnectionConfig"],
-    "RollbackTransactionResult": ["runRollbackTransaction"]
-  },
-  "stitchkit/google": {
-    "GoogleOidcClient": ["createGoogleOidcClient"]
-  },
-  "stitchkit/node": {
-    "FetchHandler": ["createHandler"],
-    "KeyedServices": ["implementRegistry"],
-    "LocalConsentKeyIssuance": ["createLocalConsentKeyIssuance"],
-    "LocalControlGuard": ["createLocalControlGuard"],
-    "LocalControlJournal": ["createLocalControlJournal"],
-    "LocalHostClientsSetup": ["createLocalHostClients"],
-    "LocalHostGuard": ["createLocalHostGuard"],
-    "ManagedServerHandle": ["serveNode"],
-    "NodeServerHandle": ["serveNode"],
-    "ProcessSignalsBinding": ["bindProcessSignals"],
-    "RealtimeServer": ["bindRealtimeServer"],
-    "ReportedClient": ["extractReportedClient"],
-    "RequestIngress": ["defineRequestIngress"],
-    "SafeFetch": ["createSafeFetch"],
-    "ServiceDef": ["implement", "implementRegistry"],
-    "UnixClientTransport": ["createUnixClientTransport"]
   }
 }

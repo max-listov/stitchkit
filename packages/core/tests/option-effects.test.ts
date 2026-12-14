@@ -338,6 +338,23 @@ const COVERED: Record<string, string> = {
   ToolSurfaceRatchetConfig: 'entrypoints/testing.ts',
   ToolSurfaceProjectionOptions: 'entrypoints/testing.ts',
   SqliteSearchIndexOptimizeOptions: 'entrypoints/agent-runtime/sqlite/bun.ts',
+  OpaqueTokenConfig: 'entrypoints/server.ts',
+  PrefixedApiKeyConfig: 'entrypoints/server.ts',
+  PasswordHasherConfig: 'entrypoints/server.ts',
+  SecretCipherConfig: 'entrypoints/server.ts',
+  SignedTokenCodecConfig: 'entrypoints/server.ts',
+  OneTimeCodeCodecConfig: 'entrypoints/server.ts',
+  HmacRequestSignerConfig: 'entrypoints/server.ts',
+  ReplayGuardConfig: 'entrypoints/server.ts',
+  HttpRateLimitHookConfig: 'entrypoints/server.ts',
+  HttpRateLimitRule: 'entrypoints/server.ts',
+  OAuthTransactionCookieConfig: 'entrypoints/server.ts',
+  AppleOidcClientConfig: 'entrypoints/apple.ts',
+  RefreshRotationConfig: 'entrypoints/server.ts',
+  SocketIOReadmitConfig: 'entrypoints/server.ts',
+  ApiProxyConfig: 'entrypoints/http.ts',
+  ForwardToApiOptions: 'entrypoints/http.ts',
+  TrustFenceFromEnvConfig: 'entrypoints/server.ts',
 };
 
 const EntrySchema = z.union([

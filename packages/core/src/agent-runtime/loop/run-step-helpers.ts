@@ -15,14 +15,30 @@ import { buildStepContent, buildStepResponseMessages } from './run-model-message
 import type { HeldStepTextSegmentOverride } from './run-stream-step-text';
 import type { StepToolExecutionResult } from './run-tool-slots';
 
-/** Build active tool names and function-tool wire specs in declared tool order. */
+/**
+ * Build active tool names and function-tool wire specs.
+ *
+ * When `requestedActive` is supplied, preserves its exact order (deduplicated
+ * and filtered to own declared tools) so append-only activation keeps provider
+ * prompt-cache prefixes stable across steps. Without `requestedActive`, emits
+ * all tools in declared order.
+ */
 export function buildActiveToolSpecs<TOOLS extends AgentToolSet>(
   tools: TOOLS,
   requestedActive: readonly string[] | undefined,
 ): { activeNames: string[]; specs: AgentModelToolSpec[] } {
-  const declared = Object.keys(tools);
-  const activeSet = requestedActive ? new Set(requestedActive) : undefined;
-  const activeNames = activeSet ? declared.filter((name) => activeSet.has(name)) : declared;
+  let activeNames: string[];
+  if (requestedActive !== undefined) {
+    const seen = new Set<string>();
+    activeNames = [];
+    for (const name of requestedActive) {
+      if (seen.has(name) || !Object.hasOwn(tools, name) || tools[name] === undefined) continue;
+      seen.add(name);
+      activeNames.push(name);
+    }
+  } else {
+    activeNames = Object.keys(tools);
+  }
   const specs: AgentModelToolSpec[] = [];
   for (const name of activeNames) {
     const tool = Object.hasOwn(tools, name) ? tools[name] : undefined;

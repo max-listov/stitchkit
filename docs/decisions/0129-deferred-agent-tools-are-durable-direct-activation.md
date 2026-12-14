@@ -3,8 +3,9 @@ title: "ADR 0129: Deferred Agent tools are durable direct activation"
 description: "A bounded canonical search receipt selects real mounted tools for one durable run without a gateway or process-local unlock state."
 type: decision
 status: accepted
+amendedBy: ["0360"]
 created: 2026-08-29
-updated: 2026-08-29
+updated: 2026-12-14
 ---
 
 # ADR 0129 — Deferred Agent tools are durable direct activation
@@ -30,7 +31,10 @@ A successful search result contains a versioned receipt with the durable run
 identity, selected finite-surface key and exact selected names. The ordinary
 Agent tool-result record is the only activation state. Each step reconstructs
 the latest valid same-run replacement from provider messages; parallel search
-results in one step merge in call order. Cross-run, cross-surface, malformed and
+results in one step merge in call order (amended by ADR 0360: each step now
+accumulates valid same-run receipts in append-only order with deterministic LRU
+eviction across `maxSelectedTools`, `maxActiveTools`, and `maxSchemaBytes`, and
+preserves `activeTools` wire order). Cross-run, cross-surface, malformed and
 stale receipts fail closed. Recovery therefore restores the same activation,
 while interruption and queued successors inherit nothing.
 

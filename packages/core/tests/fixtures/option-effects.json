@@ -314,6 +314,9 @@
     },
     "peers": {
       "test": "an injected loader is the one that is used, and it really connects"
+    },
+    "readmit": {
+      "test": "disconnects revoked sockets on readmit tick, notifies onRevoked, and cleans up timer on close"
     }
   },
   "RouteGroup": {
@@ -522,6 +525,15 @@
     },
     "capabilityWrites": {
       "test": "capabilityWrites admits cross-site PUT and OPTIONS on matching paths through fence.check and createHandler without invoking onRefused"
+    },
+    "strictWriteOrigin": {
+      "test": "strictWriteOrigin rejects missing and null Origin on writes and sockets while preserving GET/HEAD and capabilityWrites"
+    },
+    "allowNonBrowserBearer": {
+      "test": "allowNonBrowserBearer requires strictWriteOrigin and admits Bearer only when Origin, Sec-Fetch-Site, and Cookie are all absent"
+    },
+    "allowNonBrowserSockets": {
+      "test": "allowNonBrowserBearer predicate and allowNonBrowserSockets scope non-browser admission and fail closed"
     }
   },
   "CapabilityWriteRule": {
@@ -6777,6 +6789,340 @@
     },
     "defaultPolicy": {
       "test": "defaultPolicy first-write pins the first configured profile while explicit requires setDefault"
+    }
+  },
+  "OpaqueTokenConfig": {
+    "bytes": {
+      "test": "generates 256-bit tokens, validates format before storage, and verifies domain-separated digests"
+    },
+    "prefix": {
+      "test": "definePrefixedApiKey enforces mandatory prefix, entropy floor >= 32 bytes, and bounded preview"
+    },
+    "digest": {
+      "test": "generates 256-bit tokens, validates format before storage, and verifies domain-separated digests"
+    },
+    "context": {
+      "test": "generates 256-bit tokens, validates format before storage, and verifies domain-separated digests"
+    },
+    "previewLength": {
+      "test": "generates 256-bit tokens, validates format before storage, and verifies domain-separated digests"
+    }
+  },
+  "PrefixedApiKeyConfig": {
+    "bytes": {
+      "test": "definePrefixedApiKey enforces mandatory prefix, entropy floor >= 32 bytes, and bounded preview"
+    },
+    "prefix": {
+      "test": "definePrefixedApiKey enforces mandatory prefix, entropy floor >= 32 bytes, and bounded preview"
+    },
+    "digest": {
+      "test": "generates 256-bit tokens, validates format before storage, and verifies domain-separated digests"
+    },
+    "context": {
+      "test": "definePrefixedApiKey enforces mandatory prefix, entropy floor >= 32 bytes, and bounded preview"
+    },
+    "previewLength": {
+      "test": "definePrefixedApiKey enforces mandatory prefix, entropy floor >= 32 bytes, and bounded preview"
+    }
+  },
+  "PasswordHasherConfig": {
+    "algorithm": {
+      "test": "hashes and verifies with Argon2id on Bun, enforces maxLength, and flags needsRehash on parameter upgrade"
+    },
+    "maxLength": {
+      "test": "hashes and verifies with Argon2id on Bun, enforces maxLength, and flags needsRehash on parameter upgrade"
+    },
+    "argon2": {
+      "test": "hashes and verifies with Argon2id on Bun, enforces maxLength, and flags needsRehash on parameter upgrade"
+    },
+    "scrypt": {
+      "test": "supports self-describing async scrypt including N=32768 without Node maxmem failure and bounds untrusted hashes"
+    },
+    "legacyVerifiers": {
+      "test": "verifyOrDummy runs real KDF work on missing hash and always returns false; legacyVerifiers support lazy upgrade"
+    }
+  },
+  "SecretCipherConfig": {
+    "secret": {
+      "test": "seals and opens UTF-8 and empty plaintext, binds version/kid/context in AAD, and supports key rotation"
+    },
+    "context": {
+      "test": "seals and opens UTF-8 and empty plaintext, binds version/kid/context in AAD, and supports key rotation"
+    },
+    "keyId": {
+      "test": "seals and opens UTF-8 and empty plaintext, binds version/kid/context in AAD, and supports key rotation"
+    },
+    "previousKeys": {
+      "test": "seals and opens UTF-8 and empty plaintext, binds version/kid/context in AAD, and supports key rotation"
+    }
+  },
+  "SignedTokenCodecConfig": {
+    "purpose": {
+      "test": "signs, verifies, rotates secrets, and rejects tamper, downgrade, expiry, and cross-purpose reuse"
+    },
+    "schema": {
+      "test": "signs, verifies, rotates secrets, and rejects tamper, downgrade, expiry, and cross-purpose reuse"
+    },
+    "secret": {
+      "test": "signs, verifies, rotates secrets, and rejects tamper, downgrade, expiry, and cross-purpose reuse"
+    },
+    "previousSecrets": {
+      "test": "mints PKCE S256 signed cookie, sanitizes returnTo, supports SameSite=None, and rejects foreign state/replay"
+    },
+    "ttlSeconds": {
+      "test": "signs, verifies, rotates secrets, and rejects tamper, downgrade, expiry, and cross-purpose reuse"
+    },
+    "maxTokenBytes": {
+      "test": "signs, verifies, rotates secrets, and rejects tamper, downgrade, expiry, and cross-purpose reuse"
+    },
+    "clockSkewSeconds": {
+      "test": "signs, verifies, rotates secrets, and rejects tamper, downgrade, expiry, and cross-purpose reuse"
+    },
+    "now": {
+      "test": "signs, verifies, rotates secrets, and rejects tamper, downgrade, expiry, and cross-purpose reuse"
+    }
+  },
+  "OneTimeCodeCodecConfig": {
+    "format": {
+      "test": "generates numeric and unambiguous alphanumeric pairing codes and verifies with secret rotation"
+    },
+    "length": {
+      "test": "generates numeric and unambiguous alphanumeric pairing codes and verifies with secret rotation"
+    },
+    "groupSize": {
+      "test": "generates numeric and unambiguous alphanumeric pairing codes and verifies with secret rotation"
+    },
+    "separator": {
+      "test": "generates numeric and unambiguous alphanumeric pairing codes and verifies with secret rotation"
+    },
+    "purpose": {
+      "test": "generates numeric and unambiguous alphanumeric pairing codes and verifies with secret rotation"
+    },
+    "secret": {
+      "test": "generates numeric and unambiguous alphanumeric pairing codes and verifies with secret rotation"
+    },
+    "previousSecrets": {
+      "test": "generates numeric and unambiguous alphanumeric pairing codes and verifies with secret rotation"
+    }
+  },
+  "HmacRequestSignerConfig": {
+    "channel": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    },
+    "secret": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    },
+    "keyId": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    },
+    "previousKeys": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    },
+    "maxSkewMs": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    },
+    "headers": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    },
+    "replayGuard": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    },
+    "now": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    }
+  },
+  "ReplayGuardConfig": {
+    "maxEntries": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    },
+    "ttlMs": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    },
+    "onFull": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    },
+    "now": {
+      "test": "signs and verifies channel HTTP requests including per-request nonce, query string, key rotation, header precheck before body read, and fail-closed ReplayGuard"
+    }
+  },
+  "HttpRateLimitHookConfig": {
+    "rules": {
+      "test": "composes with TrustFence, receives ADR-0340 ipAddress, namespaces rules, and returns 429 with Retry-After and StitchKit envelope"
+    },
+    "onLimited": {
+      "test": "composes with TrustFence, receives ADR-0340 ipAddress, namespaces rules, and returns 429 with Retry-After and StitchKit envelope"
+    },
+    "limiter": {
+      "test": "composes with TrustFence, receives ADR-0340 ipAddress, namespaces rules, and returns 429 with Retry-After and StitchKit envelope"
+    }
+  },
+  "HttpRateLimitRule": {
+    "id": {
+      "test": "composes with TrustFence, receives ADR-0340 ipAddress, namespaces rules, and returns 429 with Retry-After and StitchKit envelope"
+    },
+    "match": {
+      "test": "composes with TrustFence, receives ADR-0340 ipAddress, namespaces rules, and returns 429 with Retry-After and StitchKit envelope"
+    },
+    "key": {
+      "test": "composes with TrustFence, receives ADR-0340 ipAddress, namespaces rules, and returns 429 with Retry-After and StitchKit envelope"
+    },
+    "max": {
+      "test": "composes with TrustFence, receives ADR-0340 ipAddress, namespaces rules, and returns 429 with Retry-After and StitchKit envelope"
+    },
+    "windowMs": {
+      "test": "composes with TrustFence, receives ADR-0340 ipAddress, namespaces rules, and returns 429 with Retry-After and StitchKit envelope"
+    },
+    "message": {
+      "test": "composes with TrustFence, receives ADR-0340 ipAddress, namespaces rules, and returns 429 with Retry-After and StitchKit envelope"
+    }
+  },
+  "OAuthTransactionCookieConfig": {
+    "cookieName": {
+      "test": "mints PKCE S256 signed cookie, sanitizes returnTo, supports SameSite=None, and rejects foreign state/replay"
+    },
+    "secret": {
+      "test": "mints PKCE S256 signed cookie, sanitizes returnTo, supports SameSite=None, and rejects foreign state/replay"
+    },
+    "previousSecrets": {
+      "test": "mints PKCE S256 signed cookie, sanitizes returnTo, supports SameSite=None, and rejects foreign state/replay"
+    },
+    "purpose": {
+      "test": "mints PKCE S256 signed cookie, sanitizes returnTo, supports SameSite=None, and rejects foreign state/replay"
+    },
+    "ttlSeconds": {
+      "test": "mints PKCE S256 signed cookie, sanitizes returnTo, supports SameSite=None, and rejects foreign state/replay"
+    },
+    "defaultReturnTo": {
+      "test": "mints PKCE S256 signed cookie, sanitizes returnTo, supports SameSite=None, and rejects foreign state/replay"
+    },
+    "contextSchema": {
+      "test": "mints PKCE S256 signed cookie, sanitizes returnTo, supports SameSite=None, and rejects foreign state/replay"
+    },
+    "cookie": {
+      "test": "mints PKCE S256 signed cookie, sanitizes returnTo, supports SameSite=None, and rejects foreign state/replay"
+    },
+    "now": {
+      "test": "mints PKCE S256 signed cookie, sanitizes returnTo, supports SameSite=None, and rejects foreign state/replay"
+    }
+  },
+  "AppleOidcClientConfig": {
+    "audiences": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "issuer": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "allowedAlgorithms": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "maxTokenAgeSeconds": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "jwksUri": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "localJwks": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "signing": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "tokenEndpoint": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "revokeEndpoint": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "timeoutMs": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "fetch": {
+      "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    }
+  },
+  "RefreshRotationConfig": {
+    "secret": {
+      "test": "classifies normal rotation, idempotent replay within replayWindowMs (including across previousSecrets), theft outside window, and invalid states"
+    },
+    "previousSecrets": {
+      "test": "classifies normal rotation, idempotent replay within replayWindowMs (including across previousSecrets), theft outside window, and invalid states"
+    },
+    "purpose": {
+      "test": "classifies normal rotation, idempotent replay within replayWindowMs (including across previousSecrets), theft outside window, and invalid states"
+    },
+    "replayWindowMs": {
+      "test": "classifies normal rotation, idempotent replay within replayWindowMs (including across previousSecrets), theft outside window, and invalid states"
+    },
+    "tokenBytes": {
+      "test": "classifies normal rotation, idempotent replay within replayWindowMs (including across previousSecrets), theft outside window, and invalid states"
+    },
+    "now": {
+      "test": "classifies normal rotation, idempotent replay within replayWindowMs (including across previousSecrets), theft outside window, and invalid states"
+    }
+  },
+  "SocketIOReadmitConfig": {
+    "intervalMs": {
+      "test": "disconnects revoked sockets on readmit tick, notifies onRevoked, and cleans up timer on close"
+    },
+    "check": {
+      "test": "disconnects revoked sockets on readmit tick, notifies onRevoked, and cleans up timer on close"
+    },
+    "onRevoked": {
+      "test": "disconnects revoked sockets on readmit tick, notifies onRevoked, and cleans up timer on close"
+    }
+  },
+  "ApiProxyConfig": {
+    "apiUrl": {
+      "test": "forwards allowlisted headers including sec-fetch-site and >16KB Authorization, strips unlisted headers, and preserves multiple Set-Cookie"
+    },
+    "extraRequestHeaders": {
+      "test": "forwards allowlisted headers including sec-fetch-site and >16KB Authorization, strips unlisted headers, and preserves multiple Set-Cookie"
+    },
+    "extraResponseHeaders": {
+      "test": "forwards allowlisted headers including sec-fetch-site and >16KB Authorization, strips unlisted headers, and preserves multiple Set-Cookie"
+    },
+    "fetch": {
+      "test": "rewrites internal Location safely, blocks // SSRF and // open redirects, handles gzip and files"
+    }
+  },
+  "ForwardToApiOptions": {
+    "extraRequestHeaders": {
+      "test": "forwards allowlisted headers including sec-fetch-site and >16KB Authorization, strips unlisted headers, and preserves multiple Set-Cookie"
+    },
+    "extraResponseHeaders": {
+      "test": "forwards allowlisted headers including sec-fetch-site and >16KB Authorization, strips unlisted headers, and preserves multiple Set-Cookie"
+    },
+    "fetch": {
+      "test": "rewrites internal Location safely, blocks // SSRF and // open redirects, handles gzip and files"
+    }
+  },
+  "TrustFenceFromEnvConfig": {
+    "required": {
+      "test": "derives authorities from env, enforces strict validation, and forwards TrustFenceConfig options without reading X-Real-IP"
+    },
+    "trustedOrigins": {
+      "test": "derives authorities from env, enforces strict validation, and forwards TrustFenceConfig options without reading X-Real-IP"
+    },
+    "publicReads": {
+      "test": "derives authorities from env, enforces strict validation, and forwards TrustFenceConfig options without reading X-Real-IP"
+    },
+    "capabilityWrites": {
+      "test": "derives authorities from env, enforces strict validation, and forwards TrustFenceConfig options without reading X-Real-IP"
+    },
+    "strictWriteOrigin": {
+      "test": "derives authorities from env, enforces strict validation, and forwards TrustFenceConfig options without reading X-Real-IP"
+    },
+    "allowNonBrowserBearer": {
+      "test": "derives authorities from env, enforces strict validation, and forwards TrustFenceConfig options without reading X-Real-IP"
+    },
+    "allowNonBrowserSockets": {
+      "test": "derives authorities from env, enforces strict validation, and forwards TrustFenceConfig options without reading X-Real-IP"
+    },
+    "onRefused": {
+      "test": "derives authorities from env, enforces strict validation, and forwards TrustFenceConfig options without reading X-Real-IP"
+    },
+    "logger": {
+      "test": "derives authorities from env, enforces strict validation, and forwards TrustFenceConfig options without reading X-Real-IP"
     }
   }
 }

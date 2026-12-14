@@ -346,4 +346,29 @@ describe('what a client package refuses', () => {
     expect(performance.now() - startedAt).toBeLessThan(10_000);
     expect(existsSync(tarball)).toBe(false);
   }, 120_000);
+
+  test('refuses non-registry local tarball and protocol specifiers in peerDependencies and dependencies immediately', async () => {
+    const options = clientPackageOptions(project);
+    for (const badSpec of [
+      './vendor/stitchkit-0.144.0-rc.tgz',
+      '../stitchkit.tgz',
+      'file:./vendor/stitchkit.tgz',
+      'workspace:*',
+      'link:../stitchkit',
+      '',
+    ]) {
+      await expect(
+        buildClientPackage({
+          ...options,
+          peerDependencies: { zod: badSpec },
+        }),
+      ).rejects.toThrow(TypeError);
+      await expect(
+        buildClientPackage({
+          ...options,
+          dependencies: { zod: badSpec },
+        }),
+      ).rejects.toThrow(TypeError);
+    }
+  });
 });

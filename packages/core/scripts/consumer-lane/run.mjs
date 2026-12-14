@@ -126,6 +126,7 @@ if (isMain) {
           'geo',
           'vitals',
           'google',
+          'apple',
           ...peerFloor.VARIANTS,
         ];
   const FIXTURES = peerFloorOnly ? peerFloor.VARIANTS : LANE_FIXTURES;

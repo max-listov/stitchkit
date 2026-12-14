@@ -196,6 +196,7 @@ export async function verifyFixtureInstallBoundaries(ctx, name, dir) {
     const forbidden = [
       ['optional peer grammy', [['grammy']]],
       ['optional peer google-auth-library', [['google-auth-library']]],
+      ['optional peer jose', [['jose']]],
       [
         'optional Socket.IO peers',
         [

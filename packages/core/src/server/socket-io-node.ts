@@ -8,6 +8,9 @@ import type { SocketIOServerConfig } from './socket-io-config';
 export type {
   SocketIOHandshakeConfig,
   SocketIOPeerLoaders,
+  SocketIOReadmitCheckContext,
+  SocketIOReadmitConfig,
+  SocketIOReadmitRevokedEvent,
   SocketIORequestPolicy,
   SocketIOServerConfig,
 } from './socket-io-config';

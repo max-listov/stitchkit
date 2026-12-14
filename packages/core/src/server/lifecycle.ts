@@ -5,9 +5,9 @@ export function composeLifecycleHooks(
   ...hooks: readonly (LifecycleHooks | undefined)[]
 ): LifecycleHooks {
   return {
-    onRequest: async (request) => {
+    onRequest: async (request, info) => {
       for (const hook of hooks) {
-        const response = await hook?.onRequest?.(request);
+        const response = await hook?.onRequest?.(request, info);
         if (response instanceof Response) return response;
       }
       return undefined;

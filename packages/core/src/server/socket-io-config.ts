@@ -91,6 +91,39 @@ export interface SocketIOHandshakeConfig<TParsed, TData = TParsed> {
   ) => TData | null | Promise<TData | null>;
 }
 
+/** Context passed to {@link SocketIOReadmitConfig.check}. */
+export interface SocketIOReadmitCheckContext {
+  /** Connected socket identifier. */
+  readonly socketId: string;
+  /** Original Socket.IO handshake captured when the socket connected. */
+  readonly handshake: Socket['handshake'];
+}
+
+/** Event passed to {@link SocketIOReadmitConfig.onRevoked} right before disconnect. */
+export interface SocketIOReadmitRevokedEvent<TData = any> {
+  /** Disconnected socket identifier. */
+  readonly socketId: string;
+  /** Authenticated identity stored on `socket.data`. */
+  readonly identity: TData;
+  /** Whether eviction resulted from `check` returning `false` or throwing. */
+  readonly reason: 'revoked' | 'error';
+  /** Underlying error when `reason === 'error'`. */
+  readonly error?: unknown;
+}
+
+/** Periodic re-admission policy for connected Socket.IO clients. */
+export interface SocketIOReadmitConfig<TData = any> {
+  /** Milliseconds between re-admission sweeps (bounded via `assertTimerMs`). */
+  readonly intervalMs: number;
+  /** Re-verify a connected socket's identity; returning `false` or throwing disconnects it. */
+  readonly check: (
+    identity: TData,
+    context: SocketIOReadmitCheckContext,
+  ) => boolean | Promise<boolean>;
+  /** Optional observer called before calling `socket.disconnect(true)`. */
+  readonly onRevoked?: (event: SocketIOReadmitRevokedEvent<TData>) => void;
+}
+
 export interface SocketIOServerConfig<TParsed = any, TData = TParsed> {
   /**
    * CORS — the browser origin(s) allowed to open a socket.
@@ -120,6 +153,12 @@ export interface SocketIOServerConfig<TParsed = any, TData = TParsed> {
    * types explicitly: `createSocketIOServer<S, C, Parsed, Data>`.
    */
   handshake?: SocketIOHandshakeConfig<TParsed, TData>;
+  /**
+   * Periodic session re-admission sweep for connected sockets. Checks each
+   * active socket on a non-overlapping timer and disconnects revoked peers at
+   * the transport level (`disconnect(true)`). Stopped automatically on shutdown.
+   */
+  readmit?: SocketIOReadmitConfig<TData>;
   /** Typed Socket.IO options not owned by this wrapper. */
   serverOptions?: Omit<Partial<ServerOptions>, 'allowRequest'>;
   /**

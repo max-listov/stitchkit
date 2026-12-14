@@ -44,6 +44,24 @@ import {
 } from './client-package-proof';
 
 const PACKAGE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
+const NON_REGISTRY_SPECIFIER =
+  /^(?:file:|link:|portal:|workspace:|\.{1,2}(?:\/|\\)|\/|[A-Za-z]:\\)|\.(?:tgz|tar\.gz)$/i;
+
+function assertRegistrySpecifiers(
+  field: 'peerDependencies' | 'dependencies',
+  specs: Readonly<Record<string, string>> | undefined,
+  root: string,
+): void {
+  for (const [name, rawSpec] of Object.entries(specs ?? {})) {
+    const spec = rawSpec.trim();
+    if (spec.length === 0 || NON_REGISTRY_SPECIFIER.test(spec)) {
+      throw new TypeError(
+        `Client package ${field} "${name}" has non-registry specifier ${JSON.stringify(rawSpec)}; ` +
+          `declare a semver range (e.g. "^1.0.0") — the build already resolves and proves "${name}" against the version installed under ${root}`,
+      );
+    }
+  }
+}
 
 /** What the options resolve to before anything runs. */
 interface ClientPackagePlan {
@@ -95,6 +113,8 @@ function plan(options: ClientPackageOptions): ClientPackagePlan {
   if (entries.size === 0) throw new TypeError('Client package has no entries');
   const peers = Object.keys(options.peerDependencies ?? {});
   const dependencies = Object.keys(options.dependencies ?? {});
+  assertRegistrySpecifiers('peerDependencies', options.peerDependencies, root);
+  assertRegistrySpecifiers('dependencies', options.dependencies, root);
   const both = peers.find((name) => dependencies.includes(name));
   if (both !== undefined) {
     throw new TypeError(`Client package lists "${both}" as both a peer and a dependency`);

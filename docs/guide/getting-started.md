@@ -84,6 +84,7 @@ own, recorded as an ADR.
 | `stitchkit/xlsx` | browser **and** server | evolving<br>_redefined in 0 of the 50 minors since 0.94.0_ | a workbook from rows and typed columns, with no dependency; text never runs as a formula |
 | `stitchkit/oauth` | browser **and** server | evolving<br>_redefined in 0 of the 50 minors since 0.94.0_ | provider-neutral Authorization Code + PKCE request and one-shot callback transaction mechanics |
 | `stitchkit/google` | server (Bun or Node) | evolving<br>_redefined in 1 of the 50 minors since 0.94.0, most recently 0.127.0_ | optional Google code exchange and verified OIDC identity adapter |
+| `stitchkit/apple` | server (Bun or Node) | evolving<br>_redefined in 0 of the 50 minors since 0.94.0_ | optional Apple Sign-In OIDC ID-token verification, ES256 client-secret JWT signing, code exchange and revocation (`jose >= 6.1.0`) |
 | `stitchkit/observability` | server | stable<br>_redefined in 2 of the 50 minors since 0.94.0, most recently 0.136.0_ | request/tool event projections — `createObservability`, trace context, sanitisation |
 | `stitchkit/testing` | tests on Bun or Node | stable<br>_redefined in 4 of the 50 minors since 0.94.0, most recently 0.138.0_ | in-process generated clients over a real Fetch handler, tool-surface audit gates (`checkToolSurface` / `assertToolSurface`), the managed-resource conformance kit and manual time for schedules and retries |
 | `stitchkit/declaration` | browser + build and deployment tooling (Bun or Node) | evolving<br>_redefined in 1 of the 50 minors since 0.94.0, most recently 0.128.0_ | `ProjectDeclarationSchema` — the one machine-readable statement a repository makes about itself |
@@ -253,6 +254,7 @@ map — feature → packages:
 | MaxMind GeoIP (`stitchkit/geo`) | `maxmind` |
 | Browser OAuth client (`stitchkit/oauth`) | — |
 | Google OIDC verifier (`stitchkit/google`) | `google-auth-library` |
+| Apple OIDC verifier (`stitchkit/apple`) | `jose` |
 | **Socket.IO server on Bun** | `socket.io` `@socket.io/bun-engine` |
 | **Socket.IO server on Node** | `socket.io` |
 | Socket.IO client | `socket.io-client` (runtime peer; unrelated root declarations remain peer-free) |

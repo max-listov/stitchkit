@@ -95,6 +95,7 @@ export const PEER_FLOOR_FIXTURES = Object.freeze({
   grammy: ['grammy', 'zod'],
   geo: ['maxmind', 'zod'],
   google: ['google-auth-library', 'zod'],
+  apple: ['jose', 'zod'],
   vitals: ['web-vitals', 'zod'],
   react: ['react', '@tanstack/react-query', 'react-query-kit', 'zod'],
   'claude-sdk': ['@anthropic-ai/claude-agent-sdk', 'zod'],

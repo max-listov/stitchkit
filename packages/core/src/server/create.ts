@@ -192,7 +192,10 @@ async function dispatch<TServer>(
   // of escaping `dispatch` for the runtime to answer bare.
   try {
     if (hooks?.onRequest) {
-      const earlyResponse = await hooks.onRequest(req);
+      const earlyResponse = await hooks.onRequest(
+        req,
+        ipAddress !== undefined ? { ipAddress } : {},
+      );
       if (earlyResponse instanceof Response) {
         // Apply CORS like every other exit — an `onRequest` short-circuit (an
         // auth wall, a maintenance page) answered to a browser must still

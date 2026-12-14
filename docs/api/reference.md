@@ -441,6 +441,17 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `createLocalControlJournal` / `LocalControlJournal` / `LocalControlJournalConfig` / `LocalControlJournalEntry` / `LocalControlJournalEntrySchema` | function / _types_ / schema | append-only `0600` metadata-only JSONL call journal with serialized `.1` rotation and bounded `maxPendingWrites` backpressure queue for local control sockets |
 | `createLocalControlGuard` / `LocalControlGuard` / `LocalControlGuardConfig` | function / _types_ | wrap local control socket `fetch` with `maxHeaderBytes` (`431 HEADERS_TOO_LARGE`), explicit `Content-Length` / `maxBodyBytes` (`413 REQUEST_TOO_LARGE` / `400 BAD_REQUEST`), `maxConcurrentRequests` (`503 CONTROL_API_BUSY` holding slots for live streams), and journal recording |
 | `createLocalConsentKeyIssuance` / `LocalConsentAuthorization` / `LocalConsentDecision` / `LocalConsentKeyConfig` / `LocalConsentKeyIssuance` / `LocalConsentKeyRequest` / `LocalConsentKeyRequestSchema` / `LocalConsentQuestion` | function / _types_ / schema | fail-closed native-consent program key issuance route (`ROLE_NOT_ALLOWED`, `KEYS_MANAGE_REQUIRED`, `INIT_DENIED`, `INIT_TIMEOUT` non-retryable, `CONSENT_PENDING`, `no-store`) plus `guardWhileConsentPending` |
+| `defineOpaqueToken` / `definePrefixedApiKey` / `OpaqueTokenConfig` / `PrefixedApiKeyConfig` / `OpaqueTokenSpec` / `GeneratedOpaqueToken` / `OpaqueTokenDigestAlgorithm` / `MIN_OPAQUE_TOKEN_BYTES` / `MAX_OPAQUE_TOKEN_BYTES` / `MIN_SECRET_BYTES` / `SecretInput` | functions / _types_ / consts | 256-bit minimum CSPRNG opaque tokens and prefixed API keys with pre-storage format validation, bounded previews, domain-separated SHA-256/384 digests and constant-time verification — [ADR 0359](../decisions/0359-auth-crypto-primitives-apple-oidc-and-trust-fence-guards.md) |
+| `createPasswordHasher` / `PasswordHasher` / `PasswordHasherConfig` / `PasswordHashAlgorithm` / `PasswordArgon2Options` / `PasswordScryptOptions` / `PasswordLegacyVerifier` | function / _types_ | runtime-adaptive password hasher (Argon2id on Bun, self-describing async scrypt on Node with explicit `maxmem` and CPU/memory bounds), `maxLength` DoS cap, cached CSPRNG `verifyOrDummy` (also covering malformed/unrecognized hashes), non-downgrading `needsRehash`, UTF-8 as-is (caller handles NFKC if needed), and legacy verifier hooks |
+| `createSecretCipher` / `SecretCipher` / `SecretCipherConfig` / `SecretCipherAadOptions` / `PreviousCipherKey` / `SecretCipherError` / `SecretCipherErrorCode` | function / class / _types_ | versioned AES-256-GCM authenticated secret encryption at rest with HKDF-SHA256 key derivation, version/kid/context and optional per-call AAD binding, key rotation, and `needsReseal` |
+| `createSignedTokenCodec` / `SignedTokenCodec` / `SignedTokenCodecConfig` / `SignedTokenVerifyResult` / `SignedTokenRefusalReason` / `defineSignedCookie` / `SignedCookieConfig` / `SignedCookieDef` / `SignedCookieVerifyResult` | functions / _types_ | verify-before-parse versioned HMAC-SHA256 JSON tokens (`v1.<payload>.<mac>`) and signed HTTP cookies with HKDF purpose and cookie-name isolation, Zod validation, mandatory TTL, and `previousSecrets` rotation |
+| `generateOneTimeCode` / `createOneTimeCodeCodec` / `OneTimeCodeCodec` / `OneTimeCodeCodecConfig` / `OneTimeCodeGenerateOptions` / `OneTimeCodeFormat` / `IssuedOneTimeCode` | functions / _types_ | CSPRNG (`crypto.randomInt`) numeric OTP and unambiguous pairing codes with keyed HMAC-SHA256 hashing, constant-time verify, and `previousSecrets` rotation |
+| `createHmacRequestSigner` / `HmacRequestSigner` / `HmacRequestSignerConfig` / `HmacRequestSignInput` / `HmacRequestVerifyInput` / `HmacRequestVerifyResult` / `HmacRequestHeaderPrecheckResult` / `HmacRequestHeaderPrecheckReason` / `HmacRequestRefusalReason` / `HmacRequestHeaderNames` / `PreviousHmacKey` / `createReplayGuard` / `ReplayGuard` / `ReplayGuardConfig` / `ReplayGuardFullPolicy` / `ReplayConsumeResult` | functions / _types_ | channel-isolated HKDF (`<channel>/v1`) HTTP HMAC-SHA256 request signing over timestamp, 128-bit CSPRNG nonce, method, path+query and SHA-256 body, body-free `precheckHeaders`, key rotation (`kid`), and fail-closed bounded `ReplayGuard` |
+| `createOAuthTransactionCookie` / `OAuthTransactionCookie` / `OAuthTransactionCookieConfig` / `BeginOAuthTransactionInput` / `BeginOAuthTransactionResult` / `OAuthTransactionConsumeResult` / `OAuthTransactionRefusalReason` | function / _types_ | server-side signed one-shot OAuth PKCE S256 transaction cookie with `safeInternalReturnPath` sanitization, `SameSite=Lax`/`None`, and constant-time `state` verification |
+| `createRefreshRotation` / `RefreshRotation` / `RefreshRotationConfig` / `RefreshFamilyState` / `RefreshRotationClassifyInput` / `RefreshRotationVerdict` / `IssuedRefreshToken` / `DerivedRefreshToken` | function / _types_ | pure storage-agnostic refresh-token rotation state machine binding parent tokens into deterministic next tokens, classifying `rotated`, `replayed_in_window`, `reused_theft` and `invalid` across `previousSecrets` |
+| `createHttpRateLimitHook` / `HttpRateLimitHook` / `HttpRateLimitHookConfig` / `HttpRateLimitRule` / `HttpRateLimitRuleContext` / `HttpRateLimitHit` / `HttpRateLimiterLike` / `OnRequestInfo` | function / _types_ | declarative `onRequest` HTTP rate-limit hook over `createRateLimiter()` receiving ADR-0340 `ipAddress`, namespacing per-rule buckets, returning HTTP 429 with `Retry-After` and the canonical error envelope |
+| `createTrustFenceFromEnv` / `trustedBrowserAuthorities` / `TrustFenceEnvInput` / `TrustFenceFromEnvConfig` | functions / _types_ | declarative environment wiring for `createTrustFence` (`TRUSTED_HOSTS`, `CORS_ORIGIN`, `PUBLIC_WEB_ORIGIN`, `PUBLIC_WEB_HOSTS`) independent of client-IP `trustProxy` and `X-Real-IP` |
+| `SocketIOReadmitConfig` / `SocketIOReadmitCheckContext` / `SocketIOReadmitRevokedEvent` | _types_ | periodic Socket.IO session re-admission sweep configuration and revocation event for `createSocketIOServer({ readmit })` |
 | `implement` | function | bind a contract to typed handlers — [guide](../guide/server.md#implement) |
 | `withContractIdentity` | function | the given services plus the one answering `contractIdentityContract` with their fingerprint — the list to mount — [guide](../guide/client.md#which-contract-does-the-server-speak) |
 | `createImplement` | function | fix the handler context type once |
@@ -1047,12 +1058,12 @@ Server-only, peer-free optional application runtime. Runs models exclusively thr
 | Export | Kind | Summary |
 |--------|------|---------|
 | `createAgentRuntime` | function | compose durable acceptance, native `AgentModelDriver` step loop, tool parsing/validation, WebCrypto HMAC-SHA256 tool approvals, `beforeStepToolCalls`, bounded terminal continuations (`maxContinuations`), `onAttemptDiscarded`, `onToolInputStart`, checkpoints, coordination, managed tools and winner-only terminal publication; reconciles same-owner terminal/interrupt/head CAS races before releasing the lane |
-| `createDeferredAgentToolSurface` | function | bounded canonical catalog search plus durable same-run activation of direct `mountAgentTools` tools; supports one immutable surface or a finite identity-specific registry |
+| `createDeferredAgentToolSurface` | function | bounded canonical catalog search plus durable cumulative same-run activation (append-only wire order + deterministic LRU eviction across `maxSelectedTools`/`maxActiveTools`/`maxSchemaBytes`) of direct `mountAgentTools` tools; supports one immutable surface or a finite identity-specific registry |
 | `DeferredAgentToolSearchInputSchema` / `DeferredAgentToolMatchSchema` / `DeferredAgentToolReceiptSchema` | schema | bounded search input, public match and versioned durable selection receipt |
 | `DeferredAgentToolSurfaceConfig` / `DeferredAgentToolCommonConfig` / `DeferredAgentToolSurfaceDefinition` / `DeferredAgentToolController` | _type_ | finite catalogs, selector, pin, budget and `mount`/`prepareStep`/`repairToolCall` composition contracts |
 | `DeferredAgentRuntimeToolDefinition` / `DeferredAgentToolMountConfig` | _type_ | peer-free Agent-only runtime definition and mount configuration derived from `AgentMountConfig` (including `errors` and `durability`, omitting surface-owned projection and tool-catalog options) |
 | `DeferredAgentToolManifestEntry` / `DeferredAgentToolSearchContext` / `DeferredAgentToolReceipt` | _type_ | canonical selector input and inferred durable receipt records |
-| `DeferredAgentToolEvent` | _type_ | PII-free search/step evidence with surface, provenance, counts, canonical schema bytes and ceilings |
+| `DeferredAgentToolEvent` | _type_ | PII-free search/step evidence with surface, provenance, counts (`selectedTools`, `evictedTools`, `activeTools`), canonical schema bytes and ceilings |
 | `defineAgentProtocol` | function | declare context, input metadata, canonical parts and optional pre-CAS terminal acceptance (`allow-empty`, `require-output` or callback returning `AgentTerminalAcceptanceDecision`) |
 | `hasAgentTerminalOutput` | function | generic `require-output` predicate for non-blank text, generated files, structured provider parts and explicit tool-only policy stops |
 | `carriedToolWork` | function | pure helper returning whether any completed `AgentStepResult` performed client or provider tool work |
@@ -3179,6 +3190,21 @@ Server-only Google code exchange and verified OIDC identity. This entry requires
 
 ---
 
+## `stitchkit/apple`
+
+Server-only Apple Sign-In OIDC ID-token verification, client-secret JWT signing, authorization code
+exchange, and token revocation. Requires the optional `jose` (`^6.1.0`) peer while keeping `jose`
+types internal to the leaf. See [ADR 0359](../decisions/0359-auth-crypto-primitives-apple-oidc-and-trust-fence-guards.md).
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `createAppleOidcClient` / `AppleOidcClient` / `AppleOidcClientConfig` | function / _types_ | JWKS ID-token verification with configurable asymmetric algorithm allowlist, constant-time nonce checks, client-secret JWT generation, code exchange and revocation |
+| `VerifyAppleIdTokenInput` / `AppleOidcIdentity` / `AppleOidcLocalJwks` | _types_ | discriminated `rawNonce` (SHA-256) / `expectedNonce` verify input, verified Apple identity (normalizing string/boolean claims), and offline local JWKS seam |
+| `AppleOidcSigningConfig` / `AppleOidcFetch` / `ExchangeAppleAuthorizationCodeInput` / `AppleTokenResponse` / `RevokeAppleTokenInput` | _types_ | ES256 client-secret signing config, custom fetch seam, authorization code exchange response, and token revocation input |
+| `AppleOidcError` / `AppleOidcErrorCode` | class / _type_ | safe `MISCONFIGURED`, `INVALID_CREDENTIAL` or retryable `UPSTREAM_UNAVAILABLE` failure |
+
+---
+
 ## `stitchkit/declaration`
 
 Zod-only, dependency-free. The **project declaration**: the single
@@ -3263,6 +3289,8 @@ runtime-agnostic pieces of `stitchkit/server` and the error helpers.
 | Export | Kind | Summary |
 |--------|------|---------|
 | `serveNode` | function | build the router and start a Node HTTP server (via `srvx`) |
+| `defineOpaqueToken` / `definePrefixedApiKey` / `createPasswordHasher` / `createSecretCipher` / `createSignedTokenCodec` / `defineSignedCookie` / `generateOneTimeCode` / `createOneTimeCodeCodec` / `createHmacRequestSigner` / `createReplayGuard` / `createOAuthTransactionCookie` / `createRefreshRotation` | functions | Node-clean mirror of all server security primitives from `stitchkit/server` without `@types/bun` |
+| `createTrustFence` / `createTrustFenceFromEnv` / `trustedBrowserAuthorities` / `isLoopbackAddress` / `createHttpRateLimitHook` / `createRateLimiter` / `defineCookie` / `parseCookies` / `serializeCookie` / `composeLifecycleHooks` | functions | Node-clean mirror of `TrustFence`, cookie helpers, rate limiter, and lifecycle hook composition |
 | `createHandler` | function | the router as a bare `(req) => Response` (same as `/server`) |
 | `createLocalHostGuard` / `LocalHostGuard` / `LocalHostGuardConfig` / `LocalHostRefusal` | function / _types_ | the local-host guard for `serveNode` (same as `/server`) |
 | `secretsEqual` | function | constant-time secret comparison for `serveNode` (same as `/server`) |
@@ -3670,6 +3698,7 @@ Portable Fetch handler and `postMessage` bridge host without Node built-ins; usa
 | `cacheHeaders` / `CachePolicy` | function / _type_ | explicit public, private or no-store HTTP policy in seconds |
 | `conditionalResponse` | function | [conditional GET and HEAD](../guide/server.md#dynamic-http-responses) after access checks and representation selection |
 | `weakETag` | function | a portable weak `ETag` from representation content (`string` / `Uint8Array`) or from size + mtime |
+| `forwardToApi` / `createApiProxy` / `ApiProxyConfig` / `ForwardToApiOptions` / `ProxyFetch` / `DEFAULT_PROXY_REQUEST_HEADERS` / `DEFAULT_PROXY_RESPONSE_HEADERS` | functions / _types_ / consts | pure Web-Fetch and RN/Hermes-safe allowlist reverse proxy forwarding allowlisted headers (`sec-fetch-site`, `authorization`, `cookie`, `origin`), preserving multiple `Set-Cookie` headers, rewriting same-origin `Location`, and blocking `//` SSRF, `//` open redirects, and hop-by-hop headers |
 
 An HTTP-only entrypoint for browsers, React Native/Hermes and servers. It exports the same `createClient`, `createClients`, `createHttpClient`, URL builders, client configuration types, `ApiError`, `readContractIdentity` (with its `ContractIdentity` result) and the stream line errors `StreamLineLimitError` / `StreamTruncatedLineError` as the root, without loading its optional Socket.IO graph, plus the `postMessage` bridge `ClientFetch` adapter and envelope schemas. Import shared contracts from `stitchkit/contract`.
 

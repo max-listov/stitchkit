@@ -243,6 +243,7 @@ export const ENTRYPOINTS = [
   { subpath: './sync/postgres', source: 'src/entrypoints/sync/postgres.ts', browser: false },
   { subpath: './postgres', source: 'src/entrypoints/postgres.ts', browser: false },
   { subpath: './google', source: 'src/entrypoints/google.ts', browser: false },
+  { subpath: './apple', source: 'src/entrypoints/apple.ts', browser: false },
   { subpath: './declaration', source: 'src/entrypoints/declaration.ts', browser: true },
   { subpath: './node', source: 'src/entrypoints/node.ts', browser: false },
 ];

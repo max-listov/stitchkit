@@ -32,6 +32,7 @@ import { isModuleNotFound } from '../internal/optional-peer';
 import { transportResult } from '../internal/typed';
 import type { BunServer } from './bun';
 import type { SocketIOHandshakeConfig, SocketIOServerConfig } from './socket-io-config';
+import { attachSocketReadmit } from './socket-io-readmit';
 import type { RawRoute } from './types';
 import { type ComposedLane, webSocketLane } from './websocket';
 
@@ -50,6 +51,9 @@ const SOCKET_IO_BUN_ENGINE = '@socket.io/bun-engine';
 export type {
   SocketIOHandshakeConfig,
   SocketIOPeerLoaders,
+  SocketIOReadmitCheckContext,
+  SocketIOReadmitConfig,
+  SocketIOReadmitRevokedEvent,
   SocketIORequestPolicy,
   SocketIOServerConfig,
 } from './socket-io-config';
@@ -302,12 +306,15 @@ export async function createSocketIOServer<
   // Node share it) — app middlewares added on the returned `io` run after this
   // gate and see the typed identity already in `socket.data`.
   if (config.handshake) io.use(handshakeMiddleware(config.handshake));
+  let readmitHandle: { stop(): void } | undefined;
 
   const lifecycle = {
     beginShutdown() {
       accepting = false;
+      readmitHandle?.stop();
     },
     close() {
+      readmitHandle?.stop();
       if (closePromise) return closePromise;
       closePromise = onBun || attached ? io.close() : Promise.resolve();
       return closePromise;
@@ -354,6 +361,7 @@ export async function createSocketIOServer<
     }
     const engine = new Engine(engineOpts);
     io.bind(engine);
+    if (config.readmit) readmitHandle = attachSocketReadmit(io, config.readmit);
     const { websocket } = engine.handler();
 
     const route: RawRoute<BunServer> = {
@@ -375,6 +383,7 @@ export async function createSocketIOServer<
     return { io, websocket, route, attach: noop, ...lifecycle };
   }
 
+  if (config.readmit) readmitHandle = attachSocketReadmit(io, config.readmit);
   // Node: Socket.IO attaches directly to the node:http.Server (srvx
   // `server.node.server`) and owns the HTTP `upgrade` event. The `route` is a
   // guard — it is never mounted on Node, but keeps the handle shape uniform.

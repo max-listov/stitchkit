@@ -108,6 +108,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
       'scripted milliseconds by schema with MAX_TIMER_MS; a token pace from tokensPerSecond',
   },
   'agent-runtime/testing/testing.ts': { calls: 1, delays: `race barrier timeoutMs: ${RULE}` },
+  'apple/apple.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
   'application/admission-run.ts': { calls: 1, delays: `run timeoutMs: ${RULE}` },
   'application/admission.ts': { calls: 1, delays: `drain timeoutMs: ${RULE}` },
   'application/change-subscription.ts': {
@@ -227,6 +228,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 4,
     delays: 'ShutdownOptionsSchema with MAX_TIMER_MS; constant',
   },
+  'server/socket-io-readmit.ts': { calls: 1, delays: `intervalMs: ${RULE}` },
   'server/streaming-pump.ts': { calls: 1, delays: 'a macrotask' },
   'server/streaming-route.ts': { calls: 1, delays: `heartbeatMs: ${RULE}` },
   'server/swept-map.ts': {

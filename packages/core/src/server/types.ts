@@ -290,8 +290,18 @@ export interface ServiceDef {
 }
 
 /** Request lifecycle hooks invoked across routing, authorization, execution, and error handling. */
+/** Verified request metadata passed as the optional second argument to `LifecycleHooks.onRequest`. */
+export interface OnRequestInfo {
+  /** Client IP address resolved under ADR 0340 (`trustProxy`), or `undefined` when unavailable. */
+  readonly ipAddress?: string;
+}
+
+/** Lifecycle hooks executed around HTTP requests, authorization, handlers, and errors. */
 export interface LifecycleHooks {
-  onRequest?: (req: Request) => undefined | Response | Promise<undefined | Response>;
+  onRequest?: (
+    req: Request,
+    info?: OnRequestInfo,
+  ) => undefined | Response | Promise<undefined | Response>;
   authorize?: (ctx: AuthorizationContext, endpoint: MethodDef) => void | Promise<void>;
   beforeHandle?: (ctx: RuntimeContext, endpoint: MethodDef) => void | Promise<void>;
   afterHandle?: (

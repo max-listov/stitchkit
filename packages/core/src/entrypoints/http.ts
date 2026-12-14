@@ -74,6 +74,15 @@ export {
   BridgeResponseFrameSchema,
   DEFAULT_BRIDGE_MAX_FRAME_BYTES,
 } from '../contract/bridge-envelope';
+export {
+  type ApiProxyConfig,
+  createApiProxy,
+  DEFAULT_PROXY_REQUEST_HEADERS,
+  DEFAULT_PROXY_RESPONSE_HEADERS,
+  type ForwardToApiOptions,
+  forwardToApi,
+  type ProxyFetch,
+} from '../internal/api-proxy';
 export { type BoundedBodyOptions, readBoundedBody } from '../internal/bounded-body';
 export { StreamLineLimitError, StreamTruncatedLineError } from '../internal/bounded-lines';
 export { parseCookieHeader, readCookie } from '../internal/cookie-header';

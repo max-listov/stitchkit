@@ -15,6 +15,15 @@ export type { SafeFetchLookup } from '../internal/safe-fetch-policy';
 export { secretsEqual } from '../internal/secret-equal';
 export { createHandler } from '../server/create';
 export {
+  createHttpRateLimitHook,
+  type HttpRateLimiterLike,
+  type HttpRateLimitHit,
+  type HttpRateLimitHook,
+  type HttpRateLimitHookConfig,
+  type HttpRateLimitRule,
+  type HttpRateLimitRuleContext,
+} from '../server/http-rate-limit';
+export {
   createImplement,
   createMultipartStream,
   createScopedImplement,
@@ -34,6 +43,7 @@ export {
   type ScopedImplementationRegistry,
   type ScopedRegistryHandlers,
 } from '../server/implement-registry';
+export { composeLifecycleHooks } from '../server/lifecycle';
 export {
   createLocalConsentKeyIssuance,
   type LocalConsentAuthorization,
@@ -80,6 +90,30 @@ export {
 export type { LogFormat } from '../server/logger';
 export type { LoggingConfig, LogOutcome } from '../server/logging';
 export {
+  type CookieDef,
+  type CookieOptions,
+  defineCookie,
+  parseCookies,
+  serializeCookie,
+} from '../server/middleware/cookies';
+export {
+  type CapabilityWriteMethod,
+  type CapabilityWriteRule,
+  createTrustFence,
+  isLoopbackAddress,
+  type TrustFence,
+  type TrustFenceConfig,
+  type TrustLane,
+  type TrustRefusal,
+  type TrustRefusalReason,
+} from '../server/middleware/trust-fence';
+export {
+  createTrustFenceFromEnv,
+  type TrustFenceEnvInput,
+  type TrustFenceFromEnvConfig,
+  trustedBrowserAuthorities,
+} from '../server/middleware/trust-fence-env';
+export {
   type NodeRuntimeServer,
   type NodeServerConfig,
   type NodeServerHandle,
@@ -95,6 +129,7 @@ export {
   type ShutdownTarget,
   type SignalSource,
 } from '../server/process-signals';
+export { createRateLimiter, type RateLimitConfig } from '../server/rate-limit';
 export {
   bindRealtimeServer,
   type RealtimeServer,
@@ -106,6 +141,95 @@ export {
   type RequestIngress,
   type RequestIngressSource,
 } from '../server/request-ingress';
+export { MIN_SECRET_BYTES, type SecretInput } from '../server/security/crypto-shared';
+export { createHmacRequestSigner } from '../server/security/hmac-request';
+export type {
+  HmacRequestHeaderNames,
+  HmacRequestHeaderPrecheckReason,
+  HmacRequestHeaderPrecheckResult,
+  HmacRequestRefusalReason,
+  HmacRequestSigner,
+  HmacRequestSignerConfig,
+  HmacRequestSignInput,
+  HmacRequestVerifyInput,
+  HmacRequestVerifyResult,
+  PreviousHmacKey,
+} from '../server/security/hmac-request-types';
+export {
+  type BeginOAuthTransactionInput,
+  type BeginOAuthTransactionResult,
+  createOAuthTransactionCookie,
+  type OAuthTransactionConsumeResult,
+  type OAuthTransactionCookie,
+  type OAuthTransactionCookieConfig,
+  type OAuthTransactionRefusalReason,
+} from '../server/security/oauth-transaction-cookie';
+export {
+  createOneTimeCodeCodec,
+  generateOneTimeCode,
+  type IssuedOneTimeCode,
+  type OneTimeCodeCodec,
+  type OneTimeCodeCodecConfig,
+  type OneTimeCodeFormat,
+  type OneTimeCodeGenerateOptions,
+} from '../server/security/one-time-code';
+export {
+  defineOpaqueToken,
+  definePrefixedApiKey,
+  type GeneratedOpaqueToken,
+  MAX_OPAQUE_TOKEN_BYTES,
+  MIN_OPAQUE_TOKEN_BYTES,
+  type OpaqueTokenConfig,
+  type OpaqueTokenDigestAlgorithm,
+  type OpaqueTokenSpec,
+  type PrefixedApiKeyConfig,
+} from '../server/security/opaque-tokens';
+export {
+  createPasswordHasher,
+  type PasswordArgon2Options,
+  type PasswordHashAlgorithm,
+  type PasswordHasher,
+  type PasswordHasherConfig,
+  type PasswordLegacyVerifier,
+  type PasswordScryptOptions,
+} from '../server/security/password-hasher';
+export {
+  createRefreshRotation,
+  type DerivedRefreshToken,
+  type IssuedRefreshToken,
+  type RefreshFamilyState,
+  type RefreshRotation,
+  type RefreshRotationClassifyInput,
+  type RefreshRotationConfig,
+  type RefreshRotationVerdict,
+} from '../server/security/refresh-rotation';
+export {
+  createReplayGuard,
+  type ReplayConsumeResult,
+  type ReplayGuard,
+  type ReplayGuardConfig,
+  type ReplayGuardFullPolicy,
+} from '../server/security/replay-guard';
+export {
+  createSecretCipher,
+  type PreviousCipherKey,
+  type SecretCipher,
+  type SecretCipherAadOptions,
+  type SecretCipherConfig,
+  SecretCipherError,
+  type SecretCipherErrorCode,
+} from '../server/security/secret-cipher';
+export {
+  createSignedTokenCodec,
+  defineSignedCookie,
+  type SignedCookieConfig,
+  type SignedCookieDef,
+  type SignedCookieVerifyResult,
+  type SignedTokenCodec,
+  type SignedTokenCodecConfig,
+  type SignedTokenRefusalReason,
+  type SignedTokenVerifyResult,
+} from '../server/security/signed-token';
 export {
   type ManagedServerHandle,
   type ShutdownOptions,
@@ -122,6 +246,9 @@ export {
   type NodeSocketIOServerHandle as SocketIOServerHandle,
   type SocketIOHandshakeConfig,
   type SocketIOPeerLoaders,
+  type SocketIOReadmitCheckContext,
+  type SocketIOReadmitConfig,
+  type SocketIOReadmitRevokedEvent,
   type SocketIORequestPolicy,
   type SocketIOServerConfig,
 } from '../server/socket-io-node';
@@ -130,11 +257,14 @@ export type {
   FetchComposition,
   FetchHandler,
   HandlerConfig,
+  LifecycleHooks,
+  OnRequestInfo,
   RawRoute,
   RawRouteContext,
   ScopeContexts,
   ScopedHandlers,
   ServiceDef,
+  StitchLogger,
 } from '../server/types';
 export {
   createUnixClientTransport,

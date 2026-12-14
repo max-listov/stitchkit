@@ -15,7 +15,8 @@ import type {
 } from '../providers/models-driver-step';
 import { createDeferredSearchTool, placeholderDeferredSearch } from './deferred-tool-search';
 import {
-  latestSelection,
+  cumulativeSelection,
+  hasValidSelectionReceipt,
   positive,
   schemaBytes,
   uniqueKnown,
@@ -244,32 +245,36 @@ export function createDeferredAgentToolSurface<CONTEXT>(
       const prepared: AgentRuntimePrepareStep<CONTEXT> = async (input) => {
         const application = await applicationPrepareStep?.(input);
         const surface = resolveSurface(config, surfaces, input);
-        const selection = latestSelection(
-          input.messages,
-          config.search.name,
-          input.run.id,
-          surface,
-          config.activation.maxSelectedTools,
-        );
-        const currentSelection = latestSelection(
-          input.responseMessages,
-          config.search.name,
-          input.run.id,
-          surface,
-          config.activation.maxSelectedTools,
-        );
         const pins = uniqueKnown(config.pins?.(input) ?? [], surface);
         if (pins.rejected > 0) {
           throw new AgentContextOverflowError(
             'Deferred Agent pins contain unknown or duplicate tools',
           );
         }
-        const selected = uniqueKnown(selection.selected, surface);
-        const names = uniqueKnown(
-          [config.search.name, ...surface.alwaysOn, ...pins.names, ...selected.names],
+        const baseKnown = uniqueKnown([...surface.alwaysOn, ...pins.names], surface).names;
+        const baseNames = [config.search.name, ...baseKnown];
+        const baseBytes = assertActiveBudget(config, baseNames, surface);
+        const selection = cumulativeSelection(
+          input.messages,
+          config.search.name,
+          input.run.id,
           surface,
-        ).names;
-        if (!names.includes(config.search.name)) names.unshift(config.search.name);
+          baseNames,
+          baseBytes,
+          config.activation,
+        );
+        if (selection.overflowedLatest) {
+          throw new AgentContextOverflowError(
+            'Deferred Agent selected tool exceeds active-tool or schema-byte ceiling alongside current base tools',
+          );
+        }
+        const hasCurrentReceipt = hasValidSelectionReceipt(
+          input.responseMessages,
+          config.search.name,
+          input.run.id,
+          surface,
+        );
+        const names = [...baseNames, ...selection.selected];
         const surfaceBytes = assertActiveBudget(config, names, surface);
         const activeTools =
           application?.activeTools !== undefined
@@ -290,12 +295,12 @@ export function createDeferredAgentToolSurface<CONTEXT>(
           catalogTools: surface.manifest.length,
           baseTools: surface.alwaysOn.length + 1,
           pinnedTools: pins.names.length,
-          selectedTools: selected.names.length,
+          selectedTools: selection.selected.length,
           activeTools: activeTools.length,
           activeSchemaBytes: bytes,
-          rejectedNames: selected.rejected,
-          replacementTools: selected.names.length,
-          source: currentSelection.source === 'durable' ? 'current' : selection.source,
+          rejectedNames: 0,
+          evictedTools: selection.evictedTools,
+          source: hasCurrentReceipt ? 'current' : selection.source,
         });
         return { ...application, activeTools };
       };

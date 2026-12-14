@@ -1,5 +1,44 @@
 # Upgrading stitchkit
 
+## Unreleased migration: host-cookie-invariants-and-trust-refusal-reason
+
+**Who must act:** callers of `defineCookie` on `stitchkit/server` using a `__Host-` cookie name without `secure: true` and `path: '/'` (or with `domain` set, e.g. in plain HTTP local development), and callers switching exhaustively over `TrustRefusalReason`.
+
+`defineCookie` now validates RFC 6265bis `__Host-` invariants (`secure: true`, `path: '/'`, no `domain`), enforces RFC 6265 token characters in `name`, and rejects semicolons or control characters in `path`/`domain` at construction time ([ADR 0359](../decisions/0359-auth-crypto-primitives-apple-oidc-and-trust-fence-guards.md)). `TrustRefusalReason` adds `'missing-origin'` for opt-in `strictWriteOrigin` refusals.
+
+```ts
+// Before (fails in plain HTTP dev when secure is false)
+const session = defineCookie({ name: '__Host-sid', secure: isProd, path: '/' });
+
+// After (use a non-prefixed name in plain HTTP dev, or secure: true in HTTPS)
+const session = defineCookie({
+  name: isProd ? '__Host-sid' : 'sid',
+  secure: isProd,
+  path: '/',
+  httpOnly: true,
+});
+```
+
+## Unreleased migration: deferred-tool-cumulative-selection
+
+**Who must act:** callers of `createDeferredAgentToolSurface` reading `DeferredAgentToolEvent.replacementTools`, or tests asserting that a second `tool_search` in the same run replaces earlier tools or that `request.tools` follows catalog declaration order instead of `prepareStep.activeTools` order.
+
+`createDeferredAgentToolSurface` now accumulates valid same-run search receipts in append-only order with deterministic LRU eviction across `maxSelectedTools`, `maxActiveTools`, and `maxSchemaBytes`, preserves `prepareStep.activeTools` order on the provider wire for prompt-cache stability, and replaces `DeferredAgentToolEvent.replacementTools` with `evictedTools` ([ADR 0360](../decisions/0360-deferred-agent-tools-accumulate-per-run.md)).
+
+```ts
+// Before
+const deferred = createDeferredAgentToolSurface({
+  ...,
+  observe: (event) => metrics.record({ replaced: event.replacementTools }),
+});
+
+// After
+const deferred = createDeferredAgentToolSurface({
+  ...,
+  observe: (event) => metrics.record({ evicted: event.evictedTools }),
+});
+```
+
 ## Released migration: 0.143.0
 
 ### client-declaration-imports

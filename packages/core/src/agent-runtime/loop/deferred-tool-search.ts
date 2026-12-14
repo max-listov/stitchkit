@@ -32,11 +32,10 @@ type SearchDefinition = RuntimeToolDefinitionWithOutput<
  * and turns a dead end into a next step.
  */
 const description =
-  'Search the available tool catalog and select exact tools for the next step. ' +
+  'Search the tool catalog and activate matching tools; activated tools stay active across steps in this run until budget eviction. ' +
   'The query is matched as one phrase against tool names and descriptions; ' +
-  'if nothing matches the phrase, its individual words are matched and the ' +
-  'tools matching the most words rank first. An exact tool name always wins, ' +
-  'so prefer one when you know it.';
+  'if nothing matches, its individual words are matched and ranked by word hits. ' +
+  'Prefer an exact tool name when known.';
 
 export function placeholderDeferredSearch(name: string): SearchDefinition {
   return defineRuntimeTool({
@@ -93,10 +92,12 @@ export function createDeferredSearchTool<CONTEXT>(
             : ranked(input.query, surface.manifest);
       const known = uniqueKnown(proposed, surface);
       const selected = known.names.slice(0, config.search.maxResults);
-      const candidateActive = [config.search.name, ...surface.alwaysOn, ...selected];
+      const alwaysOnSet = new Set(surface.alwaysOn);
+      const extraSelected = selected.filter((name) => !alwaysOnSet.has(name));
+      const candidateActive = [config.search.name, ...surface.alwaysOn, ...extraSelected];
       const refused =
         queryOversized ||
-        selected.length > config.activation.maxSelectedTools ||
+        extraSelected.length > config.activation.maxSelectedTools ||
         candidateActive.length > config.activation.maxActiveTools ||
         schemaBytes(candidateActive, surface) > config.activation.maxSchemaBytes;
       const admitted = refused ? [] : selected;
@@ -157,6 +158,8 @@ export function createDeferredSearchTool<CONTEXT>(
           'Deferred Agent search receipt exceeds its byte ceiling',
         );
       }
+      const admittedExtra = receipt.selected.filter((name) => !alwaysOnSet.has(name));
+      const observedActive = [config.search.name, ...surface.alwaysOn, ...admittedExtra];
       config.observe?.({
         schemaVersion: 1,
         type: 'search',
@@ -166,13 +169,10 @@ export function createDeferredSearchTool<CONTEXT>(
         baseTools: surface.alwaysOn.length + 1,
         pinnedTools: 0,
         selectedTools: receipt.selected.length,
-        activeTools: surface.alwaysOn.length + receipt.selected.length + 1,
-        activeSchemaBytes: schemaBytes(
-          [config.search.name, ...surface.alwaysOn, ...receipt.selected],
-          surface,
-        ),
+        activeTools: observedActive.length,
+        activeSchemaBytes: schemaBytes(observedActive, surface),
         rejectedNames: known.rejected,
-        replacementTools: receipt.selected.length,
+        evictedTools: 0,
         source: 'current',
       });
       return receipt;

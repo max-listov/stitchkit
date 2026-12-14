@@ -74,6 +74,7 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   // The one timer rule (`internal/deadline`) is the only thing either takes from another part.
   release: ['internal'],
   google: ['internal'],
+  apple: ['internal'],
   telegram: ['internal'],
   oauth: ['internal'],
   primitives: ['contract', 'internal'],

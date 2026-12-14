@@ -1873,8 +1873,8 @@ bounded per-run activation through `createDeferredAgentToolSurface` from
 rather than routing them through a generic executor. Search receipts live in
 ordinary durable tool-result history, so recovery restores activation and a
 queued successor cannot inherit it. See
-[Bounded deferred tool catalogs](./agent-runtime.md#bounded-deferred-tool-catalogs)
-and ADR 0129. Raw `mountAgent`, `mountMcp` and `buildToolManifest` behavior is
+[Bounded deferred tool catalogs](./agent-runtime.md#bounded-deferred-tool-catalogs),
+ADR 0129, and ADR 0360. Raw `mountAgent`, `mountMcp` and `buildToolManifest` behavior is
 unchanged.
 
 `listToolNames` remains diagnostic and reports `kind: 'contract' | 'runtime'`

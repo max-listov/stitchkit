@@ -30,6 +30,59 @@ export interface CookieOptions {
   sameSite?: 'Strict' | 'Lax' | 'None';
   /** How `get` resolves two cookies of this name; default `'last'`. */
   duplicates?: CookieDuplicatesPolicy;
+  /**
+   * Enforce RFC 6265bis `__Host-` invariants (`secure: true`, `path: '/'`, no `domain`)
+   * at `defineCookie` construction time. Applied automatically whenever `name` starts
+   * with `__Host-` (case-insensitive).
+   */
+  hostOnly?: boolean;
+}
+
+const COOKIE_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function hasCookieAttributeControlOrSemicolon(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x3b) return true;
+  }
+  return false;
+}
+
+function assertCookieConfig(name: string, options: CookieOptions): void {
+  if (typeof name !== 'string' || !COOKIE_NAME_PATTERN.test(name)) {
+    throw new TypeError(
+      `[stitchkit] defineCookie: invalid cookie name ${JSON.stringify(name)}`,
+    );
+  }
+  if (options.path !== undefined && hasCookieAttributeControlOrSemicolon(options.path)) {
+    throw new TypeError(
+      '[stitchkit] defineCookie: `path` must not contain semicolons or control characters',
+    );
+  }
+  if (options.domain !== undefined && hasCookieAttributeControlOrSemicolon(options.domain)) {
+    throw new TypeError(
+      '[stitchkit] defineCookie: `domain` must not contain semicolons or control characters',
+    );
+  }
+  const requiresHostInvariants =
+    options.hostOnly === true || name.toLowerCase().startsWith('__host-');
+  if (requiresHostInvariants) {
+    if (options.secure !== true) {
+      throw new Error(
+        `[stitchkit] defineCookie("${name}"): __Host- / hostOnly cookies require \`secure: true\`.`,
+      );
+    }
+    if (options.path !== '/') {
+      throw new Error(
+        `[stitchkit] defineCookie("${name}"): __Host- / hostOnly cookies require \`path: '/'\`.`,
+      );
+    }
+    if (options.domain !== undefined) {
+      throw new Error(
+        `[stitchkit] defineCookie("${name}"): __Host- / hostOnly cookies must not set \`domain\`.`,
+      );
+    }
+  }
 }
 
 export function serializeCookie(
@@ -74,7 +127,8 @@ export interface CookieDef {
  * ```
  */
 export function defineCookie(config: CookieOptions & { name: string }): CookieDef {
-  const { name, duplicates = 'last', ...options } = config;
+  const { name, duplicates = 'last', hostOnly, ...options } = config;
+  assertCookieConfig(name, { ...options, ...(hostOnly !== undefined ? { hostOnly } : {}) });
   const getAll = (req: Request): string[] =>
     parseCookieHeader(req.headers.get('cookie')).flatMap(([key, value]) =>
       key === name ? [value] : [],

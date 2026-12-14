@@ -337,6 +337,10 @@
       "types": "./dist/entrypoints/google.d.ts",
       "import": "./dist/entrypoints/google.js"
     },
+    "./apple": {
+      "types": "./dist/entrypoints/apple.d.ts",
+      "import": "./dist/entrypoints/apple.js"
+    },
     "./declaration": {
       "types": "./dist/entrypoints/declaration.d.ts",
       "import": "./dist/entrypoints/declaration.js"
@@ -415,6 +419,7 @@
     "ai": "^7.0.107",
     "google-auth-library": "^11.1.0",
     "grammy": "^1.46.0",
+    "jose": "^6.1.0",
     "maxmind": "^5.0.7",
     "react": ">=18",
     "react-query-kit": "^3.3.3",
@@ -456,6 +461,9 @@
       "optional": true
     },
     "grammy": {
+      "optional": true
+    },
+    "jose": {
       "optional": true
     },
     "maxmind": {
@@ -505,6 +513,7 @@
     "fake-indexeddb": "^6.2.9",
     "google-auth-library": "^11.4.0",
     "grammy": "^1.48.0",
+    "jose": "^6.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-query-kit": "^3.4.1",

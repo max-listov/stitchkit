@@ -356,6 +356,7 @@ const FULLY_DOCUMENTED = [
   'stitchkit/sync/postgres',
   'stitchkit/postgres',
   'stitchkit/device-relay',
+  'stitchkit/apple',
 ];
 
 // Names added to older entrypoints since 0.102.0; the rest of those entrypoints predates this rule.
@@ -401,7 +402,14 @@ const DOCUMENTED_ADDITIONS: Record<string, readonly string[]> = {
     'BridgeResponseFrame',
     'BridgeResponseFrameSchema',
     'DEFAULT_BRIDGE_MAX_FRAME_BYTES',
+    'DEFAULT_PROXY_REQUEST_HEADERS',
+    'DEFAULT_PROXY_RESPONSE_HEADERS',
+    'ApiProxyConfig',
+    'ForwardToApiOptions',
+    'ProxyFetch',
+    'createApiProxy',
     'createBridgeFetch',
+    'forwardToApi',
   ],
   'stitchkit/tools': [
     'AgentInputAnswer',
