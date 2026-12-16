@@ -217,6 +217,9 @@ async function dispatch<TServer>(
   if (config.rawRoutes) {
     const rawMatch = matchRawRoute(config.rawRoutes, req.method, url.pathname);
     if (rawMatch) {
+      // The declared pattern, never the request's segments: a template log
+      // tells `/api/health` from a 404 without writing what a `:param` held.
+      window.template = rawMatch.route.path;
       if (rawMatch.route.serviceName !== undefined) {
         if (request.context) {
           request.context.serviceName = rawMatch.route.serviceName;

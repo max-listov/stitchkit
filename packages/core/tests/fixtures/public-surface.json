@@ -1379,6 +1379,7 @@
     "DerivedRefreshToken",
     "DevicePresenceAccountResolver",
     "DevicePresenceServer",
+    "DevicePresenceServerCommandInput",
     "DevicePresenceServerOptions",
     "DevicePresenceServerSnapshot",
     "EffectiveScope",
@@ -4680,6 +4681,26 @@
     "runRollbackTransaction",
     "withSerializedPrismaTransactions"
   ],
+  "stitchkit/env": [
+    "EnvBrowserNames",
+    "EnvCondition",
+    "EnvConditionValue",
+    "EnvDefinition",
+    "EnvError",
+    "EnvFileIssueReason",
+    "EnvIssue",
+    "EnvLoadCommonOptions",
+    "EnvLoadFile",
+    "EnvLoadOptions",
+    "EnvShape",
+    "EnvSidesOptions",
+    "EnvSource",
+    "EnvValues",
+    "EnvVariableIssueReason",
+    "defineEnv",
+    "secret"
+  ],
+  "stitchkit/env/file": ["EnvFileOptions", "readEnvFile"],
   "stitchkit/google": [
     "ExchangeGoogleAuthorizationCodeInput",
     "GoogleOidcClaims",
@@ -4721,6 +4742,7 @@
     "ProjectRunModeSchema",
     "ProjectSlugSchema",
     "RepositoryPathSchema",
+    "declareEnvVariables",
     "findProjectRole",
     "namesAMachine",
     "parseProjectDeclaration"

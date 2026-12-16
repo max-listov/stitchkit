@@ -17,6 +17,7 @@
 import { abortError } from '../internal/abort-error';
 import { assertTimerMs } from '../internal/deadline';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
+import { SECRET_MASK } from '../internal/secret-shapes';
 import { sleep } from '../internal/timers';
 import { callTelegramBotApi, TELEGRAM_BOT_TOKEN_PATTERN } from './bot-api';
 import { TELEGRAM_TEXT_LIMIT } from './html/nodes';
@@ -27,9 +28,6 @@ import type { TelegramFetch } from './transport';
 
 export type TelegramChatId = number | string;
 
-/** What a masked secret reads as — the same word the journal writes. */
-const MASK = '[redacted]';
-
 /**
  * Replace every match of every pattern. A pattern written without the global
  * flag still masks every occurrence, not only the first.
@@ -39,7 +37,7 @@ function masked(text: string, patterns: readonly RegExp[]): string {
   for (const pattern of patterns) {
     output = output.replace(
       new RegExp(pattern.source, `${pattern.flags.replace(/[gy]/g, '')}g`),
-      MASK,
+      SECRET_MASK,
     );
   }
   return output;

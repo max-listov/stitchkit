@@ -380,9 +380,9 @@ export function createHttpClient(config: HttpClientConfig): ConfiguredHttpClient
               route: uploadProgressRoute(
                 config.fetch !== undefined || config.unix !== undefined,
               ),
-              // Ky hands its fetch a `Request`, from which React Native cannot
-              // read a `FormData` back; its route sends the body as built here.
-              nativeBody: isFormData ? data : jsonBodyOf(data),
+              // Ky hands its fetch a `Request`; the XHR routes send the body as
+              // built here, so a `FormData` file is never read into memory.
+              builtBody: isFormData ? data : jsonBodyOf(data),
               responseType: options.responseType,
             })
           : transport,

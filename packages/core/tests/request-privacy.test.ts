@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import { defineContract } from '../src/entrypoints/contract';
+import { AppError, defineContract } from '../src/entrypoints/contract';
 import { createHandler, implement, type LoggingConfig } from '../src/entrypoints/server';
 
 const service = implement(
@@ -77,7 +77,16 @@ test('template path and includeIp protect format, logger and enrich output from 
           onRequest: (req) =>
             req.url.includes('SECRET_early') ? new Response(null, { status: 401 }) : undefined,
         },
-        rawRoutes: [{ method: 'GET', path: '/raw/:id', handler: () => new Response('ok') }],
+        rawRoutes: [
+          { method: 'GET', path: '/raw/:id', handler: () => new Response('ok') },
+          {
+            method: 'GET',
+            path: '/raw-fail/*rest',
+            handler: () => {
+              throw new AppError('INTERNAL_SERVER_ERROR', { message: 'failed', status: 500 });
+            },
+          },
+        ],
       });
       for (const [path, status, route] of [
         ['/records/SECRET_a', 200, '/records/:id'],
@@ -85,7 +94,8 @@ test('template path and includeIp protect format, logger and enrich output from 
         ['/records/SECRET_fail', 500, '/records/:id'],
         ['/SECRET_missing', 404, 'unmatched'],
         ['/records/SECRET_early', 401, 'unmatched'],
-        ['/raw/SECRET_raw', 200, 'unmatched'],
+        ['/raw/SECRET_raw', 200, '/raw/:id'],
+        ['/raw-fail/SECRET_raw', 500, '/raw-fail/*rest'],
       ] as const) {
         lines.length = 0;
         const response = await handler(request(path), peer);
@@ -178,9 +188,9 @@ test('failed OPTIONS write exactly one private completion across all request sin
             req.url.includes('SECRET_early') ? new Response(null, { status: 503 }) : undefined,
         },
       });
-      for (const [path, status, level] of [
-        ['/probe/SECRET_raw', 403, 'warn'],
-        ['/SECRET_early', 503, 'error'],
+      for (const [path, status, level, route] of [
+        ['/probe/SECRET_raw', 403, 'warn', '/probe/:token'],
+        ['/SECRET_early', 503, 'error', 'unmatched'],
       ] as const) {
         lines.length = 0;
         levels.length = 0;
@@ -189,7 +199,7 @@ test('failed OPTIONS write exactly one private completion across all request sin
         expect(lines).toHaveLength(1);
         const text = JSON.stringify(lines);
         expect(text).not.toMatch(/SECRET|192\.0\.2\.87|"ip"/);
-        for (const part of ['OPTIONS', 'unmatched', 'trace-42', String(status)])
+        for (const part of ['OPTIONS', route, 'trace-42', String(status)])
           expect(text).toContain(part);
         if (format === 'custom') expect(levels).toEqual([level]);
         if (format === 'json') expect(lines[0]).toMatchObject({ level });

@@ -15,6 +15,37 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Declare the environment once as Zod schemas for the server and the browser bundle; large browser uploads no longer load into memory.
+
+### Added
+
+- `stitchkit/env` — a new entrypoint for the server and the browser bundle: `defineEnv` declares the environment once and `load` reads it without writing `process.env` ([guide](docs/guide/env.md), [ADR 0363](docs/decisions/0363-the-environment-is-declared-once-and-loaded-without-writing-process-env.md)).
+  - `defineEnv(shape, { clientPrefix, shared })` splits browser variables by their prefix; `load({ client })` takes them written out, the browser checks only those, and reading a server variable there throws with reason `server-only` ([guide](docs/guide/env.md#the-browser-and-the-server)).
+  - `load({ file: { values, precedence }, environment })` states which side wins; an empty value is unset in every layer; `isServer` and `skipValidation` cover a wrong guess of the side and a build without the environment.
+  - `pick` and `extend` project a role, `extend` also joins another definition with its rules; `requireTogether`, `requireWhen` and `check` declare rules between variables.
+  - A refusal is one `EnvError` listing every problem with a typed `reason`; a secret variable's problem never carries its schema's message.
+  - `secret()` and the secret-name rule log masking uses decide `secretNames()`; the loaded object shows `[redacted]` to `JSON.stringify`, `console.log` and `util.inspect`.
+- `stitchkit/env/file` — `readEnvFile` reads one environment file on the server into a frozen record by one strict grammar, the same in Bun and Node: a line `dotenv`, Bun and Node read differently is refused by its number ([guide](docs/guide/env.md#where-the-values-come-from)).
+- `stitchkit/declaration` — `declareEnvVariables(shape)` describes `defineEnv(...).shape` as `env.variables`, refusing by name a variable the declaration has no shape for ([guide](docs/guide/env.md#the-project-declaration)).
+- `stitchkit/observability` — `secretValuesFromEnv` takes `names`, variables to mask whose names do not read as secret, such as `secretNames()` of an environment.
+- `stitchkit/server` — `DevicePresenceServer.sendCommand` sends a typed command from the server itself, such as an agent tool or an HTTP handler, to one online device of an account ([guide](docs/guide/realtime.md#account-scoped-device-presence)).
+  - It takes the route a device's command takes: the same account isolation, refusal codes, `commandTimeoutMs`, `pendingCommands` count and `result` schema check.
+  - An `AbortSignal` stops the wait: the promise rejects with `signal.reason` and the slot is freed.
+
+### Changed
+
+- `stitchkit/server` — device presence refuses a command for a capability the target device did not announce with `UNSUPPORTED_CAPABILITY` itself, instead of delivering it for the device to refuse.
+
+### Fixed
+
+- `stitchkit/server` — `createErrorHook` with an `onError` observer no longer writes an unexpected error to `console.error`, past the observer's logger and its secret redaction ([guide](docs/guide/auth-and-errors.md#createerrorhook)).
+  - Without an observer the cause is still written there, as the framework default writes it.
+  **Affects:** `stitchkit/server` createErrorHook(onError)
+- `stitchkit/server` — with `logging: { path: 'template' }` a raw route, a `staticRoute` included, logs its declared `path` instead of `unmatched`, so a health check or a webhook is told apart from a 404 ([guide](docs/guide/server.md)).
+  **Affects:** `stitchkit/server` behaviour
+- `stitchkit`, `stitchkit/http` — `onUploadProgress` in a browser hands the `FormData` to `XMLHttpRequest` as built instead of reading it into memory first, so a large file no longer runs a WebView out of memory ([guide](docs/guide/client.md#upload-progress)).
+  **Affects:** `stitchkit` behaviour; `stitchkit/http` behaviour
+
 ## [0.145.1] - 2026-12-16
 
 Keep long MCP calls and quiet streams open on Bun, and let lazy tool search pass access rules and return schemas.

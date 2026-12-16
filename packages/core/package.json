@@ -329,6 +329,14 @@
       "types": "./dist/entrypoints/postgres.d.ts",
       "import": "./dist/entrypoints/postgres.js"
     },
+    "./env": {
+      "types": "./dist/entrypoints/env.d.ts",
+      "import": "./dist/entrypoints/env.js"
+    },
+    "./env/file": {
+      "types": "./dist/entrypoints/env/file.d.ts",
+      "import": "./dist/entrypoints/env/file.js"
+    },
     "./oauth": {
       "types": "./dist/entrypoints/oauth.d.ts",
       "import": "./dist/entrypoints/oauth.js"

@@ -8,10 +8,12 @@
  *   encoded once and leaves as a `ReadableStream` the transport pulls in
  *   64 KiB pieces, with an exact `content-length`. A piece counts when the
  *   transport takes it.
- * - **xhr** (a browser on its own fetch): the encoded body goes through
+ * - **xhr** (a browser on its own fetch): the body goes through
  *   `XMLHttpRequest`, whose upload events are the only upload signal every
  *   browser has — a streaming request body needs HTTP/2 in Chromium and does
- *   not exist in Safari.
+ *   not exist in Safari. The body goes as the client built it, so a
+ *   `FormData` file is streamed by the browser from disk, never read into
+ *   memory first: a WebView out of memory on a large file kills the page.
  * - **native-xhr** (React Native, Expo): the body goes to the platform's
  *   `XMLHttpRequest` as the client built it — a `FormData` whose
  *   `{ uri, name, type }` file the platform streams from disk, or a JSON
@@ -62,10 +64,10 @@ export function uploadProgressRoute(injectedTransport: boolean): UploadProgressR
     : 'stream';
 }
 
-/** The route, and for `native-xhr` the body as the caller built it when the transport receives it inside a `Request`. */
+/** The route, and the body as the caller built it when the transport receives it inside a `Request`. */
 export interface UploadProgressDelivery {
   readonly route: UploadProgressRoute;
-  readonly nativeBody?: XMLHttpRequestBodyInit | null;
+  readonly builtBody?: XMLHttpRequestBodyInit | null;
   /** How the caller will consume the reply. A raw response must retain the wire bytes. */
   readonly responseType?: RequestOptions['responseType'];
 }
@@ -104,15 +106,33 @@ export function withUploadProgress(
     const credentials =
       init?.credentials ?? (input instanceof Request ? input.credentials : undefined);
     if (delivery.route === 'native-xhr') {
-      return sendNative(input, init, delivery.nativeBody ?? xhrBodyOf(init?.body), {
+      return sendAsBuilt(input, init, delivery.builtBody ?? xhrBodyOf(init?.body), {
         signal,
-        credentials,
         report,
         responseType:
           delivery.responseType === 'response' || delivery.responseType === 'blob'
             ? 'arraybuffer'
             : 'text',
+        // React Native's own fetch: `include` and `omit` decide, anything else keeps the platform default.
+        ...(credentials === 'include' && { withCredentials: true }),
+        ...(credentials === 'omit' && { withCredentials: false }),
       });
+    }
+    if (delivery.route === 'xhr') {
+      if (credentials === 'omit') {
+        throw new TypeError(
+          "onUploadProgress sends through XMLHttpRequest, which cannot omit same-origin cookies — use credentials 'same-origin' or 'include'",
+        );
+      }
+      const built = delivery.builtBody ?? builtBodyOf(input, init);
+      if (built !== undefined) {
+        return sendAsBuilt(input, init, built, {
+          signal,
+          report,
+          responseType: 'arraybuffer',
+          withCredentials: credentials === 'include',
+        });
+      }
     }
     const request = new Request(input, init);
     // Copied before the body is read: Bun forgets a multipart boundary header
@@ -122,11 +142,7 @@ export function withUploadProgress(
     const total = bytes.byteLength;
     report(0, total);
     if (delivery.route === 'xhr') {
-      if (credentials === 'omit') {
-        throw new TypeError(
-          "onUploadProgress sends through XMLHttpRequest, which cannot omit same-origin cookies — use credentials 'same-origin' or 'include'",
-        );
-      }
+      // A streamed body: XHR cannot send a stream, so its bytes go together.
       return sendThroughXhr({
         method: request.method,
         url: request.url,
@@ -180,24 +196,37 @@ function countedBody(
   );
 }
 
-interface NativeSend {
+interface BuiltSend {
   readonly signal: AbortSignal | null | undefined;
-  readonly credentials: RequestInit['credentials'];
   readonly report: (sentBytes: number, totalBytes: number) => void;
   readonly responseType: XhrSend['responseType'];
+  /** Left at the platform default when absent. */
+  readonly withCredentials?: boolean;
 }
 
 /**
- * React Native: the body as built, through the platform XHR. Its size is known
- * up front for a string or bytes; a `FormData`'s comes with the first upload
- * event. Credentials follow React Native's own fetch: `include` and `omit` set
- * `withCredentials`, anything else keeps the platform default.
+ * The body as the client built it, without reading it — `undefined` when only
+ * a `Request` holds it or it is a stream, which XHR cannot send as it is.
  */
-function sendNative(
+function builtBodyOf(
+  input: string | URL | Request,
+  init: RequestInit | undefined,
+): XMLHttpRequestBodyInit | null | undefined {
+  const body = init?.body;
+  if (body === undefined || body === null) return input instanceof Request ? undefined : null;
+  return isReadableStream(body) ? undefined : body;
+}
+
+/**
+ * The body as built, through the platform XHR: a browser's or React Native's.
+ * Its size is known up front for a string or bytes; a `FormData`'s comes with
+ * the first upload event.
+ */
+function sendAsBuilt(
   input: string | URL | Request,
   init: RequestInit | undefined,
   body: XMLHttpRequestBodyInit | null,
-  { signal, credentials, report, responseType }: NativeSend,
+  { signal, report, responseType, withCredentials }: BuiltSend,
 ): Promise<Response> {
   const request = input instanceof Request ? input : undefined;
   const headers = new Headers(request?.headers);
@@ -217,8 +246,7 @@ function sendNative(
     body,
     responseType,
     totalBytes,
-    ...(credentials === 'include' && { withCredentials: true }),
-    ...(credentials === 'omit' && { withCredentials: false }),
+    ...(withCredentials !== undefined && { withCredentials }),
     signal,
     report,
   });

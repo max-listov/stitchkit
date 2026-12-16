@@ -2,6 +2,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { ENVIRONMENT_VARIABLE_NAME } from '../../internal/environment-variable-name';
 import { computeSha256Hex } from '../artifact-manifest';
 import {
   CLANG_PATH,
@@ -15,7 +16,6 @@ export const LAUNCHER_EXIT_NOT_LAUNCHD = 78;
 const MAX_FIXED_ARGS = 64;
 const MAX_ENV_OVERRIDES = 64;
 const MAX_STRING_BYTES = 4_096;
-const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** Failure classifications thrown by {@link MacosLauncherError}. */
 export type MacosLauncherErrorCode = 'INVALID_CONFIG' | 'COMPILE_FAILED';
@@ -102,7 +102,7 @@ export const MacosLauncherConfigSchema = z
         });
       }
       for (const [key, val] of entries) {
-        if (!ENV_KEY_PATTERN.test(key) || byteLengthOf(key) > MAX_STRING_BYTES) {
+        if (!ENVIRONMENT_VARIABLE_NAME.test(key) || byteLengthOf(key) > MAX_STRING_BYTES) {
           ctx.issues.push({
             code: 'custom',
             input: key,

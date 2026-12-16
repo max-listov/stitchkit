@@ -136,6 +136,21 @@ export function isSecretKeyName(key: string): boolean {
   return SENSITIVE_LAST_WORDS.has(named.at(-1) ?? '');
 }
 
+/** What a masked secret reads as: the one word logs, the Telegram journal and a loaded environment write. */
+export const SECRET_MASK = '[redacted]';
+
+/** An environment variable named as a secret: a token, secret, key, password or credential. */
+const SECRET_VARIABLE_NAME = /(?:TOKEN|SECRET|KEY|PASSWORD|PASSWD|CREDENTIALS?)(?:_ID)?$/;
+
+/**
+ * Whether an environment variable's NAME marks its value secret. The one rule
+ * the log masking and the typed environment share, so a variable is secret in
+ * both or in neither.
+ */
+export function isSecretVariableName(name: string): boolean {
+  return SECRET_VARIABLE_NAME.test(name.toUpperCase());
+}
+
 /**
  * The secret half of a Telegram bot token, after the bot's numeric id and the
  * colon. The id is not a secret — it is the bot's public user id — and it is

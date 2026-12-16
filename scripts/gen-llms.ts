@@ -185,6 +185,11 @@ const GUIDE: Array<[file: string, title: string, desc: string]> = [
     'stitchkit/telegram/screens — a bot menu as declared screens: typed paths, actions and input, messages reconciled in place, state in a StorageAdapter, a test chat',
   ],
   [
+    'env.md',
+    'Environment',
+    'stitchkit/env — the environment declared once as Zod schemas, one module for the server and the browser bundle, loaded without writing process.env, refused with every problem at once',
+  ],
+  [
     'geo.md',
     'GeoIP',
     'stitchkit/geo — a server-only managed reader, three observable states and last-known-good generation reloads',
@@ -298,6 +303,7 @@ export const GUIDE_SLICES: GuideMap = {
   'frontend-integrations.md': { primary: './react' },
   'react.md': { primary: './react' },
   'keyboard.md': { primary: './react/keyboard' },
+  'env.md': { primary: './env' },
   'geo.md': { primary: './geo', also: ['./geo/contract'] },
   'xlsx.md': { primary: './xlsx' },
   'voice.md': { primary: './voice' },

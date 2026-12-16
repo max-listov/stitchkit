@@ -45,6 +45,28 @@ function featureSource(subpath, name) {
  * a mixed barrel prove that a neutral feature remains tree-shakeable beside an
  * explicitly peer-backed feature.
  */
+// A server reads its file with `stitchkit/env/file` and loads it with `stitchkit/env`.
+function envServerSource(runtime) {
+  return `import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { z } from 'zod';
+import { defineEnv, EnvError, secret } from 'stitchkit/env';
+import { readEnvFile } from 'stitchkit/env/file';
+const dir = mkdtempSync(join(tmpdir(), 'env-lane-'));
+const file = join(dir, '.env');
+writeFileSync(file, '\\uFEFFPORT=4100\\nAPI_TOKEN="from file"\\n');
+const variables = defineEnv({ PORT: z.coerce.number().int(), API_TOKEN: secret(z.string()), MODE: z.enum(['a', 'b']).default('a') });
+const env = variables.load({ file: { values: readEnvFile({ path: file, required: true }), precedence: 'file' }, environment: { PORT: '1' } });
+if (env.PORT !== 4100 || env.API_TOKEN !== 'from file' || env.MODE !== 'a') throw new Error('unexpected env ' + JSON.stringify(env));
+if (JSON.stringify(env).includes('from file')) throw new Error('secret shown');
+if (process.env.API_TOKEN !== undefined) throw new Error('process.env written');
+try { variables.parse({ PORT: 'x' }); throw new Error('expected refusal'); } catch (error) { if (!(error instanceof EnvError) || error.issues.length !== 2) throw error; }
+if (Object.keys(variables.shape).join() !== 'PORT,API_TOKEN,MODE' || !Object.isFrozen(variables.shape)) throw new Error('shape');
+rmSync(dir, { recursive: true });
+console.log('env ${runtime}: ok');`;
+}
+
 export const OPTIONAL_PEER_MATRIX = [
   {
     id: 'explicit-realtime-client',
@@ -885,6 +907,45 @@ await Promise.all([tx.queryRaw(), tx.queryRaw(), tx.queryRaw()]);
 await tx.commit();
 if (maxActive !== 1) throw new Error('expected maxActive === 1');
 console.log('postgres node: ok');`,
+    runtimePeers: [],
+    declarationPeers: [],
+    execute: true,
+  },
+  {
+    id: 'env-browser',
+    subpath: './env',
+    fixture: 'minimal',
+    installedPeers: FIXTURE_PEERS.minimal,
+    target: 'browser',
+    source: `import { z } from 'zod';
+import { defineEnv, EnvError } from 'stitchkit/env';
+const site = defineEnv({ NODE_ENV: z.string(), DATABASE_URL: z.url(), PUBLIC_API_URL: z.url() }, { clientPrefix: 'PUBLIC_', shared: ['NODE_ENV'] });
+const env = site.load({ client: { PUBLIC_API_URL: 'https://api.example.com', NODE_ENV: 'production' }, isServer: false });
+if (env.PUBLIC_API_URL !== 'https://api.example.com' || env.NODE_ENV !== 'production') throw new Error('unexpected env ' + JSON.stringify(env));
+try { void env.DATABASE_URL; throw new Error('expected a refusal'); } catch (error) { if (!(error instanceof EnvError) || error.issues[0]?.reason !== 'server-only') throw error; }
+console.log('env browser: ok');`,
+    runtimePeers: [],
+    declarationPeers: [],
+    execute: true,
+  },
+  {
+    id: 'env-bun',
+    subpath: './env/file',
+    fixture: 'minimal',
+    installedPeers: FIXTURE_PEERS.minimal,
+    target: 'bun',
+    source: envServerSource('bun'),
+    runtimePeers: [],
+    declarationPeers: [],
+    execute: true,
+  },
+  {
+    id: 'env-node',
+    subpath: './env',
+    fixture: 'minimal',
+    installedPeers: FIXTURE_PEERS.minimal,
+    target: 'node',
+    source: envServerSource('node'),
     runtimePeers: [],
     declarationPeers: [],
     execute: true,

@@ -1514,6 +1514,42 @@
   "SecretValuesOptions": {
     "minLength": {
       "test": "collects named secrets and the credentials inside URLs, encoded too, longest first"
+    },
+    "names": {
+      "test": "secretValuesFromEnv names masks a declared secret whose name does not read as one"
+    }
+  },
+  "EnvLoadOptions": {
+    "file": {
+      "test": "precedence 'environment' keeps the process value and 'file' replaces it"
+    },
+    "environment": {
+      "test": "environment replaces process.env, and without it load reads process.env"
+    },
+    "client": {
+      "test": "on the server every variable is checked, and the bundled value wins for a browser variable"
+    },
+    "isServer": {
+      "test": "in the browser only the browser variables are read and checked"
+    },
+    "skipValidation": {
+      "test": "skipValidation returns the raw values unchecked, with secrets hidden and server variables still refused in the browser"
+    }
+  },
+  "EnvLoadFile": {
+    "precedence": {
+      "test": "precedence 'environment' keeps the process value and 'file' replaces it"
+    },
+    "values": {
+      "test": "an empty value on either side never hides the other"
+    }
+  },
+  "EnvFileOptions": {
+    "path": {
+      "test": "a relative path is refused and a file: URL is read"
+    },
+    "required": {
+      "test": "a missing file is refused when required and reads nothing when not"
     }
   },
   "TelegramHtmlTruncateOptions": {
@@ -4630,11 +4666,21 @@
     }
   },
   "WorkScopeLimits": {
-    "memoryMaxMb": { "test": "scope limit %s becomes its own unit property" },
-    "memorySwapMaxMb": { "test": "scope limit %s becomes its own unit property" },
-    "cpuQuotaPercent": { "test": "scope limit %s becomes its own unit property" },
-    "cpuWeight": { "test": "scope limit %s becomes its own unit property" },
-    "runtimeMaxSeconds": { "test": "scope limit %s becomes its own unit property" }
+    "memoryMaxMb": {
+      "test": "scope limit %s becomes its own unit property"
+    },
+    "memorySwapMaxMb": {
+      "test": "scope limit %s becomes its own unit property"
+    },
+    "cpuQuotaPercent": {
+      "test": "scope limit %s becomes its own unit property"
+    },
+    "cpuWeight": {
+      "test": "scope limit %s becomes its own unit property"
+    },
+    "runtimeMaxSeconds": {
+      "test": "scope limit %s becomes its own unit property"
+    }
   },
   "DeviceRelayHubConfig": {
     "authenticateDevice": {
@@ -4820,6 +4866,29 @@
     },
     "onSnapshot": {
       "test": "mounts on one shared RealtimeServerHandle alongside watchContract and DeviceRelayHub, syncs states and executes typed remote commands"
+    }
+  },
+  "DevicePresenceServerCommandInput": {
+    "accountId": {
+      "test": "refuses another account, an offline device and a capability the device does not announce, without delivering"
+    },
+    "targetDeviceId": {
+      "test": "refuses another account, an offline device and a capability the device does not announce, without delivering"
+    },
+    "capability": {
+      "test": "refuses another account, an offline device and a capability the device does not announce, without delivering"
+    },
+    "command": {
+      "test": "delivers a typed command to the device, returns its checked result and counts it as pending meanwhile"
+    },
+    "timeoutMs": {
+      "test": "times out a silent device and frees the pending slot"
+    },
+    "signal": {
+      "test": "an aborted signal rejects with its reason, frees the slot and ignores the late result"
+    },
+    "from": {
+      "test": "delivers a typed command to the device, returns its checked result and counts it as pending meanwhile"
     }
   },
   "DevicePresenceClientConfig": {
@@ -7164,6 +7233,14 @@
     },
     "logger": {
       "test": "derives authorities from env, enforces strict validation, and forwards TrustFenceConfig options without reading X-Real-IP"
+    }
+  },
+  "EnvSidesOptions": {
+    "clientPrefix": {
+      "test": "reading a server variable in the browser is refused by name"
+    },
+    "shared": {
+      "test": "a shared variable is read on both sides; a browser variable cannot be secret"
     }
   }
 }

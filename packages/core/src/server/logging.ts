@@ -23,7 +23,7 @@ export interface LogOutcome {
  * sink, and `skip` / `enrich` apply to whichever sink is active.
  */
 export interface LoggingConfig {
-  /** Use only the matched contract route pattern, or 'unmatched' before routing and for raw routes. */
+  /** Use only the matched route's declared pattern (contract or raw route), or 'unmatched' before routing and when nothing matched. */
   path?: 'pathname' | 'template';
   /** Include the resolved client IP in request logs. Default true. */
   includeIp?: boolean;
@@ -44,7 +44,7 @@ export interface LoggingConfig {
    * environment stops being consulted at all.
    *
    * A project that validates its environment through one door (a Zod schema,
-   * `@t3-oss/env-core`) should set this from *its* value: the raw `process.env`
+   * `stitchkit/env`) should set this from *its* value: the raw `process.env`
    * this default reads is a second source of truth, and when the two disagree
    * the symptom is production quietly writing `'pretty'`.
    *

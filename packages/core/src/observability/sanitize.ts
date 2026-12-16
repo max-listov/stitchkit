@@ -3,7 +3,7 @@
  * cap size. An audit row must be safe to store and bounded in size.
  */
 import { isUnsafeKey } from '../internal/safe-json';
-import { isSecretKeyName, maskSecretShapes } from '../internal/secret-shapes';
+import { isSecretKeyName, maskSecretShapes, SECRET_MASK } from '../internal/secret-shapes';
 import { isRecord } from '../internal/typed';
 
 /** A JSON-serialisable value — what a sanitised payload always reduces to. */
@@ -81,7 +81,6 @@ export interface SizeMeasure {
 const DEFAULT_MAX_BYTES = 16_000;
 const DEFAULT_MAX_DEPTH = 20;
 const DEFAULT_MAX_NODES = 20_000;
-const MASK = '[redacted]';
 
 /**
  * Masks every secret value, every match of every sensitive pattern and every
@@ -99,18 +98,18 @@ function secretMasker(
   const patterns = options.sensitiveUrlPatterns ?? [];
   return (input) => {
     let output = input;
-    for (const value of values) output = output.replaceAll(value, MASK);
+    for (const value of values) output = output.replaceAll(value, SECRET_MASK);
     for (const pattern of patterns) {
       try {
         // Rebuilt as global and never sticky: a `y` flag would mask only a
         // match at position 0 and leave every later secret in place.
         const global = new RegExp(pattern.source, `${pattern.flags.replace(/[gy]/g, '')}g`);
-        output = output.replace(global, MASK);
+        output = output.replace(global, SECRET_MASK);
       } catch {
         // A consumer regexp must not turn diagnostics into application failure.
       }
     }
-    return maskSecretShapes(output, { mask: MASK, isSecretName });
+    return maskSecretShapes(output, { mask: SECRET_MASK, isSecretName });
   };
 }
 
@@ -240,7 +239,7 @@ export function redact(value: unknown, options: SanitizeOptions = {}): JsonValue
         return [
           walk(key, depth + 1, [...path, '[key]']),
           (typeof key === 'string' && isSensitive(key)) || isSensitivePath(childPath)
-            ? MASK
+            ? SECRET_MASK
             : walk(value, depth + 1, childPath),
         ];
       });
@@ -289,7 +288,7 @@ export function redact(value: unknown, options: SanitizeOptions = {}): JsonValue
           const field: unknown = Reflect.get(input, key);
           own[key] =
             isSensitive(key) || isSensitivePath(childPath)
-              ? MASK
+              ? SECRET_MASK
               : isErrorFact(field)
                 ? walk(field, depth + 1, childPath)
                 : `[${kindOf(field)}]`;
@@ -336,7 +335,7 @@ export function redact(value: unknown, options: SanitizeOptions = {}): JsonValue
         if (isUnsafeKey(key)) continue;
         const childPath = [...path, key];
         if (isSensitive(key) || isSensitivePath(childPath)) {
-          out[key] = MASK;
+          out[key] = SECRET_MASK;
           continue;
         }
         try {

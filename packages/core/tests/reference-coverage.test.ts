@@ -355,6 +355,7 @@ const FULLY_DOCUMENTED = [
   'stitchkit/sync',
   'stitchkit/sync/postgres',
   'stitchkit/postgres',
+  'stitchkit/env',
   'stitchkit/device-relay',
   'stitchkit/apple',
 ];

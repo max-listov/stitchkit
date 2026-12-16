@@ -481,7 +481,7 @@ per call:
 | Where the client runs | Route | What counts |
 |---|---|---|
 | Bun, Node, SSR, an injected `fetch`, a unix socket | the body is encoded once and sent as a stream of 64 KiB pieces with an exact `content-length` | a piece counts when the transport pulls it |
-| a browser on its own fetch | `XMLHttpRequest`, with the same headers, credentials, errors, cancellation and timeout | `xhr.upload` progress events |
+| a browser on its own fetch | `XMLHttpRequest`, handed the body as the client built it — the `FormData` itself, so the browser streams a file from disk; the same headers, credentials, errors, cancellation and timeout | `xhr.upload` progress events; a `FormData`'s `totalBytes` comes with the first one |
 | React Native / Expo on its own fetch | the platform's `XMLHttpRequest`, handed the body as the client built it — the `FormData` itself, so a `{ uri, name, type }` file streams from disk; the same errors, cancellation and timeout | `xhr.upload` progress events; a `FormData`'s `totalBytes` comes with the first one |
 
 The browser route exists because a streaming request body is not portable:
@@ -497,8 +497,10 @@ anything else keeps the platform default. An injected `fetch` there is refused
 with a `TypeError` at the call: React Native cannot stream a request body, so
 there is nothing to count.
 
-Off React Native a counted body is encoded in memory once. A file larger than one request
-belongs in [chunked uploads](#chunked-uploads), whose parts are sized for it.
+On the stream route a counted body is encoded in memory once; the XHR routes
+never read it, so a large file in a browser or a WebView costs no memory of the
+page. A file larger than one request belongs in
+[chunked uploads](#chunked-uploads), whose parts are sized for it.
 
 ### Injected delivery adapters
 

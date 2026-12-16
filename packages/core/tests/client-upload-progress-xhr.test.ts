@@ -1,11 +1,13 @@
 /**
  * `onUploadProgress` in a browser: with no injected fetch the body goes out
- * through `XMLHttpRequest`, whose upload events are the count. A stand-in XHR
- * relays the request to a real server, so the response the client parses is a
- * real one; what it proves is the wiring — headers, credentials, events,
- * errors, cancellation — not a browser's network stack.
+ * through `XMLHttpRequest`, whose upload events are the count. The body is the
+ * one the client built — a `FormData` stays a `FormData`, which the browser
+ * streams from disk. A stand-in XHR encodes what it is handed, as a browser
+ * does, and relays the request to a real server, so the response the client
+ * parses is a real one; what it proves is the wiring — body, headers,
+ * credentials, events, errors, cancellation — not a browser's network stack.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { z } from 'zod';
 import { ApiError } from '../src/browser/api-error';
 import { createClient } from '../src/browser/client';
@@ -66,6 +68,9 @@ interface ProgressEventLike {
 class RelayXhr {
   static opened: RelayXhr[] = [];
   static hold = false;
+  /** Called as the body is handed over, before the stand-in encodes anything. */
+  static onSend: (() => void) | undefined;
+  sent: unknown;
   method = '';
   url = '';
   readonly headers = new Map<string, string>();
@@ -102,13 +107,21 @@ class RelayXhr {
     this.onabort?.();
   }
 
-  send(body: Uint8Array<ArrayBuffer> | null): void {
+  send(body: XMLHttpRequestBodyInit | null): void {
+    RelayXhr.onSend?.();
+    this.sent = body;
     void this.relay(body);
   }
 
-  private async relay(body: Uint8Array<ArrayBuffer> | null): Promise<void> {
+  private async relay(sent: XMLHttpRequestBodyInit | null): Promise<void> {
     await Bun.sleep(1);
     if (RelayXhr.hold || this.aborted) return;
+    // A browser encodes the body itself and, for a `FormData`, writes the boundary header.
+    const encoded = new Request(this.url, { method: this.method, body: sent });
+    const type = encoded.headers.get('content-type');
+    if (type !== null && !this.headers.has('content-type'))
+      this.headers.set('content-type', type);
+    const body = sent === null ? null : new Uint8Array(await encoded.arrayBuffer());
     const total = body?.byteLength ?? 0;
     for (const loaded of [Math.floor(total / 3), Math.floor((2 * total) / 3), total]) {
       this.upload.onprogress?.({ loaded, total });
@@ -163,6 +176,7 @@ describe.each(transports)('the XMLHttpRequest route of the %s', (name, makeClien
     );
     const [xhr] = RelayXhr.opened;
     expect(xhr?.headers.get('content-type')).toStartWith('multipart/form-data; boundary=');
+    expect(xhr?.sent).toBeInstanceOf(FormData);
     expect(xhr?.responseType).toBe('arraybuffer');
     expect(events.map((event) => event.sentBytes)).toEqual([
       0,
@@ -173,6 +187,45 @@ describe.each(transports)('the XMLHttpRequest route of the %s', (name, makeClien
     expect(events.every((event) => event.totalBytes === received.bytes)).toBe(true);
     // The Ky client defaults to `credentials: 'include'`; bare fetch leaves it same-origin.
     expect(received.cookie).toBe(name === 'Ky client' ? 'include' : 'same-origin');
+  });
+
+  test('the FormData goes to the XHR as built, its file never read into memory', async () => {
+    RelayXhr.opened = [];
+    const reads = [
+      spyOn(Request.prototype, 'arrayBuffer'),
+      spyOn(Response.prototype, 'arrayBuffer'),
+      spyOn(Blob.prototype, 'arrayBuffer'),
+      spyOn(Blob.prototype, 'bytes'),
+      spyOn(Blob.prototype, 'stream'),
+    ];
+    let readsBeforeSend = -1;
+    RelayXhr.onSend = () => {
+      readsBeforeSend = reads.reduce((sum, read) => sum + read.mock.calls.length, 0);
+    };
+    try {
+      await makeClient().upload.withOptions(
+        { file: FILE },
+        { onUploadProgress: () => undefined },
+      );
+    } finally {
+      RelayXhr.onSend = undefined;
+      for (const read of reads) read.mockRestore();
+    }
+    expect(readsBeforeSend).toBe(0);
+    const sent = RelayXhr.opened[0]?.sent;
+    expect(sent instanceof FormData && sent.get('file')).toBeInstanceOf(Blob);
+  });
+
+  test('a signal aborted before the call sends nothing', async () => {
+    RelayXhr.opened = [];
+    const failure = await makeClient()
+      .upload.withOptions(
+        { file: FILE },
+        { signal: AbortSignal.abort(), onUploadProgress: () => undefined },
+      )
+      .catch((error: unknown) => error);
+    expect(ApiError.is(failure) && failure.code).toBe('REQUEST_ABORTED');
+    expect(RelayXhr.opened).toHaveLength(0);
   });
 
   test('an error envelope still arrives as its ApiError', async () => {

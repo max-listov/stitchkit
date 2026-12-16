@@ -78,6 +78,7 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   telegram: ['internal'],
   oauth: ['internal'],
   primitives: ['contract', 'internal'],
+  env: ['internal'],
   files: ['contract', 'internal', 'process'],
   spend: ['internal', 'observability'],
   process: ['application', 'contract', 'internal'],

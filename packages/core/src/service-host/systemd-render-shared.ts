@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ENVIRONMENT_VARIABLE_NAME } from '../internal/environment-variable-name';
 import { isAbsoluteNormalPath } from './host-adapter';
 
 /** Systemd manager scope: host-wide (`system`) or per-user (`user`). */
@@ -47,7 +48,6 @@ export class SystemdUnitError extends Error {
 }
 
 export const OCTAL_MODE_PATTERN = /^[0-7]{3,4}$/;
-export const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // systemd reads these before it unquotes the executable: `-` ignores failure, `@` replaces
 // argv[0], `:` skips variable substitution, `+` and `!` change the privileges of the command.
 export const EXEC_PREFIX = /^[-@:+!]/;
@@ -188,7 +188,7 @@ export function formatSystemdEnvironmentLine(
   value: string,
   allowHomeSpecifier: boolean,
 ): string {
-  if (!ENV_KEY_PATTERN.test(key)) {
+  if (!ENVIRONMENT_VARIABLE_NAME.test(key)) {
     throw new SystemdUnitError(
       'INVALID_CONFIG',
       `Invalid systemd environment variable name: ${JSON.stringify(key)}`,

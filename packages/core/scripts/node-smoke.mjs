@@ -45,6 +45,7 @@ const entrypoints = [
   'stitchkit/agent-runtime/ai-sdk',
   'stitchkit/agent-runtime/postgres',
   'stitchkit/postgres',
+  'stitchkit/env',
   'stitchkit/agent-executor',
   'stitchkit/agent-executor/acp',
   'stitchkit/agent-executor/claude',

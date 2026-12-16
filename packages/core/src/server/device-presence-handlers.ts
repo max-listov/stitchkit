@@ -5,7 +5,6 @@ import type {
   DevicePresenceAnnouncePayload,
   DevicePresenceCapabilityKey,
   DevicePresenceCapabilityMap,
-  DevicePresenceCommandDelivery,
   DevicePresenceCommandRequest,
   DevicePresenceCommandResult,
   DevicePresenceContract,
@@ -16,18 +15,17 @@ import type {
   DevicePresenceStateUpdatePayload,
 } from '../realtime/device-presence-contract';
 import type { DevicePresenceServerOptions } from './device-presence';
+import { dispatchPresenceCommand } from './device-presence-command';
 import {
   cleanupEmptyAccount,
   commandError,
   emitRegistrySnapshot,
   failPendingCommandsForSocket,
-  getPresenceAuxIndex,
   indexDeviceOwner,
   pendingCommandKey,
   presenceError,
   removePendingCommand,
   unindexDeviceOwner,
-  validateCommandLimits,
 } from './device-presence-registry';
 import type { RealtimeServerConnection } from './realtime';
 
@@ -331,83 +329,7 @@ export async function handleCommandRequest<TCaps extends DevicePresenceCapabilit
     return;
   }
 
-  const scopedKey = pendingCommandKey(accountId, payload.commandId);
-  const limitCheck = validateCommandLimits(state, accountId, scopedKey, payload);
-  if (!limitCheck.ok) {
-    ack(limitCheck.error);
-    return;
-  }
-
-  const aux = getPresenceAuxIndex(state);
-  const targetRecord = state.devicesByAccount.get(accountId)?.get(payload.targetDeviceId);
-  if (!targetRecord) {
-    const owners = aux.deviceOwners.get(payload.targetDeviceId);
-    const foreignOwner = owners !== undefined && owners.size > 0;
-    ack(
-      commandError(
-        payload.commandId,
-        foreignOwner ? 'FORBIDDEN' : 'DEVICE_OFFLINE',
-        foreignOwner
-          ? 'Caller is not authorized to send commands to this device'
-          : `Target device "${payload.targetDeviceId}" is offline`,
-      ),
-    );
-    return;
-  }
-
-  const targetSocket = state.sockets.get(targetRecord.socketId);
-  if (!targetSocket || targetSocket.disconnected) {
-    ack(
-      commandError(
-        payload.commandId,
-        'DEVICE_OFFLINE',
-        `Target device "${payload.targetDeviceId}" is offline`,
-      ),
-    );
-    return;
-  }
-
-  const timeoutMs = limitCheck.timeoutMs;
-  let settled = false;
-  const settle = (result: DevicePresenceCommandResult): void => {
-    if (settled) return;
-    settled = true;
-    ack({ ...result, commandId: payload.commandId });
-  };
-
-  const timer = setTimeout(() => {
-    removePendingCommand(state, scopedKey);
-    settle(
-      commandError(
-        payload.commandId,
-        'TIMEOUT',
-        `Target device "${payload.targetDeviceId}" did not respond within ${timeoutMs}ms`,
-      ),
-    );
-  }, timeoutMs);
-  timer.unref?.();
-
-  state.pendingCommands.set(scopedKey, {
-    accountId,
-    commandId: payload.commandId,
-    capability: payload.capability,
-    targetSocketId: targetSocket.socketId,
-    timer,
-    settle,
-  });
-  aux.pendingCountByAccount.set(
-    accountId,
-    (aux.pendingCountByAccount.get(accountId) ?? 0) + 1,
-  );
-
-  const delivery = transportResult<DevicePresenceCommandDelivery<TCaps>>({
-    schemaVersion: 1,
-    commandId: payload.commandId,
-    fromDeviceId: entry.deviceId ?? entry.socketId,
-    capability: payload.capability,
-    command: payload.command,
-  });
-  emitServerEvent(targetSocket.connection, state.contract.events.commandDeliver, delivery);
+  dispatchPresenceCommand(state, accountId, payload, entry.deviceId ?? entry.socketId, ack);
 }
 
 export function handleCommandResultFrame<TCaps extends DevicePresenceCapabilityMap, TData>(

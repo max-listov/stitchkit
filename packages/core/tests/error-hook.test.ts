@@ -2,7 +2,7 @@
  * `createErrorHook` — turns a thrown value into one wire envelope, remapping
  * stitchkit's codes to the app's, never leaking an internal message.
  */
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { z } from 'zod';
 import { GrammyWebhookUnavailableError } from '../src/application/grammy';
 import { ApplicationAdmissionError } from '../src/application/kernel-contract';
@@ -237,6 +237,42 @@ describe('createErrorHook', () => {
 
     expect(observed).toBeUndefined();
     expect(rendered).toBeUndefined();
+  });
+
+  test('with an observer, an unexpected throw reaches it and never console.error', async () => {
+    const boom = new Error('database password hunter2 leaked');
+    const observed: unknown[] = [];
+    const handler = (observe: boolean) =>
+      createHandler({
+        rawRoutes: [
+          {
+            method: 'GET',
+            path: '/boom',
+            handler: () => {
+              throw boom;
+            },
+          },
+        ],
+        hooks: {
+          onError: createErrorHook({
+            ...(observe && { onError: (error: unknown) => void observed.push(error) }),
+            render: (info) => ({ code: info.code }),
+          }),
+        },
+      });
+    const stderr = spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const response = await handler(true)(new Request('http://local/boom'));
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ code: 'INTERNAL_SERVER_ERROR' });
+      expect(observed).toEqual([boom]);
+      expect(stderr).not.toHaveBeenCalled();
+      // Without an observer the cause is not lost: it is written as the framework default writes it.
+      await handler(false)(new Request('http://local/boom'));
+      expect(stderr).toHaveBeenCalledTimes(1);
+    } finally {
+      stderr.mockRestore();
+    }
   });
 
   test('an async observer failure falls back to the original normalized error', async () => {

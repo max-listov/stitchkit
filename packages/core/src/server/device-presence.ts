@@ -5,11 +5,18 @@ import { transportResult } from '../internal/typed';
 import type { RealtimeRejectedEventHook } from '../realtime/contract';
 import {
   DEFAULT_DEVICE_PRESENCE_COMMAND_TIMEOUT_MS,
+  type DevicePresenceCapabilityKey,
   type DevicePresenceCapabilityMap,
+  type DevicePresenceCapabilityResult,
+  type DevicePresenceCommandResult,
   type DevicePresenceContract,
   type DevicePresenceDevice,
   type DevicePresenceSnapshot,
 } from '../realtime/device-presence-contract';
+import {
+  type DevicePresenceServerCommandInput,
+  sendServerCommand,
+} from './device-presence-command';
 import {
   buildAccountSnapshot,
   detachSocketFromAccount,
@@ -70,6 +77,16 @@ export interface DevicePresenceServer<TCaps extends DevicePresenceCapabilityMap>
   getAccountSnapshot(accountId: string): DevicePresenceSnapshot<TCaps>;
   listDevices(accountId: string): readonly DevicePresenceDevice<TCaps>[];
   snapshot(): DevicePresenceServerSnapshot<TCaps>;
+  /**
+   * Send one typed command from the server (an agent tool, a backend handler) to an online device of
+   * `input.accountId` and resolve with its result. Refusals and outcomes are the codes a device-sent
+   * command gets: `FORBIDDEN`, `DEVICE_OFFLINE`, `UNSUPPORTED_CAPABILITY`, `TIMEOUT`, `INVALID_COMMAND`,
+   * `HANDLER_ERROR`. An unknown capability or a command failing its schema throws; an aborted `signal`
+   * rejects with its reason.
+   */
+  sendCommand<K extends DevicePresenceCapabilityKey<TCaps>>(
+    input: DevicePresenceServerCommandInput<TCaps, K>,
+  ): Promise<DevicePresenceCommandResult<DevicePresenceCapabilityResult<TCaps, K>>>;
   /** Re-evaluate `accountOf(raw.data)` for one connected socket (e.g. after session refresh or logout) and evict stale presence immediately. */
   readmit(socketId: string): Promise<void>;
   /** Detach listeners from `RealtimeServerHandle`, reject in-flight commands and clear all registry state. */
@@ -181,6 +198,7 @@ export function bindDevicePresence<
         pendingCommands: state.pendingCommands.size,
       };
     },
+    sendCommand: (input) => sendServerCommand(state, input),
     async readmit(socketId) {
       const entry = state.sockets.get(socketId);
       if (!entry || entry.disconnected || state.unbound) return;

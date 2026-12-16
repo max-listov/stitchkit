@@ -101,11 +101,11 @@ export function cleanupEmptyAccount<TCaps extends DevicePresenceCapabilityMap, T
   trimRetainedRevisions(state);
 }
 
-export function commandError(
+export function commandError<TResult = unknown>(
   commandId: string,
   code: DevicePresenceErrorCode,
   message: string,
-): DevicePresenceCommandResult {
+): DevicePresenceCommandResult<TResult> {
   return { schemaVersion: 1, commandId, outcome: 'error', code, message };
 }
 

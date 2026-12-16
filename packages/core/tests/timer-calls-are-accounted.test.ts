@@ -215,9 +215,9 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: `stream lifetimeMs: ${RULE} at defineContract`,
   },
-  'server/device-presence-handlers.ts': {
+  'server/device-presence-command.ts': {
     calls: 1,
-    delays: `commandTimeoutMs: ${RULE}; per-command timeoutMs by schema with MAX_TIMER_MS`,
+    delays: `commandTimeoutMs: ${RULE}; per-command timeoutMs by schema with MAX_TIMER_MS, or by assertTimerMs for a server command`,
   },
   'server/endpoint-dispatch.ts': {
     calls: 1,

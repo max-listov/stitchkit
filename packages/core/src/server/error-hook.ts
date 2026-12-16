@@ -71,7 +71,12 @@ export interface ErrorHookBase {
     ctx: RuntimeContext,
     endpoint?: MethodDef,
   ) => unknown | Promise<unknown>;
-  /** Observe the raw thrown value before rendering. */
+  /**
+   * Observe the raw thrown value before rendering. With an observer the hook
+   * writes nothing to `console.error`: the observer is where an unexpected
+   * error's cause is logged. Without one, it is written there as the
+   * framework default does.
+   */
   onError?: (
     error: unknown,
     info: ResolvedError,
@@ -96,7 +101,11 @@ export function createErrorHook<TWireCode extends string = string>(
     // an `AppError` (invalid contract input is one, `VALIDATION_ERROR` 400)
     // keeps its code / status / details, anything else — a `ZodError` thrown
     // by handler code included — becomes a generic 500 with no message leak.
-    const appErr = normalizeError(error);
+    // An observer receives the raw throw and owns where its cause is written
+    // (a JSON logger, with redaction); a second, unredacted copy on stderr
+    // would skip both. Without one, the cause goes to stderr as the framework
+    // default writes it, so it is never lost.
+    const appErr = normalizeError(error, { logUnexpected: config.onError === undefined });
     const resolved = resolveWireError(appErr, config);
     const info: ResolvedError = {
       code: resolved.code,

@@ -237,6 +237,9 @@
     "NativePackagingEmbeddedResult": ["createNativePackaging"],
     "NativePackagingResult": ["createNativePackaging"]
   },
+  "stitchkit/env": {
+    "EnvDefinition": ["defineEnv"]
+  },
   "stitchkit/geo": {
     "GeoIpReaderLoader": ["createMaxMindGeoIpLoader"],
     "GeoIpResolver": ["createGeoIpResolver"]

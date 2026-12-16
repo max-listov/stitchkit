@@ -580,7 +580,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `bindSocketRegistry` | function | room membership and consistent replay over an already-authenticated realtime server |
 | `AuthorizedSocketRoom` / `SocketRegistry` / `SocketRegistryConnection` / `SocketRegistryOptions` / `SocketRegistryServer` / `SocketRegistrySnapshot` / `SocketReplayFrame` | _type_ | authorized room token, structural server boundary, replay frames and immutable registry state |
 | `bindDevicePresence` | function | mounts account-scoped online device presence, ephemeral capability state slots and targeted remote commands onto an existing `RealtimeServerHandle` |
-| `DevicePresenceServer` / `DevicePresenceServerOptions` / `DevicePresenceServerSnapshot` / `DevicePresenceAccountResolver` | _type_ | mounted server registry handle, `accountOf` authorization callback and diagnostic snapshot for `bindDevicePresence` |
+| `DevicePresenceServer` / `DevicePresenceServerOptions` / `DevicePresenceServerSnapshot` / `DevicePresenceAccountResolver` / `DevicePresenceServerCommandInput` | _type_ | mounted server registry handle (with `sendCommand`, a typed server-initiated command to one online device of an account), `accountOf` authorization callback and diagnostic snapshot for `bindDevicePresence` |
 | Export | Kind | Summary |
 |--------|------|---------|
 | `createSocketIOServer` | function | the typed Socket.IO server — [guide](../guide/realtime.md#server--createsocketioserver) |
@@ -3138,6 +3138,60 @@ const prisma = new PrismaClient({ adapter });
 
 ---
 
+## `stitchkit/env`
+
+Browser and server. An application's environment declared once as Zod schemas and loaded the same way in
+every role **without writing `process.env`**. One module serves a server and a browser bundle: variables
+whose name starts with `clientPrefix` and the `shared` ones are read in the browser, every other variable
+only on the server, and reading a server variable in the browser is refused by name. An empty value is unset
+in every layer; a refusal lists every problem with a typed `reason`, and a secret variable's without its
+schema's message. The module imports no Node built-in; a server reads its file with
+[`stitchkit/env/file`](#stitchkitenvfile). Guide: [Environment](../guide/env.md). See
+[ADR 0363](../decisions/0363-the-environment-is-declared-once-and-loaded-without-writing-process-env.md).
+
+```ts
+import { z } from 'zod';
+import { defineEnv, secret } from 'stitchkit/env';
+
+export const env = defineEnv(
+  {
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    DATABASE_URL: z.url(),
+    SESSION_SIGNING_KEY: secret(z.string().min(32)),
+    NEXT_PUBLIC_API_URL: z.url(),
+  },
+  { clientPrefix: 'NEXT_PUBLIC_', shared: ['NODE_ENV'] },
+).load({
+  client: { NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL, NODE_ENV: process.env.NODE_ENV },
+});
+```
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `defineEnv` / `EnvSidesOptions` | function / _type_ | declare the variables as name → Zod schema, and `{ clientPrefix, shared }`: a name with the prefix is a browser variable, a `shared` one (declared, without the prefix) is read on both sides; refuses a name that is not a variable name, `toJSON` or a name every object inherits (`constructor`), a value that is not a Zod schema, an empty prefix and a browser variable marked `secret()` |
+| `EnvDefinition` | _type_ | the immutable definition: `shape` (the schemas, frozen, in declaration order), `pick(names)`, `extend(more)` — a shape, or another definition with its rules and `shared` (refuses dropping a `secret()` mark and a different prefix), `requireTogether(names)`, `requireWhen(condition, names)`, `check(names, passes, message)` — a relation between parsed values, checked when each is valid itself, `parse(environment)`, `load(options)`, `secretNames()` |
+| `EnvShape` / `EnvValues` / `EnvSource` / `EnvCondition` / `EnvConditionValue` / `EnvBrowserNames` | _types_ | the schemas by name; the frozen loaded values inferred from them; raw values as `process.env` holds them; a `requireWhen` condition — a variable's name (set) or `{ NAME: value }` compared with the parsed value; the browser variables of a definition |
+| `EnvLoadOptions` / `EnvLoadCommonOptions` / `EnvLoadFile` | _types_ | where `load` reads: `client` — every browser and shared variable written out as `process.env.NAME`, required by the types when there are any; on the server `environment` in place of `process.env` and `file: { values, precedence: 'file' \| 'environment' }`; `isServer` (absent: a server has no `document`); `skipValidation` returns the raw values unchecked, secrets hidden, server variables still refused in the browser |
+| `EnvError` / `EnvIssue` / `EnvVariableIssueReason` / `EnvFileIssueReason` | class / _types_ | the refusal: `issues` with `reason` `missing`, `invalid`, `required-together`, `required-when`, `check`, `server-only` (by `name`) or `file-missing`, `file-unreadable`, `file-invalid` (by `file`); a secret variable's problem reads `is not valid`, another's message has the raw value replaced; no Zod error as cause |
+| `secret` | function | mark a variable's schema secret, kept on schemas built on or around it (wrappers, refinements, either side of a pipe, union options, `z.lazy()`); with the shared secret-name rule it decides `secretNames()` and the `[redacted]` the loaded object shows to `JSON.stringify`, `console.log` and `util.inspect` |
+
+## `stitchkit/env/file`
+
+Server-only. Reads one environment file for `load({ file })`.
+
+```ts
+import { readEnvFile } from 'stitchkit/env/file';
+
+const file = readEnvFile({ path: new URL('../.env', import.meta.url), required: false });
+export const env = applicationEnv.load({ file: { values: file, precedence: 'environment' } });
+```
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `readEnvFile` / `EnvFileOptions` | function / _type_ | read one environment file (`path` absolute or `file:` URL, followed through a link; `required`) into a frozen record with the strict grammar Bun, Node and `dotenv` agree on: a line they read differently is refused as `file-invalid` by its number; byte order mark dropped, 256 KiB limit, UTF-8 only; `required: false` forgives only a file that does not exist |
+
+---
+
 ## `stitchkit/geo`
 
 Server-only managed GeoIP generations. Applications own database acquisition,
@@ -3248,6 +3302,7 @@ is how a partially understood declaration becomes a running, wrong deployment.
 |--------|------|---------|
 | `ProjectDeclarationSchema` / `ProjectDeclaration` | schema / _type_ | the declaration: `schemaVersion`, `kind`, `identity`, optional `starter: { version }`, `roles`, `build`, `requires`, `release`, `env` |
 | `parseProjectDeclaration` | function | parse a declaration, refusing an unrecognised `schemaVersion` **before** any field is read |
+| `declareEnvVariables` | function | describe an environment's Zod schemas (`defineEnv(...).shape` from `stitchkit/env`) as `env.variables` entries in declaration order — name, shape, `required`, enum members; refuses by name a variable schema version 1 has no shape for (a fractional number, a union, a lower-case name). It reads schemas, so `stitchkit/env` does not import this entrypoint |
 | `PROJECT_DECLARATION_SCHEMA_VERSION` | constant | the declaration format this build understands — the number a reader refuses on |
 | `namesAMachine` | function | why a string names a particular machine, or `undefined` — the one predicate every free string is checked against |
 | `findProjectRole` | function | the role with a given name, or `undefined` |

@@ -743,8 +743,9 @@ createHandler({ services, logging: { path: 'template', includeIp: false } })
 By default both messages and fields use the pathname without the query, and
 include the resolved IP when available. With this policy the incoming path is
 `unmatched`. A matched contract completion uses the declared pattern including
-any group prefix, such as `/api/items/:id`. Early replies, raw routes and
-unknown operations keep `unmatched`. The independent IP switch omits the
+any group prefix, such as `/api/items/:id`; a raw route its declared `path`, such
+as `/api/health` or `/public/*filePath` for a `staticRoute`, whether its handler
+answers or throws. Early replies and unknown operations keep `unmatched`. The independent IP switch omits the
 address. The same choices apply to pretty, JSON and custom request logs.
 
 The router, `skip`, and `enrich` still receive the original request.
@@ -815,7 +816,7 @@ package was built — so it reflects the environment your app actually runs in.
 Set `format` and the environment stops being consulted at all.
 
 **If your project validates its environment through a single door** — a Zod
-schema, `@t3-oss/env-core`, anything of that shape — set `format` explicitly
+schema, [`stitchkit/env`](./env.md), anything of that shape — set `format` explicitly
 from *your* value rather than leaning on the default. The library reads raw
 `process.env`, which is a second source of truth: let the two disagree on one
 deployment and production writes `pretty` without a word.

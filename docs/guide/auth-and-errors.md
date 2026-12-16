@@ -881,6 +881,21 @@ const onError = createErrorHook({
 Synchronous callbacks and renderers that declare fewer parameters continue to
 work normally.
 
+**The observer is where an unexpected error is logged.** With an `onError`
+observer the hook writes nothing to `console.error`; log the raw error there,
+through your own logger and its secret redaction. Without one, an unexpected
+throw is written to `console.error` as the framework default writes it, so its
+cause is never lost:
+
+```ts
+const onError = createErrorHook({
+  onError: (error, info) => {
+    if (info.status >= 500) logger.error('unexpected error', { error })
+  },
+  render: (info) => ({ error: { code: info.code } }),
+})
+```
+
 Input that fails the contract's `params` / `input` schema reaches `render` as
 `VALIDATION_ERROR` 400 — a client fault is an honest 400, not a 500 — and the
 offending fields arrive as structured `info.details.issues`, so your `render`

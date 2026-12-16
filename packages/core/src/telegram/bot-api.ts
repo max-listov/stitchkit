@@ -9,7 +9,7 @@
  */
 
 import { abortReason } from '../internal/abort-race';
-import { BOT_TOKEN_SECRET } from '../internal/secret-shapes';
+import { BOT_TOKEN_SECRET, SECRET_MASK } from '../internal/secret-shapes';
 import { isRecord } from '../internal/typed';
 import { buildTelegramMultipartBody, type TelegramBotApiFile } from './bot-api-multipart';
 import { isTelegramNotDispatchedError } from './not-dispatched';
@@ -27,7 +27,7 @@ export const TELEGRAM_BOT_TOKEN_PATTERN: RegExp = BOT_TOKEN_SECRET;
 
 /** Every bot token in `text` with its secret half masked: `123456:[redacted]`. */
 export function redactTelegramBotToken(text: string): string {
-  return text.replace(new RegExp(BOT_TOKEN_SECRET.source, 'g'), '[redacted]');
+  return text.replace(new RegExp(BOT_TOKEN_SECRET.source, 'g'), SECRET_MASK);
 }
 
 const DEFAULT_API_ROOT = 'https://api.telegram.org';

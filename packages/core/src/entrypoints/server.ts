@@ -67,6 +67,7 @@ export {
   type DevicePresenceServerOptions,
   type DevicePresenceServerSnapshot,
 } from '../server/device-presence';
+export type { DevicePresenceServerCommandInput } from '../server/device-presence-command';
 export {
   createErrorHook,
   type ErrorCodeMapping,

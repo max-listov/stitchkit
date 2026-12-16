@@ -1,0 +1,105 @@
+/**
+ * Which side of an application a variable lives on.
+ *
+ * A browser variable is one whose name starts with the client prefix
+ * (`NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`): the prefix is the rule a bundler uses
+ * to decide which values it writes into a browser bundle, so the name alone
+ * says where the value can be. A shared variable (`NODE_ENV`) is written into
+ * both bundles without a prefix. Every other variable is a server variable.
+ */
+import type { z } from 'zod';
+import { EnvError } from './issues';
+import { isMarkedSecret } from './secret';
+
+/** How a definition splits its variables between the browser and the server. */
+export interface EnvSides {
+  /** A browser variable's name starts with it. Absent: every variable is a server variable. */
+  readonly clientPrefix?: string;
+  /** Variables both sides read without a prefix, such as `NODE_ENV`. */
+  readonly shared: ReadonlySet<string>;
+}
+
+/** The names a browser holds: every variable with the client prefix, and every shared one. */
+export function browserNames(
+  shape: Readonly<Record<string, z.ZodType>>,
+  sides: EnvSides,
+): string[] {
+  const { clientPrefix } = sides;
+  return Object.keys(shape).filter(
+    (name) =>
+      sides.shared.has(name) || (clientPrefix !== undefined && name.startsWith(clientPrefix)),
+  );
+}
+
+/**
+ * Refuse a split the bundler cannot honour: a shared variable that is not
+ * declared or already carries the prefix, and a browser variable marked
+ * secret — a bundler writes it into a file anyone can download.
+ */
+export function checkSides(shape: Readonly<Record<string, z.ZodType>>, sides: EnvSides): void {
+  const { clientPrefix } = sides;
+  if (clientPrefix !== undefined && clientPrefix === '') {
+    throw new TypeError('clientPrefix names a prefix; leave it out when there is none');
+  }
+  for (const name of sides.shared) {
+    if (!Object.hasOwn(shape, name))
+      throw new TypeError(`shared names ${name}, which is not declared`);
+    if (clientPrefix !== undefined && name.startsWith(clientPrefix)) {
+      throw new TypeError(
+        `${name} starts with ${clientPrefix}: it is a browser variable already`,
+      );
+    }
+  }
+  for (const name of browserNames(shape, sides)) {
+    const schema = shape[name];
+    if (schema !== undefined && isMarkedSecret(schema)) {
+      throw new TypeError(
+        `${name} is read in the browser, where it cannot be secret: a bundler writes it into the bundle`,
+      );
+    }
+  }
+}
+
+/** Two definitions joined by `extend` must agree on the prefix. */
+export function joinSides(own: EnvSides, more: EnvSides): EnvSides {
+  if (more.clientPrefix !== undefined && more.clientPrefix !== own.clientPrefix) {
+    throw new TypeError(
+      `extend joins a definition with clientPrefix ${more.clientPrefix} to one with ${own.clientPrefix ?? 'none'}`,
+    );
+  }
+  return { ...own, shared: new Set([...own.shared, ...more.shared]) };
+}
+
+/**
+ * Whether this code runs on a server. A page has a `document`; a server,
+ * Deno, an edge runtime and a test without a DOM do not. `isServer` decides
+ * where the guess would be wrong.
+ */
+export function runsOnServer(isServer: boolean | undefined): boolean {
+  return isServer ?? Reflect.get(globalThis, 'document') === undefined;
+}
+
+/**
+ * The loaded environment as a browser sees it: reading a server variable is
+ * refused by name instead of answering `undefined`, which would read as "not
+ * configured" and send the request to a wrong default.
+ */
+export function guardServerVariables<T extends object>(
+  values: T,
+  serverNames: ReadonlySet<string>,
+): T {
+  return new Proxy(values, {
+    get(target, property, receiver) {
+      if (typeof property === 'string' && serverNames.has(property)) {
+        throw new EnvError([
+          {
+            reason: 'server-only',
+            name: property,
+            message: 'is a server variable and is not available in the browser',
+          },
+        ]);
+      }
+      return Reflect.get(target, property, receiver);
+    },
+  });
+}

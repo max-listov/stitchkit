@@ -7,10 +7,7 @@
  * variable's name. So the schema names the secrets, not the code that logs:
  * a key added to the environment is masked from its first line.
  */
-import { isSecretQueryName } from '../internal/secret-shapes';
-
-/** A variable holding a secret, by its name. */
-const SECRET_NAME = /(?:TOKEN|SECRET|KEY|PASSWORD|PASSWD|CREDENTIALS?)(?:_ID)?$/;
+import { isSecretQueryName, isSecretVariableName } from '../internal/secret-shapes';
 
 export interface SecretValuesOptions {
   /**
@@ -19,6 +16,12 @@ export interface SecretValuesOptions {
    * protecting anything.
    */
   readonly minLength?: number;
+  /**
+   * Variables whose values are secret whatever their name says — a typed
+   * environment's `secretNames()`. Matched exactly; added to the names
+   * recognised as secret, never replacing them.
+   */
+  readonly names?: readonly string[];
 }
 
 /** A URL's password and secret query values — not its user name, which names a role. */
@@ -34,7 +37,7 @@ function urlSecrets(value: string): string[] {
 
 /**
  * Every secret value in `env`: variables named as a token, secret, key,
- * password or credential, the password and secret query values inside any URL
+ * password or credential or listed in `names`, the password and secret query values inside any URL
  * variable (`DATABASE_URL`), and each of them URL-encoded too. For a logger's
  * and an operator channel's `sensitiveValues`.
  */
@@ -43,10 +46,11 @@ export function secretValuesFromEnv(
   options: SecretValuesOptions = {},
 ): string[] {
   const minLength = options.minLength ?? 8;
+  const named = new Set(options.names ?? []);
   const values = new Set<string>();
   for (const [name, value] of Object.entries(env)) {
     if (typeof value !== 'string') continue;
-    if (SECRET_NAME.test(name.toUpperCase())) values.add(value);
+    if (isSecretVariableName(name) || named.has(name)) values.add(value);
     for (const secret of urlSecrets(value)) values.add(secret);
   }
   for (const value of [...values]) values.add(encodeURIComponent(value));

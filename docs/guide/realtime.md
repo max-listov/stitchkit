@@ -1282,6 +1282,17 @@ const presence = bindDevicePresence(devicePresence, socket, {
 })
 // Call presence.readmit(socketId) after logout or permission changes to evict immediately.
 
+// Send a typed command from the server itself (an agent tool, an HTTP handler) to one online
+// device of the account; no second socket and no relay on the device:
+const reply = await presence.sendCommand({
+  accountId: 'user-1',
+  targetDeviceId: 'desktop-1',
+  capability: 'mic',
+  command: { action: 'start' },
+  signal, // optional: an abort rejects with signal.reason and frees the pending slot
+})
+if (reply.outcome === 'ok') reply.result // typed by the capability's `result` schema
+
 // device client (stitchkit/realtime)
 import { createDevicePresenceClient } from 'stitchkit/realtime'
 
@@ -1309,6 +1320,15 @@ Each account's online device list is versioned (`revision`), capacity-bounded
 states are republished automatically after reconnect (`publishState(capability, state | null)`),
 and `createDevicePresenceRelayAdapter` in `stitchkit/realtime` can mirror a `DeviceRelayAgent`'s
 liveness into a `DevicePresenceRelayStateSchema` capability slot.
+
+A command from a device and one from `presence.sendCommand` take the same route and get the same
+answers: `FORBIDDEN` for a device of another account, `DEVICE_OFFLINE` for a device that is not
+online or disconnects (or a server that unbinds) before replying, `UNSUPPORTED_CAPABILITY` for a
+capability the target did not announce, `TIMEOUT` after `timeoutMs` (default `commandTimeoutMs`),
+`INVALID_COMMAND` past the pending or timeout ceilings, and `HANDLER_ERROR` when the device's result
+fails the capability's `result` schema. A server command counts in `snapshot().pendingCommands`
+while it waits; the target's handler sees `context.fromDeviceId` as `'server'` unless `from` names
+the sender.
 
 ## User Device Relay (`stitchkit/device-relay`)
 

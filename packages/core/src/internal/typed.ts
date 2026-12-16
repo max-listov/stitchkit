@@ -43,6 +43,17 @@ export function spooledRecord<T>(value: unknown): T {
 }
 
 /**
+ * A loaded environment typed as its definition declares it, where the object
+ * holds less: in the browser the server variables are absent and a guard
+ * refuses them on read; with validation skipped the values are the raw
+ * strings. Typing the browser's part separately would give the one module a
+ * second type on each side; this is the one place the declared type is given.
+ */
+export function envValuesAsDeclared<T>(values: object): T {
+  return values as T;
+}
+
+/**
  * The object without keys whose value is `undefined` (such a key is not JSON).
  * `Object.fromEntries` gives up the key type, so it is restored here, once.
  */
@@ -50,6 +61,19 @@ export function withoutUndefined<T extends object>(value: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(value).filter(([, entry]) => entry !== undefined),
   ) as Partial<T>;
+}
+
+/**
+ * The named keys of `value`, as `Pick` of its type. A loop over the keys loses
+ * the key-to-value relation TypeScript cannot follow, so it is restored here.
+ */
+export function pickKeys<T extends object, K extends keyof T>(
+  value: T,
+  keys: readonly K[],
+): Pick<T, K> {
+  const picked: Partial<Pick<T, K>> = {};
+  for (const key of keys) picked[key] = value[key];
+  return picked as Pick<T, K>;
 }
 
 export function mapObject<

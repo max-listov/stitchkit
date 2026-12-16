@@ -4,7 +4,7 @@ description: One machine-readable statement a repository makes about itself — 
 type: architecture
 status: active
 created: 2026-08-25
-updated: 2026-08-30
+updated: 2026-12-16
 ---
 
 # Project declaration
@@ -171,6 +171,26 @@ Two details are load-bearing:
   command to run. The side that can see the deployment decides what to do with
   them: exact contents, admission verdict, whether a preflight can be skipped
   because nothing touches the database.
+
+## Writing `env.variables` from the schemas
+
+`env.variables` is not typed by hand. `declareEnvVariables` describes the Zod
+schemas the application already validates its environment with —
+`defineEnv(...).shape` from [`stitchkit/env`](./env.md) — in the order they are
+declared:
+
+```ts
+import { declareEnvVariables } from 'stitchkit/declaration';
+import { applicationEnv } from '../packages/config/src/env';
+
+const variables = declareEnvVariables(applicationEnv.shape);
+```
+
+A variable is `required` unless its schema is optional or has a default. A
+variable the declaration has no shape for — a fractional number, a union, a
+lower-case name — is refused by name; declare a whole number with `.int()`. It
+reads schemas, not an environment definition, so nothing else in the framework
+imports this entrypoint.
 
 ## Narrowing it for your project
 
