@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.145.2] - 2026-12-16
+
 Declare the environment once as Zod schemas for the server and the browser bundle; large browser uploads no longer load into memory.
 
 ### Added
