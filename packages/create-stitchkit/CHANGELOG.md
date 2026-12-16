@@ -12,7 +12,11 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
-Make the generated browser tests wait for the one rendered card instead of failing while the page still streams.
+Generate projects with StitchKit 0.145.1, whose MCP streams stay open on Bun, and make the browser tests wait for the rendered card.
+
+### Changed
+
+- The starter catalog tracks `stitchkit@^0.145.1`: a generated MCP surface keeps quiet streams and long tool calls open on `Bun.serve`, and a replaced macOS application leaves no stale LaunchServices record.
 
 ### Fixed
 
