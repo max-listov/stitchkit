@@ -9,6 +9,7 @@ import {
 } from '@modelcontextprotocol/server';
 import { assertErrorCodeMapping } from '../../contract/error-mapping';
 import { raceAbort } from '../../internal/abort-race';
+import { assertTimerMs } from '../../internal/deadline';
 import { jsonResponse } from '../../internal/json-response';
 import {
   type ProtectedResourceConfig,
@@ -60,6 +61,9 @@ export interface McpHttpSecurityConfig {
 
 export type { McpHttpSessionConfig };
 
+/** Below the 10 s after which `Bun.serve` closes a silent connection by default. */
+const DEFAULT_KEEP_ALIVE_MS = 5_000;
+
 /**
  * HTTP-only part of an MCP endpoint config: `auth` resolves a request to an identity (null
  * gives 401); legacy policy and Host/Origin rules are optional.
@@ -73,6 +77,12 @@ export interface McpHttpConfig<TAuth> {
   legacy?: McpLegacyPolicy;
   /** Optional Fetch-boundary Host and Origin policy. */
   security?: McpHttpSecurityConfig;
+  /**
+   * Milliseconds between `: keepalive` comments on every open SSE response: a running call and the
+   * `GET` stream of a session. Keep it below the server's or proxy's idle timeout. Default `5000`,
+   * below the 10 s default of `Bun.serve`; `0` sends none.
+   */
+  keepAliveMs?: number;
   /** Observe a protocol/security rejection without entering lifecycle or tool hooks. */
   onTransportRejected?: (event: {
     request: Request;
@@ -249,6 +259,8 @@ export function createMcpHandler<
       '[stitchkit] createMcpHandler: `sessions` cannot be combined with `legacy: "reject"` because stateful Streamable HTTP sessions require the initialize handshake and Mcp-Session-Id',
     );
   }
+  assertTimerMs('[stitchkit] createMcpHandler: keepAliveMs', config.keepAliveMs, { min: 0 });
+  const keepAliveMs = config.keepAliveMs ?? DEFAULT_KEEP_ALIVE_MS;
   const buildPrepared = prepareStaticSurface(config);
   const buildServer = (auth: TAuth): McpServer =>
     buildPrepared ? buildPrepared(auth) : buildMcpServer(config, auth);
@@ -259,6 +271,7 @@ export function createMcpHandler<
     sessionsConfig !== undefined
       ? createMcpHttpSessionRuntime({
           sessions: sessionsConfig,
+          keepAliveMs,
           buildServer,
           attachCatalogHeader: withCatalogHeader,
         })
@@ -283,6 +296,7 @@ export function createMcpHandler<
           {
             legacy: config.legacy === 'reject' ? 'reject' : 'stateless',
             maxSubscriptions: 0,
+            keepAliveMs,
           },
         )
       : undefined;

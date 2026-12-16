@@ -330,8 +330,10 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
       expect(compileCount).toBe(1);
       expect(swapCount).toBe(0);
       expect(registered).toEqual([bundlePath]);
-      expect(forgotten).toHaveLength(1);
+      // Once before the move and once after the staging directory is gone.
+      expect(forgotten).toHaveLength(2);
       expect(forgotten[0]).toContain('.install.noindex');
+      expect(forgotten[1]).toBe(forgotten[0]);
       expect(await readdir(dir)).toEqual(['Example.app']);
 
       // 2. Idempotent second call -> state: 'current' with zero rebuilds

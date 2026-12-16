@@ -241,6 +241,7 @@ const COVERED: Record<string, string> = {
   ReplayExecutorDriverConfig: 'entrypoints/agent-executor/testing.ts',
   FakeCodexAppServerConfig: 'entrypoints/agent-executor/testing.ts',
   FakeClaudeSdkQueryConfig: 'entrypoints/agent-executor/testing/claude-sdk.ts',
+  McpHttpConfig: 'entrypoints/tools/mcp.ts',
   McpHttpSessionConfig: 'entrypoints/tools/mcp.ts',
   McpLazyDiscoveryConfig: 'entrypoints/tools/mcp.ts',
   BootoutLaunchdJobOptions: 'entrypoints/service-host.ts',

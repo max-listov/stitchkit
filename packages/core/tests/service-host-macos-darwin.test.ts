@@ -42,6 +42,61 @@ import { reapAfterEachTest, trackGroupLeader } from './support/process-reaper';
 
 reapAfterEachTest();
 
+/** One throwaway application in `~/Applications` and the real LaunchServices behind it. */
+function liveSwapFixture() {
+  const token = randomBytes(6).toString('hex');
+  const bundleId = `com.stitchkit.darwin-test-${token}`;
+  const appsDir = join(homedir(), 'Applications');
+  const lowerAppPath = join(appsDir, `stitchkit-swap-${token}.app`);
+  const canonicalAppPath = join(appsDir, `Stitchkit-Swap-${token}.app`);
+  const hostRunner = createDefaultMacosCommandRunner();
+  const liveLsAdapter = {
+    registerBundle: (appPath: string) =>
+      registerBundle({ bundlePath: appPath, runner: hostRunner }),
+    forgetRegistration: async (appPath: string) => {
+      await forgetRegistration({ bundlePath: appPath, runner: hostRunner });
+    },
+  };
+  const buildMinimalBundle = async (stagedApp: string, version: string) => {
+    const macosDir = join(stagedApp, 'Contents', 'MacOS');
+    await mkdir(macosDir, { recursive: true });
+    const execPath = join(macosDir, 'test-bin');
+    await writeFile(execPath, '#!/bin/sh\nexit 0\n', 'utf8');
+    await chmod(execPath, 0o755);
+    await writeFile(
+      join(stagedApp, 'Contents', 'Info.plist'),
+      renderBundleInfoPlist({
+        bundleIdentifier: bundleId,
+        bundleName: `Stitchkit Swap ${token}`,
+        executableName: 'test-bin',
+        bundleVersion: version,
+        specDigest: version.padStart(64, '0'),
+      }),
+      'utf8',
+    );
+  };
+  const removeEverything = async () => {
+    const force = { recursive: true, force: true };
+    await rm(canonicalAppPath, force).catch(() => undefined);
+    await rm(lowerAppPath, force).catch(() => undefined);
+    // Forget after the removal: `lsd` may record a bundle it can still see at any moment.
+    await liveLsAdapter.forgetRegistration(canonicalAppPath).catch(() => undefined);
+    await liveLsAdapter.forgetRegistration(lowerAppPath).catch(() => undefined);
+    await rm(join(homedir(), 'Library', 'Caches', bundleId), force).catch(() => undefined);
+  };
+  return {
+    token,
+    bundleId,
+    appsDir,
+    lowerAppPath,
+    canonicalAppPath,
+    hostRunner,
+    liveLsAdapter,
+    buildMinimalBundle,
+    removeEverything,
+  };
+}
+
 describe.skipIf(process.platform !== 'darwin')(
   'service-host/macos live Darwin integration',
   () => {
@@ -170,38 +225,17 @@ describe.skipIf(process.platform !== 'darwin')(
     }, 30_000);
 
     test('replaceAppBundle stages outside ~/Applications, leaves LIVE=1 DEAD=0 in lsregister -dump across repeated swaps and APFS case rename, and respects test LS isolation', async () => {
-      const token = randomBytes(6).toString('hex');
-      const bundleId = `com.stitchkit.darwin-test-${token}`;
-      const appsDir = join(homedir(), 'Applications');
-      const lowerAppPath = join(appsDir, `stitchkit-swap-${token}.app`);
-      const canonicalAppPath = join(appsDir, `Stitchkit-Swap-${token}.app`);
-      const hostRunner = createDefaultMacosCommandRunner();
-      const liveLsAdapter = {
-        registerBundle: (appPath: string) =>
-          registerBundle({ bundlePath: appPath, runner: hostRunner }),
-        forgetRegistration: async (appPath: string) => {
-          await forgetRegistration({ bundlePath: appPath, runner: hostRunner });
-        },
-      };
-
-      const buildMinimalBundle = async (stagedApp: string, version: string) => {
-        const macosDir = join(stagedApp, 'Contents', 'MacOS');
-        await mkdir(macosDir, { recursive: true });
-        const execPath = join(macosDir, 'test-bin');
-        await writeFile(execPath, '#!/bin/sh\nexit 0\n', 'utf8');
-        await chmod(execPath, 0o755);
-        await writeFile(
-          join(stagedApp, 'Contents', 'Info.plist'),
-          renderBundleInfoPlist({
-            bundleIdentifier: bundleId,
-            bundleName: `Stitchkit Swap ${token}`,
-            executableName: 'test-bin',
-            bundleVersion: version,
-            specDigest: version.padStart(64, '0'),
-          }),
-          'utf8',
-        );
-      };
+      const {
+        token,
+        bundleId,
+        appsDir,
+        lowerAppPath,
+        canonicalAppPath,
+        hostRunner,
+        liveLsAdapter,
+        buildMinimalBundle,
+        removeEverything,
+      } = liveSwapFixture();
 
       await mkdir(appsDir, { recursive: true });
       try {
@@ -245,7 +279,7 @@ describe.skipIf(process.platform !== 'darwin')(
 
         // 4. Single live lsregister -dump pass verifying positive control (LIVE=1, DEAD=0) and negative control (0 isolated records)
         const livePaths: string[] = [];
-        let deadCount = 0;
+        const deadPaths: string[] = [];
         let leakedTmpCount = 0;
         await scanLsregisterDump({
           runner: hostRunner,
@@ -260,25 +294,69 @@ describe.skipIf(process.platform !== 'darwin')(
               () => false,
             );
             if (onDisk) livePaths.push(record.path);
-            else deadCount += 1;
+            else deadPaths.push(record.path);
           },
         });
         expect(livePaths).toEqual([canonicalAppPath]);
-        expect(deadCount).toBe(0);
+        expect(deadPaths).toEqual([]);
         expect(leakedTmpCount).toBe(0);
       } finally {
-        await forgetRegistration({ bundlePath: canonicalAppPath, runner: hostRunner }).catch(
-          () => undefined,
-        );
-        await forgetRegistration({ bundlePath: lowerAppPath, runner: hostRunner }).catch(
-          () => undefined,
-        );
-        await rm(canonicalAppPath, { recursive: true, force: true }).catch(() => undefined);
-        await rm(lowerAppPath, { recursive: true, force: true }).catch(() => undefined);
-        await rm(join(homedir(), 'Library', 'Caches', bundleId), {
-          recursive: true,
-          force: true,
-        }).catch(() => undefined);
+        await removeEverything();
+      }
+    }, 90_000);
+
+    test('a registration macOS adds between the forget and the removal does not outlive the swap', async () => {
+      const fixture = liveSwapFixture();
+      const { liveLsAdapter, hostRunner, bundleId, canonicalAppPath, lowerAppPath } = fixture;
+      // `lsd` adds such a record on its own schedule; here one follows every forget.
+      const lateRecords: string[] = [];
+      const forgottenAfterRemoval: string[] = [];
+      const adapter = {
+        ...liveLsAdapter,
+        forgetRegistration: async (appPath: string) => {
+          await liveLsAdapter.forgetRegistration(appPath);
+          const onDisk = await lstat(appPath).then(
+            () => true,
+            () => false,
+          );
+          if (!appPath.includes('install.noindex')) return;
+          if (!onDisk) {
+            forgottenAfterRemoval.push(appPath);
+            return;
+          }
+          await liveLsAdapter.registerBundle(appPath);
+          lateRecords.push(appPath);
+        },
+      };
+      await mkdir(fixture.appsDir, { recursive: true });
+      try {
+        // A fresh install, six replacements and a case rename.
+        const targets = [...Array<string>(7).fill(lowerAppPath), canonicalAppPath];
+        for (const [index, bundlePath] of targets.entries()) {
+          await replaceAppBundle({
+            bundlePath,
+            bundleIdentifier: bundleId,
+            stage: (stagedApp) => fixture.buildMinimalBundle(stagedApp, `${index + 1}`),
+            adapter,
+          });
+        }
+        // One late record per run, and one more for the backup of the rename.
+        expect(lateRecords).toHaveLength(9);
+        const recorded: string[] = [];
+        await scanLsregisterDump({
+          runner: hostRunner,
+          onRecord(record) {
+            if (record.bundleIdentifier === bundleId) recorded.push(record.path);
+          },
+        });
+        expect(recorded).toEqual([canonicalAppPath]);
+        // macOS sometimes drops a dead record before the dump, so the dump alone can pass by luck.
+        expect(forgottenAfterRemoval).toEqual(lateRecords);
+      } finally {
+        for (const path of lateRecords) {
+          await liveLsAdapter.forgetRegistration(path).catch(() => undefined);
+        }
+        await fixture.removeEverything();
       }
     }, 90_000);
 

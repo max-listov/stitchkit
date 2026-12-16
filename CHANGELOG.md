@@ -15,6 +15,24 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Keep long MCP calls and quiet streams open on Bun, and let lazy tool search pass access rules and return schemas.
+
+### Added
+
+- `stitchkit/tools/mcp` — `discovery` takes `scope` and `meta` for the search tool, and the access gate sees it as `effect: 'read'` ([guide](docs/guide/mcp-and-agents.md#lazy-tool-discovery--discovery)).
+  - A gate with a `defaultScope` no longer needs an exception by tool name.
+- `stitchkit/tools/mcp` — `discovery.includeInputSchema` returns each found tool with the `inputSchema` that `tools/list` shows, for clients that do not list tools again ([guide](docs/guide/mcp-and-agents.md#lazy-tool-discovery--discovery)).
+- `stitchkit/tools/mcp` — `createMcpHandler` takes `keepAliveMs`, the interval of `: keepalive` comments on every open SSE response ([guide](docs/guide/mcp-and-agents.md)).
+
+### Fixed
+
+- `stitchkit/tools/mcp` — a quiet MCP stream or a long tool call no longer breaks after 10 seconds on `Bun.serve` with its default `idleTimeout`.
+  - Comments came every 15 seconds, the interval of the MCP SDK; the default is now 5.
+  **Affects:** `stitchkit/tools/mcp` createMcpHandler(keepAliveMs)
+- `stitchkit/service-host/macos` — replacing an application no longer leaves a LaunchServices record of its removed staging copy ([ADR 0362](docs/decisions/0362-a-transient-bundle-path-is-forgotten-after-its-removal.md)).
+  - macOS could register the copy after it was unregistered and before it was deleted; an injected `forgetRegistration` is now also called after the deletion.
+  **Affects:** `stitchkit/service-host/macos` replaceAppBundle, ensureSignedBundle
+
 ## [0.145.0] - 2026-12-16
 
 Drive Claude 5 and GPT-6 thinking options natively, and make Claude SDK capability probes own and await their child processes.

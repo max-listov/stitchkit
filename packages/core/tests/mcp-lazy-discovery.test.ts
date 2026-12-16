@@ -3,7 +3,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { defineContract, forbidden } from '../src/entrypoints/contract';
-import { implement } from '../src/entrypoints/server';
+import { createAuthHook, implement } from '../src/entrypoints/server';
 import {
   buildMcpServer,
   createMcpHandler,
@@ -413,6 +413,106 @@ describe('opt-in lazy MCP tool discovery', () => {
     ]);
 
     await Promise.all([sessionA.client.close(), sessionB.client.close()]);
+  });
+
+  test('the search tool passes a scoped access gate with its own scope and meta, as a read', async () => {
+    const seen: { key: string; scope?: string; effect?: string; meta?: unknown }[] = [];
+    const auth = createAuthHook<{ account: string }>({
+      resolve: async () => null,
+      defaultScope: 'account',
+      rules: { public: 'public', account: (identity) => identity !== null },
+    });
+    const ledger = implement(
+      defineContract(
+        { prefix: 'ledger', scope: 'account' },
+        {
+          balance: {
+            method: 'GET',
+            path: '/',
+            desc: 'Read the account ledger balance',
+            output: z.object({ balance: z.number() }),
+            tool: { name: 'ledger_balance' },
+          },
+        },
+      ),
+      { balance: () => ({ balance: 7 }) },
+    );
+    const build = (discovery: { scope?: string; meta?: Record<string, unknown> }) =>
+      buildMcpServer({
+        serverInfo: { name: 'scoped-lazy', version: '1.0.0' },
+        services: [...makeServices(), ledger],
+        access: {
+          gate: {
+            async beforeHandle(ctx, endpoint) {
+              seen.push({
+                key: endpoint.key,
+                scope: endpoint.scope,
+                effect: endpoint.effect,
+                meta: endpoint.meta,
+              });
+              await auth(ctx, endpoint);
+            },
+          },
+        },
+        discovery: { mode: 'lazy', initialTools: ['health_ping'], ...discovery },
+      });
+    const search = { name: 'tool_search', arguments: { query: 'ledger balance' } };
+
+    // Control: without its own scope the search tool falls under the gate's default scope.
+    const unscoped = await connectClient(build({}));
+    expect((await unscoped.client.callTool(search)).isError).toBe(true);
+    await unscoped.client.close();
+
+    const scoped = await connectClient(build({ scope: 'public', meta: { audit: 'catalog' } }));
+    const found = await scoped.client.callTool(search);
+    expect(found.isError).not.toBe(true);
+    expect(found.structuredContent).toMatchObject({ enabledTools: ['ledger_balance'] });
+    // The scope belongs to the search tool only: a revealed tool keeps its own.
+    const revealed = await scoped.client.callTool({ name: 'ledger_balance' });
+    expect(revealed.isError).toBe(true);
+    await scoped.client.close();
+
+    expect(seen).toEqual([
+      { key: 'tool_search', scope: undefined, effect: 'read', meta: undefined },
+      { key: 'tool_search', scope: 'public', effect: 'read', meta: { audit: 'catalog' } },
+      { key: 'balance', scope: 'account', effect: undefined, meta: undefined },
+    ]);
+  });
+
+  test('includeInputSchema returns the schema tools/list advertises for new and already enabled matches', async () => {
+    const server = buildMcpServer({
+      serverInfo: { name: 'schema-lazy', version: '1.0.0' },
+      services: makeServices(),
+      access: { open: 'local-operator' },
+      discovery: { mode: 'lazy', initialTools: [], includeInputSchema: true },
+    });
+    const { client } = await connectClient(server);
+    const search = { name: 'tool_search', arguments: { query: 'invoices_refund' } };
+    const first = await client.callTool(search);
+    const listed = (await client.listTools()).tools.find((t) => t.name === 'invoices_refund');
+    expect(listed?.inputSchema).toMatchObject({
+      type: 'object',
+      properties: { invoiceId: { type: 'string', minLength: 1 } },
+      required: ['invoiceId'],
+    });
+    expect(first.structuredContent).toMatchObject({
+      matches: [{ newlyEnabled: true, inputSchema: listed?.inputSchema }],
+    });
+    expect((await client.callTool(search)).structuredContent).toMatchObject({
+      matches: [{ newlyEnabled: false, inputSchema: listed?.inputSchema }],
+    });
+    await client.close();
+  });
+
+  test('refuses a blank scope, a non-object meta and a non-boolean includeInputSchema', () => {
+    const mount = (extra: Record<string, unknown>) => () =>
+      mountMcp(new McpServer({ name: 'bad', version: '1' }), makeServices(), {
+        access: { open: 'local-operator' },
+        discovery: { mode: 'lazy', initialTools: [], ...extra },
+      });
+    expect(mount({ scope: ' ' })).toThrow(/discovery\.scope/);
+    expect(mount({ meta: 'audit' })).toThrow(/discovery\.meta/);
+    expect(mount({ includeInputSchema: 'yes' })).toThrow(/discovery\.includeInputSchema/);
   });
 
   test('negative controls: synchronously refuses unknown initialTools, name collisions, invalid maxResults, and stateless createMcpHandler', () => {

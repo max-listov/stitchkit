@@ -154,7 +154,6 @@ interface SwapRun<TVerified> {
   adapter: MacosBundleSwapAdapter;
   renameDir: (from: string, to: string) => Promise<void>;
   verify: ReplaceAppBundleOptions<TVerified>['verify'];
-  displacedForgotten: boolean;
   keepForRecovery: boolean;
 }
 
@@ -165,7 +164,6 @@ async function discardStagedAndRestoreRegistration<TVerified>(
   try {
     if (run.shouldRegister && (await macosPathExists(run.stagedApp))) {
       await safeForget(run.adapter, run.stagedApp);
-      run.displacedForgotten = true;
     }
     await rm(run.stagedApp, { recursive: true, force: true }).catch(() => undefined);
   } finally {
@@ -183,10 +181,7 @@ async function commitAndRegister<TVerified>(
   let cleanupError: unknown;
   try {
     if (displacedPath !== null) {
-      if (run.shouldRegister) {
-        await safeForget(run.adapter, displacedPath);
-        run.displacedForgotten = true;
-      }
+      if (run.shouldRegister) await safeForget(run.adapter, displacedPath);
       if (removeDisplaced) {
         await rm(displacedPath, { recursive: true, force: true });
       }
@@ -337,10 +332,7 @@ async function executeStandardReplace<TVerified>(
       );
     }
   } else {
-    if (run.shouldRegister) {
-      await safeForget(run.adapter, run.stagedApp);
-      run.displacedForgotten = true;
-    }
+    if (run.shouldRegister) await safeForget(run.adapter, run.stagedApp);
     try {
       await run.renameDir(run.stagedApp, run.bundlePath);
     } catch (swapCause) {
@@ -419,7 +411,7 @@ export async function replaceAppBundle<TVerified = void>(
 
   const workDir = await mkdtemp(join(stagingRoot.root, 'candidate-'));
   const stagedApp = join(workDir, expectedName);
-  const backupPath = actualName !== null ? join(workDir, 'backup', actualName) : null;
+  const backupPath = isCaseRename ? join(workDir, 'backup', actualName) : null;
 
   const run: SwapRun<TVerified> = {
     bundlePath,
@@ -430,7 +422,6 @@ export async function replaceAppBundle<TVerified = void>(
     adapter,
     renameDir,
     verify: options.verify,
-    displacedForgotten: false,
     keepForRecovery: false,
   };
 
@@ -471,19 +462,16 @@ export async function replaceAppBundle<TVerified = void>(
     };
   } finally {
     if (!run.keepForRecovery) {
-      try {
-        if (shouldRegister && !run.displacedForgotten) {
-          if (await macosPathExists(stagedApp)) await safeForget(adapter, stagedApp);
-          if (backupPath !== null && (await macosPathExists(backupPath))) {
-            await safeForget(adapter, backupPath);
-          }
-        }
-      } finally {
-        await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
-        await removeDirIfEmpty(stagingRoot.root).catch(() => undefined);
-        if (stagingRoot.kind === 'caches') {
-          await removeDirIfEmpty(dirname(stagingRoot.root)).catch(() => undefined);
-        }
+      await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+      // `lsd` registers a bundle it noticed on its own schedule, so a record may appear after the
+      // forget that preceded the removal. Once the files are gone no new one can.
+      if (shouldRegister) {
+        await safeForget(adapter, stagedApp);
+        if (backupPath !== null) await safeForget(adapter, backupPath);
+      }
+      await removeDirIfEmpty(stagingRoot.root).catch(() => undefined);
+      if (stagingRoot.kind === 'caches') {
+        await removeDirIfEmpty(dirname(stagingRoot.root)).catch(() => undefined);
       }
     }
   }

@@ -236,6 +236,7 @@ await mcp.close()
 | `protectedResource` | RFC 9728 metadata used by HTTP `401` responses |
 | `legacy` | `'serve'` (default) or `'reject'` for pre-2026 clients (`'reject'` cannot be combined with `sessions`) |
 | `security` | optional Host/Origin allowlists at the Fetch boundary |
+| `keepAliveMs` | milliseconds between `: keepalive` comments on every open SSE response (default `5000`; `0` sends none) |
 | `sessions` | opt-in bounded in-memory HTTP sessions (`McpHttpSessionConfig<TAuth>`: `{ principal, maxSessions?, idleTtlMs? }`) enabling `Mcp-Session-Id`, `GET` SSE notifications, and lazy `discovery` |
 | `discovery` | opt-in lazy tool discovery (`McpLazyDiscoveryConfig`) — requires `sessions` on HTTP handlers |
 | `onTransportRejected` | observe HTTP/protocol rejections without entering lifecycle or tool hooks |
@@ -295,6 +296,18 @@ expire), flushes `GET` SSE headers immediately with an SSE comment preamble, and
 tears down cleanly on `DELETE` or `handler.close()`. Stateful HTTP sessions
 cannot be combined with `legacy: 'reject'` and assume single-process sticky
 routing when deployed behind a load balancer.
+
+`auth` runs on every request of a session and can refuse it. The identity that
+`services`, `context` and the gate see is the one resolved at `initialize`: to
+make a later change of it take effect, refuse the request in `auth` or make the
+changed value part of `principal`. An open `GET` stream is not activity and does
+not extend `idleTtlMs`.
+
+Every open SSE response — a running call or a session's `GET` stream — carries a
+`: keepalive` comment every `keepAliveMs` (default `5000`), so a server or proxy
+that closes silent connections leaves it open. `Bun.serve` closes one after 10
+seconds by default. Keep `keepAliveMs` below the shortest idle timeout on the
+way; `0` sends none.
 
 `createMcpHttpRoute` is the framework-owned raw-route adapter. It registers
 `ALL` because Streamable HTTP uses multiple HTTP methods, delegates only to
@@ -798,6 +811,9 @@ createMcpHandler({
     initialTools: ['get_status'],
     searchToolName: 'tool_search', // default
     maxResults: 10,                // default 10, range 1..50
+    scope: 'public',               // default: none, so the gate's default scope applies
+    meta: { audit: 'catalog' },    // default: none
+    includeInputSchema: true,      // default false
   },
 })
 ```
@@ -805,6 +821,8 @@ createMcpHandler({
 - **Opt-in only.** Omitting `discovery` keeps the default full `tools/list` surface untouched. In `'lazy'` mode `initialTools` is required (pass `[]` to hide every contract tool initially).
 - **Session-isolated reveal.** Every contract tool outside `initialTools` starts disabled on that `McpServer` instance. Calling `tool_search` ranks the still-hidden tools by name and description (exact/phrase matches first, then deduplicated word matches), enables up to `maxResults` of them on that session's `McpServer` — tools already enabled never take a slot, so repeating a search reaches the matches past the first `maxResults`; they are listed after the new ones with `newlyEnabled: false` — and emits a single `notifications/tools/list_changed` when at least one new tool is revealed. Enabling tools in one session never mutates another session or the shared prepared surface.
 - **Identical access, no catalog stamp.** `tool_search` and every revealed tool enforce the exact same `access` policy (`gate` / `inspect` / `open`) and hooks. A surface with discovery sends no `stitchkit/catalog` stamp: each session lists its own subset, which no digest of the whole surface describes, so a connection's catalog store lists afresh instead of keeping one session's view. Unknown names in `initialTools`, `searchToolName` collisions with real tools, and out-of-range `maxResults` throw synchronously at mount time.
+- **The search tool in your gate.** `beforeHandle` and the hooks receive `tool_search` with `effect: 'read'` and the `scope` and `meta` you give here, like any endpoint. Without `scope` a gate with a `defaultScope` applies that one, so a caller it does not admit cannot search. The scope covers the search tool only: a revealed tool keeps its own.
+- **Clients that do not list again.** A host may ignore `notifications/tools/list_changed`, or never open the `GET` stream that carries it, and still call a tool by name. With `includeInputSchema: true` every match carries the `inputSchema` that `tools/list` would show, so the model knows the arguments. It costs the size of up to `maxResults` schemas per search.
 - **Stateful mounts and HTTP `sessions`.** Without `sessions`, stateless `createMcpHandler` creates a fresh `McpServer` per HTTP request and therefore refuses `discovery` at compile time and synchronously at runtime with `TypeError`. Pass `sessions` on `createMcpHandler` (or use `createStdioMcpServer`, `buildMcpServer`, `mountMcp`) to enable `discovery`.
 
 ### MCP schema validation profile

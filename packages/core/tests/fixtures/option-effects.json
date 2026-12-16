@@ -2778,6 +2778,26 @@
       "test": "negative controls: rejects malformed NDJSON, byte/step caps, duplicate gate labels, and incomplete runs"
     }
   },
+  "McpHttpConfig": {
+    "auth": {
+      "test": "resolves auth independently for parallel requests"
+    },
+    "protectedResource": {
+      "test": "MCP handler 401 carries WWW-Authenticate when protectedResource is set"
+    },
+    "legacy": {
+      "test": "rejects legacy traffic when the endpoint is modern-only"
+    },
+    "security": {
+      "test": "applies Host and Origin validation before auth"
+    },
+    "keepAliveMs": {
+      "test": "keepAliveMs keeps an idle GET stream open past the idle timeout of the server"
+    },
+    "onTransportRejected": {
+      "test": "enforces principal binding (uniform 404 across GET/POST/DELETE), fail-closed empty principal, auth 401, Host/Origin 403, and observeRejection"
+    }
+  },
   "McpHttpSessionConfig": {
     "principal": {
       "test": "enforces principal binding (uniform 404 across GET/POST/DELETE), fail-closed empty principal, auth 401, Host/Origin 403, and observeRejection"
@@ -2801,6 +2821,15 @@
     },
     "maxResults": {
       "test": "negative controls: synchronously refuses unknown initialTools, name collisions, invalid maxResults, and stateless createMcpHandler"
+    },
+    "scope": {
+      "test": "the search tool passes a scoped access gate with its own scope and meta, as a read"
+    },
+    "meta": {
+      "test": "the search tool passes a scoped access gate with its own scope and meta, as a read"
+    },
+    "includeInputSchema": {
+      "test": "includeInputSchema returns the schema tools/list advertises for new and already enabled matches"
     }
   },
   "SignLinkOptions": {

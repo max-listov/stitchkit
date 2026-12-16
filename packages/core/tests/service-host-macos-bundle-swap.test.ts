@@ -241,6 +241,7 @@ describe('service-host/macos replaceAppBundle', () => {
         `forget:${seenStagedPath}:exists=true`,
         `verify:post-swap:${bundlePath}`,
         `register:${bundlePath}`,
+        `forget:${seenStagedPath}:exists=false`,
       ]);
       // Sibling candidate was untouched!
       expect(await exists(join(siblingWork, 'Example.app'))).toBe(true);
@@ -286,6 +287,7 @@ describe('service-host/macos replaceAppBundle', () => {
         `verify:post-swap:${bundlePath}`,
         `forget:${stagedReplacePath}:exists=true`,
         `register:${bundlePath}:displacedGone=true`,
+        `forget:${stagedReplacePath}:exists=false`,
       ]);
       // Both stagingRoot and parent <bundleId> cache dir cleaned via rmdir
       expect(await exists(expectedCacheRoot)).toBe(false);
@@ -363,6 +365,7 @@ describe('service-host/macos replaceAppBundle', () => {
         'swap-throw',
         `forget:${exdevStaged}:exists=true`,
         `register:${bundlePath}:stagedGone=true`,
+        `forget:${exdevStaged}:exists=false`,
       ]);
       expect(await readFile(join(bundlePath, 'Contents', 'v.txt'), 'utf8')).toBe('v1');
 
@@ -408,6 +411,7 @@ describe('service-host/macos replaceAppBundle', () => {
         'swap',
         `forget:${rbStaged}:exists=true`,
         `register:${bundlePath}:stagedGone=true`,
+        `forget:${rbStaged}:exists=false`,
       ]);
       expect(await readFile(join(bundlePath, 'Contents', 'v.txt'), 'utf8')).toBe('v1');
 
@@ -457,7 +461,7 @@ describe('service-host/macos replaceAppBundle', () => {
           },
         }),
       ).rejects.toMatchObject({ code: 'STAGING_FAILED', rolledBack: false });
-      expect(buildFailForgotten).toEqual([`${partialStaged}:exists=true`]);
+      expect(buildFailForgotten).toEqual([`${partialStaged}:exists=false`]);
 
       await expect(
         replaceAppBundle({
@@ -633,7 +637,10 @@ describe('service-host/macos replaceAppBundle', () => {
       expect(caseRbTrace[2]).toContain('forget:');
       expect(caseRbTrace[3]).toBe('verify:post-swap');
       expect(caseRbTrace[4]).toBe(`forget:${expectedTarget}`);
-      expect(caseRbTrace.at(-1)).toBe(`register:${wrongCase}`);
+      expect(caseRbTrace.at(-3)).toBe(`register:${wrongCase}`);
+      expect(caseRbTrace.slice(-2).every((step) => step.includes('install.noindex'))).toBe(
+        true,
+      );
       expect(await readdir(appsDir)).toEqual(['example.app']);
       expect(await readFile(join(wrongCase, 'Contents', 'v.txt'), 'utf8')).toBe('old-lower');
 
@@ -673,7 +680,12 @@ describe('service-host/macos replaceAppBundle', () => {
       expect(okTrace).toContain(`forget:${wrongCase}:exists=true`);
       expect(okTrace).toContain(`forget:${observedStaged}:exists=true`);
       expect(okTrace).toContain(`forget:${observedBackup}:exists=true`);
-      expect(okTrace.at(-1)).toBe(`register:${expectedTarget}:backupGone=true`);
+      // Both transient paths are forgotten again once nothing is left there to register.
+      expect(okTrace.slice(-3)).toEqual([
+        `register:${expectedTarget}:backupGone=true`,
+        `forget:${observedStaged}:exists=false`,
+        `forget:${observedBackup}:exists=false`,
+      ]);
       expect(await readdir(appsDir)).toEqual(['Example.app']);
       expect(await readFile(join(expectedTarget, 'Contents', 'v.txt'), 'utf8')).toBe(
         'canonical-v2',

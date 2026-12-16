@@ -23,13 +23,21 @@ export interface McpLazyDiscoveryConfig {
   readonly searchToolName?: string;
   /** Maximum matching hidden tools returned and enabled per search call (`1..50`). Default `10`. */
   readonly maxResults?: number;
+  /** Scope of the discovery tool, read by the access gate as an endpoint's `scope` is. Absent: the gate's default scope. */
+  readonly scope?: string;
+  /** Metadata of the discovery tool, passed to the access gate and hooks as an endpoint's `meta` is. */
+  readonly meta?: Readonly<Record<string, unknown>>;
+  /**
+   * Return each match with the `inputSchema` that `tools/list` advertises for it. For clients that
+   * do not list tools again after `notifications/tools/list_changed`. Default `false`.
+   */
+  readonly includeInputSchema?: boolean;
 }
 
 /** Normalized lazy discovery parameters returned by {@link validateMcpLazyDiscovery}. */
-export interface ValidatedMcpLazyDiscovery {
+export interface ValidatedMcpLazyDiscovery
+  extends Omit<ValidatedMcpLazyDiscoveryShape, 'initialTools'> {
   readonly initialTools: ReadonlySet<string>;
-  readonly searchToolName: string;
-  readonly maxResults: number;
 }
 
 /** One contract tool handle managed by lazy discovery on a single `McpServer` session. */
@@ -44,10 +52,19 @@ const LazySearchInputSchema = z.strictObject({
   limit: z.int().positive().max(HARD_MAX_RESULTS).optional(),
 });
 
+/** The input document `tools/list` answers with for this tool: the SDK's own conversion of it. */
+function listedInputSchema(registered: RegisteredTool): Record<string, unknown> {
+  return {
+    type: 'object',
+    ...registered.inputSchema?.['~standard'].jsonSchema.input({ target: 'draft-2020-12' }),
+  };
+}
+
 const LazySearchMatchSchema = z.strictObject({
   name: z.string().min(1),
   description: z.string(),
   newlyEnabled: z.boolean(),
+  inputSchema: z.record(z.string(), z.unknown()).optional(),
 });
 
 const LazySearchOutputSchema = z.strictObject({
@@ -62,6 +79,9 @@ export interface ValidatedMcpLazyDiscoveryShape {
   readonly initialTools: readonly string[];
   readonly searchToolName: string;
   readonly maxResults: number;
+  readonly scope?: string;
+  readonly meta?: Readonly<Record<string, unknown>>;
+  readonly includeInputSchema: boolean;
 }
 
 /**
@@ -113,7 +133,24 @@ export function validateMcpLazyDiscoveryShape(
     }
     initialTools.push(name);
   }
-  return { initialTools, searchToolName, maxResults };
+  const { scope, meta, includeInputSchema = false } = rawConfig;
+  if (scope !== undefined && (typeof scope !== 'string' || scope.trim().length === 0)) {
+    throw new TypeError('[stitchkit] MCP discovery.scope must be a non-empty string');
+  }
+  if (meta !== undefined && !isRecord(meta)) {
+    throw new TypeError('[stitchkit] MCP discovery.meta must be an object');
+  }
+  if (typeof includeInputSchema !== 'boolean') {
+    throw new TypeError('[stitchkit] MCP discovery.includeInputSchema must be a boolean');
+  }
+  return {
+    initialTools,
+    searchToolName,
+    maxResults,
+    includeInputSchema,
+    ...(scope !== undefined && { scope }),
+    ...(meta !== undefined && { meta }),
+  };
 }
 
 /**
@@ -142,7 +179,7 @@ export function validateMcpLazyDiscovery(
     }
     initialTools.add(name);
   }
-  return { initialTools, searchToolName: shape.searchToolName, maxResults: shape.maxResults };
+  return { ...shape, initialTools };
 }
 
 /**
@@ -171,12 +208,34 @@ export function applyMcpLazyDiscovery(input: {
     }
   }
 
+  const describeMatch = (
+    entry: ManagedLazyMcpTool,
+    newlyEnabled: boolean,
+  ): z.infer<typeof LazySearchMatchSchema> => ({
+    name: entry.name,
+    description: entry.description,
+    newlyEnabled,
+    ...(discovery.includeInputSchema && {
+      inputSchema: listedInputSchema(entry.registered),
+    }),
+  });
+
   const searchTool = defineRuntimeTool({
     name: discovery.searchToolName,
     description:
       'Search hidden tools by name or description and enable matching tools for this MCP session. ' +
-      'An exact tool name ranks first, followed by whole-phrase matches and multi-word matches.',
-    identity: { serviceName: 'mcp', action: discovery.searchToolName, method: 'POST' },
+      'An exact tool name ranks first, followed by whole-phrase matches and multi-word matches.' +
+      (discovery.includeInputSchema
+        ? ' Each match carries its inputSchema and can be called by name right away.'
+        : ''),
+    identity: {
+      serviceName: 'mcp',
+      action: discovery.searchToolName,
+      method: 'POST',
+      effect: 'read',
+      ...(discovery.scope !== undefined && { scope: discovery.scope }),
+      ...(discovery.meta !== undefined && { meta: { ...discovery.meta } }),
+    },
     input: LazySearchInputSchema,
     output: LazySearchOutputSchema,
     expose: ['MCP'],
@@ -198,14 +257,9 @@ export function applyMcpLazyDiscovery(input: {
       for (const entry of toEnable) {
         entry.registered.enabled = true;
         enabledTools.push(entry.name);
-        matches.push({ name: entry.name, description: entry.description, newlyEnabled: true });
+        matches.push(describeMatch(entry, true));
       }
-      for (const entry of alreadyEnabled)
-        matches.push({
-          name: entry.name,
-          description: entry.description,
-          newlyEnabled: false,
-        });
+      for (const entry of alreadyEnabled) matches.push(describeMatch(entry, false));
       if (enabledTools.length > 0) {
         server.sendToolListChanged();
       }

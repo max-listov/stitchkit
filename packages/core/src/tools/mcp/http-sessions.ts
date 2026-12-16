@@ -86,6 +86,7 @@ export function validateMcpHttpSessionConfig<TAuth>(
 
 class McpHttpSessionStore<TAuth> implements McpHttpSessionRuntime<TAuth> {
   private readonly validated: ValidatedMcpHttpSessionConfig<TAuth>;
+  private readonly keepAliveMs: number;
   private readonly buildServer: (auth: TAuth) => McpServer;
   private readonly attachCatalogHeader: (
     response: Response,
@@ -100,6 +101,7 @@ class McpHttpSessionStore<TAuth> implements McpHttpSessionRuntime<TAuth> {
 
   constructor(options: {
     readonly sessions: McpHttpSessionConfig<TAuth>;
+    readonly keepAliveMs: number;
     readonly buildServer: (auth: TAuth) => McpServer;
     readonly attachCatalogHeader: (
       response: Response,
@@ -107,6 +109,7 @@ class McpHttpSessionStore<TAuth> implements McpHttpSessionRuntime<TAuth> {
     ) => Response;
   }) {
     this.validated = validateMcpHttpSessionConfig(options.sessions);
+    this.keepAliveMs = options.keepAliveMs;
     this.buildServer = options.buildServer;
     this.attachCatalogHeader = options.attachCatalogHeader;
   }
@@ -258,6 +261,7 @@ class McpHttpSessionStore<TAuth> implements McpHttpSessionRuntime<TAuth> {
       const served = servedMcpCatalog(builtServer);
       const createdTransport = new WebStandardStreamableHTTPServerTransport({
         sessionIdGenerator: () => crypto.randomUUID(),
+        keepAliveMs: this.keepAliveMs,
         onsessioninitialized: (sessionId) => {
           if (isClosed()) return;
           const now = Date.now();
@@ -409,6 +413,7 @@ class McpHttpSessionStore<TAuth> implements McpHttpSessionRuntime<TAuth> {
  */
 export function createMcpHttpSessionRuntime<TAuth>(options: {
   readonly sessions: McpHttpSessionConfig<TAuth>;
+  readonly keepAliveMs: number;
   readonly buildServer: (auth: TAuth) => McpServer;
   readonly attachCatalogHeader: (
     response: Response,

@@ -2364,7 +2364,7 @@ payload. See [MCP guide](../guide/mcp-and-agents.md#mcp--createmcphandler).
 | `mountMcp` | function | add contract tools to an existing `McpServer` — [guide](../guide/mcp-and-agents.md#mountmcp) |
 | `validateMcpSchemas` | function | object-shaped assertion over the exact advertised schema surface — compatibility, typed properties and portable formats ([guide](../guide/mcp-and-agents.md#mcp-schema-validation-profile)) |
 | `McpHandlerConfig` | _type_ | server surface plus HTTP transport config — stateless by default (`sessions` omitted, `discovery` refused) or opt-in bounded stateful (`sessions: McpHttpSessionConfig<TAuth>`, optional `discovery`, refuses `legacy: 'reject'`) |
-| `McpHttpConfig` | _type_ | HTTP auth, protected-resource, legacy-era and security options |
+| `McpHttpConfig` | _type_ | HTTP auth, protected-resource, legacy-era and security options, and `keepAliveMs`, the interval of SSE keepalive comments (default `5000`, `0` sends none) |
 | `McpHttpHandler` | _type_ | framework-owned `{ fetch(request), close() }` lifecycle |
 | `McpHttpSecurityConfig` | _type_ | Fetch-boundary Host and Origin allowlists |
 | `McpHttpSessionConfig` | _type_ | opt-in bounded in-memory HTTP session policy (`{ principal, maxSessions?, idleTtlMs? }`) for `createMcpHandler`: binds every `Mcp-Session-Id` to a non-empty principal via constant-time `secretsEqual`, enforces `maxSessions` (default `1024`) and `idleTtlMs` (default `1_800_000`), and enables lazy `discovery` + `GET` SSE `notifications/tools/list_changed` |
@@ -2377,7 +2377,7 @@ payload. See [MCP guide](../guide/mcp-and-agents.md#mcp--createmcphandler).
 | `StdioProcessSignalsErrorPhase` | _type_ | `'prepare' \| 'close' \| 'complete'` reporting phase |
 | `McpServerBuildConfig` | _type_ | shared config for `buildMcpServer` |
 | `McpServerSharedConfig` | _type_ | transport-neutral options shared by direct and finite surface configs (including optional `discovery: McpLazyDiscoveryConfig`, enabled on `createMcpHandler` when `sessions` is configured) |
-| `McpLazyDiscoveryConfig` | _type_ | opt-in lazy tool discovery config (`{ mode: 'lazy', initialTools, searchToolName?, maxResults? }`): starts non-initial contract tools disabled, exposes `tool_search`, and reveals matches per session with one `notifications/tools/list_changed` (supported on `mountMcp`, `buildMcpServer`, `createStdioMcpServer`, and stateful `createMcpHandler({ sessions })`; refused on stateless `createMcpHandler`). Surfaces with discovery omit the `stitchkit/catalog` stamp (ADR 0293) |
+| `McpLazyDiscoveryConfig` | _type_ | opt-in lazy tool discovery config (`{ mode: 'lazy', initialTools, searchToolName?, maxResults?, scope?, meta?, includeInputSchema? }`): starts non-initial contract tools disabled, exposes `tool_search` (a read with its own `scope` and `meta` for the access gate; `includeInputSchema` adds each match's schema), and reveals matches per session with one `notifications/tools/list_changed` (supported on `mountMcp`, `buildMcpServer`, `createStdioMcpServer`, and stateful `createMcpHandler({ sessions })`; refused on stateless `createMcpHandler`). Surfaces with discovery omit the `stitchkit/catalog` stamp (ADR 0293) |
 | `McpServer` | _type_ | official split-SDK server instance accepted by raw extension points |
 | `DirectMcpSurfaceConfig` | _type_ | static or identity-dynamic `services` / `runtimeTools` source |
 | `FiniteMcpSurfaceConfig` | _type_ | bounded `surfaces` registry plus typed selector |
