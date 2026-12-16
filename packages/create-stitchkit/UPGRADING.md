@@ -66,7 +66,7 @@ the first scaffolder release with a migration channel of its own.
 **Voluntary.** Your copies keep working. The library's versions also refuse a `//host` path in the web role, pass
 `sec-fetch-site` on, and stop the API role at startup on an address they cannot read.
 
-1. Move the root catalog to `stitchkit@^0.144.0` and run `bun install`.
+1. Move the root catalog to `stitchkit@^0.145.0` and run `bun install`.
 2. In `packages/frontend/src/app/api/[...path]/route.ts` import `forwardToApi` from `stitchkit/http`. If you added
    names to a header list in `src/lib/api-proxy.ts`, pass them as the third argument:
    `{ extraRequestHeaders: [...], extraResponseHeaders: [...] }`. Then delete `api-proxy.ts` and import the function

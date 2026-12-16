@@ -12,7 +12,7 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
-Give every local acceptance run its own board store, and take the API proxy and trust fence of a generated application from StitchKit 0.144.0.
+Give every local acceptance run its own board store, and take the API proxy and trust fence of a generated application from StitchKit 0.145.0.
 
 ### Added
 
@@ -20,7 +20,7 @@ Give every local acceptance run its own board store, and take the API proxy and 
 
 ### Changed
 
-- The starter catalog tracks `stitchkit@^0.144.0`, and the application template uses `forwardToApi` from `stitchkit/http` and `createTrustFenceFromEnv` from `stitchkit/server` instead of its own copies.
+- The starter catalog tracks `stitchkit@^0.145.0`, the agent template uses `stitchkit-tui@^0.5.19`, and the application template uses `forwardToApi` from `stitchkit/http` and `createTrustFenceFromEnv` from `stitchkit/server` instead of its own copies.
   - The web role now passes `sec-fetch-site` on and answers `400` to a path that starts with `//`.
   - A malformed or empty entry in `TRUSTED_HOSTS`, `CORS_ORIGIN`, `PUBLIC_WEB_ORIGIN` or `PUBLIC_WEB_HOSTS` stops a fenced API role at startup.
   - `api-proxy.ts` and `trusted-origins.ts` are gone. Existing projects may take the same change ([`UPGRADING.md`](./UPGRADING.md#proxy-and-fence-from-the-library)).
