@@ -243,11 +243,13 @@ test('keeps long localized navigation labels inside the mobile drawer', async ({
 });
 
 /**
- * Waits for exactly one hydrated card. While the page streams, React keeps the server copy of a
- * card in a hidden container beside the rendered one, so a single-element assertion can meet both.
+ * Waits for the one rendered card. While the page streams, React keeps the server copy of it in a
+ * hidden container beside the rendered one for a moment, so a single-element assertion can meet both.
  */
 async function expectThemeHydrated(page: Page): Promise<void> {
-  await expect(page.getByTestId('theme-state-selected')).toHaveText([/^(?!.*hydrating)/]);
+  const selected = page.getByTestId('theme-state-selected');
+  await expect(selected).toHaveCount(1);
+  await expect(selected).not.toContainText('hydrating');
 }
 
 test('provides a server-first synchronized theme system', async ({

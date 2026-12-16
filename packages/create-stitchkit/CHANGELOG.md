@@ -12,11 +12,11 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
-Make the generated theme browser test wait for the one hydrated card instead of failing while the page still streams.
+Make the generated browser tests wait for the one rendered card instead of failing while the page still streams.
 
 ### Fixed
 
-- The theme test of a generated application no longer fails at random when it meets the hidden server copy of a card during streaming.
+- The theme test of a generated application and the realtime test of the repository example no longer fail at random when they meet the hidden server copy of a card during streaming.
 
 ## [0.9.8] - 2026-12-16
 

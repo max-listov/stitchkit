@@ -14,6 +14,10 @@ async function gotoWithRealtime(page: Page): Promise<void> {
   await connected;
 }
 
+/**
+ * Waits for the one rendered summary. While the page streams, React keeps the server copy of it in a
+ * hidden container beside the rendered one for a moment, so a single-element assertion can meet both.
+ */
 async function expectRepositorySummary(page: Page): Promise<void> {
   const summary = page.getByTestId('repository-summary');
   await expect(summary).toHaveCount(1);
@@ -51,8 +55,8 @@ test('a server realtime event updates the TanStack cache without a client refetc
   page,
 }) => {
   await gotoWithRealtime(page);
+  await expectRepositorySummary(page);
   const summary = page.getByTestId('repository-summary');
-  await expect(summary).toBeVisible();
   const before = await summary.getAttribute('data-fetched-at');
   expect(before).not.toBeNull();
 
