@@ -3,11 +3,11 @@
   "releases": [
     {
       "target": "core",
-      "version": "0.144.0"
+      "version": "0.145.0"
     },
     {
       "target": "tui",
-      "version": "0.5.18"
+      "version": "0.5.19"
     }
   ]
 }

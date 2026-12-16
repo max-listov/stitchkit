@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: anthropic-system-messages-in-place
+## Released migration: 0.145.0
+
+### anthropic-system-messages-in-place
 
 **Who must act:** callers of `anthropicProvider` who pass a `role: 'system'` message after the first user message to a model that accepts none mid-conversation, such as Claude Sonnet 5, Claude Opus 4.7 or Claude Haiku 4.5.
 

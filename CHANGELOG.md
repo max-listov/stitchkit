@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.145.0] - 2026-12-16
+
 Drive Claude 5 and GPT-6 thinking options natively, and make Claude SDK capability probes own and await their child processes.
 
 ### ⚠️ Breaking changes
