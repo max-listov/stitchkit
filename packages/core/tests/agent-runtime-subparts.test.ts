@@ -81,7 +81,7 @@ export const SUBPARTS: readonly string[] = [
 /** Declared runtime directions. A sub-part not listed imports no other sub-part. */
 export const SUBPART_ALLOWED: Readonly<Record<string, readonly string[]>> = {
   ai: ['run'],
-  anthropic: ['provider'],
+  anthropic: ['deferred', 'provider'],
   archive: ['coding'],
   branch: [
     'archive',

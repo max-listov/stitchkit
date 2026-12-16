@@ -3,7 +3,6 @@ import { anthropicProvider } from '../src/entrypoints/agent-runtime/anthropic';
 import { openAiProvider } from '../src/entrypoints/agent-runtime/openai';
 import { openRouterProvider } from '../src/entrypoints/agent-runtime/openrouter';
 import {
-  ANTHROPIC_THINKING_BUDGET,
   ANTHROPIC_THINKING_MAX_TOKENS,
   type CompatBoundarySummary,
   type CrossDriverLeg,
@@ -28,11 +27,11 @@ const OPENROUTER_BAD_MODEL = 'nonexistent-vendor/does-not-exist-0000';
 const CliOptionsSchema = z.strictObject({
   provider: z.enum(['openrouter', 'openai', 'anthropic', 'all']).default('all'),
   viaOpenrouter: z.boolean().default(false),
-  openrouterOpenai: z.string().min(1).default('openai/gpt-5-mini'),
-  openrouterAnthropic: z.string().min(1).default('anthropic/claude-haiku-4.5'),
-  openrouterGemini: z.string().min(1).default('google/gemini-2.5-flash'),
-  openaiModel: z.string().min(1).default('gpt-5-mini'),
-  anthropicModel: z.string().min(1).default('claude-haiku-4-5'),
+  openrouterOpenai: z.string().min(1).default('openai/gpt-6.1-terra'),
+  openrouterAnthropic: z.string().min(1).default('anthropic/claude-haiku-5.5'),
+  openrouterGemini: z.string().min(1).default('google/gemini-4-hydrogen'),
+  openaiModel: z.string().min(1).default('gpt-6.1-terra'),
+  anthropicModel: z.string().min(1).default('claude-haiku-5-5'),
 });
 
 type CliOptions = z.infer<typeof CliOptionsSchema>;
@@ -58,11 +57,11 @@ const USAGE_TEXT = [
   'Options:',
   '  --provider openrouter|openai|anthropic|all   Target provider(s) (default: all)',
   '  --via-openrouter                             Route openai/anthropic drivers via OpenRouter compat endpoints',
-  '  --openrouter-openai <modelId>                Default: openai/gpt-5-mini',
-  '  --openrouter-anthropic <modelId>             Default: anthropic/claude-haiku-4.5',
-  '  --openrouter-gemini <modelId>                Default: google/gemini-2.5-flash',
-  '  --openai-model <modelId>                     Default: gpt-5-mini',
-  '  --anthropic-model <modelId>                  Default: claude-haiku-4-5',
+  '  --openrouter-openai <modelId>                Default: openai/gpt-6.1-terra',
+  '  --openrouter-anthropic <modelId>             Default: anthropic/claude-haiku-5.5',
+  '  --openrouter-gemini <modelId>                Default: google/gemini-4-hydrogen',
+  '  --openai-model <modelId>                     Default: gpt-6.1-terra',
+  '  --anthropic-model <modelId>                  Default: claude-haiku-5-5',
   '',
   'Env keys:',
   '  Direct: OPENROUTER_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY.',
@@ -219,7 +218,7 @@ async function runOpenRouterSuite(
       family: 'anthropic',
       modelId: options.openrouterAnthropic,
       driver: anthropicDriver,
-      reasoningProviderOptions: { openrouter: { reasoning: { effort: 'low' } } },
+      reasoningProviderOptions: { openrouter: { reasoning: { effort: 'high' } } },
       reasoningMaxOutputTokens: ANTHROPIC_THINKING_MAX_TOKENS,
       cacheProviderOptions: (cacheKey) => ({ openrouter: { sessionId: cacheKey } }),
       secretKeys,
@@ -330,7 +329,7 @@ async function runAnthropicSuite(input: DirectSuiteInput): Promise<ProviderSuite
     isDirectAnthropic: true,
     compatOpenRouter,
     reasoningProviderOptions: {
-      anthropic: { thinking: { type: 'enabled', budgetTokens: ANTHROPIC_THINKING_BUDGET } },
+      anthropic: { thinking: { type: 'adaptive', display: 'summarized' }, effort: 'high' },
     },
     reasoningMaxOutputTokens: ANTHROPIC_THINKING_MAX_TOKENS,
     cacheProviderOptions: () => undefined,

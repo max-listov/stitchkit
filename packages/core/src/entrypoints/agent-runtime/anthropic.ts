@@ -6,7 +6,9 @@ export {
 export {
   type AnthropicRequestPolicy,
   AnthropicRequestPolicySchema,
-  type AnthropicThinkingPolicy,
-  AnthropicThinkingPolicySchema,
 } from '../../agent-runtime/providers/anthropic-options';
 export { normalizeAnthropicUsage } from '../../agent-runtime/providers/anthropic-response';
+export {
+  type AnthropicThinkingPolicy,
+  AnthropicThinkingPolicySchema,
+} from '../../agent-runtime/providers/anthropic-thinking';

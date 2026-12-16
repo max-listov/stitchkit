@@ -8,18 +8,21 @@
  *
  * So everything here is this run's and nothing else's: isolated child process
  * groups started directly from the declared role commands, its own ephemeral
- * ports and every address that names them, its own public-host allowlist, and
- * its own database.
+ * ports and every address that names them, its own public-host allowlist, its
+ * own database, and its own directory for what a role keeps in a file.
  *
  * The gate writes: the repository example's smoke posts a refresh that upserts.
  * It requires `ACCEPTANCE_DATABASE_URL`, distinct from the deployment's own
  * database. The deployment's URL is excluded from the child environment so no
  * role here can reach it.
+ *
+ * Arguments are passed to `e2e`: `bun run acceptance:local --project=chromium`.
  */
 import { resolve } from 'node:path';
 import { appDeclaration } from '../packages/config/src/declaration';
 import { resolveAcceptanceDatabase } from './acceptance-database';
 import { acceptanceEnvironment } from './acceptance-environment';
+import { createAcceptanceState } from './acceptance-state';
 import { awaitRolesAnswering, declaredRoleReadiness } from './readiness';
 import { assertBuildArtifacts, runDeclaredReleaseSteps } from './release-steps';
 import { deploymentEnvironment } from './tooling-env';
@@ -37,6 +40,8 @@ function freePort(): number {
   return port;
 }
 
+let gate: ReturnType<typeof Bun.spawn> | undefined;
+
 async function run(command: string[], env: Record<string, string>): Promise<void> {
   const child = Bun.spawn(command, {
     cwd: root,
@@ -45,6 +50,7 @@ async function run(command: string[], env: Record<string, string>): Promise<void
     stdout: 'inherit',
     stderr: 'inherit',
   });
+  gate = child;
   const exitCode = await child.exited;
   if (exitCode !== 0) throw new Error(`${command.join(' ')} failed with exit code ${exitCode}`);
 }
@@ -105,13 +111,21 @@ const base = deploymentEnvironment(root);
 // Before anything starts, and before the deployment's own URL is copied into
 // the child environment: a refusal here costs a message, a missing one costs
 // rows in someone's database.
+const databaseUrl = resolveAcceptanceDatabase(base);
+
+let running: RoleProcess[] = [];
+const state = createAcceptanceState(async () => {
+  const processes = running;
+  running = [];
+  gate?.kill();
+  await stopRoleProcesses(processes);
+});
 const environment = acceptanceEnvironment(base, {
   apiPort,
   webPort,
-  databaseUrl: resolveAcceptanceDatabase(base),
+  databaseUrl,
+  stateDirectory: state.directory,
 });
-
-let running: RoleProcess[] = [];
 
 // Boxed, so a thrown `undefined` is still recorded as a failure.
 let failure: { error: unknown } | undefined;
@@ -124,7 +138,7 @@ try {
   running = startDeclaredRoles(environment);
   await awaitRolesAnswering(declaredRoleReadiness(appDeclaration, environment));
   await run(['bun', 'run', 'runtime:smoke'], environment);
-  await run(['bun', 'run', 'e2e'], environment);
+  await run(['bun', 'run', 'e2e', ...Bun.argv.slice(2)], environment);
   await stopRoleProcesses(running);
   running = [];
   const closed = { ...environment, SERVICE_SURFACES: 'closed' };
@@ -139,12 +153,10 @@ try {
 }
 
 const cleanupFailures: unknown[] = [];
-if (running.length > 0) {
-  try {
-    await stopRoleProcesses(running);
-  } catch (error) {
-    cleanupFailures.push(error);
-  }
+try {
+  await state.release();
+} catch (error) {
+  cleanupFailures.push(error);
 }
 
 const failures = [...(failure ? [failure.error] : []), ...cleanupFailures];

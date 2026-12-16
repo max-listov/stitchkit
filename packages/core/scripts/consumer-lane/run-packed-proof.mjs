@@ -61,7 +61,12 @@ export async function runPackedProof({ artifact, proofId }) {
       ids: [proof.id],
       requireCapabilities: true,
       run: async (selected, runtime) => {
-        if (runtime !== 'types') return run(runtime, [`src/${selected.entry}`], consumer);
+        if (runtime !== 'types') {
+          const report = run(runtime, [`src/${selected.entry}`], consumer);
+          // One proof run by hand is run for what it measured.
+          process.stdout.write(report);
+          return report;
+        }
         let output = '';
         for (const variant of declarationProofVariants(selected))
           output += run(

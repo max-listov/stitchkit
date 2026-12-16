@@ -21,9 +21,8 @@ import {
   scrubSecrets,
 } from './live-provider-smoke-helpers';
 
-export const ANTHROPIC_THINKING_MAX_TOKENS = 1536;
-export const ANTHROPIC_THINKING_BUDGET = 1024;
-export const REASONING_MAX_OUTPUT_TOKENS = 1024;
+export const ANTHROPIC_THINKING_MAX_TOKENS = 8192;
+export const REASONING_MAX_OUTPUT_TOKENS = 8192;
 
 async function runHandoffToolTurn(input: {
   readonly label: string;

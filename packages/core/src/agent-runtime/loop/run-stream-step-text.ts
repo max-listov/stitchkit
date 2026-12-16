@@ -12,7 +12,7 @@ import {
 
 interface HeldTextSegment {
   readonly id: string;
-  readonly insertIndex: number;
+  insertIndex: number;
   text: string;
   provider?: AgentProviderEnvelope;
 }
@@ -24,6 +24,8 @@ interface StepTextTracking {
   activeUnnamed: HeldTextSegment | undefined;
   toolCalls: AgentStepToolCall[];
   toolResults: AgentStepToolResult[];
+  /** Where each client tool call of the step stood in `state.parts` when the provider streamed it. */
+  toolCallAnchors: Map<string, number>;
 }
 
 const stepTextTracking = new WeakMap<RunExecutionState, StepTextTracking>();
@@ -38,6 +40,7 @@ function trackingOf(state: RunExecutionState): StepTextTracking {
     activeUnnamed: undefined,
     toolCalls: [],
     toolResults: [],
+    toolCallAnchors: new Map(),
   };
   stepTextTracking.set(state, fresh);
   return fresh;
@@ -52,6 +55,39 @@ export function resetStepTextTracking(state: RunExecutionState): void {
   track.activeUnnamed = undefined;
   track.toolCalls = [];
   track.toolResults = [];
+  track.toolCallAnchors.clear();
+}
+
+/** Remember where a client tool call the provider is streaming stands among the step's parts. */
+export function anchorStepToolCall(state: RunExecutionState, toolCallId: string): void {
+  trackingOf(state).toolCallAnchors.set(toolCallId, state.parts.length);
+}
+
+/**
+ * Record a client tool call in the draft at the position the provider emitted it, not where
+ * its execution reached the loop: a preserved-thinking model (Claude 5.x) refuses history whose
+ * thinking blocks moved relative to the tool calls between them.
+ */
+export function insertStepToolCallPart(
+  state: RunExecutionState,
+  toolCallId: string,
+  part: RunExecutionState['parts'][number],
+): void {
+  const track = trackingOf(state);
+  const anchor = track.toolCallAnchors.get(toolCallId);
+  track.toolCallAnchors.delete(toolCallId);
+  if (anchor === undefined || anchor >= state.parts.length) {
+    state.parts.push(part);
+    return;
+  }
+  state.parts.splice(anchor, 0, part);
+  for (const [id, index] of track.toolCallAnchors) {
+    if (index >= anchor) track.toolCallAnchors.set(id, index + 1);
+  }
+  // Text held at this same position was streamed before the call, so it stays in front of it.
+  for (const seg of track.heldSegments) {
+    if (seg.insertIndex > anchor) seg.insertIndex += 1;
+  }
 }
 
 /** Start a held text segment at the current chronological position in `state.parts`. */
@@ -265,6 +301,9 @@ export async function flushHeldStepTextWithOutcome<CONTEXT, TOOLS extends AgentT
     });
     const targetIndex = Math.min(seg.insertIndex + offset, state.parts.length);
     state.parts.splice(targetIndex, 0, textPart);
+    for (const [id, index] of track.toolCallAnchors) {
+      if (index >= targetIndex) track.toolCallAnchors.set(id, index + 1);
+    }
     offset += 1;
   }
 

@@ -6,11 +6,11 @@ describe('live-provider-smoke CLI and OpenRouter compat plan', () => {
     expect(parseCliOptions([])).toEqual({
       provider: 'all',
       viaOpenrouter: false,
-      openrouterOpenai: 'openai/gpt-5-mini',
-      openrouterAnthropic: 'anthropic/claude-haiku-4.5',
-      openrouterGemini: 'google/gemini-2.5-flash',
-      openaiModel: 'gpt-5-mini',
-      anthropicModel: 'claude-haiku-4-5',
+      openrouterOpenai: 'openai/gpt-6.1-terra',
+      openrouterAnthropic: 'anthropic/claude-haiku-5.5',
+      openrouterGemini: 'google/gemini-4-hydrogen',
+      openaiModel: 'gpt-6.1-terra',
+      anthropicModel: 'claude-haiku-5-5',
     });
 
     expect(
@@ -18,15 +18,15 @@ describe('live-provider-smoke CLI and OpenRouter compat plan', () => {
         '--provider',
         'anthropic',
         '--via-openrouter=true',
-        '--openrouter-anthropic=anthropic/claude-sonnet-4.5',
+        '--openrouter-anthropic=anthropic/claude-sonnet-5.5',
         '--anthropic-model',
-        'claude-sonnet-4-5',
+        'claude-sonnet-5-5',
       ]),
     ).toMatchObject({
       provider: 'anthropic',
       viaOpenrouter: true,
-      openrouterAnthropic: 'anthropic/claude-sonnet-4.5',
-      anthropicModel: 'claude-sonnet-4-5',
+      openrouterAnthropic: 'anthropic/claude-sonnet-5.5',
+      anthropicModel: 'claude-sonnet-5-5',
     });
 
     expect(parseCliOptions(['--via-openrouter=false']).viaOpenrouter).toBe(false);
@@ -42,14 +42,14 @@ describe('live-provider-smoke CLI and OpenRouter compat plan', () => {
         directEnvName: 'ANTHROPIC_API_KEY',
         directKey: 'sk-ant-direct',
         openrouterKey: 'sk-or-key',
-        directModelId: 'claude-haiku-4-5',
-        compatModelId: 'anthropic/claude-haiku-4.5',
+        directModelId: 'claude-haiku-5-5',
+        compatModelId: 'anthropic/claude-haiku-5.5',
         viaOpenrouter: false,
       }),
     ).toEqual({
       mode: 'direct',
       apiKey: 'sk-ant-direct',
-      modelId: 'claude-haiku-4-5',
+      modelId: 'claude-haiku-5-5',
     });
 
     // 2. Absent direct key falls back to OpenRouter compat when OPENROUTER_API_KEY is present
@@ -58,14 +58,14 @@ describe('live-provider-smoke CLI and OpenRouter compat plan', () => {
         directEnvName: 'OPENAI_API_KEY',
         directKey: undefined,
         openrouterKey: 'sk-or-key',
-        directModelId: 'gpt-5-mini',
-        compatModelId: 'openai/gpt-5-mini',
+        directModelId: 'gpt-6.1-terra',
+        compatModelId: 'openai/gpt-6.1-terra',
         viaOpenrouter: false,
       }),
     ).toEqual({
       mode: 'compat-openrouter',
       apiKey: 'sk-or-key',
-      modelId: 'openai/gpt-5-mini',
+      modelId: 'openai/gpt-6.1-terra',
     });
 
     // 3. Forced --via-openrouter overrides direct key
@@ -74,14 +74,14 @@ describe('live-provider-smoke CLI and OpenRouter compat plan', () => {
         directEnvName: 'ANTHROPIC_API_KEY',
         directKey: 'sk-ant-direct',
         openrouterKey: 'sk-or-key',
-        directModelId: 'claude-haiku-4-5',
-        compatModelId: 'anthropic/claude-haiku-4.5',
+        directModelId: 'claude-haiku-5-5',
+        compatModelId: 'anthropic/claude-haiku-5.5',
         viaOpenrouter: true,
       }),
     ).toEqual({
       mode: 'compat-openrouter',
       apiKey: 'sk-or-key',
-      modelId: 'anthropic/claude-haiku-4.5',
+      modelId: 'anthropic/claude-haiku-5.5',
     });
 
     // 4. Forced --via-openrouter without OPENROUTER_API_KEY reports unverified even if directKey exists
@@ -90,8 +90,8 @@ describe('live-provider-smoke CLI and OpenRouter compat plan', () => {
         directEnvName: 'OPENAI_API_KEY',
         directKey: 'sk-openai-direct',
         openrouterKey: undefined,
-        directModelId: 'gpt-5-mini',
-        compatModelId: 'openai/gpt-5-mini',
+        directModelId: 'gpt-6.1-terra',
+        compatModelId: 'openai/gpt-6.1-terra',
         viaOpenrouter: true,
       }),
     ).toEqual({
@@ -105,8 +105,8 @@ describe('live-provider-smoke CLI and OpenRouter compat plan', () => {
         directEnvName: 'ANTHROPIC_API_KEY',
         directKey: undefined,
         openrouterKey: undefined,
-        directModelId: 'claude-haiku-4-5',
-        compatModelId: 'anthropic/claude-haiku-4.5',
+        directModelId: 'claude-haiku-5-5',
+        compatModelId: 'anthropic/claude-haiku-5.5',
         viaOpenrouter: false,
       }),
     ).toEqual({

@@ -161,11 +161,20 @@ function createRuntimeStepPort<CONTEXT, TOOLS extends AgentToolSet>(
         ? execution.invocation.wrap(turn.selectedModel, stepNumber, driver)
         : driver;
     },
-    buildRequest: ({ prepared, instructions, messages, specs, callId, stepNumber }) =>
+    buildRequest: ({
+      prepared,
+      instructions,
+      messages,
+      specs,
+      deferredSpecs,
+      callId,
+      stepNumber,
+    }) =>
       buildStepRequest({
         instructions,
         messages,
         toolSpecs: specs,
+        deferredSpecs,
         prepared,
         conversationId: state.run.conversationId,
         runId: state.run.id,

@@ -6,6 +6,7 @@ import {
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type {
   AgentModelFinishReason,
+  AgentModelFunctionToolSpec,
   AgentModelRequest,
   AgentModelToolSpec,
 } from '../providers/models-driver';
@@ -29,6 +30,7 @@ export function buildStepRequest<TOOLS extends AgentToolSet>(input: {
   instructions: AgentInstructions;
   messages: readonly AgentModelMessage[];
   toolSpecs: readonly AgentModelToolSpec[];
+  deferredSpecs: readonly AgentModelFunctionToolSpec[];
   prepared: AgentPrepareStepResult<TOOLS> | undefined;
   conversationId: string;
   runId: string;
@@ -40,6 +42,7 @@ export function buildStepRequest<TOOLS extends AgentToolSet>(input: {
     instructions: normalizeAgentInstructions(input.instructions),
     messages: input.messages,
     tools: input.toolSpecs,
+    ...(input.deferredSpecs.length > 0 && { deferredTools: input.deferredSpecs }),
     ...(prepared?.toolChoice !== undefined && { toolChoice: prepared.toolChoice }),
     ...(prepared?.responseFormat !== undefined && { responseFormat: prepared.responseFormat }),
     ...(prepared?.cacheControl !== undefined && { cacheControl: prepared.cacheControl }),

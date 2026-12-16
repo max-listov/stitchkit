@@ -23,10 +23,12 @@ import { AgentStepBarrierError } from './run-step-barriers';
 import { recordStepSpend } from './run-step-spend';
 import { applyRecordedPart } from './run-stream-recorded';
 import {
+  anchorStepToolCall,
   appendHeldStepTextDelta,
   endHeldStepTextSegment,
   type FlushHeldStepTextContext,
   flushHeldStepTextWithOutcome,
+  insertStepToolCallPart,
   recordStepToolCallForTextBarrier,
   recordStepToolResultForTextBarrier,
   resetStepTextTracking,
@@ -189,7 +191,9 @@ async function applyToolPart<CONTEXT, TOOLS extends AgentToolSet>(
       toolName: part.toolName,
       input: persistedInput,
     });
-    state.parts.push(
+    insertStepToolCallPart(
+      state,
+      part.toolCallId,
       AgentMessagePartSchema.parse({
         type: 'tool-call',
         callId: part.toolCallId,
@@ -364,6 +368,7 @@ export async function applyStreamPart<CONTEXT, TOOLS extends AgentToolSet>(
       await applyRecordedPart(execution, part);
       break;
     case 'tool-input-start':
+      if (part.providerExecuted !== true) anchorStepToolCall(state, part.toolCallId);
       await execution.dependencies.config.loop?.onToolInputStart?.({
         toolCallId: part.toolCallId,
         toolName: part.toolName,

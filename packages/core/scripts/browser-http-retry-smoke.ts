@@ -9,35 +9,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-
-type BrowserTarget = 'chromium' | 'webkit';
-type BrowserChoice = BrowserTarget | 'all';
-
-interface PlaywrightRequestLike {
-  url(): string;
-  postData(): string | null;
-  failure(): { errorText?: string } | null;
-}
-
-interface PlaywrightPageLike {
-  on(
-    event: 'request' | 'requestfailed',
-    listener: (request: PlaywrightRequestLike) => void,
-  ): void;
-  on(event: 'pageerror', listener: (error: Error) => void): void;
-  goto(url: string): Promise<unknown>;
-  evaluate(expression: string): Promise<unknown>;
-}
-
-interface PlaywrightBrowserLike {
-  newPage(): Promise<PlaywrightPageLike>;
-  close(): Promise<void>;
-}
-
-interface PlaywrightLauncherLike {
-  launch(): Promise<PlaywrightBrowserLike>;
-}
+import {
+  type BrowserChoice,
+  type BrowserTarget,
+  loadBrowserLauncher,
+  type PlaywrightBrowserLike,
+} from './browser-launcher';
 
 interface SmokeOptions {
   readonly starterDir: string;
@@ -85,31 +62,6 @@ function parseArgs(argv: readonly string[]): SmokeOptions {
   const browsers: readonly BrowserTarget[] =
     browserChoice === 'all' ? ['chromium', 'webkit'] : [browserChoice];
   return { starterDir, stitchkitEntry, contractEntry, zodEntry, browsers };
-}
-
-function isLauncher(value: unknown): value is PlaywrightLauncherLike {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof Reflect.get(value, 'launch') === 'function'
-  );
-}
-
-async function loadBrowserLauncher(
-  starterDir: string,
-  name: BrowserTarget,
-): Promise<PlaywrightLauncherLike> {
-  const req = createRequire(join(starterDir, 'package.json'));
-  const modulePath = req.resolve('@playwright/test');
-  const loaded: unknown = await import(pathToFileURL(modulePath).href);
-  if (typeof loaded !== 'object' || loaded === null) {
-    throw new Error(`Could not load @playwright/test from ${modulePath}`);
-  }
-  const launcher = Reflect.get(loaded, name);
-  if (!isLauncher(launcher)) {
-    throw new Error(`@playwright/test from ${modulePath} does not export ${name}.launch()`);
-  }
-  return launcher;
 }
 
 async function buildBrowserBundle(options: SmokeOptions, workDir: string): Promise<string> {

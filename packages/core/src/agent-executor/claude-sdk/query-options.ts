@@ -96,23 +96,26 @@ export function readPositivePid(spawned: unknown): number | undefined {
 }
 
 /**
- * Wrap or create `spawnClaudeCodeProcess` when custom spawning, `wrapCommand`, or PID observation
- * is requested. The driver's own spawner goes through `stitchkit/process` (`spawnOwnedClaudeCode`),
- * and its process's exit is handed to `trackExit` so `close()` can wait for it; a host's own
- * spawner owns its processes, and `close()` only asks them to stop.
+ * Wrap or create `spawnClaudeCodeProcess` when custom spawning, `wrapCommand`, PID observation,
+ * or owned process lifecycle (`ownProcess`) is requested. The driver's own spawner goes through
+ * `stitchkit/process` (`spawnOwnedClaudeCode`), and its process's exit is handed to `trackExit`
+ * so teardown can wait for it; a host's own spawner owns its processes, and teardown only asks
+ * them to stop.
  */
 export function buildClaudeSdkSpawnHook(input: {
   readonly config: ClaudeSdkDriverConfig;
   readonly signal?: AbortSignal | undefined;
+  readonly ownProcess?: boolean | undefined;
   readonly recordPid: (pid: number | undefined) => void;
   readonly onPidExit: (pid: number) => void;
   readonly trackExit: (exited: Promise<void>) => void;
   readonly trackWrapSettled: (settled: Promise<void>) => void;
 }): Options['spawnClaudeCodeProcess'] | undefined {
-  const { config, recordPid, onPidExit, trackExit, trackWrapSettled } = input;
+  const { config, ownProcess, recordPid, onPidExit, trackExit, trackWrapSettled } = input;
   const custom = config.spawnClaudeCodeProcess;
   if (
     custom === undefined &&
+    ownProcess !== true &&
     config.onProviderPid === undefined &&
     config.wrapCommand === undefined
   )

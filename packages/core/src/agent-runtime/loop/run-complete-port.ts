@@ -13,6 +13,7 @@ import { linkAbortSignals } from '../../internal/abort-race';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type {
   AgentModelDriver,
+  AgentModelFunctionToolSpec,
   AgentModelRequest,
   AgentModelStream,
   AgentModelToolSpec,
@@ -48,6 +49,7 @@ function buildCompleteStepRequest<TOOLS extends AgentToolSet>(params: {
   readonly instructions: AgentInstructions;
   readonly messages: readonly AgentModelMessage[];
   readonly specs: readonly AgentModelToolSpec[];
+  readonly deferredSpecs: readonly AgentModelFunctionToolSpec[];
   readonly conversationId: string;
   readonly callId: string;
   readonly stepNumber: number;
@@ -62,6 +64,7 @@ function buildCompleteStepRequest<TOOLS extends AgentToolSet>(params: {
     instructions: normalizeAgentInstructions(params.instructions),
     messages: params.messages,
     tools: params.specs,
+    ...(params.deferredSpecs.length > 0 && { deferredTools: params.deferredSpecs }),
     ...(toolChoice !== undefined && { toolChoice }),
     ...(responseFormat !== undefined && { responseFormat }),
     ...(cacheControl !== undefined && { cacheControl }),

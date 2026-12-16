@@ -52,8 +52,9 @@ export interface ScenarioExecution {
 }
 
 export const SCENARIO_TIMEOUT_MS = 45_000;
-export const STANDARD_MAX_OUTPUT_TOKENS = 512;
-export const COMPACT_MAX_OUTPUT_TOKENS = 256;
+/** Current models think by default inside `max_tokens`; the ceilings leave room for it. */
+export const STANDARD_MAX_OUTPUT_TOKENS = 4096;
+export const COMPACT_MAX_OUTPUT_TOKENS = 2048;
 
 export function emptyMetrics(): ScenarioMetrics {
   return {
@@ -271,7 +272,7 @@ const POLICIES = [
 
 /**
  * Build a deterministic ~5,000-token structured handbook exceeding OpenAI (1,024),
- * Gemini (1,024-2,048), and Claude Haiku 4.5 (4,096) minimum cache thresholds.
+ * Gemini (1,024-2,048), and Claude Haiku 5.5 (512) minimum cache thresholds.
  */
 export function buildStaticCacheHandbook(nonce: string): string {
   const lines: string[] = [

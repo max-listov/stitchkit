@@ -2,6 +2,7 @@ import { agentConversationProofs } from './agent-conversation-proofs';
 import { cliArgumentProofs } from './cli-argument-proofs';
 import { clientPackageProofs } from './client-package-proofs';
 import type { InstalledConsumerProof } from './installed-proof-contract';
+import { realtimeRoomProofs } from './realtime-room-proofs';
 import { requestBoundaryProofs } from './request-boundary-proofs';
 
 /** The proofs registered by subject, ahead of the shared list in `installed-proofs.ts`. */
@@ -76,4 +77,5 @@ export const proofGroups: InstalledConsumerProof[] = [
   ...requestBoundaryProofs,
   ...cliArgumentProofs,
   ...clientPackageProofs,
+  ...realtimeRoomProofs,
 ];

@@ -80,7 +80,7 @@ export interface CumulativeSelectionBudget {
 function extractValidReceiptNames(
   message: AgentModelMessage,
   searchName: string,
-  runId: string,
+  runId: string | undefined,
   surface: DeferredResolvedSurface,
 ): { names: string[]; validReceipts: number } {
   if (message.role !== 'tool' || typeof message.content === 'string') {
@@ -94,7 +94,7 @@ function extractValidReceiptNames(
     const parsed = DeferredAgentToolReceiptSchema.safeParse(part.output.value);
     if (
       !parsed.success ||
-      parsed.data.runId !== runId ||
+      (runId !== undefined && parsed.data.runId !== runId) ||
       parsed.data.surfaceKey !== surface.key
     ) {
       continue;
@@ -105,6 +105,28 @@ function extractValidReceiptNames(
     validReceipts += 1;
   }
   return { names: uniqueKnown(batch, surface).names, validReceipts };
+}
+
+/**
+ * Every catalog tool a search receipt in `messages` names, in the order first named, from any
+ * run of this surface and whether or not it was evicted since: what a provider that expands
+ * tool references in place must still be able to resolve.
+ */
+export function referencedTools(
+  messages: readonly AgentModelMessage[],
+  searchName: string,
+  surface: DeferredResolvedSurface,
+  baseNames: readonly string[],
+): string[] {
+  const names = new Set<string>();
+  for (const message of messages) {
+    for (const name of extractValidReceiptNames(message, searchName, undefined, surface)
+      .names) {
+      names.add(name);
+    }
+  }
+  for (const name of baseNames) names.delete(name);
+  return [...names];
 }
 
 /** Return whether `messages` contain at least one valid deferred search receipt for `(runId, surface.key)`. */

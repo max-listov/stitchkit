@@ -7,9 +7,13 @@ import { sanitizeSurrogates } from './provider-media';
 const ENCRYPTED_REASONING_INCLUDE = 'reasoning.encrypted_content';
 const MAX_PROMPT_CACHE_KEY_CHARS = 64;
 
-/** Reasoning effort and summary preferences for OpenAI Responses requests. */
+/**
+ * Reasoning effort, execution mode and summary preferences for OpenAI Responses requests.
+ * Which efforts and modes a model accepts is the model's call: the API refuses the rest.
+ */
 export const OpenAiReasoningPolicySchema = z.strictObject({
-  effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']),
+  effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']),
+  mode: z.enum(['standard', 'pro']).optional(),
   summary: z.enum(['auto', 'concise', 'detailed']).optional(),
 });
 
@@ -167,12 +171,16 @@ export function deriveOpenAiPromptCacheKey(conversationId: string): string | und
   return `ck_${hex(h1)}${hex(h2)}${hex(h3)}${hex(h4)}`;
 }
 
+const GPT_MAJOR = /^gpt-(\d+)(?:$|[-._])/u;
+
+/** Whether a model id (bare or `openai/`-prefixed, as an OpenAI-compatible router names it) reasons. */
 function modelMayEmitEncryptedReasoning(modelId: string): boolean {
-  const lower = modelId.toLowerCase();
+  const lower = modelId.toLowerCase().replace(/^openai\//u, '');
   if (lower.includes('-chat')) return false;
+  const gptMajor = GPT_MAJOR.exec(lower)?.[1];
   return (
     /^o[134](?:$|[-._])/u.test(lower) ||
-    /^gpt-5(?:$|[-._])/u.test(lower) ||
+    (gptMajor !== undefined && Number(gptMajor) >= 5) ||
     lower.includes('codex')
   );
 }

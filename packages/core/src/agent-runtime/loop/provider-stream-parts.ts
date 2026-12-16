@@ -305,7 +305,10 @@ export async function handleStreamPart(
     case 'tool-call': {
       if (result.firstOutputAt === undefined) result.firstOutputAt = performance.now();
       result.rawToolCalls.push(part);
-      if (part.providerExecuted !== true) return;
+      if (part.providerExecuted !== true) {
+        result.segments.push({ kind: 'client-tool-call', toolCallId: part.toolCallId });
+        return;
+      }
       const parsedInput = parseProviderToolInput(part.input);
       const providerOptions = envelopeToProviderOptions(part.provider);
       await emit({

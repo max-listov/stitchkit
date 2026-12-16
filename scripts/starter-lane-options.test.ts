@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseStarterLaneOptions } from './starter-lane-options';
 
@@ -84,11 +84,22 @@ describe('starter lane options', () => {
   });
 
   test('head blank lane wires the real-browser HTTP/1.1 retry smoke', () => {
-    const lane = readFileSync(join(import.meta.dir, 'starter-lane.ts'), 'utf8');
-    const helper = readFileSync(join(import.meta.dir, 'starter-browser-smoke.ts'), 'utf8');
-    expect(lane).toMatch(
-      /if\s*\(\s*mode === 'head'\s*&&\s*variant === 'blank'\s*\)\s*\{\s*await runBrowserHttpRetrySmoke\(/,
-    );
-    expect(helper).toContain('packages/core/scripts/browser-http-retry-smoke.ts');
+    expect(librarySmokes()).toContain('browser-http-retry-smoke.ts');
+  });
+
+  test('head blank lane wires the two-page client update smoke', () => {
+    expect(librarySmokes()).toContain('browser-client-update-smoke.ts');
   });
 });
+
+/** The scripts the head blank lane runs in a real browser, each one present on disk. */
+function librarySmokes(): string[] {
+  const lane = readFileSync(join(import.meta.dir, 'starter-lane.ts'), 'utf8');
+  const helper = readFileSync(join(import.meta.dir, 'starter-browser-smoke.ts'), 'utf8');
+  expect(lane).toMatch(
+    /if\s*\(\s*mode === 'head'\s*&&\s*variant === 'blank'\s*\)\s*\{\s*await runLibraryBrowserSmokes\(/,
+  );
+  return [...helper.matchAll(/'(browser-[a-z-]+\.ts)'/g)]
+    .map(([, name = '']) => name)
+    .filter((name) => existsSync(join(import.meta.dir, '../packages/core/scripts', name)));
+}

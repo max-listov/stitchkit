@@ -18,6 +18,7 @@ import {
   cumulativeSelection,
   hasValidSelectionReceipt,
   positive,
+  referencedTools,
   schemaBytes,
   uniqueKnown,
   utf8Bytes,
@@ -276,13 +277,20 @@ export function createDeferredAgentToolSurface<CONTEXT>(
         );
         const names = [...baseNames, ...selection.selected];
         const surfaceBytes = assertActiveBudget(config, names, surface);
-        const activeTools =
+        const allowed =
           application?.activeTools !== undefined
-            ? (() => {
-                const allowed = new Set(application.activeTools);
-                return names.filter((name) => allowed.has(name));
-              })()
-            : names;
+            ? new Set<string>(application.activeTools)
+            : undefined;
+        const activeTools = allowed ? names.filter((name) => allowed.has(name)) : names;
+        const referenced = referencedTools(
+          input.messages,
+          config.search.name,
+          surface,
+          baseNames,
+        );
+        const deferredTools = allowed
+          ? referenced.filter((name) => allowed.has(name))
+          : referenced;
         const bytes =
           activeTools.length === names.length
             ? surfaceBytes
@@ -302,7 +310,11 @@ export function createDeferredAgentToolSurface<CONTEXT>(
           evictedTools: selection.evictedTools,
           source: hasCurrentReceipt ? 'current' : selection.source,
         });
-        return { ...application, activeTools };
+        return {
+          ...application,
+          activeTools,
+          ...(deferredTools.length > 0 && { deferredTools }),
+        };
       };
       return prepared;
     },

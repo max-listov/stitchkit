@@ -75,11 +75,13 @@ function buildProbeOptions(input: {
 }): Options {
   const { config } = input;
   // Never fire session-level `onProviderPid` for a non-inference capability probe,
-  // while still honoring `wrapCommand` (or a host's `spawnClaudeCodeProcess`).
+  // while still owning the spawned child through `stitchkit/process` (`ownerLoss: 'terminate'`
+  // and `probeExits` teardown wait) unless the host supplied a custom `spawnClaudeCodeProcess`.
   const probeConfig: ClaudeSdkDriverConfig = { ...config, onProviderPid: undefined };
   const spawnHook = buildClaudeSdkSpawnHook({
     config: probeConfig,
     signal: input.signal,
+    ownProcess: true,
     recordPid: () => undefined,
     onPidExit: () => undefined,
     trackExit: input.trackExit,
@@ -91,6 +93,10 @@ function buildProbeOptions(input: {
     abortController: input.abortController,
     persistSession: false,
     settings: { disableAllHooks: true },
+    // `{ disableAllHooks: true }` carries no secrets; explicit `'argv'` suppresses
+    // `CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED` on SDK >= 0.3.346 while staying compatible
+    // with older SDK versions and older Claude Code binaries (< 2.1.327).
+    settingsDelivery: 'argv',
     strictMcpConfig: true,
     mcpServers: {},
     allowedTools: [],
@@ -151,7 +157,7 @@ export async function probeClaudeSdkCapabilities(
             cwd: input.cwd,
             env,
             abortController: probeAbort,
-            signal: deadlineSignal,
+            signal: probeAbort.signal,
             trackExit: (exited) => {
               probeExits.add(exited);
               void exited.then(() => probeExits.delete(exited));

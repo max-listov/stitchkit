@@ -4934,6 +4934,9 @@
     },
     "summary": {
       "test": "validates OpenAiReasoningPolicySchema and OpenAiRequestPolicySchema strictly"
+    },
+    "mode": {
+      "test": "accepts reasoning effort max and mode, and sends mode on the wire"
     }
   },
   "AnthropicProviderSettings": {
@@ -4988,6 +4991,9 @@
     },
     "serviceTier": {
       "test": "encodes tools, eagerInputStreaming, tool_choice, output_config (effort + json_schema), and cache budgeting + TTL order"
+    },
+    "systemMessages": {
+      "test": "`systemMessages: 'top-level'` lifts it into `system` for models without mid-conversation system messages"
     },
     "thinking": {
       "test": "preserves verbatim multi-block thinking + redacted_thinking, skips foreign/unsigned, never caches thinking"
@@ -5316,6 +5322,9 @@
     "correlation": {
       "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
     },
+    "deferredTools": {
+      "test": "each request extends the one before it, across eviction and the next run"
+    },
     "headers": {
       "test": "providers resolve dynamic apiKey per call, merge request.headers while protecting content-type, emit server timestamp, and fail-fast on provider tools"
     },
@@ -5428,6 +5437,9 @@
     },
     "cacheControl": {
       "test": "prepareStep forwards every AgentPrepareStepResult override and AgentModelCallSettings field to the driver"
+    },
+    "deferredTools": {
+      "test": "each request extends the one before it, across eviction and the next run"
     },
     "driver": {
       "test": "prepareStep forwards every AgentPrepareStepResult override and AgentModelCallSettings field to the driver"

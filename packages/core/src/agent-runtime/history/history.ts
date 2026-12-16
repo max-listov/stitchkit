@@ -10,6 +10,7 @@ import {
   createToolChronology,
   detachUnsettledToolCalls,
 } from '../history-chronology';
+import { dropReasoningBeforeSummary } from '../history-reasoning';
 import type { AgentMessage, AgentMessagePart } from '../schemas';
 import {
   type AgentHistoryEvidencePolicy,
@@ -168,7 +169,7 @@ export async function projectAgentHistoryDetailed(
   let chronology = createToolChronology();
   let callInputsById = new Map<string, unknown>();
   let conversationId: string | undefined;
-  for (const message of messages) {
+  for (const message of dropReasoningBeforeSummary(messages)) {
     if (message.conversationId !== conversationId) {
       conversationId = message.conversationId;
       chronology = createToolChronology();

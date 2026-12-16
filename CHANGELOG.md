@@ -15,6 +15,55 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Drive Claude 5 and GPT-6 thinking options natively, and make Claude SDK capability probes own and await their child processes.
+
+### ⚠️ Breaking changes
+
+**Who must act:** applications that put a `role: 'system'` message after the first turn and call an Anthropic model without mid-conversation system messages.
+
+- `stitchkit/agent-runtime/anthropic` — a `role: 'system'` message after the first turn stays in `messages` instead of moving into the top-level `system` ([ADR 0361](docs/decisions/0361-agent-history-stays-append-only-for-preserved-thinking.md), [migration](docs/guide/upgrading.md#anthropic-system-messages-in-place)).
+  - Moving it changed the prefix that earlier thinking blocks are signed over, which Claude Fable 5.2 refuses. Models that accept no system message mid-conversation need the old placement.
+  ```ts
+  // Before
+  defaultPolicy: { maxOutputTokens: 16_000 }
+  // After, for a model without mid-conversation system messages
+  defaultPolicy: { maxOutputTokens: 16_000, systemMessages: 'top-level' }
+  ```
+  **Affects:** `stitchkit/agent-runtime/anthropic` behaviour
+
+### Added
+
+- `stitchkit/agent-runtime` — `prepareStep` may return `deferredTools`, the tools a search result in the conversation refers to; `createDeferredAgentToolSurface` fills it, and `anthropicProvider` declares them with `defer_loading` and `tool_reference` ([ADR 0361](docs/decisions/0361-agent-history-stays-append-only-for-preserved-thinking.md)).
+  - A tool found mid-run no longer changes the prefix of earlier thinking or the prompt cache, across eviction and later runs. Only `activeTools` can execute.
+- `stitchkit/agent-runtime/anthropic` — `AnthropicThinkingPolicy` takes `display` and `blockBinding` on `adaptive` and `enabled` thinking, and a `{ type: 'between_tools' }` mode, for Claude 5 models ([guide](docs/guide/agent-runtime.md#native-model-port-providers-and-driver-composition)).
+  - `display: 'summarized'` returns thinking text that Claude 5 omits by default; `'updates'` returns only progress updates and sends the `thinking-display-updates-2026-08-18` beta.
+  - `blockBinding: { prefixMismatchBehavior: 'drop_block' | 'error' }` sets `thinking.block_binding` for preserved-thinking prefix checks and sends the `thinking-binding-controls-2026-08-01` beta.
+- `stitchkit/agent-runtime/openai` — `OpenAiReasoningPolicy` accepts `effort: 'max'` and `mode: 'standard' | 'pro'`, both sent as `reasoning` on the wire.
+- The realtime guide shows how a room survives a lost acknowledgement, two contract generations, an API restart, a new web build and a slow participant, with examples that run on the published package ([guide](docs/guide/realtime.md#a-room-that-survives-its-losses)).
+  - It also maps every end of an acknowledged request to a next step: the phase `settled` is the same for an accepted, a refused and an unreadable reply.
+
+### Changed
+
+- `stitchkit/agent-runtime/anthropic` — a forced `toolChoice` with `adaptive` or `between_tools` thinking now reaches the API; the driver refuses it before the call only with manual `enabled` thinking, the one mode the API refuses it for on every model.
+  - The `interleaved-thinking-2025-05-14` beta is sent only with `enabled` thinking: adaptive thinking interleaves without it.
+  **Affects:** `stitchkit/agent-runtime/anthropic` behaviour
+- `stitchkit/agent-executor/testing/claude-sdk` — the fake query's default `getContextUsage()` reports `claude-sonnet-5-5` with a 1,000,000-token window.
+  **Affects:** `stitchkit/agent-executor/testing/claude-sdk` behaviour
+- Docs, the consumer lane and the opt-in live provider smoke name current models (Claude Sonnet 5.5 and Haiku 5.5, GPT-6.2 Sol and GPT-6.1 Terra, Gemini 4 Hydrogen); the smoke runs Anthropic reasoning on adaptive thinking.
+
+### Fixed
+
+- `stitchkit/agent-runtime` — client tool calls return to the model, and are stored, at the position the provider emitted them, so `[thinking, tool_use, thinking, tool_use]` keeps its order and its signatures.
+  **Affects:** `stitchkit/agent-runtime` behaviour
+- `stitchkit/agent-runtime` — turns kept after compaction or a `selectAgentHistory` eviction are sent without the Claude thinking that the cut invalidated; other providers' reasoning is kept.
+  **Affects:** `stitchkit/agent-runtime` behaviour
+- `stitchkit/agent-runtime/openai` — stateless requests to GPT-6 models, and to `openai/`-prefixed ids an OpenAI-compatible router uses, auto-include `reasoning.encrypted_content` as GPT-5 requests do.
+  **Affects:** `stitchkit/agent-runtime/openai` behaviour
+- `stitchkit/agent-executor/claude-sdk` — `probeCapabilities` now passes explicit `settingsDelivery: 'argv'` with `{ disableAllHooks: true }` and always owns its default-spawned child process through `stitchkit/process`.
+  - Suppresses `CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED` on `@anthropic-ai/claude-agent-sdk >= 0.3.346` while keeping compatibility with older SDK versions and older Claude Code binaries (`< 2.1.327`).
+  - Ensures `probeCapabilities()` without `wrapCommand` or `onProviderPid` tracks child exits in `probeExits`, awaits real process termination in `finally`, enforces `ownerLoss: 'terminate'`, and still never invokes session-level `onProviderPid`.
+  **Affects:** `stitchkit/agent-executor/claude-sdk` createClaudeSdkDriver(probeCapabilities), ClaudeSdkDriver(probeCapabilities)
+
 ## [0.144.0] - 2026-12-14
 
 Add auth crypto primitives, Apple OIDC, TrustFence guards, HTTP rate-limit hooks, API proxying, and cumulative deferred Agent tool selection.

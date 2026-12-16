@@ -3,8 +3,8 @@ import type { AgentToolSet } from '../../tools/agent-tools';
 import type {
   AgentModelCallSettings,
   AgentModelFinishReason,
+  AgentModelFunctionToolSpec,
   AgentModelStreamPart,
-  AgentModelToolSpec,
   AgentStepChunkIntervals,
   AgentStepTimings,
 } from '../providers/models-driver';
@@ -26,7 +26,7 @@ import type { StepToolExecutionResult } from './run-tool-slots';
 export function buildActiveToolSpecs<TOOLS extends AgentToolSet>(
   tools: TOOLS,
   requestedActive: readonly string[] | undefined,
-): { activeNames: string[]; specs: AgentModelToolSpec[] } {
+): { activeNames: string[]; specs: AgentModelFunctionToolSpec[] } {
   let activeNames: string[];
   if (requestedActive !== undefined) {
     const seen = new Set<string>();
@@ -39,7 +39,7 @@ export function buildActiveToolSpecs<TOOLS extends AgentToolSet>(
   } else {
     activeNames = Object.keys(tools);
   }
-  const specs: AgentModelToolSpec[] = [];
+  const specs: AgentModelFunctionToolSpec[] = [];
   for (const name of activeNames) {
     const tool = Object.hasOwn(tools, name) ? tools[name] : undefined;
     if (!tool) continue;

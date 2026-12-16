@@ -13,7 +13,8 @@ import {
   sweepAbandonedTemporaryDirectories,
 } from './lane-processes';
 import { findNeutralIdentity } from './neutral-identity';
-import { runBrowserHttpRetrySmoke, runStarterBrowserSuite } from './starter-browser-smoke';
+import { runStarterAcceptance } from './starter-acceptance';
+import { runLibraryBrowserSmokes, runStarterBrowserSuite } from './starter-browser-smoke';
 import { buildStarter, freePort, spawnTee } from './starter-build';
 import { createStarterLaneDatabase } from './starter-database';
 import { parseStarterLaneOptions } from './starter-lane-options';
@@ -418,6 +419,9 @@ try {
         LOG_FORMAT: 'json',
         PUBLIC_REALTIME_ORIGIN: apiOrigin,
         CORS_ORIGIN: webOrigin,
+        // Outside the tree: a role's default store would make the artifact stale for
+        // the acceptance run below.
+        BOARD_STORE_PATH: join(workspace, `board-${variant}`, 'board.sqlite'),
         ...(example === 'repository' && {
           GITHUB_API_URL: githubApiUrl,
           GITHUB_REPOSITORY: 'max-listov/stitchkit',
@@ -574,8 +578,11 @@ try {
         await Promise.allSettled([api && stopProcessGroup(api), web && stopProcessGroup(web)]);
       }
 
+      if (variant === 'blank') {
+        await runStarterAcceptance({ generated, workspace, mode, browser, env });
+      }
       if (mode === 'head' && variant === 'blank') {
-        await runBrowserHttpRetrySmoke({ repositoryRoot, generated, browser, env });
+        await runLibraryBrowserSmokes({ repositoryRoot, generated, browser, env });
       }
 
       console.log(

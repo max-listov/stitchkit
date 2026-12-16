@@ -12,6 +12,8 @@
     "types": ["bun"],
     "paths": {
       "@/*": ["./src/*"],
+      "stitchkit": ["./src/entrypoints/index.ts"],
+      "stitchkit/server": ["./src/entrypoints/server.ts"],
       "stitchkit/agent-runtime": ["./src/entrypoints/agent-runtime.ts"],
       "stitchkit/agent-runtime/harness": ["./src/entrypoints/agent-runtime/harness.ts"],
       "stitchkit/agent-runtime/coding-tools": [

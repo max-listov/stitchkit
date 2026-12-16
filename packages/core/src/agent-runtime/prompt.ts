@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AgentInstructions } from '../agent-parts/model';
+import { dropPrefixBoundReasoning } from './history-reasoning';
 import { type AgentMessage, AgentProvenanceSchema } from './schemas';
 import {
   type AgentHistoryEvidencePolicy,
@@ -219,7 +220,8 @@ export async function selectAgentHistory(
       total -= knownValue(counts.get(message.id) ?? { provenance: 'unavailable' }) ?? 0;
     }
   }
-  const messages = spoken.filter((message) => !removed.has(message.id));
+  const kept = spoken.filter((message) => !removed.has(message.id));
+  const messages = removed.size > 0 ? dropPrefixBoundReasoning(kept) : kept;
   const decisions = options.messages.map((message): AgentHistoryBudgetDecision => {
     if (
       message.role === 'assistant' &&

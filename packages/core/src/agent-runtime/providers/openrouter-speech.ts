@@ -78,7 +78,7 @@ export const OpenRouterSpeechUrlResponseSchema = z
 export type OpenRouterSpeechUrlResponse = z.infer<typeof OpenRouterSpeechUrlResponseSchema>;
 
 const SpeechRequestSchema = z.object({
-  /** Text-to-speech model identifier (for example `'openai/tts-1'`). */
+  /** Text-to-speech model identifier (for example `'mistralai/voxtral-mini-tts-2603'`). */
   model: z.string(),
   /** Text to synthesize, or turns for multi-speaker input (Gemini TTS, Fish Audio, Speechify dialogue models). */
   input: z.union([z.string(), SpeechTurnsSchema]),

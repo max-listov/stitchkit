@@ -2,9 +2,10 @@
   "name": "stitchkit-consumer-declarations",
   "private": true,
   "type": "module",
-  "comment": "Strict packed root/server/contract/application/node declarations with Bun types, with and without DOM. Socket peers and srvx are installed so this fixture isolates the Fetch declaration boundary; its floor variant compiles them at their declared floors.",
+  "comment": "Strict packed root/server/contract/application/node declarations with Bun types, with and without DOM. Socket peers and srvx are installed so this fixture isolates the Fetch declaration boundary; its floor variant compiles them at their declared floors. `stitchkit-previous` is the newest published release: its client talks to the candidate's server in `realtime-rooms.ts`.",
   "dependencies": {
     "stitchkit": "TARBALL",
+    "stitchkit-previous": "npm:stitchkit@latest",
     "zod": "^4.6.5",
     "@socket.io/bun-engine": "^0.1.2",
     "@socket.io/component-emitter": "^3.1.2",

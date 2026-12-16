@@ -249,6 +249,11 @@ export interface AgentPrepareStepResult<TOOLS extends AgentToolSet = AgentToolSe
   readonly instructions?: AgentInstructions;
   readonly messages?: readonly AgentModelMessage[];
   readonly activeTools?: readonly (Extract<keyof TOOLS, string> | (string & {}))[];
+  /**
+   * Tools a search result in `messages` refers to, active or not. They reach the driver as
+   * `AgentModelRequest.deferredTools`; only `activeTools` can be executed.
+   */
+  readonly deferredTools?: readonly (Extract<keyof TOOLS, string> | (string & {}))[];
   readonly toolChoice?: AgentModelToolChoice;
   readonly responseFormat?: AgentModelResponseFormat;
   readonly cacheControl?: AgentCacheControl;

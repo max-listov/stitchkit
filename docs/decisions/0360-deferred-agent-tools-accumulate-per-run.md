@@ -4,8 +4,9 @@ description: "Amend ADR 0129 so createDeferredAgentToolSurface accumulates searc
 type: decision
 status: accepted
 amends: ["0129"]
+amendedBy: ["0361"]
 created: 2026-12-14
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # ADR 0360 — Deferred Agent tools accumulate per run with append-only wire order and deterministic LRU eviction
@@ -22,7 +23,7 @@ Under ADR 0129, every `tool_search` turn replaced the entire previously selected
    - `NO_MATCH` and `SELECTION_REFUSED` receipts (`selected: []`) leave already-activated tools intact; malformed, unknown-name, cross-run, and cross-surface receipts still fail closed.
    - Base tools (`[search, ...alwaysOn, ...pins]`) are validated first against `maxActiveTools` and `maxSchemaBytes` and are excluded from selected slots during `prepareStep` replay (while `tool_search` excludes static `surface.alwaysOn` since dynamic `pins` depend on per-step `PrepareStepInput`), so searching an always-on or pinned tool never consumes a `maxSelectedTools` slot or double-counts schema bytes.
 2. **Append-only wire order for prompt-cache stability:** Newly admitted tools are appended to the end of `selected`, and re-searching or calling an already-active tool refreshes its LRU recency without moving its index. `buildActiveToolSpecs` preserves the exact order of `prepareStep.activeTools` (deduplicated and filtered by own declared tools) so `request.tools` grows append-only (`[search, ...alwaysOn, ...pins, ...selected]`) across steps.
-3. **Deterministic multi-ceiling LRU eviction (I10):** Both `assistant` `tool-call` parts and non-search `tool` `tool-result` parts refresh `lastUsed` for active selected tools (processed before search receipts in the same `tool` message so parallel `[tool_a(), tool_search('b')]` keeps `tool_a` warm). When admitting a new tool would exceed `maxSelectedTools`, `maxActiveTools`, or `maxSchemaBytes`, previously admitted tools from earlier steps are evicted in ascending `lastUsed` order (tie-break: earliest insertion) until all three ceilings hold. Parallel searches within one step never evict each other and are capped deterministically in call order; if a newly selected tool cannot fit even alongside `base` alone, `prepareStep` fails closed with `AgentContextOverflowError`.
+3. **Deterministic multi-ceiling LRU eviction (I10):** Both `assistant` `tool-call` parts and non-search `tool` `tool-result` parts refresh `lastUsed` for active selected tools (processed before search receipts in the same `tool` message so parallel `[tool_a(), tool_search('b')]` keeps `tool_a` warm). When admitting a new tool would exceed `maxSelectedTools`, `maxActiveTools`, or `maxSchemaBytes`, previously admitted tools from earlier steps are evicted in ascending `lastUsed` order (tie-break: earliest insertion) until all three ceilings hold (amended by [ADR 0361](0361-agent-history-stays-append-only-for-preserved-thinking.md): on Anthropic an evicted tool stays declared with `defer_loading` and can no longer execute). Parallel searches within one step never evict each other and are capped deterministically in call order; if a newly selected tool cannot fit even alongside `base` alone, `prepareStep` fails closed with `AgentContextOverflowError`.
 4. **Honest telemetry (`DeferredAgentToolEvent`):** Replace the obsolete `replacementTools: number` field on `DeferredAgentToolEvent` with `evictedTools: number` (total evictions observed during durable replay for the step; `0` on search events).
 
 ## Consequences

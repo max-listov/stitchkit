@@ -156,6 +156,12 @@ would make a gate a writer in whatever database your `.env` names. It refuses to
 start when the variable is unset or names the same database, and says what to
 add.
 
+What a role keeps in a file goes to a temporary directory of the run —
+`BOARD_STORE_PATH` is replaced like the addresses are — and is removed when the
+roles stop, after a failure or an interruption too. Give a file-backed variable
+of your own its line in `scripts/acceptance-environment.ts`. Arguments go to
+`e2e`: `bun run acceptance:local --project=chromium`.
+
 For DevKit quality, doctor, and release preflight verification:
 
 ```bash

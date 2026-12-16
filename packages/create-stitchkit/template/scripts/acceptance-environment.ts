@@ -1,6 +1,8 @@
+import { join } from 'node:path';
+
 /**
  * The environment of a local acceptance run: the deployment's own variables,
- * with every address in them replaced by this run's.
+ * with every address and every path it writes to replaced by this run's.
  *
  * The roles start on ephemeral ports, so an address copied from `.env` names a
  * port this run does not own — and on a machine where another process listens
@@ -11,11 +13,13 @@ export interface AcceptanceAddresses {
   readonly apiPort: number;
   readonly webPort: number;
   readonly databaseUrl: string;
+  /** This run's own directory, outside the source (`acceptance-state.ts`). */
+  readonly stateDirectory: string;
 }
 
 export function acceptanceEnvironment(
   base: Readonly<Record<string, string | undefined>>,
-  { apiPort, webPort, databaseUrl }: AcceptanceAddresses,
+  { apiPort, webPort, databaseUrl, stateDirectory }: AcceptanceAddresses,
 ): Record<string, string> {
   const apiOrigin = `http://127.0.0.1:${apiPort}`;
   const webOrigin = `http://127.0.0.1:${webPort}`;
@@ -31,6 +35,9 @@ export function acceptanceEnvironment(
     SERVICE_SURFACES: 'open',
     // The one address every role, every migration and every gate here will see.
     DATABASE_URL: databaseUrl,
+    // Every file a role writes belongs here too: a variable you add for another
+    // one gets its line beside this.
+    BOARD_STORE_PATH: join(stateDirectory, 'board.sqlite'),
     API_PORT: String(apiPort),
     WEB_PORT: String(webPort),
     INTERNAL_API_URL: apiOrigin,

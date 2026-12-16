@@ -7,6 +7,7 @@ import type {
   AgentModelUserMessage,
 } from '../../agent-parts/model';
 import { isRecord } from '../../internal/typed';
+import { deferredToolReferences } from './anthropic-deferred-tools';
 import { encodeAnthropicFileBlock, encodeAnthropicToolOutput } from './anthropic-media';
 import {
   type AnthropicRequestPolicy,
@@ -47,6 +48,10 @@ type PendingTurn =
   | {
       readonly role: 'assistant';
       blocks: PlannedAssistantBlock[];
+    }
+  | {
+      readonly role: 'system';
+      readonly blocks: readonly PlannedUserBlock[];
     };
 
 const TOOL_CALL_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
@@ -109,6 +114,7 @@ export function splitErrorToolResultImages(blocks: readonly WireBlock[]): WireBl
 function encodeToolMessage(
   message: AgentModelToolMessage,
   mapToolCallId: (rawId: string) => string,
+  deferredNames: ReadonlySet<string>,
 ): { readonly blocks: WireBlock[]; readonly cacheControl?: AgentCacheControl } {
   const blocks: WireBlock[] = [];
   let cacheControl = readPortableCacheControl(
@@ -123,7 +129,7 @@ function encodeToolMessage(
     blocks.push({
       type: 'tool_result',
       tool_use_id: mapToolCallId(part.toolCallId),
-      content: encoded.content,
+      content: deferredToolReferences(part, deferredNames) ?? encoded.content,
       ...(encoded.isError && { is_error: true }),
     });
     const partCache =
@@ -272,42 +278,58 @@ function encodeAssistantMessage(
   return blocks;
 }
 
-function encodeSystemBlocks(
-  instructions: readonly AgentModelSystemMessage[],
-  inlineSystems: readonly AgentModelSystemMessage[],
-  plannedBreakpoints: PlannedCacheBreakpoint<WireBlock>[],
-): WireBlock[] {
-  const blocks: WireBlock[] = [];
-  for (const entry of [...instructions, ...inlineSystems]) {
+function encodeSystemMessages(
+  messages: readonly AgentModelSystemMessage[],
+): PlannedUserBlock[] {
+  const blocks: PlannedUserBlock[] = [];
+  for (const entry of messages) {
     const clean = sanitizeSurrogates(entry.content);
     if (clean.length === 0) continue;
-    const block: WireBlock = { type: 'text', text: clean };
-    blocks.push(block);
-    const control = readPortableCacheControl(
+    const cacheControl = readPortableCacheControl(
       entry.cacheControl,
       entry.providerOptions,
       'anthropic',
     );
-    if (control !== undefined)
-      plannedBreakpoints.push({ slot: 'system', control, target: block });
+    blocks.push({
+      block: { type: 'text', text: clean },
+      ...(cacheControl !== undefined && { cacheControl }),
+    });
   }
   return blocks;
 }
 
+/**
+ * Group messages into wire turns. A system message after the first turn keeps its place: lifting it
+ * into `system` would change the prefix of every thinking block before it. The API takes one only
+ * between a user turn and Claude's answer to it, so it waits for the end of the user turn it
+ * stands in or before.
+ */
 function collectPendingTurns(
   messages: readonly AgentModelMessage[],
-  mapToolCallId: (rawId: string) => string,
-): { readonly inlineSystems: AgentModelSystemMessage[]; readonly turns: PendingTurn[] } {
-  const inlineSystems: AgentModelSystemMessage[] = [];
+  options: {
+    readonly mapToolCallId: (rawId: string) => string;
+    readonly deferredNames: ReadonlySet<string>;
+    readonly systemMessages: 'in-place' | 'top-level';
+  },
+): { readonly leadingSystems: AgentModelSystemMessage[]; readonly turns: PendingTurn[] } {
+  const { mapToolCallId, deferredNames, systemMessages } = options;
+  const leadingSystems: AgentModelSystemMessage[] = [];
   const turns: PendingTurn[] = [];
+  let waiting: AgentModelSystemMessage[] = [];
+  const placeWaiting = (): void => {
+    const blocks = encodeSystemMessages(waiting);
+    waiting = [];
+    if (blocks.length > 0) turns.push({ role: 'system', blocks });
+  };
 
   for (const message of messages) {
     if (message.role === 'system') {
-      inlineSystems.push(message);
+      if (turns.length === 0 || systemMessages === 'top-level') leadingSystems.push(message);
+      else waiting.push(message);
       continue;
     }
     if (message.role === 'tool') {
-      const encoded = encodeToolMessage(message, mapToolCallId);
+      const encoded = encodeToolMessage(message, mapToolCallId, deferredNames);
       if (encoded.blocks.length === 0) continue;
       const last = turns.at(-1);
       if (last?.role === 'user') {
@@ -335,12 +357,14 @@ function collectPendingTurns(
     }
     const encoded = encodeAssistantMessage(message, mapToolCallId);
     if (encoded.length === 0) continue;
+    if (turns.at(-1)?.role === 'user') placeWaiting();
     const last = turns.at(-1);
     if (last?.role === 'assistant') last.blocks.push(...encoded);
     else turns.push({ role: 'assistant', blocks: [...encoded] });
   }
 
-  return { inlineSystems, turns };
+  placeWaiting();
+  return { leadingSystems, turns };
 }
 
 function serializeTurns(
@@ -377,6 +401,15 @@ function serializeTurns(
           plannedBreakpoints.push({ slot: 'message', control, target: block });
       }
       wireMessages.push({ role: 'user', content: finalized });
+      continue;
+    }
+
+    if (turn.role === 'system') {
+      for (const { block, cacheControl } of turn.blocks) {
+        if (cacheControl !== undefined)
+          plannedBreakpoints.push({ slot: 'message', control: cacheControl, target: block });
+      }
+      wireMessages.push({ role: 'system', content: turn.blocks.map((entry) => entry.block) });
       continue;
     }
 
@@ -418,12 +451,18 @@ export function buildAnthropicRequest(
   const systemBreakpoints: PlannedCacheBreakpoint<WireBlock>[] = [];
   const messageBreakpoints: PlannedCacheBreakpoint<WireBlock>[] = [];
 
-  const { inlineSystems, turns } = collectPendingTurns(normalized, mapToolCallId);
+  const { leadingSystems, turns } = collectPendingTurns(normalized, {
+    mapToolCallId,
+    deferredNames: new Set(request.deferredTools?.map((spec) => spec.name)),
+    systemMessages: policy.systemMessages ?? 'in-place',
+  });
   const wireMessages = serializeTurns(turns, messageBreakpoints);
-  const systemBlocks = encodeSystemBlocks(
-    request.instructions,
-    inlineSystems,
-    systemBreakpoints,
+  const systemBlocks = encodeSystemMessages([...request.instructions, ...leadingSystems]).map(
+    ({ block, cacheControl }) => {
+      if (cacheControl !== undefined)
+        systemBreakpoints.push({ slot: 'system', control: cacheControl, target: block });
+      return block;
+    },
   );
 
   const { fields, autoBetas } = buildAnthropicPolicyFields({

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { forwardToApi } from './api-proxy';
+import { forwardToApi } from 'stitchkit/http';
 
 const FILE_NAME = 'Счёт №7.xlsx';
 const FILE = new TextEncoder().encode('файл с именем');

@@ -12,6 +12,26 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+Give every local acceptance run its own board store, and take the API proxy and trust fence of a generated application from StitchKit 0.144.0.
+
+### Added
+
+- `bun run acceptance:local` passes its arguments to `e2e`, for example `--project=chromium`.
+
+### Changed
+
+- The starter catalog tracks `stitchkit@^0.144.0`, and the application template uses `forwardToApi` from `stitchkit/http` and `createTrustFenceFromEnv` from `stitchkit/server` instead of its own copies.
+  - The web role now passes `sec-fetch-site` on and answers `400` to a path that starts with `//`.
+  - A malformed or empty entry in `TRUSTED_HOSTS`, `CORS_ORIGIN`, `PUBLIC_WEB_ORIGIN` or `PUBLIC_WEB_HOSTS` stops a fenced API role at startup.
+  - `api-proxy.ts` and `trusted-origins.ts` are gone. Existing projects may take the same change ([`UPGRADING.md`](./UPGRADING.md#proxy-and-fence-from-the-library)).
+
+### Fixed
+
+- `bun run acceptance:local` in the application template keeps the board's SQLite file in a temporary directory of the run instead of the path `.env` names or `.data/` inside the checkout.
+  - The gate no longer writes notes into a board someone uses, and no longer makes the artifact it just checked stale.
+  - The directory goes when the roles stop: after success, a failure, `SIGINT`, `SIGTERM` or `SIGHUP`. An interrupted run now stops its roles too.
+  - Existing projects may take the same change ([`UPGRADING.md`](./UPGRADING.md#acceptance-owns-its-board-store)).
+
 ## [0.9.7] - 2026-12-12
 
 Generate projects with StitchKit 0.143.0 and run agent and Telegram type checks with TypeScript 7.

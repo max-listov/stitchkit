@@ -14,6 +14,7 @@ import { sleep } from '../../internal/timers';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type {
   AgentModelDriver,
+  AgentModelFunctionToolSpec,
   AgentModelRequest,
   AgentModelToolSpec,
 } from '../providers/models-driver';
@@ -64,6 +65,7 @@ async function callStepModel<CONTEXT, TOOLS extends AgentToolSet>(
     readonly prepared: AgentPrepareStepResult<TOOLS> | undefined;
     readonly instructions: AgentInstructions;
     readonly specs: readonly AgentModelToolSpec[];
+    readonly deferredSpecs: readonly AgentModelFunctionToolSpec[];
     readonly baseDriver: AgentModelDriver;
     readonly stepModel: StepModel;
   },
@@ -87,6 +89,7 @@ async function callStepModel<CONTEXT, TOOLS extends AgentToolSet>(
       instructions: step.instructions,
       messages: state.currentMessages,
       specs: step.specs,
+      deferredSpecs: step.deferredSpecs,
       callId,
       stepNumber: step.stepNumber,
     });
@@ -210,6 +213,10 @@ async function runOneStep<CONTEXT, TOOLS extends AgentToolSet>(
   const { activeNames, specs } = port.tools
     ? buildActiveToolSpecs(port.tools, prepared?.activeTools)
     : { activeNames: [], specs: [] };
+  const deferredSpecs =
+    port.tools && prepared?.deferredTools !== undefined
+      ? buildActiveToolSpecs(port.tools, prepared.deferredTools).specs
+      : [];
   const baseDriver = prepared?.driver ?? port.baseDriver;
   const stepModel = port.stepModel(baseDriver);
 
@@ -218,6 +225,7 @@ async function runOneStep<CONTEXT, TOOLS extends AgentToolSet>(
     prepared,
     instructions,
     specs,
+    deferredSpecs,
     baseDriver,
     stepModel,
   });

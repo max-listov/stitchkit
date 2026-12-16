@@ -8,6 +8,7 @@ import type { AgentToolSet } from '../../tools/agent-tools';
 import type {
   AgentModelDriver,
   AgentModelFinishReason,
+  AgentModelFunctionToolSpec,
   AgentModelRequest,
   AgentModelStreamPart,
   AgentModelToolSpec,
@@ -143,6 +144,7 @@ export interface StepLoopPort<CONTEXT, TOOLS extends AgentToolSet> {
     readonly instructions: AgentInstructions;
     readonly messages: readonly AgentModelMessage[];
     readonly specs: readonly AgentModelToolSpec[];
+    readonly deferredSpecs: readonly AgentModelFunctionToolSpec[];
     readonly callId: string;
     readonly stepNumber: number;
   }): AgentModelRequest;

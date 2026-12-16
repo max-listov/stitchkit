@@ -301,8 +301,10 @@ freshly per stream call and reporting server `response.timestamp` alongside `mod
   (`POST /v1/responses`) defaulting to stateless `store: false` with automatic
   `include: ['reasoning.encrypted_content']` round-trip, `role: 'developer'` instructions,
   `strict: false` default tool schemas, `item_id` (`fc_*`) vs `call_id` separation, `text.format`
-  structured outputs, `cachePerConversation` (`prompt_cache_key`), and fail-fast `TypeError`
-  refusal of unsupported call settings.
+  structured outputs, `cachePerConversation` (`prompt_cache_key`), `reasoning.effort` up to
+  `'max'` and `reasoning.mode: 'standard' | 'pro'`, and fail-fast `TypeError` refusal of
+  unsupported call settings. A per-step `providerOptions.openai.reasoning` replaces the whole
+  default `reasoning` object, `mode` included.
 - **`stitchkit/agent-runtime/anthropic`** (`anthropicProvider`): Anthropic Messages API
   (`POST /v1/messages`) with mandatory `maxOutputTokens` and
   `maxOutputTokens > thinking.budgetTokens` fail-fast validation, verbatim multi-block
@@ -310,6 +312,33 @@ freshly per stream call and reporting server `response.timestamp` alongside `mod
   when cache counters are positive (ADR 0109), image splitting out of `is_error` tool results,
   ≤ 4 cache breakpoints with TTL-order checks, `output_config.format` JSON Schema (refusing
   schemaless `json-object`), and retryable `529 overloaded_error` classification.
+
+On Claude 5 models thinking is on by default and its text comes back `omitted`: an empty thinking
+block with a signature, which `anthropicProvider` returns to the next step unchanged. Ask for the
+text with `thinking: { type: 'adaptive', display: 'summarized' }` (`'updates'` shows only progress
+updates and sends its beta header for you). Claude Sonnet 5.5 turns up-front thinking off with
+`{ type: 'between_tools' }`, which takes no other field. Manual `{ type: 'enabled', budgetTokens }`
+is refused by the API on models after Claude Opus 4.6 and Claude Sonnet 4.6; it is the only mode
+for which the driver refuses a forced `toolChoice` before the call. Which models accept forced
+tool use, `disabled` or a given effort is the API's answer, not the driver's: Claude Opus 5.5,
+Claude Sonnet 5.5 and Claude Fable 5.2 refuse forced tool use on every request.
+
+Models with preserved thinking check that `system`, `tools` and every earlier message are unchanged
+since each replayed thinking block was produced, and Claude Fable 5.2 refuses the request when they
+are not. `blockBinding: { prefixMismatchBehavior: 'drop_block' }` on an `adaptive` or `enabled`
+policy tells the API to drop such blocks instead (`'error'` always refuses); the driver sends the
+`thinking-binding-controls-2026-08-01` beta with it. Use it to recover a conversation, not on every
+request: see [Anthropic's prefix checks](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks).
+
+The runtime keeps its own part of that prefix unchanged: tool calls return in the order Claude
+emitted them, tools found through a [deferred catalog](#bounded-deferred-tool-catalogs) are declared
+outside the prefix, and turns kept after compaction or a history-budget eviction are sent without
+the thinking the cut invalidated. What your application puts in `system` is yours to keep stable: a
+dynamic prompt section, a state slot or `prepareStep.instructions` that changes between requests
+invalidates earlier thinking. Send a new instruction as a `role: 'system'` message at the end of
+`messages` instead, or set `blockBinding` for that conversation. The driver leaves such a message in
+place, after the user turn it stands in or before. For a model that takes no system message
+mid-conversation (Claude Sonnet 5, Claude Opus 4.7 and older), set `systemMessages: 'top-level'`.
 
 A Chat Completions stream is complete only when it says so: `data: [DONE]`, or a usage chunk
 after `finish_reason` — the ending [OpenRouter's streaming reference](https://openrouter.ai/docs/api_reference/streaming)
@@ -333,7 +362,7 @@ once per stream on finish, error, early consumer break, or signal abort:
 import { composeModelDrivers } from 'stitchkit/agent-runtime'
 import { openAiProvider } from 'stitchkit/agent-runtime/openai'
 
-const base = openAiProvider({ apiKey: env.OPENAI_API_KEY }).create('gpt-5')
+const base = openAiProvider({ apiKey: env.OPENAI_API_KEY }).create('gpt-6.2-sol')
 const guarded = composeModelDrivers(base, [admissionDecorator, telemetryDecorator])
 ```
 
@@ -525,7 +554,7 @@ import {
 const catalog = createOpenRouterCatalogCache({
   freshMs: 15 * 60_000,
   retryBackoffMs: 60_000,
-  endpointsFor: ['anthropic/claude-sonnet-4.6'],
+  endpointsFor: ['anthropic/claude-sonnet-5.5'],
 })
 
 // Admission and billing paths use catalog.read() to observe 'current', 'stale', and 'unavailable'.
@@ -533,11 +562,11 @@ const res = await catalog.read()
 if (res.status !== 'unavailable') {
   const admission = evaluateOpenRouterModelAdmission({
     snapshot: res.snapshot,
-    modelId: 'anthropic/claude-sonnet-4.6',
+    modelId: 'anthropic/claude-sonnet-5.5',
     policy: { maxSnapshotAgeMs: 30 * 60_000, requiredParameters: ['tools'] },
   })
   const reasoningTools = listOpenRouterModels(res.snapshot, { tools: true, reasoning: true })
-  const sonnet = findOpenRouterModel(res.snapshot, 'anthropic/claude-sonnet-4.6')
+  const sonnet = findOpenRouterModel(res.snapshot, 'anthropic/claude-sonnet-5.5')
   const ceiling = sonnet ? resolveOpenRouterModelCeiling(sonnet) : undefined
   const endpoints = sonnet?.endpoints ? summarizeOpenRouterEndpoints(sonnet.endpoints) : undefined
   void [admission, reasoningTools, ceiling, endpoints]
@@ -614,8 +643,8 @@ import { defineAgentTool } from 'stitchkit/tools'
 
 const driver = anthropicProvider(
   { apiKey: env.ANTHROPIC_API_KEY },
-  { defaultPolicy: { maxOutputTokens: 2048 } },
-).create('claude-sonnet-4-5')
+  { defaultPolicy: { maxOutputTokens: 16_000 } },
+).create('claude-sonnet-5-5')
 
 const lookup = defineAgentTool({
   description: 'Fetch record summary',
@@ -730,6 +759,9 @@ a new tool would exceed `maxSelectedTools`, `maxActiveTools`, or
 `maxSchemaBytes`, previously admitted tools from earlier steps are evicted
 deterministically by least-recently-used order (tie-break: earliest insertion).
 Parallel searches in one step merge in call order without evicting each other.
+On Anthropic a found tool is declared with `defer_loading` and the search result carries its
+`tool_reference`, so finding one changes neither `tools` as the model sees it nor earlier thinking;
+an evicted tool stops executing but its definition stays in the context with that result.
 Recovery reconstructs the exact accumulated working set, while a different run
 or finite surface cannot inherit it. Known inactive calls take a
 recoverable `SEARCH_REQUIRED` search round; unknown names still fail. Inactive-call
@@ -753,7 +785,7 @@ comparison, but provider serialization and tokenization differ: use existing
 provider-reported input usage and cost to decide whether the extra search round
 is beneficial. Controller evidence intentionally omits query text, prompts,
 arguments and application context, and reports `evictedTools` alongside active
-and selected counts. → ADR 0129, ADR 0360.
+and selected counts. → ADR 0129, ADR 0360, ADR 0361.
 
 ### Published headless harness and structured runner
 
@@ -2290,7 +2322,8 @@ the provider.
 
 `selectAgentHistory` is the non-destructive context-window selector. It removes only whole oldest
 complete turns, protects system/summary, incomplete and configured recent turns, and reports every
-keep/remove reason with measured/estimated/unavailable token provenance. An oversized protected turn
+keep/remove reason with measured/estimated/unavailable token provenance. When it removes a turn, the
+kept complete turns lose the Claude thinking signed over it. An oversized protected turn
 returns `oversized`; unavailable accounting returns `unavailable` without invented arithmetic.
 
 `ComposedAgentPrompt.instructions` accepts `AgentInstructions` (a string, one
@@ -2333,7 +2366,9 @@ applied. Summary records use the dedicated `summary` role and project to a
 provider system message. The consumer supplies the structured summary schema
 and prompt. Pass `previousSummary` for a direct call, or configure
 `readPreviousSummary` for runtime-managed compaction, to merge and atomically
-replace a leading summary on the next compaction.
+replace a leading summary on the next compaction. Claude thinking in kept turns was signed over the
+messages the summary replaced, so the projection leaves it out of turns created no later than the
+summary's `createdAt`: set that to the time of the compaction.
 Set `maxAttempts` to allow bounded conflict recovery. Every retry reloads the snapshot, reselects the
 eligible range and recomputes the summary; the stale summary is never retried. Inside
 `createAgentRuntime`, `history.compact` runs after `models.resolve` and receives the resolved

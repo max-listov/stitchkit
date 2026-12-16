@@ -300,8 +300,8 @@ const packedKey = { apiKey: 'packed-no-network-key' };
 check(
   'the packed native providers construct model drivers without network or SDK peers',
   openRouterProvider(packedKey).create('provider/model').modelId === 'provider/model' &&
-    openAiProvider(packedKey).create('gpt-5').provider === 'openai' &&
-    anthropicProvider(packedKey).create('claude-sonnet-4-5').provider === 'anthropic',
+    openAiProvider(packedKey).create('gpt-6.2-sol').provider === 'openai' &&
+    anthropicProvider(packedKey).create('claude-sonnet-5-5').provider === 'anthropic',
 );
 check(
   'the packed root ApiError exposes its response trace id',

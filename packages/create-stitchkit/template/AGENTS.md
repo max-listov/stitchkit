@@ -67,7 +67,8 @@ bun run acceptance:local
 
 `acceptance:local` is part of the list because `runtime:smoke` and `e2e` check a
 running deployment: it creates one of its own — isolated process groups,
-ephemeral ports, and its own database from `ACCEPTANCE_DATABASE_URL` — runs
+ephemeral ports, its own database from `ACCEPTANCE_DATABASE_URL`, and a
+temporary directory for file-backed state such as `BOARD_STORE_PATH` — runs
 both against it, and destroys it. The separate database is not tidiness: the
 gates write, so one borrowing `DATABASE_URL` writes rows wherever `.env`
 points. **Never put `bun run deploy` in this list.** Deploying applies the

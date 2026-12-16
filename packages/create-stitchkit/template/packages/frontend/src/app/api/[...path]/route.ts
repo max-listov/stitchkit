@@ -1,5 +1,5 @@
+import { forwardToApi } from 'stitchkit/http';
 import { env } from '@/env';
-import { forwardToApi } from '@/lib/api-proxy';
 
 /**
  * The default shape: the browser talks to its OWN origin, and the web role
@@ -17,6 +17,10 @@ import { forwardToApi } from '@/lib/api-proxy';
  * one place the browser still needs the API role's address
  * (`PUBLIC_REALTIME_ORIGIN`), or a routing layer in front of both roles that
  * serves them on one origin.
+ *
+ * Not a transparent proxy: `forwardToApi` passes a list of named headers each
+ * way. A header of your own goes into `extraRequestHeaders` or
+ * `extraResponseHeaders`, its third argument.
  */
 export const dynamic = 'force-dynamic';
 

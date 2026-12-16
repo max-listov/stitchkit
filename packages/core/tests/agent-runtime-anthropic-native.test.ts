@@ -199,10 +199,11 @@ describe('anthropic-messages: I9 fail-fast validations before network', () => {
       expect(err).toBeInstanceOf(TypeError);
     }
 
-    // Thinking constraints (both enabled and adaptive)
+    // Sampling constraints hold for every thinking-on mode
     for (const thinking of [
       { type: 'enabled', budgetTokens: 1024 } as const,
       { type: 'adaptive' } as const,
+      { type: 'between_tools' } as const,
     ]) {
       const access: AnthropicProviderAccess = {
         defaultPolicy: { maxOutputTokens: 4096, thinking },
@@ -213,6 +214,16 @@ describe('anthropic-messages: I9 fail-fast validations before network', () => {
       expect(
         await callExpectReject(makeRequest({ settings: { topK: 20 } }), access),
       ).toBeInstanceOf(TypeError);
+    }
+
+    // Forced tool use is refused only with manual enabled thinking (adaptive accepts it)
+    {
+      const access: AnthropicProviderAccess = {
+        defaultPolicy: {
+          maxOutputTokens: 4096,
+          thinking: { type: 'enabled', budgetTokens: 1024 },
+        },
+      };
       expect(
         await callExpectReject(
           makeRequest({

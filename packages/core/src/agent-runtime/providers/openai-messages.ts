@@ -389,6 +389,7 @@ export function buildOpenAiRequestBody(input: {
     ...(policy.reasoning !== undefined && {
       reasoning: {
         effort: policy.reasoning.effort,
+        ...(policy.reasoning.mode !== undefined && { mode: policy.reasoning.mode }),
         ...(policy.reasoning.summary !== undefined && { summary: policy.reasoning.summary }),
       },
     }),

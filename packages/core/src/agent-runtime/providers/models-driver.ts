@@ -74,6 +74,12 @@ export interface AgentModelRequest {
   readonly instructions: readonly AgentModelSystemMessage[];
   readonly messages: readonly AgentModelMessage[];
   readonly tools: readonly AgentModelToolSpec[];
+  /**
+   * Tools the conversation found by search, whether or not `tools` still offers them. A driver
+   * whose API can defer a declaration sends these deferred, so finding one leaves the request
+   * prefix as it was; any other driver reads `tools` alone.
+   */
+  readonly deferredTools?: readonly AgentModelFunctionToolSpec[];
   readonly toolChoice?: AgentModelToolChoice;
   readonly responseFormat?: AgentModelResponseFormat;
   readonly cacheControl?: AgentCacheControl;

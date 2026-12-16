@@ -38,6 +38,11 @@ export type ConsumedAssistantSegment =
       readonly kind: 'provider-part';
       readonly assistantPart?: AgentModelAssistantContentPart;
       readonly stepPart?: AgentStepContentPart;
+    }
+  | {
+      /** Where a client-executed tool call stood among the blocks the provider returned. */
+      readonly kind: 'client-tool-call';
+      readonly toolCallId: string;
     };
 
 /** Accumulated output, response identity, and chunk timing facts from one model step stream. */

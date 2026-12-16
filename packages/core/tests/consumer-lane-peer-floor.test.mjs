@@ -66,8 +66,8 @@ describe('consumer-lane peer floor', () => {
       installedConsumerProofs
         .filter((proof) => runsInstalledProof(name, proof, peerDependenciesMeta))
         .map((proof) => proof.id);
-    expect(runs('declarations-peer-floor')).toEqual(['public-declarations']);
-    expect(runs('declarations')).toEqual(['public-declarations']);
+    expect(runs('declarations-peer-floor')).toEqual(['realtime-rooms', 'public-declarations']);
+    expect(runs('declarations')).toEqual(['realtime-rooms', 'public-declarations']);
     expect(runs('native-client-peer-floor').sort()).toEqual([
       'native-client-hermes',
       'native-client-types',

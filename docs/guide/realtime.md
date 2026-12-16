@@ -516,6 +516,98 @@ map entry is created. The low-level `createSocketIOClient` implements the same
 request option, so a non-owning `bindRealtimeClient` over that transport keeps
 request-scoped observation without opening a second connection.
 
+### Why a request stopped
+
+The last phase does not say whether the application may go on: an accepted reply, a refusal and a
+reply this client cannot read all end in `settled`. Decide by the Promise, and keep the phase for the
+journal. Compare the error's stable `code`, not its class: a bundle with two copies of the library has
+two classes of one name.
+
+| What happened | Promise | Last phase | Next step |
+|---------------|---------|------------|-----------|
+| The reply is accepted | `ok: true` | `settled` | go on |
+| The application refused | `ok: false` | `settled` | show its reason |
+| This client cannot read the reply | `REALTIME_REQUEST_INVALID_ACKNOWLEDGEMENT` | `settled` | update the client |
+| The peer cannot read the arguments | `REALTIME_REQUEST_REJECTED` | `settled` | update the older side |
+| The server said nothing | `REALTIME_REQUEST_TIMEOUT` | `timeout` | repeat, if the server recognises a repeat |
+| The connection went down | `REALTIME_REQUEST_DISCONNECTED` | `disconnected` | reconnect, then the same |
+
+[`request-outcome.ts`](../../packages/core/examples/realtime/request-outcome.ts) is that table as
+code. It joins the phases of one call to its result through the `onPhase` closure, writes a record
+that holds the local id, the event, the duration, the phase and the category and nothing else, and
+gives each wait of an entry — socket, admission, assets, first frame — a limit and a name. Only
+admission is a request: "connecting…" on a screen can be any of the four.
+
+## A room that survives its losses
+
+The examples below are one small room for two. The tests run them on a real connection, and the packed
+consumer lane runs them on the installed package, with its own client and with the client of the
+previous release.
+
+### A new optional field is a new protocol
+
+An optional field added to a strict object breaks the previous client the first time the server sends
+it. An empty room hides that: there is no item to carry the field.
+
+- **Check with used data.** `unreadableByPrevious(previous, current, samples)` in
+  [`room-contract.ts`](../../packages/core/examples/realtime/room-contract.ts) names each sample and
+  field the previous client cannot read, inside arrays and records too.
+- **Compare a number before anything is spent.** The join carries `protocol`, optional so that a
+  client older than the number is answered rather than rejected as malformed. The server compares it
+  before it takes the invitation and before it builds the snapshot.
+- **Keep the refusal readable.** Its `reason` is an open string from the first version on. A client
+  that closed the list cannot read a new reason; its attempt still ends, as an invalid acknowledgement.
+- **Do not use the web build as the number.** Most builds change no schema, and a protocol can change
+  while the page stays.
+
+`protocol-missing`, `client-outdated`, `server-outdated`, a refused invitation and a timeout are five
+different answers with their own next step.
+
+### A lost acknowledgement
+
+The server may have taken a one-time invitation while its reply never arrived. The client therefore
+sends a secret of its own, the attempt, and keeps it in `sessionStorage` where that works.
+[`room-seats.ts`](../../packages/core/examples/realtime/room-seats.ts) gives the same seat to the same
+pair, refuses a copied link, ignores the late disconnect of a replaced socket and holds a dropped place
+for a limited time. [`room-entry.ts`](../../packages/core/examples/realtime/room-entry.ts) is the client:
+bounded waits, a fresh snapshot after every loss, one reason and one action when it stops.
+
+It repeats the join, because the server recognises it. It repeats nothing else. Give a command an id if
+its sender has to be able to ask again, as `room:act` in
+[`room-server.ts`](../../packages/core/examples/realtime/room-server.ts) does; report the fate of a
+command without one as unknown.
+
+### A new web build
+
+An API restart is not a new client: the socket returns and the room is entered again without
+navigation. [`client-update.ts`](../../packages/core/examples/realtime/client-update.ts) answers the
+other question — is the code in this page still the code being served:
+
+- it waits for several equal answers in a row, so one new answer during a rollout moves nobody;
+- it saves before it navigates, once, whatever number of reconnects and hot-reload messages arrive;
+- it remembers the build it moved to, and stops with `stale-asset` when the old code loads again;
+- a failed save or a missing memory stops it too, with a reason and a button.
+
+Saving, the message and the navigation are the application's. Turn off a framework's own reload on a
+lost hot-reload socket, or it navigates before the place is saved.
+
+### A slow participant
+
+Coordinates may be skipped; commands may not.
+[`recipient-feed.ts`](../../packages/core/examples/realtime/recipient-feed.ts) gives every participant
+a queue of their own from `createBoundedChannel` and `createCreditWindow`. It replaces an unsent
+position of an item with a newer one, never across a command, and returns credit only when the
+recipient has applied a frame. A full queue ends that stream visibly, and the recipient asks for a
+snapshot. A lost frame shows as a gap in `createLiveStateController` as soon as another one follows.
+
+### Checking it in your project
+
+[`room-scenarios.ts`](../../packages/core/examples/realtime/room-scenarios.ts) lists the losses, and
+[`room-stage.ts`](../../packages/core/examples/realtime/room-stage.ts) the two checks each one ends
+with: both participants see the same room, and each can take the next turn. Compare what the two
+clients show, not the server with itself — an observer who missed the last frame looks healthy until
+you do.
+
 ## Low-level transport
 
 `createSocketIOClient` remains the low-level Socket.IO transport wrapper for

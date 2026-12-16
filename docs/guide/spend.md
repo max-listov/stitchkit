@@ -47,7 +47,7 @@ const openrouter = openRouterProvider({
 });
 
 await runWithSpendAttribution({ purpose: 'title', scope: spaceId, labels: { env } }, () =>
-  completeText({ driver: openrouter.create('openai/gpt-5-mini'), prompt }),
+  completeText({ driver: openrouter.create('openai/gpt-6.1-terra'), prompt }),
 );
 ```
 

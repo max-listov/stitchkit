@@ -57,22 +57,22 @@ export async function runStarterBrowserSuite(input: {
 }
 
 /**
- * Exercise `stitchkit/http` body-retry and zero-clone behaviour in real Chromium/WebKit
- * against a live HTTP/1.1 server using the packed local HEAD installed in `generated`.
+ * The library's own browser checks on the packed local HEAD installed in `generated`: body retry
+ * and zero-clone HTTP, and two pages of one room moved to a new web build.
  */
-export async function runBrowserHttpRetrySmoke(input: {
+export async function runLibraryBrowserSmokes(input: {
   readonly repositoryRoot: string;
   readonly generated: string;
   readonly browser: StarterLaneBrowser;
   readonly env: Record<string, string | undefined>;
 }): Promise<void> {
-  const script = join(
-    input.repositoryRoot,
-    'packages/core/scripts/browser-http-retry-smoke.ts',
-  );
-  await runCommand(
-    ['bun', script, `--starter-dir=${input.generated}`, `--browser=${input.browser}`],
-    input.generated,
-    input.env,
-  );
+  const { repositoryRoot, generated, browser, env } = input;
+  for (const name of ['browser-http-retry-smoke.ts', 'browser-client-update-smoke.ts']) {
+    const script = join(repositoryRoot, 'packages/core/scripts', name);
+    await runCommand(
+      ['bun', script, `--starter-dir=${generated}`, `--browser=${browser}`],
+      generated,
+      env,
+    );
+  }
 }

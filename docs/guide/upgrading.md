@@ -1,5 +1,22 @@
 # Upgrading stitchkit
 
+## Unreleased migration: anthropic-system-messages-in-place
+
+**Who must act:** callers of `anthropicProvider` who pass a `role: 'system'` message after the first user message to a model that accepts none mid-conversation, such as Claude Sonnet 5, Claude Opus 4.7 or Claude Haiku 4.5.
+
+`anthropicProvider` now leaves such a message in `messages` instead of lifting it into the top-level `system`, which changed the prefix that earlier thinking blocks are signed over ([ADR 0361](../decisions/0361-agent-history-stays-append-only-for-preserved-thinking.md)). Models on [Anthropic's availability list](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages) need no change. For any other model, ask for the old placement:
+
+```ts
+// Before
+const driver = anthropicProvider({ apiKey }, { defaultPolicy: { maxOutputTokens: 16_000 } }).create('claude-haiku-4-5');
+
+// After
+const driver = anthropicProvider(
+  { apiKey },
+  { defaultPolicy: { maxOutputTokens: 16_000, systemMessages: 'top-level' } },
+).create('claude-haiku-4-5');
+```
+
 ## Released migration: 0.144.0
 
 ### host-cookie-invariants-and-trust-refusal-reason

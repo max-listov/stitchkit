@@ -6,7 +6,7 @@
  * calls this one function, because a fixture imports its support as a sibling
  * (`./listen-fetchable.mjs`) and is installed alone, away from this directory.
  */
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const here = import.meta.dirname;
@@ -18,4 +18,11 @@ export const FIXTURE_SUPPORT_FILES = ['listen-fetchable.mjs'];
 export function placeFixtureSupport(directory) {
   for (const file of FIXTURE_SUPPORT_FILES)
     copyFileSync(join(here, file), join(directory, file));
+  // The guide's realtime examples run on the installed package as they are: they import the
+  // published names, so the one copy the tests execute is the one a consumer would paste.
+  if (existsSync(join(directory, 'realtime-rooms.ts')))
+    cpSync(join(here, '../../../examples/realtime'), join(directory, 'realtime'), {
+      recursive: true,
+      filter: (path) => !path.endsWith('realtime-room.ts'),
+    });
 }

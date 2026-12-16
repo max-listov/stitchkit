@@ -4,6 +4,12 @@ import {
   type AgentModelProviderOptions,
 } from '../../agent-parts/model';
 import { isRecord } from '../../internal/typed';
+import {
+  AnthropicThinkingPolicySchema,
+  anthropicThinkingBetas,
+  encodeAnthropicThinking,
+  isAnthropicThinkingEnabled,
+} from './anthropic-thinking';
 import type {
   AgentModelRequest,
   AgentModelToolChoice,
@@ -19,19 +25,6 @@ import {
 import { prepareAnthropicJsonSchema } from './provider-json-schema';
 import { readPortableCacheControl, sanitizeSurrogates } from './provider-media';
 
-/** Thinking mode supported by the Anthropic Messages API. */
-export const AnthropicThinkingPolicySchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('adaptive') }),
-  z.strictObject({
-    type: z.literal('enabled'),
-    budgetTokens: z.int().min(1024),
-  }),
-  z.strictObject({ type: z.literal('disabled') }),
-]);
-
-/** Thinking policy inferred from `AnthropicThinkingPolicySchema`. */
-export type AnthropicThinkingPolicy = z.infer<typeof AnthropicThinkingPolicySchema>;
-
 const AnthropicRequestPolicyFieldsSchema = z.strictObject({
   maxOutputTokens: z.int().positive().optional(),
   thinking: AnthropicThinkingPolicySchema.optional(),
@@ -40,6 +33,12 @@ const AnthropicRequestPolicyFieldsSchema = z.strictObject({
   eagerInputStreaming: z.boolean().optional(),
   disableParallelToolUse: z.boolean().optional(),
   serviceTier: z.enum(['auto', 'standard_only']).optional(),
+  /**
+   * Where a `role: 'system'` message that follows the first turn goes. `'in-place'` (default)
+   * sends it in `messages`, where it stays; `'top-level'` lifts it into `system`, for models
+   * that take no system message mid-conversation.
+   */
+  systemMessages: z.enum(['in-place', 'top-level']).optional(),
   betas: z.array(z.string().min(1)).optional(),
 });
 
@@ -82,7 +81,6 @@ export const ANTHROPIC_OWNED_BODY_KEYS: readonly string[] = [
   'stop_sequences',
 ];
 
-const INTERLEAVED_THINKING_BETA = 'interleaved-thinking-2025-05-14';
 const FINE_GRAINED_TOOL_STREAMING_BETA = 'fine-grained-tool-streaming-2025-05-14';
 const SAMPLING_REMOVED_API_VERSION = '2026-10-21';
 const ISO_DATE_VERSION_PREFIX = /^(\d{4}-\d{2}-\d{2})\b/u;
@@ -109,13 +107,6 @@ export function resolveAnthropicPolicy(
   raw: AnthropicRequestPolicy = {},
 ): AnthropicRequestPolicy {
   return AnthropicRequestPolicySchema.parse(raw);
-}
-
-/** Whether a policy turns extended or adaptive thinking on. */
-export function isAnthropicThinkingEnabled(
-  thinking: AnthropicThinkingPolicy | undefined,
-): boolean {
-  return thinking?.type === 'enabled' || thinking?.type === 'adaptive';
 }
 
 /** Merge comma-separated or array beta feature flags while preserving first-seen order. */
@@ -185,6 +176,9 @@ export function mergeAnthropicStepPolicy(
     ...(override.serviceTier !== undefined
       ? { serviceTier: override.serviceTier }
       : base.serviceTier !== undefined && { serviceTier: base.serviceTier }),
+    ...(override.systemMessages !== undefined
+      ? { systemMessages: override.systemMessages }
+      : base.systemMessages !== undefined && { systemMessages: base.systemMessages }),
     ...(mergedBetas !== undefined && mergedBetas.length > 0 && { betas: mergedBetas }),
   };
   const effectiveMaxOutputTokens = requestMaxOutputTokens ?? merged.maxOutputTokens;
@@ -271,11 +265,11 @@ export function validateAnthropicRequest(
     if (request.settings.topK !== undefined) {
       throw new TypeError('anthropicProvider does not allow topK when thinking is enabled');
     }
-    if (forcedToolChoice) {
-      throw new TypeError(
-        'anthropicProvider does not allow forced toolChoice when thinking is enabled',
-      );
-    }
+  }
+  if (policy.thinking?.type === 'enabled' && forcedToolChoice) {
+    throw new TypeError(
+      'anthropicProvider does not allow forced toolChoice with manual enabled thinking; use adaptive thinking',
+    );
   }
 
   if (request.responseFormat?.type === 'json-object') {
@@ -294,6 +288,7 @@ export function validateAnthropicRequest(
 
 function encodeTools(
   specs: readonly AgentModelToolSpec[],
+  deferredNames: ReadonlySet<string>,
   policy: AnthropicRequestPolicy,
   plannedBreakpoints: PlannedCacheBreakpoint<Record<string, unknown>>[],
 ): { readonly tools: Record<string, unknown>[]; readonly eagerUsed: boolean } {
@@ -322,8 +317,11 @@ function encodeTools(
       input_schema: inputSchema,
       ...(spec.strict !== undefined && { strict: spec.strict }),
       ...(eager && { eager_input_streaming: true }),
+      ...(deferredNames.has(spec.name) && { defer_loading: true }),
     };
     tools.push(toolObj);
+    // The API refuses `cache_control` on a deferred tool: it is not part of the prefix.
+    if (deferredNames.has(spec.name)) continue;
     const control = readPortableCacheControl(
       spec.cacheControl,
       spec.providerOptions,
@@ -371,8 +369,11 @@ export function buildAnthropicPolicyFields(input: {
   const { request, policy, maxTokens, hasToolTraffic, systemBreakpoints, messageBreakpoints } =
     input;
   const toolBreakpoints: PlannedCacheBreakpoint<Record<string, unknown>>[] = [];
+  const deferredTools = request.deferredTools ?? [];
+  const deferredNames = new Set(deferredTools.map((spec) => spec.name));
   const { tools: encodedTools, eagerUsed } = encodeTools(
-    request.tools,
+    [...request.tools.filter((spec) => !deferredNames.has(spec.name)), ...deferredTools],
+    deferredNames,
     policy,
     toolBreakpoints,
   );
@@ -411,12 +412,7 @@ export function buildAnthropicPolicyFields(input: {
     }),
   };
 
-  const thinkingWire =
-    policy.thinking === undefined
-      ? undefined
-      : policy.thinking.type === 'enabled'
-        ? { type: 'enabled', budget_tokens: policy.thinking.budgetTokens }
-        : { type: policy.thinking.type };
+  const thinkingWire = encodeAnthropicThinking(policy.thinking);
 
   const fields: Record<string, unknown> = {
     max_tokens: maxTokens,
@@ -440,8 +436,7 @@ export function buildAnthropicPolicyFields(input: {
       }),
   };
 
-  const autoBetas: string[] = [];
-  if (isAnthropicThinkingEnabled(policy.thinking)) autoBetas.push(INTERLEAVED_THINKING_BETA);
+  const autoBetas = anthropicThinkingBetas(policy.thinking);
   if (eagerUsed) autoBetas.push(FINE_GRAINED_TOOL_STREAMING_BETA);
   return { fields, autoBetas };
 }
