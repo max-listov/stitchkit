@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-16
+
 Give every local acceptance run its own board store, and take the API proxy and trust fence of a generated application from StitchKit 0.145.0.
 
 ### Added

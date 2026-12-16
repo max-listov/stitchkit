@@ -61,7 +61,9 @@ the first scaffolder release with a migration channel of its own.
 
 ---
 
-## Unreleased migration: proxy-and-fence-from-the-library
+## Released migration: 0.9.8
+
+### proxy-and-fence-from-the-library
 
 **Voluntary.** Your copies keep working. The library's versions also refuse a `//host` path in the web role, pass
 `sec-fetch-site` on, and stop the API role at startup on an address they cannot read.
@@ -76,7 +78,7 @@ the first scaffolder release with a migration channel of its own.
 4. Before the next rollout read `TRUSTED_HOSTS` and `PUBLIC_WEB_HOSTS` on each machine: a trailing comma was
    accepted, and now the API role does not start with it.
 
-## Unreleased migration: acceptance-owns-its-board-store
+### acceptance-owns-its-board-store
 
 **Voluntary.** Worth taking if your project kept the board or added another role that writes a file. Without it,
 `bun run acceptance:local` writes into the store your `.env` names, or into `.data/` inside the checkout, after which
