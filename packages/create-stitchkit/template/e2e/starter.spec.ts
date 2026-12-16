@@ -1,7 +1,7 @@
 import { appDeclaration } from '@app/config/declaration';
 import { systemContract } from '@app/shared';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { createClient, createHttpClient } from 'stitchkit';
 import { loadToolingEnv } from '../scripts/tooling-env';
 
@@ -242,6 +242,14 @@ test('keeps long localized navigation labels inside the mobile drawer', async ({
   expect(overflow.page).toBeLessThanOrEqual(1);
 });
 
+/**
+ * Waits for exactly one hydrated card. While the page streams, React keeps the server copy of a
+ * card in a hidden container beside the rendered one, so a single-element assertion can meet both.
+ */
+async function expectThemeHydrated(page: Page): Promise<void> {
+  await expect(page.getByTestId('theme-state-selected')).toHaveText([/^(?!.*hydrating)/]);
+}
+
 test('provides a server-first synchronized theme system', async ({
   browserName,
   context,
@@ -255,7 +263,7 @@ test('provides a server-first synchronized theme system', async ({
   });
 
   await page.goto('/en/ui/themes');
-  await expect(page.getByTestId('theme-state-selected')).not.toContainText('hydrating');
+  await expectThemeHydrated(page);
   await expect(page.locator('#theme-scope-light')).toHaveClass(/light/);
   await expect(page.locator('#theme-scope-dark')).toHaveClass(/dark/);
 
@@ -280,7 +288,7 @@ test('provides a server-first synchronized theme system', async ({
   const secondPage = await context.newPage();
   await secondPage.goto('/en/ui/themes');
   await expect(secondPage.locator('html')).toHaveClass(/dark/);
-  await expect(secondPage.getByTestId('theme-state-selected')).not.toContainText('hydrating');
+  await expectThemeHydrated(secondPage);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   if (browserName === 'webkit') {
