@@ -108,7 +108,7 @@
     },
     "packages/create-stitchkit": {
       "name": "create-stitchkit",
-      "version": "0.9.8",
+      "version": "0.9.9",
       "bin": {
         "create-stitchkit": "./dist/cli.js",
       },

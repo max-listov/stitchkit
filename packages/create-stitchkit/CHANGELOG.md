@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-16
+
 Generate projects with StitchKit 0.145.1, whose MCP streams stay open on Bun, and make the browser tests wait for the rendered card.
 
 ### Changed
