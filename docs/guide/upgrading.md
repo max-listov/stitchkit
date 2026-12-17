@@ -70,6 +70,17 @@ A declaration is version 2: every `env.variables` entry states whether its value
 2. Where `project.json` is written by hand, set `"schemaVersion": 2` and add `"secret": true` or `"secret": false` to every variable — `true` for a value that must never be shown, such as a password, a token or a database address with credentials.
 3. Mark a secret whose name does not read as one with `secret()` from `stitchkit/env` before step 1: `secret` is what `secretNames()` lists, and a variable the browser holds is never secret.
 4. A program that reads declarations takes `ProjectDeclaration | ProjectDeclarationVersion1` from `parseProjectDeclaration` and checks `schemaVersion` before it reads `secret`; version 1 is read for this release only. Handle the `number` shape wherever it switches over `shape`.
+   Code that passed the parsed declaration where a `ProjectDeclaration` is expected no longer compiles (`TS2345`). Narrow it once where it is read, and refuse an older file with the command that rewrites it:
+   ```ts
+   import { parseProjectDeclaration, PROJECT_DECLARATION_SCHEMA_VERSION, type ProjectDeclaration, type ProjectDeclarationVersion1 } from 'stitchkit/declaration';
+
+   export const appDeclaration = inCurrentVersion(parseProjectDeclaration(source));
+
+   function inCurrentVersion(declaration: ProjectDeclaration | ProjectDeclarationVersion1): ProjectDeclaration {
+     if (declaration.schemaVersion === PROJECT_DECLARATION_SCHEMA_VERSION) return declaration;
+     throw new Error(`project.json is declaration version ${declaration.schemaVersion}; regenerate it to version ${PROJECT_DECLARATION_SCHEMA_VERSION}.`);
+   }
+   ```
 
 ## Released migration: 0.145.0
 
