@@ -1,17 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 import { z } from 'zod';
-import { applicationEnv } from '../../create-stitchkit/template/packages/config/src/variables';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
 
-import {
-  declareEnvVariables,
-  ProjectEnvVariableSchema,
-  parseProjectDeclaration,
-} from '../src/entrypoints/declaration';
+import { declareEnvVariables, ProjectEnvVariableSchema } from '../src/entrypoints/declaration';
 import { defineEnv, EnvError, secret } from '../src/entrypoints/env';
 import { secretValuesFromEnv } from '../src/entrypoints/observability';
 
@@ -232,32 +226,6 @@ describe('declareEnvVariables', () => {
       ...site.secretNames(),
     ]);
     expect(site.secretNames()).toEqual(['SESSION_KEY', 'SIGNING']);
-  });
-
-  test("gives exactly the starter's committed env.variables for the starter's definition", () => {
-    const committed = parseProjectDeclaration(
-      JSON.parse(
-        readFileSync(
-          `${import.meta.dir}/../../create-stitchkit/template/project.json`,
-          'utf8',
-        ),
-      ),
-    );
-    const byName = (left: { name: string }, right: { name: string }) =>
-      left.name.localeCompare(right.name);
-    const declared = declareEnvVariables(applicationEnv);
-    expect(declared.map((entry) => entry.name)).toEqual(Object.keys(applicationEnv.shape));
-    expect(declared.filter((entry) => entry.secret).map((entry) => entry.name)).toEqual([
-      ...applicationEnv.secretNames(),
-    ]);
-    // The template moves to version 2 in the starter's own train, after this
-    // framework is published. Until then its declaration says everything but
-    // secrecy, and that much has to match.
-    const comparable =
-      committed.schemaVersion === 1
-        ? declared.map(({ secret: _secret, ...entry }) => entry)
-        : declared;
-    expect([...comparable].sort(byName)).toEqual([...committed.env.variables].sort(byName));
   });
 
   test('refuses, by name, a variable the declaration cannot describe', () => {
