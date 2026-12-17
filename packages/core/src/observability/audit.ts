@@ -70,7 +70,10 @@ export interface SinkDrop {
 }
 
 export interface RequestObservabilityConfig extends RequestEventSinkConfig {
-  /** Clone and record JSON request bodies. Default false. */
+  /**
+   * Clone and record JSON request bodies (default false) — once admitted: after `onRequest` for a
+   * raw route, after both `authorize` hooks for an endpoint. A refused or non-JSON body is not read.
+   */
   includePayload?: boolean;
   /**
    * The most bytes of a request body the audit row reads, a positive safe integer. A larger body

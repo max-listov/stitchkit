@@ -187,7 +187,7 @@ const GUIDE: Array<[file: string, title: string, desc: string]> = [
   [
     'env.md',
     'Environment',
-    'stitchkit/env — the environment declared once as Zod schemas, one module for the server and the browser bundle, loaded without writing process.env, refused with every problem at once',
+    'stitchkit/env — the environment declared once as Zod schemas, one module for the server and the browser bundle, loaded without writing process.env, refused with every problem at once, overridden in tests through a handle, values of the place brought to the browser by the page',
   ],
   [
     'geo.md',

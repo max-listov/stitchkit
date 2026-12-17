@@ -4,7 +4,7 @@ description: Why casts are a counted review rule, why every declared option must
 type: architecture
 status: active
 created: 2026-09-23
-updated: 2026-11-30
+updated: 2026-12-17
 ---
 
 # Engineering rules — the reasoning behind the review rules
@@ -22,6 +22,12 @@ A cast that ships is a **boundary**, never business logic:
   functions of a peer-free runtime tool declaration and then restores the richer internal
   definition — the checks before the cast are what make it true;
 - adapters over untyped external emitters (Socket.IO, the event bus, the cache bridge);
+- `grammySignal` in `telegram/grammy-signal.ts`, the one crossing from a platform `AbortSignal` to
+  the signal grammY declares: grammY's Node declaration names the `abort-controller` polyfill's
+  type, while its client reads only `aborted` and the abort listeners every platform signal has
+  (`createAbortControllerFromSignal` in grammY's `out/core/client.js`), so there is no value to
+  convert — the reverse direction, `platformSignal` beside it (a transformer's signal, and the
+  polling session's in `application/grammy-update-admission.ts`), follows a listener and needs no cast;
 - the generic bridges in `browser/client.ts`, where a scoped client surface is rebuilt from a wider
   one.
 

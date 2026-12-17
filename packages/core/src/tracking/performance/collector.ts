@@ -12,8 +12,8 @@
  */
 import { assertTimerMs } from '../../internal/deadline';
 import { sendUnloadBeacon } from '../beacon';
+import { DEFAULT_BOT_USER_AGENT_PATTERN } from '../bot';
 import { redactTrackingText } from '../privacy';
-import { DEFAULT_BOT_USER_AGENT_PATTERN } from '../server/bot';
 import type { PerformanceSample, PerformanceVitals } from './schema';
 
 const DEFAULT_EARLY_DELAY_MS = 5_000;

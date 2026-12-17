@@ -1,5 +1,6 @@
-import type { Bot, Context } from 'grammy';
+import type { Bot, Context, Transformer } from 'grammy';
 import { abortError } from '../internal/abort-error';
+import { platformSignal } from '../telegram/grammy-signal';
 import type { ApplicationOperationLease } from './kernel-contract';
 import type { ManagedResourceAdmission } from './resource';
 
@@ -67,32 +68,19 @@ async function admitted(
 }
 
 /** The part of grammY's declared signal the gate reads. */
-interface PollingSignal {
-  readonly aborted: boolean;
-  addEventListener(type: 'abort', listener: () => void): void;
-}
-
 const followers = new WeakMap<object, AbortSignal>();
 
-/** One follower per polling signal: grammY hands the same signal to every `getUpdates` of a session. */
-function followed(signal: PollingSignal): AbortSignal {
+/**
+ * One platform signal per polling signal: grammY hands the same one to every `getUpdates` of a
+ * session, so its follower lives as long as the session and is never released. Its reason is not
+ * read — a stopped wait throws `pollingStopped()` of its own.
+ */
+function followed(signal: NonNullable<Parameters<Transformer>[3]>): AbortSignal {
   const known = followers.get(signal);
   if (known) return known;
-  const follower = follow(signal);
+  const follower = platformSignal(signal).signal;
   followers.set(signal, follower);
   return follower;
-}
-
-/**
- * A platform signal that follows grammY's. Its Node declaration types the
- * signal as the `abort-controller` package's, which lacks `reason`; following
- * it through a listener keeps a cast out of the gate.
- */
-function follow(signal: PollingSignal): AbortSignal {
-  const controller = new AbortController();
-  if (signal.aborted) controller.abort(pollingStopped());
-  else signal.addEventListener('abort', () => controller.abort(pollingStopped()));
-  return controller.signal;
 }
 
 const gates = new WeakMap<object, UpdateAdmissionGate>();

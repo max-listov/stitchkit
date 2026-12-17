@@ -4,8 +4,9 @@
  */
 
 import { readBoundedText } from '../internal/bounded-body';
+import { mediaTypeEssence } from '../internal/media-type';
 import { getRequestContext, type RequestContext } from '../observability/context';
-import type { CompleteRequest, HandlerState } from './handler-state';
+import type { CapturePayload, CompleteRequest, HandlerState } from './handler-state';
 import {
   buildLogFields,
   type LogFormat,
@@ -45,6 +46,20 @@ async function readPayload(clone: Request, maxBytes: number): Promise<PayloadRea
   }
 }
 
+/**
+ * Whether the audit row reads this body: a JSON media type (`application/json`, `*+json`), or
+ * `text/plain` where the endpoint takes its JSON under that type. Anything else — a multipart
+ * upload, a binary stream — could only fail `JSON.parse` after pulling up to the limit.
+ */
+function isJsonPayload(contentType: string | null, textPlain: boolean): boolean {
+  const essence = mediaTypeEssence(contentType);
+  return (
+    essence === 'application/json' ||
+    essence.endsWith('+json') ||
+    (textPlain && essence === 'text/plain')
+  );
+}
+
 /** What the window needs to know about the request it times. */
 export interface RequestWindow {
   template?: string;
@@ -60,11 +75,21 @@ function logPath(window: RequestWindow, config: LoggingConfig | null): string {
   return config?.path === 'template' ? (window.template ?? 'unmatched') : window.url.pathname;
 }
 
-/** Open the window — writes the incoming breadcrumb — and return its closer. */
+/** An open window: its closer, and the start of its audit read of the request body. */
+export interface RequestCompletion {
+  complete: CompleteRequest;
+  capturePayload: CapturePayload;
+}
+
+/**
+ * Open the window — writes the incoming breadcrumb — and return its closer. The body is not
+ * touched here: the request has passed no gate yet, and a refused one must not be cloned or
+ * pulled. `capturePayload` starts the audit read once the request is admitted.
+ */
 export function openRequestCompletion<TServer>(
   state: HandlerState<TServer>,
   window: RequestWindow,
-): CompleteRequest {
+): RequestCompletion {
   const { logConfig, customLogger, useDefaultLog, observability } = state;
   const { req, url, traceId, startedAt } = window;
   const ipAddress = logConfig?.includeIp === false ? null : window.ipAddress;
@@ -72,15 +97,19 @@ export function openRequestCompletion<TServer>(
   const policy = logConfig && requestLogPolicy(url.pathname, req.method);
   const shouldLogRequest =
     logConfig && policy === 'all' && !shouldSkipLog(logConfig, req, url);
-  const payloadRead =
-    observability?.includePayload && BODY_METHODS.has(req.method)
-      ? readPayload(
-          req.clone(),
-          observability.payloadMaxBytes ??
-            state.config.maxJsonBodyBytes ??
-            DEFAULT_REQUEST_BODY_BYTES,
-        )
-      : undefined;
+  let payloadRead: Promise<PayloadRead> | undefined;
+  const capturePayload: CapturePayload = ({ textPlain }) => {
+    if (payloadRead || !observability?.includePayload || !BODY_METHODS.has(req.method)) return;
+    // A body something already read cannot be cloned, and there is nothing left to record.
+    if (req.body === null || req.bodyUsed) return;
+    if (!isJsonPayload(req.headers.get('content-type'), textPlain)) return;
+    payloadRead = readPayload(
+      req.clone(),
+      observability.payloadMaxBytes ??
+        state.config.maxJsonBodyBytes ??
+        DEFAULT_REQUEST_BODY_BYTES,
+    );
+  };
 
   // Resolved once per request, not at import and not at this package's build:
   // the environment that decides the format is the consumer's, at run time.
@@ -112,7 +141,7 @@ export function openRequestCompletion<TServer>(
   // default, and a throw in the first call would be swallowed by the
   // `onError` catch only to be re-thrown — uncaught — by the second.
   let completed = false;
-  return (answer, errorCode, outcome) => {
+  const complete: CompleteRequest = (answer, errorCode, outcome) => {
     if (completed) return;
     completed = true;
     const status = typeof answer === 'number' ? answer : answer.status;
@@ -161,6 +190,7 @@ export function openRequestCompletion<TServer>(
       }
     }
   };
+  return { complete, capturePayload };
 }
 
 /** One level per request: from the status, lowered for a `4xx` its builder marked a protocol outcome. */

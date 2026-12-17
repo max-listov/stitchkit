@@ -130,6 +130,10 @@ describe('GeoIP resolver generations', () => {
     const loader = createMaxMindGeoIpLoader({
       loadPeer: async () => ({
         open: async (path: string) => ({
+          metadata: {
+            databaseType: path === cityPath ? 'GeoLite2-City' : 'GeoLite2-ASN',
+            buildEpoch: new Date(),
+          },
           get: () =>
             path === cityPath
               ? { country: { iso_code: 'TH' } }

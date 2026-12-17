@@ -87,7 +87,7 @@ export interface LoggingConfig {
    *   framework's own are re-emitted alone rather than losing the record.
    * - It is synchronous and the request body is **already consumed** by the
    *   time it runs. Body-derived records belong in request observability with
-   *   `includePayload: true`, which clones before handler parsing.
+   *   `includePayload: true`, which clones an admitted JSON body before handler parsing.
    * - Its values reach the sink as given. A header echoed straight into a
    *   text-based logger can inject line breaks — sanitise anything
    *   caller-controlled, as the framework does for the request path.

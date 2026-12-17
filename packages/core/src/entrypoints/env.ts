@@ -15,10 +15,10 @@ export {
 export type { EnvConditionValue } from '../env/rules';
 export { secret } from '../env/secret';
 export type {
-  EnvBrowserNames,
   EnvCondition,
   EnvDefinition,
-  EnvLoadCommonOptions,
+  EnvHandle,
+  EnvHandleOptions,
   EnvLoadFile,
   EnvLoadOptions,
   EnvShape,

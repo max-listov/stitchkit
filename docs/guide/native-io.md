@@ -4,7 +4,7 @@ description: Native IO for Bun and Node with an explicitly chosen durability, sa
 type: guide
 status: active
 created: 2026-10-01 20:44 +07:00
-updated: 2026-12-12 13:16 +04:00
+updated: 2026-12-17 18:42 +04:00
 ---
 
 # Native IO
@@ -1061,7 +1061,20 @@ refused as `shared-export-split`, with the names in `details.names`.
 Each package in `peerDependencies` and `dependencies` is left out of the output and written to
 the archive's `package.json` under the same key. Both must be installed where the client is
 built: the proof installs them from there, and refuses with `peer-range` when an installed
-version is outside the range you declared.
+version is outside the range you declared. Pass `proof.allowPrerelease` with distinct declared
+package names to check an installed strict SemVer 2.0.0 prerelease by its `major.minor.patch` base
+release when the declared range has no prerelease comparator on that same tuple; `undefined` or `[]`
+keeps strict matching for every package (unlike `proof.browserEntries`, which requires a nonempty
+array), while unknown names, duplicates, non-strings and non-arrays
+throw `TypeError` before any tool runs or any earlier archive is removed (the list is snapshotted on
+entry). Base-release matching intentionally differs from `node-semver` `{ includePrerelease: true }`:
+`0.145.2-dev.1` matches `^0.145.2`, `~0.145.2`, `0.145.2` and `>=0.145.2`, while `0.146.0-dev.1`
+fails `<0.146.0` and `^0.145.0`, `0.145.2-dev.1` fails `<0.145.2`, and `0.145.2-dev.1` still fails
+`^0.143.0` because pre-1.0 caret ranges do not cross a minor version. Range evaluation delegates to
+`Bun.semver.satisfies`; non-semver specifiers without a prerelease comparator on the same tuple
+behave the same as for stable versions, while any comparator targeting that tuple disables the
+base-release fallback. `client.proof.externals` records the actual installed prerelease string, and
+the built archive manifest keeps your declared range.
 
 - An import that reaches into a peer's directory by path — a workspace neighbour imported as
   `../../packages/kit/index.js` — would bundle it all the same, and is refused as
@@ -1204,7 +1217,7 @@ A refusal is a `ClientPackageError`: switch on `reason`, read `details`. A forbi
 | `bundled-peer` | code of a peer or dependency is in the package | `package`, `module` |
 | `manifest-owned-field` | `manifest` sets a field the build writes | `field` |
 | `install` | a peer is not installed for the build, or packing, installing or importing the archive failed | `package` or `output`, `runtime` |
-| `peer-range` | an installed peer or dependency is outside its declared range | `package`, `range`, `installed` |
+| `peer-range` | an installed peer or dependency is outside its declared range (or a prerelease not admitted directly or via `proof.allowPrerelease`) | `package`, `range`, `installed` |
 | `missing-export` | a subpath lacks a name from `proof.exports`, or an exported file does not resolve to its packed path | `subpath`, `names`, `runtime` |
 | `shared-export-split` | several subpaths export one name as different values | `names`, `runtime` |
 | `typecheck` | the strict consumer did not typecheck | `resolution`, `output` |

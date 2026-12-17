@@ -1,5 +1,5 @@
+import { DEFAULT_BOT_USER_AGENT_PATTERN, isBotUserAgent } from '../bot';
 import type { TrackingDisposition } from '../schemas';
-import { DEFAULT_BOT_USER_AGENT_PATTERN, isBotUserAgent } from './bot';
 import { hashTrackingEvent } from './hash';
 
 /** What the decision needs from a stored visit. */

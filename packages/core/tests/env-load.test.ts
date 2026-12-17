@@ -12,10 +12,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
+import { runInNewContext } from 'node:vm';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 import { defineEnv, EnvError } from '../src/entrypoints/env';
-import { readEnvFile } from '../src/entrypoints/env/file';
+import { parseEnvFileText, readEnvFile } from '../src/entrypoints/env/file';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -76,17 +77,14 @@ describe('load precedence', () => {
 
   test("precedence 'environment' keeps the process value and 'file' replaces it", () => {
     const environment = { PORT: '5000', LOG_LEVEL: 'debug' };
-    const kept = variables.load({
-      file: { values: readEnvFile({ path, required: true }), precedence: 'environment' },
-      environment,
-    });
+    const kept = variables.load({ file: readEnvFile(path, { required: true }), environment });
     expect(kept).toEqual({
       DATABASE_URL: 'postgres://file/db',
       PORT: 5000,
       LOG_LEVEL: 'debug',
     });
     const replaced = variables.load({
-      file: { values: readEnvFile({ path, required: true }), precedence: 'file' },
+      file: readEnvFile(path, { required: true, precedence: 'file' }),
       environment,
     });
     expect(replaced).toEqual({
@@ -99,18 +97,16 @@ describe('load precedence', () => {
   test('an empty value on either side never hides the other', () => {
     const environment = { PORT: '', DATABASE_URL: 'postgres://env/db' };
     expect(
-      variables.load({
-        file: { values: readEnvFile({ path, required: true }), precedence: 'environment' },
-        environment,
-      }),
+      variables.load({ file: readEnvFile(path, { required: true }), environment }),
     ).toEqual({
       DATABASE_URL: 'postgres://env/db',
       PORT: 4000,
     });
     const fileEmpty = envFile('empty.env', 'PORT=\nDATABASE_URL=\n');
+    expect(readEnvFile(fileEmpty).values).toEqual({ PORT: '', DATABASE_URL: '' });
     expect(
       variables.load({
-        file: { values: readEnvFile({ path: fileEmpty, required: true }), precedence: 'file' },
+        file: readEnvFile(fileEmpty, { required: true, precedence: 'file' }),
         environment: { PORT: '7000', DATABASE_URL: 'postgres://env/db' },
       }),
     ).toEqual({ DATABASE_URL: 'postgres://env/db', PORT: 7000 });
@@ -140,14 +136,7 @@ describe('load precedence', () => {
         FROM_FILE_ONLY: z.string(),
       });
       const file = envFile('only.env', 'FROM_FILE_ONLY=value\nSTITCHKIT_ENV_EMPTY=filled\n');
-      expect(
-        own.load({
-          file: {
-            values: readEnvFile({ path: file, required: true }),
-            precedence: 'environment',
-          },
-        }),
-      ).toEqual({
+      expect(own.load({ file: readEnvFile(file, { required: true }) })).toEqual({
         STITCHKIT_ENV_EMPTY: 'filled',
         FROM_FILE_ONLY: 'value',
       });
@@ -165,58 +154,99 @@ describe('load file', () => {
     expect(
       issueReasons(() =>
         variables.load({
-          file: { values: readEnvFile({ path, required: true }), precedence: 'file' },
+          file: readEnvFile(path, { required: true, precedence: 'file' }),
           environment: {},
         }),
       ),
     ).toEqual(['file-missing']);
     expect(
       variables.load({
-        file: { values: readEnvFile({ path, required: false }), precedence: 'file' },
+        file: readEnvFile(path, { required: false, precedence: 'file' }),
         environment: { DATABASE_URL: 'postgres://env/db' },
       }),
     ).toEqual({ DATABASE_URL: 'postgres://env/db', PORT: 3000 });
   });
 
+  test('readEnvFile reads a missing file as empty and keeps the process value by default', () => {
+    const missing = join(dir, 'never-written.env');
+    const absent = readEnvFile(missing);
+    expect(absent).toEqual({ values: {}, precedence: 'environment' });
+    expect(Object.isFrozen(absent)).toBe(true);
+    expect(Object.isFrozen(absent.values)).toBe(true);
+    expect(issueReasons(() => readEnvFile(missing, { required: true }))).toEqual([
+      'file-missing',
+    ]);
+    const path = envFile('defaults.env', 'DATABASE_URL=postgres://file/db\nPORT=4000\n');
+    const read = readEnvFile(path);
+    expect(read.precedence).toBe('environment');
+    expect(variables.load({ file: read, environment: { PORT: '5000' } })).toEqual({
+      DATABASE_URL: 'postgres://file/db',
+      PORT: 5000,
+    });
+  });
+
+  test("parseEnvFileText reads text by the file grammar and names its source, never the line's text", () => {
+    const text = '\uFEFFDATABASE_URL=postgres://text/db\n# note\nPORT="4000"\n';
+    const parsed = parseEnvFileText(text, { source: 'DEPLOY_ENV payload' });
+    expect(parsed).toEqual({ DATABASE_URL: 'postgres://text/db', PORT: '4000' });
+    expect(Object.isFrozen(parsed)).toBe(true);
+    // The same text read from a file gives the same assignments: one grammar.
+    expect(readEnvFile(envFile('same.env', text)).values).toEqual(parsed);
+    const refused = (() => {
+      try {
+        parseEnvFileText('NAME=site\nSECRET=`sk-live`\n', {
+          source: 'DEPLOY_ENV payload',
+        });
+      } catch (error) {
+        return error;
+      }
+      return undefined;
+    })();
+    expect(refused).toBeInstanceOf(EnvError);
+    expect(refused instanceof EnvError && refused.issues).toEqual([
+      expect.objectContaining({ reason: 'file-invalid', file: 'DEPLOY_ENV payload' }),
+    ]);
+    expect(String(refused instanceof Error && refused.message)).toContain(
+      'DEPLOY_ENV payload',
+    );
+    expect(String(refused instanceof Error && refused.message)).toContain('line 2');
+    expect(String(refused instanceof Error && refused.message)).not.toContain('sk-live');
+  });
+
   test('a file that exists and cannot be read is refused even when not required', () => {
     const directory = join(dir, 'a-directory.env');
     mkdirSync(directory, { recursive: true });
-    expect(issueReasons(() => readEnvFile({ path: directory, required: false }))).toEqual([
-      'file-unreadable',
-    ]);
+    expect(issueReasons(() => readEnvFile(directory))).toEqual(['file-unreadable']);
     const invalid = join(dir, 'invalid.env');
     writeFileSync(invalid, new Uint8Array([0x41, 0x3d, 0xff, 0xfe]));
-    expect(issueReasons(() => readEnvFile({ path: invalid, required: false }))).toEqual([
-      'file-unreadable',
-    ]);
+    expect(issueReasons(() => readEnvFile(invalid))).toEqual(['file-unreadable']);
     if (process.getuid?.() !== 0) {
       const locked = envFile('locked.env', 'A=1\n');
       chmodSync(locked, 0o000);
-      expect(issueReasons(() => readEnvFile({ path: locked, required: false }))).toEqual([
+      expect(issueReasons(() => readEnvFile(locked, { required: false }))).toEqual([
         'file-unreadable',
       ]);
     }
   });
 
   test('a relative path is refused and a file: URL is read', () => {
-    expect(() => readEnvFile({ path: 'relative.env', required: false })).toThrow(TypeError);
-    expect(() =>
-      readEnvFile({ path: new URL('https://example.com/.env'), required: false }),
-    ).toThrow(TypeError);
+    expect(() => readEnvFile('relative.env')).toThrow(/absolute/);
+    expect(() => readEnvFile('relative.env', { required: true })).toThrow(TypeError);
+    expect(() => readEnvFile(new URL('https://example.com/.env'))).toThrow(TypeError);
     const path = envFile('url.env', 'A=from-url\n');
-    expect(readEnvFile({ path: pathToFileURL(path), required: true })).toEqual({
+    expect(readEnvFile(pathToFileURL(path), { required: true }).values).toEqual({
       A: 'from-url',
     });
   });
 
   test('a byte order mark does not become part of the first name', () => {
     const path = envFile('bom.env', '﻿FIRST=1\nSECOND=2\n');
-    expect(readEnvFile({ path, required: true })).toEqual({ FIRST: '1', SECOND: '2' });
+    expect(readEnvFile(path, { required: true }).values).toEqual({ FIRST: '1', SECOND: '2' });
   });
 
   test('the grammar reads plain, quoted, multiline, exported and commented assignments', () => {
     const path = envFile('grammar.env', `${ACCEPTED}CRLF=ok\r\n`);
-    expect(readEnvFile({ path, required: true })).toEqual({
+    expect(readEnvFile(path, { required: true }).values).toEqual({
       EXPORTED: 'yes',
       SPACED: 'a b c',
       MULTI: 'line one\nline two  ',
@@ -250,11 +280,11 @@ describe('load file', () => {
       child.exited,
     ]);
     expect(exitCode).toBe(0);
-    const ours = readEnvFile({ path, required: true });
+    const ours = readEnvFile(path, { required: true }).values;
     expect(Object.keys(ours).length).toBe(14);
     expect(JSON.parse(stdout)).toEqual(ours);
     expect(parseEnv(text)).toEqual(ours);
-    expect(dotenv.parse(text)).toEqual(ours);
+    expect(ours).toEqual(dotenv.parse(text));
   });
 
   test('a line the common parsers read differently is refused by its number, without its text', () => {
@@ -282,7 +312,7 @@ describe('load file', () => {
       const path = envFile('refused.env', text);
       let refusal: unknown;
       try {
-        readEnvFile({ path, required: true });
+        readEnvFile(path, { required: true });
       } catch (error) {
         refusal = error;
       }
@@ -298,13 +328,89 @@ describe('load file', () => {
     const link = join(dir, 'linked.env');
     rmSync(link, { force: true });
     symlinkSync(target, link);
-    expect(readEnvFile({ path: link, required: true })).toEqual({ LINKED: 'yes' });
+    expect(readEnvFile(link, { required: true }).values).toEqual({ LINKED: 'yes' });
   });
 
   test('a file over the size limit is refused', () => {
     const path = envFile('large.env', `A=${'x'.repeat(256 * 1024)}\n`);
-    expect(issueReasons(() => readEnvFile({ path, required: true }))).toEqual([
+    expect(issueReasons(() => readEnvFile(path, { required: true }))).toEqual([
       'file-unreadable',
     ]);
+  });
+
+  test('EnvError.is and instanceof recognize instances across module copies and realms while rejecting fakes', async () => {
+    const brand = Symbol.for('stitchkit.EnvError');
+    const local = new EnvError([{ reason: 'missing', name: 'PORT', message: 'is not set' }]);
+    const descriptor = Object.getOwnPropertyDescriptor(local, brand);
+    expect(descriptor).toEqual({
+      value: true,
+      writable: false,
+      enumerable: false,
+      configurable: false,
+    });
+    expect(Object.getOwnPropertySymbols(local)).toContain(brand);
+    expect(Object.prototype.propertyIsEnumerable.call(local, brand)).toBe(false);
+    expect(Object.getOwnPropertySymbols({ ...local })).not.toContain(brand);
+    expect(JSON.stringify(local)).not.toContain('stitchkit.EnvError');
+    expect(EnvError.is(local)).toBe(true);
+    expect(local instanceof EnvError).toBe(true);
+
+    let thrown: unknown;
+    try {
+      defineEnv({ REQUIRED_KEY: z.string() }).parse({});
+    } catch (error) {
+      thrown = error;
+    }
+    expect(EnvError.is(thrown)).toBe(true);
+    expect(thrown instanceof EnvError).toBe(true);
+
+    // Import a physically separate copy of the leaf module so EnvError has a distinct constructor.
+    const issuesCopy = join(dir, 'issues-copy.ts');
+    writeFileSync(
+      issuesCopy,
+      readFileSync(join(import.meta.dir, '../src/env/issues.ts'), 'utf8'),
+    );
+    const otherModule = await import(pathToFileURL(issuesCopy).href);
+    const OtherEnvError: typeof EnvError = otherModule.EnvError;
+    expect(OtherEnvError).not.toBe(EnvError);
+    const fromOtherCopy = new OtherEnvError([
+      { reason: 'missing', name: 'OTHER', message: 'is not set' },
+    ]);
+    expect(Object.getPrototypeOf(fromOtherCopy)).not.toBe(EnvError.prototype);
+    expect(EnvError.is(fromOtherCopy)).toBe(true);
+    expect(fromOtherCopy instanceof EnvError).toBe(true);
+    expect(OtherEnvError.is(local)).toBe(true);
+    expect(local instanceof OtherEnvError).toBe(true);
+
+    const crossRealm = runInNewContext(
+      "const e = new Error('env'); Object.defineProperty(e, Symbol.for('stitchkit.EnvError'), { value: true }); e;",
+    );
+    expect(EnvError.is(crossRealm)).toBe(true);
+    expect(crossRealm instanceof EnvError).toBe(true);
+
+    class SubEnvError extends EnvError {}
+    const sub = new SubEnvError([]);
+    expect(EnvError.is(sub)).toBe(true);
+    expect(sub instanceof EnvError).toBe(true);
+    expect(sub instanceof SubEnvError).toBe(true);
+    expect(local instanceof SubEnvError).toBe(false);
+    expect(fromOtherCopy instanceof SubEnvError).toBe(false);
+
+    for (const fake of [
+      new Error('plain'),
+      Object.assign(new Error('spoofed'), { name: 'EnvError', issues: [] }),
+      { name: 'EnvError', issues: [] },
+      Object.create(null),
+      Object.create(EnvError.prototype),
+      Object.create(local),
+      null,
+      undefined,
+      'EnvError',
+      42,
+      true,
+    ]) {
+      expect(EnvError.is(fake)).toBe(false);
+      expect(fake instanceof EnvError).toBe(false);
+    }
   });
 });

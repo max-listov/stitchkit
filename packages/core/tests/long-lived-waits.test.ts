@@ -260,15 +260,18 @@ describe('the grammY update gate', () => {
       acquire: () => undefined,
       acquireWhenAccepting: async () => ({ release: () => undefined }),
     } as never);
-    const controller = new AbortController();
+    // Shaped like the `abort-controller` signal grammY's poller holds: not a platform signal, so
+    // the gate follows it through a listener. A platform signal is used as it is, with none.
     let listeners = 0;
-    const add = controller.signal.addEventListener.bind(controller.signal);
-    controller.signal.addEventListener = ((type: string, listener: never, options?: never) => {
-      if (type === 'abort') listeners += 1;
-      add(type, listener, options);
-    }) as typeof controller.signal.addEventListener;
+    const polyfill = {
+      aborted: false,
+      addEventListener: (type: string) => {
+        if (type === 'abort') listeners += 1;
+      },
+      removeEventListener: () => undefined,
+    };
     for (let poll = 0; poll < 200; poll++) {
-      await bot.api.raw.getUpdates({ timeout: 0 }, controller.signal as never);
+      await bot.api.raw.getUpdates({ timeout: 0 }, polyfill as never);
     }
     expect(listeners).toBe(1);
   });

@@ -4,4 +4,5 @@ export {
   type ProcessInstance,
   ProcessInstanceSchema,
 } from '../internal/process-instance-schema';
+export { createId } from '../primitives/id';
 export * from '../primitives/index';

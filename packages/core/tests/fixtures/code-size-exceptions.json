@@ -3,7 +3,7 @@
   "functions": {},
   "scriptFiles": {
     "packages/core/scripts/consumer-lane/optional-peer-matrix.mjs": {
-      "maxLines": 1359,
+      "maxLines": 1321,
       "reason": "One matrix of optional-peer install and bundle scenarios run as a single lane; it should split by scenario family."
     },
     "packages/core/scripts/consumer-lane/fixtures/full/src/app.ts": {

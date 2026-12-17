@@ -12,7 +12,7 @@
     "packages/*"
   ],
   "catalog": {
-    "stitchkit": "^0.145.1"
+    "stitchkit": "^0.145.2"
   },
   "overrides": {
     "@playwright/test": "1.66.0",
@@ -62,9 +62,6 @@
     "lint:fix": "biome check --write .",
     "gen:declaration": "bun scripts/declaration.ts"
   },
-  "dependencies": {
-    "dotenv": "^18.0.10"
-  },
   "devDependencies": {
     "@app/config": "workspace:*",
     "@app/shared": "workspace:*",
@@ -76,7 +73,7 @@
     "@types/node": "^26.6.12",
     "oxc-parser": "^0.162.0",
     "socket.io-client": "^4.8.4",
-    "stitchdevkit": "0.312.0",
+    "stitchdevkit": "0.317.0",
     "stitchkit": "catalog:",
     "typescript": "^7.0.2",
     "zod": "^4.6.7"

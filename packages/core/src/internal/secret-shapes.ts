@@ -164,11 +164,13 @@ const JWT = /\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
 /**
  * A provider key: `sk-…` (OpenAI `sk-proj-…`, Anthropic `sk-ant-api03-…`,
  * OpenRouter `sk-or-v1-…`, a provider's own `sk-…****1234` masked tail),
- * OpenRouter `or-v1-…`, Google `AIza…`. At least 8 characters after `sk-`, so a
- * `sk-SK` locale or a `sk-1` label survives.
+ * OpenRouter `or-v1-…`, Google `AIza…`, GitHub `ghp_` / `gho_` / `ghu_` /
+ * `ghs_` / `ghr_` / `github_pat_` (the prefixes GitHub documents in "About
+ * authentication to GitHub", read 2026-12-17). At least 8 characters after
+ * `sk-`, so a `sk-SK` locale or a `sk-1` label survives.
  */
 const PROVIDER_KEY =
-  /\bsk-[A-Za-z0-9_*-]{8,}|\bor-v1-[A-Za-z0-9_*-]{6,}|\bAIza[0-9A-Za-z_-]{20,}/g;
+  /\bsk-[A-Za-z0-9_*-]{8,}|\bor-v1-[A-Za-z0-9_*-]{6,}|\bAIza[0-9A-Za-z_-]{20,}|\bgh[pousr]_[A-Za-z0-9_]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/g;
 
 /** The credential after an HTTP `Bearer` scheme word (RFC 6750 `b64token`), or `Basic` in untrusted text. */
 const BEARER = /\b(bearer\s+)([A-Za-z0-9._~+/-]+=*)/gi;
@@ -182,6 +184,18 @@ const BEARER_OR_BASIC = /\b((?:bearer|basic)\s+)([A-Za-z0-9._~+/-]+=*)/gi;
  */
 const NAMED_ASSIGNMENT =
   /\b([A-Za-z][A-Za-z0-9_-]*)(\\?["']?)\s*([:=])\s*(\\"(?:(?!\\").)*\\"|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:(?:Bearer|Basic|Token)\s+)?[^\s"',;}\\]+)/gi;
+
+/**
+ * `name=value`, `name: value` or `"name": "value"` in text this process wrote —
+ * a message, an error's message. The value stops at `&` and `#`, so a query
+ * string keeps its other parameters, and spacing and quotes stay as written.
+ */
+const NAMED_VALUE =
+  /\b([A-Za-z][A-Za-z0-9_-]*)(["']?)(\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s"',;}&#\\]+)/g;
+
+/** A scheme word after a header name: the `BEARER` shape masks what follows it. */
+const SCHEME_WORD = /^(?:bearer|basic|token)$/i;
+const URL_START = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 /** The password of `scheme://user:password@host`; the user and host stay. */
 const URL_PASSWORD = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s/?#@:"'<>]*:)([^\s/?#@"'<>]+)(?=@)/gi;
@@ -268,6 +282,31 @@ function maskAssignments(input: string, options: SecretShapeOptions): string {
   );
 }
 
+/**
+ * Mask the value of a secret-named `name=value` / `name: value` in text this
+ * process wrote. After `=` or inside quotes the value is masked whatever it
+ * is; after a bare colon only when it reads as a credential (`password:
+ * hunter2`), so prose such as `verify token: jwt expired` keeps its reason.
+ */
+function maskNamedValues(input: string, options: SecretShapeOptions): string {
+  return input.replace(
+    NAMED_VALUE,
+    (whole, name: string, nameQuote: string, separator: string, value: string) => {
+      // An address keeps its host: the URL shapes below mask the secret parts of it.
+      if (
+        !options.isSecretName(name) ||
+        value === options.mask ||
+        SCHEME_WORD.test(value) ||
+        URL_START.test(value)
+      )
+        return whole;
+      const quote = value.startsWith('"') || value.startsWith("'") ? value[0] : '';
+      if (quote === '' && separator.includes(':') && !isBearerCredential(value)) return whole;
+      return `${name}${nameQuote}${separator}${quote}${options.mask}${quote}`;
+    },
+  );
+}
+
 /** Mask the secrets that are a credential by their form alone: a bot token's secret half, a JWT, a provider key. */
 export function maskKeyShapes(input: string, mask: string): string {
   return input
@@ -297,11 +336,12 @@ export function maskSecretShapes(input: string, options: SecretShapeOptions): st
         `${scheme}${host}${rest.split(/[?#]/)[0] ?? ''}`,
     );
   } else {
-    output = output
-      .replace(BEARER, (whole, scheme: string, value: string) =>
+    output = maskNamedValues(
+      output.replace(BEARER, (whole, scheme: string, value: string) =>
         isBearerCredential(value) ? `${scheme}${mask}` : whole,
-      )
-      .replace(HTTP_USERINFO, `$1${mask}`);
+      ),
+      options,
+    ).replace(HTTP_USERINFO, `$1${mask}`);
   }
   return maskUrlPasswords(output, mask).replace(
     QUERY_PARAMETER,

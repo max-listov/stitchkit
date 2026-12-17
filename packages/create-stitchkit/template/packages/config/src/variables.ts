@@ -1,19 +1,22 @@
+import { defineEnv } from 'stitchkit/env';
 import { z } from 'zod';
 import { featureServerSchema } from './features';
 
 /**
  * Every environment variable this application reads, declared **once**.
  *
- * This module is the source; the server schema, frontend schema, tooling schema
- * and project declaration are projections so their requirements cannot drift:
+ * This module is the source; each role and the project declaration take from it,
+ * so their requirements cannot drift:
  *
- * - `server.ts` validates all of them for the API role;
- * - `frontend/src/env.ts` projects the handful the web role reads;
+ * - `server.ts` loads all of them for the API role;
+ * - `frontend/src/env.ts` picks the handful the web role reads;
  * - `scripts/declaration.ts` derives `env.variables` in `project.json` from
- *   here, so the declaration a deployment reads can never fall behind.
+ *   `applicationEnv.shape`, so the declaration a deployment reads can never
+ *   fall behind.
  *
  * Defaults, coercion and error messages live here and only here. The
  * declaration carries names and shapes; it deliberately carries no values.
+ * This module loads nothing: a role decides where its values come from.
  */
 /** The one reading of `SERVICE_SURFACES`, for both roles. */
 export function serviceSurfacesAreOpen(env: {
@@ -117,6 +120,4 @@ const baseVariables = {
  * a feature that requires a variable could not express that requirement, and
  * the declaration would call it optional while the first render throws.
  */
-export const applicationVariables = { ...baseVariables, ...featureServerSchema };
-
-export type ApplicationVariable = keyof typeof applicationVariables;
+export const applicationEnv = defineEnv({ ...baseVariables, ...featureServerSchema });

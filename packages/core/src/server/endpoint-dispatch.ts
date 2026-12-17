@@ -130,6 +130,9 @@ export async function dispatchEndpoint<TServer>(
       });
     }
 
+    // Admitted by both `authorize` hooks: only now may the audit row clone the body, and it
+    // must before the parse below consumes it. A refused request is never cloned or pulled.
+    request.capturePayload({ textPlain: method.safelistedBody === true });
     try {
       multipartLifecycle = await parseRequestPayloadInto(
         ctx,

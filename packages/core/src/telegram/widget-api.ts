@@ -39,7 +39,7 @@ import type {
   ReplyParameters,
 } from 'grammy/types';
 import { z } from 'zod';
-import { TelegramNotDispatchedError } from './not-dispatched';
+import { grammySignal } from './grammy-signal';
 import { classifyTelegramEditRefusal } from './send-failure';
 import {
   TelegramWidgetDataSchema,
@@ -293,18 +293,13 @@ async function dispatch(
   payload: Record<string, unknown>,
   signal: AbortSignal | undefined,
 ): Promise<unknown> {
-  if (signal?.aborted) {
-    throw new TelegramNotDispatchedError(
-      'request',
-      `the Telegram ${method} request was cancelled before it was sent`,
-      { cause: signal.reason },
-    );
-  }
+  // First: an aborted signal refuses the call as not dispatched before anything else is looked at.
+  const bridged = grammySignal(signal);
   const call: unknown = Reflect.get(api.raw, method);
   if (typeof call !== 'function') {
     throw new TypeError(`This grammY client has no ${method} method`);
   }
-  return await Reflect.apply(call, api.raw, [payload, signal]);
+  return await Reflect.apply(call, api.raw, [payload, bridged]);
 }
 
 /** Telegram's answer to a request that was sent, or an error that says the outcome is unknown. */

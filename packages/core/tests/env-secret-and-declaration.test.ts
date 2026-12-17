@@ -2,12 +2,16 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 import { z } from 'zod';
-import { applicationVariables } from '../../create-stitchkit/template/packages/config/src/variables';
+import { applicationEnv } from '../../create-stitchkit/template/packages/config/src/variables';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
 
-import { declareEnvVariables, ProjectEnvVariableSchema } from '../src/entrypoints/declaration';
+import {
+  declareEnvVariables,
+  ProjectEnvVariableSchema,
+  parseProjectDeclaration,
+} from '../src/entrypoints/declaration';
 import { defineEnv, EnvError, secret } from '../src/entrypoints/env';
 import { secretValuesFromEnv } from '../src/entrypoints/observability';
 
@@ -34,6 +38,30 @@ const env = variables.load({
 });
 
 describe('secret values', () => {
+  test('a variable the browser holds is never secret, whatever its name; a server one named as a secret is', () => {
+    const site = defineEnv(
+      {
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string(),
+        RECAPTCHA_SITE_KEY: z.string(),
+        SESSION_KEY: z.string(),
+      },
+      { clientPrefix: 'NEXT_PUBLIC_', fromPage: ['RECAPTCHA_SITE_KEY'] },
+    );
+    expect(site.secretNames()).toEqual(['SESSION_KEY']);
+    const env = site.load({
+      environment: {
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: 'public-vapid',
+        RECAPTCHA_SITE_KEY: 'public-site-key',
+        SESSION_KEY: 'private-session',
+      },
+      isServer: true,
+    });
+    const shown = JSON.stringify(env);
+    expect(shown).toContain('public-vapid');
+    expect(shown).toContain('public-site-key');
+    expect(shown).not.toContain('private-session');
+  });
+
   test('secretNames lists marked variables through their wrappers and secret-named ones', () => {
     expect(variables.secretNames()).toEqual([
       'SIGNING',
@@ -153,65 +181,96 @@ describe('secret values', () => {
 });
 
 describe('declareEnvVariables', () => {
-  test('describes each variable in declaration order with shape, requirement and members', () => {
+  test('describes each variable in declaration order with shape, requirement, secrecy and members', () => {
     const declared = declareEnvVariables(
       defineEnv({
         NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
         DATABASE_URL: z.url(),
         PORT: z.coerce.number().int().positive().optional(),
+        SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.1),
         FEATURE_ON: z.stringbool().default(false),
         ENABLED: z.boolean().optional(),
         NAME: z.string().min(1),
         TOKEN: secret(z.string()).optional(),
-      }).shape,
+        SIGNING: secret(z.string()),
+      }),
     );
     expect(declared).toEqual([
       {
         name: 'NODE_ENV',
         shape: 'enum',
         required: false,
+        secret: false,
         members: ['development', 'test', 'production'],
       },
-      { name: 'DATABASE_URL', shape: 'url', required: true },
-      { name: 'PORT', shape: 'integer', required: false },
-      { name: 'FEATURE_ON', shape: 'string', required: false },
-      { name: 'ENABLED', shape: 'boolean', required: false },
-      { name: 'NAME', shape: 'string', required: true },
-      { name: 'TOKEN', shape: 'string', required: false },
+      { name: 'DATABASE_URL', shape: 'url', required: true, secret: false },
+      { name: 'PORT', shape: 'integer', required: false, secret: false },
+      { name: 'SAMPLE_RATE', shape: 'number', required: false, secret: false },
+      { name: 'FEATURE_ON', shape: 'string', required: false, secret: false },
+      { name: 'ENABLED', shape: 'boolean', required: false, secret: false },
+      { name: 'NAME', shape: 'string', required: true, secret: false },
+      { name: 'TOKEN', shape: 'string', required: false, secret: true },
+      { name: 'SIGNING', shape: 'string', required: true, secret: true },
     ]);
     for (const entry of declared)
       expect(ProjectEnvVariableSchema.safeParse(entry).success).toBe(true);
   });
 
-  test("gives exactly the starter's committed env.variables for the starter's schemas", () => {
-    const committed = z
-      .object({ env: z.object({ variables: z.array(ProjectEnvVariableSchema) }) })
-      .parse(
-        JSON.parse(
-          readFileSync(
-            `${import.meta.dir}/../../create-stitchkit/template/project.json`,
-            'utf8',
-          ),
+  test('secret is exactly what the definition lists: marked, named as one, never held by the browser', () => {
+    const site = defineEnv(
+      {
+        SESSION_KEY: z.string(),
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string(),
+        RECAPTCHA_SITE_KEY: z.string(),
+        SIGNING: secret(z.string()),
+        REGION: z.string(),
+      },
+      { clientPrefix: 'NEXT_PUBLIC_', fromPage: ['RECAPTCHA_SITE_KEY'] },
+    );
+    const declared = declareEnvVariables(site);
+    expect(declared.filter((entry) => entry.secret).map((entry) => entry.name)).toEqual([
+      ...site.secretNames(),
+    ]);
+    expect(site.secretNames()).toEqual(['SESSION_KEY', 'SIGNING']);
+  });
+
+  test("gives exactly the starter's committed env.variables for the starter's definition", () => {
+    const committed = parseProjectDeclaration(
+      JSON.parse(
+        readFileSync(
+          `${import.meta.dir}/../../create-stitchkit/template/project.json`,
+          'utf8',
         ),
-      );
+      ),
+    );
     const byName = (left: { name: string }, right: { name: string }) =>
       left.name.localeCompare(right.name);
-    const declared = declareEnvVariables(defineEnv(applicationVariables).shape);
-    expect(declared.map((entry) => entry.name)).toEqual(Object.keys(applicationVariables));
-    expect([...declared].sort(byName)).toEqual([...committed.env.variables].sort(byName));
+    const declared = declareEnvVariables(applicationEnv);
+    expect(declared.map((entry) => entry.name)).toEqual(Object.keys(applicationEnv.shape));
+    expect(declared.filter((entry) => entry.secret).map((entry) => entry.name)).toEqual([
+      ...applicationEnv.secretNames(),
+    ]);
+    // The template moves to version 2 in the starter's own train, after this
+    // framework is published. Until then its declaration says everything but
+    // secrecy, and that much has to match.
+    const comparable =
+      committed.schemaVersion === 1
+        ? declared.map(({ secret: _secret, ...entry }) => entry)
+        : declared;
+    expect([...comparable].sort(byName)).toEqual([...committed.env.variables].sort(byName));
   });
 
   test('refuses, by name, a variable the declaration cannot describe', () => {
-    expect(() => declareEnvVariables({ RATE: z.coerce.number().positive() })).toThrow(
-      /Cannot declare RATE: .*\.int\(\)/,
+    const declare = (shape: Record<string, z.ZodType>) =>
+      declareEnvVariables({ shape, secretNames: () => [] });
+    expect(() => declare({ HOSTS: z.array(z.string()) })).toThrow(
+      /Cannot declare HOSTS: .*JSON Schema type "array"/,
     );
-    expect(() => declareEnvVariables({ lower_name: z.string() })).toThrow(
-      /Cannot declare lower_name/,
-    );
-    expect(() => declareEnvVariables({ LEVEL: z.enum(['1', '2']).or(z.literal(3)) })).toThrow(
+    expect(() => declare({ lower_name: z.string() })).toThrow(/Cannot declare lower_name/);
+    expect(() => declare({ LEVEL: z.enum(['1', '2']).or(z.literal(3)) })).toThrow(
       /Cannot declare LEVEL/,
     );
-    expect(() => declareEnvVariables({ LEVEL: z.enum(['a']).or(z.literal('b')) })).toThrow(
+    expect(() => declare({ LEVEL: z.enum(['a']).or(z.literal('b')) })).toThrow(
       /Cannot declare LEVEL: a union/,
     );
   });

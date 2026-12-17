@@ -13,6 +13,7 @@ way: [ADR 0201](../decisions/0201-a-telegram-bot-is-assembled-from-primitives.md
 | a bot on a webhook: set only where it is this process's, updates recorded before Telegram is answered | `claimTelegramWebhook`, `createTelegramUpdateIntake`, `receiveTelegramWebhook` — [below](#a-bot-on-a-webhook) |
 | text for Telegram's HTML: Markdown converted, markup cleaned, cut to the limit, checked | `stitchkit/telegram/html` — [below](#message-markup) |
 | widgets: send, change their data, answer their queries, under the token's budget | `telegramWidgetApi` from `stitchkit/telegram/grammy` — [below](#widgets) |
+| cancel a grammY call with a platform `AbortSignal` | `grammySignal` from `stitchkit/telegram/grammy` — [below](#cancelling-a-grammy-call) |
 | the process journal | `createJsonLogger` from `stitchkit/observability` |
 | the operator's chat: product events, apart from the journal | `createTelegramOperatorChannel` |
 | a broadcast that survives crashes, deploys and Ctrl-C | `runTelegramBroadcast` |
@@ -49,6 +50,11 @@ export const logger = createJsonLogger({
 
 logger.error('Application startup failed', { error })
 ```
+
+The caught error can also go in as the data itself — `logger.error('Application
+startup failed', error)` writes it under `err` — and `format: 'pretty'` and
+`stderrFrom` serve a developer's terminal and a supervisor's error log:
+[the process journal](observability.md#the-process-journal).
 
 A provider's key, a webhook secret or a database password has no shape a
 pattern could guess, so the journal also masks exact values — and the
@@ -449,6 +455,31 @@ await budget.run('sendMediaGroup', albumParams, signal, () =>
 A key present in both defined `params` and `files`, a binary value nested inside `params`, or an
 unsafe filename, field name or MIME type is refused with a `TypeError` before the transport is
 called, and no error ever includes the bot token.
+
+## Cancelling a grammY call
+
+```ts
+import { grammySignal } from 'stitchkit/telegram/grammy'
+
+await bot.api.sendMessage(chatId, text, undefined, grammySignal(AbortSignal.timeout(10_000)))
+```
+
+grammY's Node declaration types every signal as the `abort-controller` package's, so a platform
+`AbortSignal` — a request's, a deadline's, `AbortSignal.any([...])` — does not type-check as the
+last argument of a call. At run time grammY takes any signal with abort listeners and links it to
+the request it makes, so no second controller is needed: `grammySignal` is the one place that
+says so, and the bot neither imports `abort-controller` nor links a polyfill controller of its own.
+
+- **Aborted in flight, the call fails as grammY's `HttpError`.** The request may have arrived,
+  so `classifyTelegramSendFailure` reads it as `unknown`.
+- **Already aborted, the call is never made.** `grammySignal` throws
+  `TelegramNotDispatchedError` (`stage: 'request'`, the signal's reason as `cause`), which
+  `classifyTelegramSendFailure` reads as `not-dispatched`, safe to send again. Bridge the signal
+  in the call's own argument list, so the check runs when the call is made.
+- **No signal stays no signal.** An optional signal passes as it is typed: `undefined` in,
+  `undefined` out, and the call runs without one.
+- **grammY does not carry the reason.** Its own controller aborts without one; the caller still
+  holds its signal and its `reason`.
 
 ## Widgets
 

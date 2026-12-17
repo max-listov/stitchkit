@@ -15,6 +15,119 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+The bundler writes the browser environment, tests override it, project.json marks secrets, CommonJS resolves every entrypoint, GeoIP refuses stale databases.
+
+### ⚠️ Breaking changes
+
+**Who must act:** applications that pass `client` to `load` or `handle`, call `readEnvFile({ path })`, or import `EnvBrowserNames` or `EnvLoadCommonOptions`; applications whose `stitchkit/geo` resolver serves a database built more than 8 days ago, such as a fixed test file, relies on it never re-reading, or is in a required resource's `dependsOn`; projects that write a project declaration (`project.json`) or read one with `parseProjectDeclaration`.
+
+- `stitchkit/env`, `stitchkit/env/file` — `load` takes no `client`: a bundler's config calls `loadEnvForBundler(definition, { file })`, which checks the environment, writes the declared values into its process and returns the browser values as one `define` that `load` reads ([guide](docs/guide/env.md#the-browser-and-the-server), [ADR 0366](docs/decisions/0366-the-bundler-writes-the-browser-values-as-one-define.md)).
+  - Every application spelled each browser variable out twice, and its `next.config.ts` read the root `.env` and imported the environment module only to check it; one call now does both, and the browser module is `export const env = definition.load()`.
+  - `readEnvFile(path, { required?, precedence? })` returns what `load({ file })` takes; `required` is `false` and `precedence` `'environment'` unless given.
+  ```ts
+  // before
+  export const env = siteEnv.load({
+    client: { NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL },
+    isServer: typeof window === 'undefined',
+  });
+  load({ file: { values: readEnvFile({ path, required: false }), precedence: 'environment' } });
+  // after — next.config.ts: const { define } = loadEnvForBundler(siteEnv); compiler: { define }
+  export const env = siteEnv.load();
+  load({ file: readEnvFile(path) });
+  ```
+  **Affects:** `stitchkit/env` defineEnv(load, handle), EnvDefinition(load, handle), EnvLoadOptions(client), EnvBrowserNames, EnvLoadCommonOptions; `stitchkit/env/file` readEnvFile, EnvFileOptions
+- `stitchkit/geo` — `createGeoIpResolver` refuses a database built more than 8 days ago or in the future, and re-reads changed files every 60 seconds without being asked; `createMaxMindGeoIpLoader` refuses a file whose declared type is not its path's ([guide](docs/guide/geo.md#freshness-and-reloads), [ADR 0367](docs/decisions/0367-a-geoip-database-is-checked-for-age-and-type-and-re-read-by-default.md)).
+  - A stopped updater or swapped paths no longer go unnoticed: a refused file leaves the resolver `unavailable` at start, or keeps the previous files serving with `reloadError`; files that age past the limit while serving set `reloadError` too, and a resolver that is not `required` reports `degraded` to the application until good files load.
+  - `freshness: { maxAgeMs }` sets the limit and `freshness: false` accepts any build date; `reload: false` keeps the first generation, as omitting `reload` did before.
+  - The resolver is an optional resource of the application unless `required: true`; before, it counted as required without ever failing its start.
+  ```ts
+  // before — a fixed test database, read once
+  createGeoIpResolver({ paths, loader: createMaxMindGeoIpLoader() });
+  // after
+  createGeoIpResolver({ paths, loader: createMaxMindGeoIpLoader(), freshness: false, reload: false });
+  ```
+  **Affects:** `stitchkit/geo` createGeoIpResolver(reload, freshness, required), createMaxMindGeoIpLoader; `stitchkit/geo` behaviour
+- `stitchkit/declaration` — a project declaration is version 2: every `env.variables` entry states `secret`, a number without `.int()` is declared as `number`, and `declareEnvVariables` takes the environment definition instead of its `shape` ([guide](docs/guide/declaration.md#writing-envvariables-from-the-schemas), [ADR 0369](docs/decisions/0369-the-declaration-states-secrecy-and-any-number-in-version-2.md)).
+  - A deployment guessed secrecy from a variable's name and missed one marked with `secret()` under an ordinary name; `secret` is now exactly what the definition's `secretNames()` lists, so a variable the browser holds is never secret.
+  - `parseProjectDeclaration` returns `ProjectDeclaration | ProjectDeclarationVersion1`: version 1 is read for this release only and comes back with `schemaVersion: 1` and no `secret`, so a reader checks `schemaVersion` before it reads `secret`.
+  ```ts
+  // before — schemaVersion: 1, entries { name, shape, required, members? }
+  const variables = declareEnvVariables(applicationEnv.shape);
+  // after — schemaVersion: 2, entries { name, shape, required, secret, members? }
+  const variables = declareEnvVariables(applicationEnv);
+  ```
+  **Affects:** `stitchkit/declaration` declareEnvVariables, parseProjectDeclaration(return), PROJECT_DECLARATION_SCHEMA_VERSION, ProjectDeclarationSchema, ProjectDeclaration, ProjectEnvVariableSchema, ProjectEnvVariable, ProjectEnvShapeSchema
+
+### Security
+
+- `stitchkit/server` — a device can no longer pass its commands off as the server's: announcing `deviceId: 'server'`, with or without surrounding whitespace, is refused with `FORBIDDEN` and the device is not registered ([guide](docs/guide/realtime.md#commands-only-the-server-may-send)).
+  - Before, another tab of the same account could announce `'server'`, and a handler checking `context.fromDeviceId === 'server'` took its commands for the server's.
+  **Affects:** `stitchkit/server` bindDevicePresence
+- `stitchkit/realtime`, `stitchkit/server` — a capability declared `serverOnly: true` is commanded by `DevicePresenceServer.sendCommand` alone: a device's `sendCommand` to it gets `FORBIDDEN` and the target's handler never runs ([guide](docs/guide/realtime.md#commands-only-the-server-may-send)).
+  - Declare a privileged capability this way instead of guarding the socket in the application; capabilities without `serverOnly` pass between devices as before.
+  **Affects:** `stitchkit/realtime` createDevicePresenceContract, DevicePresenceCapabilityDef(serverOnly); `stitchkit/server` bindDevicePresence
+- `stitchkit/observability` — a secret written inside text, `password=hunter2` or `token: ghp_…` in a log message, an error's message or its cause, is masked: the value of a secret-named `name=value`, `name: value` or `"name": "value"`, and GitHub tokens by their prefix.
+  - Before, only fields named as secrets and known shapes were masked, so an error whose message carried `password=…` wrote it to the journal and the audit row.
+  - The name, spacing and quotes stay; after a bare colon the value is masked only when it reads as a credential, so `verify token: jwt expired` keeps its reason; an address keeps its host.
+  **Affects:** `stitchkit/observability` redact, sanitizePayload, createBoundedLogger, createJsonLogger; `stitchkit/server` behaviour
+
+### Added
+
+- `stitchkit/env/file` — `loadEnvForBundler(definition, { file })` gives a bundler's config the environment it builds with: every variable checked as `env`, the declared values of a file such as a monorepo's root `.env` in its process, and the browser values as `define` for Next.js `compiler.define` or Vite `define`; `values` adds what the config computes, such as a build id ([guide](docs/guide/env.md#a-monorepos-root-env-and-nextjs)).
+- `stitchkit/env/file` — `parseEnvFileText(text, { source })` reads environment-file text that arrived without a file, such as a deployment payload, by the grammar `readEnvFile` reads a file with; a refused line names `source` and its number, never its text ([guide](docs/guide/env.md#where-the-values-come-from)).
+- `stitchkit/env` — `handle({ allowOverride })` loads an environment a test can override: one `env` answering from the current load, and `override(values)`, typed by the declared names, that loads again over every source and returns the restore function ([guide](docs/guide/env.md#changing-the-environment-in-a-test), [ADR 0364](docs/decisions/0364-a-test-overrides-the-environment-through-its-handle.md)).
+  - The schemas and rules apply to an override, a refused one changes nothing, `undefined` or `''` unsets a variable the file sets, and overrides add up.
+  - Without `allowOverride: true` — the test run's own answer — `override` throws.
+- `stitchkit/env` — `fromPage` variables reach the browser from the page instead of the bundle: `defineEnv(shape, { fromPage })` names them, `pageScript()` reads and checks them on the server when it serves the page, and `load` in the browser reads them, so one build serves every environment ([guide](docs/guide/env.md#values-the-page-brings)).
+  - A value of the place written into a bundle stays the build's wherever the bundle runs; an image loader or an API client reads a `fromPage` value as any component does.
+  - The script escapes what could end its element; without it the browser refuses each `fromPage` variable by name.
+- `stitchkit/observability` — `createJsonLogger({ format: 'pretty' })` renders the journal record for a terminal: local time, a coloured level, the message, one field per line and an error's stack and causes, masked as the JSON line is ([guide](docs/guide/observability.md#the-process-journal)).
+  - The default stays the pino-shaped JSON line (`"level":50`, `time`, `msg`) a supervisor and a release signal read; no `pino-pretty` needed.
+  - Control characters in the message, keys and values are written as `\xHH`, so a logged value cannot move the cursor or set the terminal's title; time and colours are the request log's.
+- `stitchkit/observability` — `createJsonLogger({ stderrFrom: 'error' })` writes lines at that level and above to standard error and the rest to standard output, where a supervisor with a separate error log (PM2) files them ([guide](docs/guide/observability.md#the-process-journal)).
+  - With `write` the caller routes lines itself, and the type refuses `stderrFrom` beside it.
+- `stitchkit/geo` — `snapshot().databases` names the files serving lookups, each with its `path`, declared `type` and the vendor's `builtAt`, so a health check reports their age without opening them ([guide](docs/guide/geo.md#freshness-and-reloads)).
+  - A custom `GeoIpReader` reports its files the same way through `databases`, typed `GeoIpDatabase`, and the resolver checks their age.
+- `stitchkit/geo` — `createGeoIpResolver({ required: true })` makes `start()` reject when no database could be loaded, so the application does not come up without them; by default it starts `unavailable` as before ([guide](docs/guide/geo.md#three-states)).
+- `stitchkit/geo` — `snapshot().reloadErrorSince` says when the current run of failures began, so a status page shows "unavailable since"; the next good load clears it ([guide](docs/guide/geo.md#three-states)).
+- `stitchkit/geo` — a file refused for its age, type or metadata is not reopened, nor reported to `onError`, on every reload tick while it stays unchanged on disk; a replaced file opens at once ([guide](docs/guide/geo.md#freshness-and-reloads)).
+- `stitchkit/telegram/grammy` — `grammySignal(signal)` passes a platform `AbortSignal` to a grammY call: aborting it cancels the request, and one already aborted throws `TelegramNotDispatchedError` before anything is sent ([guide](docs/guide/telegram.md#cancelling-a-grammy-call)).
+  - grammY's declarations name the `abort-controller` polyfill's signal type. A bot needs neither the `abort-controller` import nor a polyfill controller linked by hand; an optional signal stays optional (`undefined` in, `undefined` out); grammY does not pass the reason on, the caller's signal keeps it.
+- `stitchkit/primitives` — `createId()` makes a random record id in the shape of cuid2's default `createId()`, a letter and 23 of `a-z0-9`, so `z.cuid2()` and existing id patterns accept it; it runs in a browser, on a plain `http:` origin too ([guide](docs/guide/primitives.md#record-ids)).
+  - Every character is equally likely, about 123 bits in all; an id is not ordered by time and is not a secret — a credential is `defineOpaqueToken`.
+- `stitchkit/tracking/user-agent` — a new entrypoint for the browser and the server: `describeUserAgent(ua)` names the browser, the OS and the device in the spellings applications stored from `ua-parser-js` 2.x, with no dependency and no AGPL code ([guide](docs/guide/tracking.md#browser-os-and-device), [ADR 0368](docs/decisions/0368-a-user-agent-is-described-by-stitchkit-own-rules-in-the-stored-spellings.md)).
+  - The rules are ported from the MIT-licensed UAParser.js 1.0.42; values come out as `macOS`, `Mobile Chrome`, `Chrome WebView`, an iOS version past the frozen 18; `null` is a value the string does not carry, `device.type` included when the agent names no form factor; a major is the version up to its first dot.
+  - `bot` is `true` exactly when `isBotUserAgent` refuses the header, beside the form factor rather than in place of it; `UserAgentDescriptionSchema` is the shape for a contract. The function loads no `zod` and adds about 9 KB gzip to a browser bundle.
+- `stitchkit/files/packaging` — `buildClientPackage` accepts `proof.allowPrerelease` to check named strict SemVer 2.0.0 prerelease externals by their `major.minor.patch` base release ([guide](docs/guide/native-io.md#peers-and-dependencies-stay-outside)).
+  - Strict matching remains the default; `undefined` and `[]` relax nothing, and unknown names, duplicates, non-strings or non-arrays throw `TypeError` before any tool runs or any earlier archive is removed.
+  - Base-release matching applies only when the declared range has no prerelease comparator on that same `major.minor.patch` tuple, intentionally differs from `node-semver` `{ includePrerelease: true }` (e.g. `0.145.2-dev.1` matches `^0.145.2` while `0.146.0-dev.1` fails `<0.146.0`), and delegates range evaluation to `Bun.semver.satisfies`.
+  - `client.proof.externals` preserves the actual installed prerelease version, and the built archive keeps the declared range.
+- `stitchkit/env` — `EnvError.is(error)` and brand-backed `instanceof EnvError` identify instances across duplicate package copies, bundle chunks and realms ([guide](docs/guide/env.md#errors)).
+  - Backed by a non-enumerable own `Symbol.for('stitchkit.EnvError')` brand so prototype-delegated fakes (`Object.create`) are rejected, while `EnvError` subclasses keep ordinary prototype matching for `instanceof`.
+
+### Fixed
+
+- `stitchkit` — every entrypoint resolves for a CommonJS loader, such as Next.js loading `next.config.ts` under Node: each export names its ES module under `default` too, and Node 22.12 loads it through `require` ([ADR 0365](docs/decisions/0365-every-entrypoint-answers-a-commonjs-loader.md)).
+  **Affects:** `stitchkit` behaviour
+- `stitchkit/env` — a browser variable is never secret by its name: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` or a `fromPage` site key ending in `KEY` is shown when the loaded environment is logged and is left out of `secretNames()`, since anyone who opens the page reads it.
+  **Affects:** `stitchkit/env` behaviour
+- `stitchkit/server` — with `observability.includePayload`, the audit row clones a request body only once the request is admitted and only under a JSON media type: a refused, unrouted or multipart body is never read ([guide](docs/guide/observability.md#how-much-of-a-body-the-audit-row-reads)).
+  - Before, every `POST`, `PUT`, `PATCH` and `DELETE` was cloned and read up to `payloadMaxBytes` when it arrived: ahead of `hooks.onRequest`, routing and both `authorize` hooks, and a multipart upload only to fail `JSON.parse`.
+  - Now an endpoint's body is read after `hooks.authorize` and the group's `authorize`, a raw route's after `hooks.onRequest`, under `application/json` or `*+json` (or `text/plain` on a `safelistedBody` endpoint); a `401`, `403`, `404`, `405` or early `onRequest` answer is recorded with a `null` payload.
+  **Affects:** `stitchkit/server` createHandler(observability), createServer(observability)
+- `stitchkit/observability` — an `Error` passed as the data itself, `log.error('failed', error)`, is written under `err` with its name, message, stack and cause, bounded and masked; before, it spread to no fields and the line carried only the message.
+  - `createBoundedLogger` and `createJsonLogger` return `StitchLogger<unknown>`, so a caught `unknown` passes without a cast; any other value that is not a plain object is written under `value`. `StitchLogger<Data>` names what a call may pass and defaults to fields, as before.
+  - A getter that throws marks its own field `[unreadable]` and the line is still written; before, the whole line was lost.
+  **Affects:** `stitchkit/observability` createBoundedLogger, createJsonLogger
+- `stitchkit/tracking/server`, `stitchkit/tracking/performance` — people on a CUBOT phone or in Yandex's search app are visitors again: the default bot pattern no longer matches `bot` inside the `CUBOT` model word or `yandex` in `YandexSearch/…`, so their visits are counted and their Web Vitals kept.
+  - Crawlers keep their verdict — Googlebot, YandexBot, YandexImages, YandexMetrika, bingbot, AhrefsBot, Mail.RU_Bot, TelegramBot and a headless browser are bots as before; a custom `botPattern` is unchanged.
+  **Affects:** `stitchkit/tracking/server` DEFAULT_BOT_USER_AGENT_PATTERN, isBotUserAgent; `stitchkit/tracking/server` behaviour; `stitchkit/tracking/performance` behaviour
+- `stitchkit/tracking/server`, `stitchkit/tracking/performance` — a link preview fetched by WhatsApp, VK (`vkShare`) or Skype (`SkypeUriPreview`) is a bot, not a visit; their agents name no `bot`, so the default pattern missed them and a shared link counted a visitor.
+  - A plain HTTP client such as `curl` is still not a bot.
+  **Affects:** `stitchkit/tracking/server` DEFAULT_BOT_USER_AGENT_PATTERN, isBotUserAgent; `stitchkit/tracking/server` behaviour; `stitchkit/tracking/performance` behaviour
+- `stitchkit/geo` — a database file that cannot be read is named in `reloadError` with its path and the system's code, `GeoIP database is unavailable: /var/lib/GeoIP/GeoLite2-City.mmdb (ENOENT)`; before, the reason named no file. `GeoIpResolver.close()` is declared, so a resolver started outside an application is closed without an optional call.
+  **Affects:** `stitchkit/geo` createMaxMindGeoIpLoader, GeoIpResolver; `stitchkit/geo` behaviour
+
 ## [0.145.2] - 2026-12-16
 
 Declare the environment once as Zod schemas for the server and the browser bundle; large browser uploads no longer load into memory.

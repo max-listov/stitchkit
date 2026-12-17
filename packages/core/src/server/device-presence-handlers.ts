@@ -15,7 +15,7 @@ import type {
   DevicePresenceStateUpdatePayload,
 } from '../realtime/device-presence-contract';
 import type { DevicePresenceServerOptions } from './device-presence';
-import { dispatchPresenceCommand } from './device-presence-command';
+import { DEFAULT_SERVER_SENDER, dispatchPresenceCommand } from './device-presence-command';
 import {
   cleanupEmptyAccount,
   commandError,
@@ -203,6 +203,16 @@ export async function handleAnnounceRequest<TCaps extends DevicePresenceCapabili
   }
 
   const payload = transportResult<DevicePresenceAnnouncePayload<TCaps>>(rawPayload);
+  // A device announcing the server's sender label would pass its commands off as the server's.
+  if (payload.deviceId.trim() === DEFAULT_SERVER_SENDER) {
+    ack(
+      presenceError(
+        'FORBIDDEN',
+        `Device id "${DEFAULT_SERVER_SENDER}" is reserved for server-initiated commands`,
+      ),
+    );
+    return;
+  }
   let devices = state.devicesByAccount.get(accountId);
   if (!devices) {
     devices = new Map();
@@ -324,6 +334,16 @@ export async function handleCommandRequest<TCaps extends DevicePresenceCapabilit
         payload.commandId,
         'FORBIDDEN',
         'Connection is not authorized for account device presence',
+      ),
+    );
+    return;
+  }
+  if (state.contract.capabilities[payload.capability]?.serverOnly === true) {
+    ack(
+      commandError(
+        payload.commandId,
+        'FORBIDDEN',
+        `Capability "${payload.capability}" accepts commands from the server only`,
       ),
     );
     return;

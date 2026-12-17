@@ -4,7 +4,7 @@ description: Declare lifecycle, access, exact values, audit, delivery and export
 type: guide
 status: active
 created: 2026-09-01
-updated: 2026-10-01 21:03 +07:00
+updated: 2026-12-17 12:21 +04:00
 ---
 
 # Generic application primitives
@@ -109,6 +109,30 @@ returns a bare integer it then refuses as a bound; here the key carries a fracti
 or not well-formed (`'malformed'`); `isOrderKey` and `OrderKeySchema` check a key arriving at a
 boundary. Who assigns the key a row is stored with — the server, from the neighbours an edit names —
 is the application's decision.
+
+## Record ids
+
+```ts
+import { createId } from 'stitchkit/primitives'
+
+const id = createId() // 'k3v0q8x1m2c7d9f4h6j5n0p2' — 24 characters, a letter first
+```
+
+`createId` makes the ids an application keys its rows, files and links with, in the shape of the
+`@paralleldrive/cuid2` package's default `createId()`: a lowercase letter, then 23 of `a-z0-9`.
+Every check that accepts those ids today accepts these — `z.cuid2()`, a pattern such as
+`/^[a-z0-9]+$/`, a 24-character column or a length budget — so replacing the package changes no
+stored value and no validator. A UUID would fail each of them.
+
+- **Random, not ordered.** The characters come from `crypto.getRandomValues`, about 123 bits, each
+  character equally likely. The shape is cuid2's, the algorithm is not: an id carries no time,
+  counter or host, so ids do not sort by creation.
+- **Browser-safe.** It runs in a page on a plain `http:` origin, where `crypto.randomUUID` is
+  missing, and in Bun, Node and React Native with a `getRandomValues` polyfill; without one it
+  throws a `TypeError` that names it.
+- **Not a secret.** An id travels in URLs, logs and pages. An API key, a session or a reset link is
+  a credential: issue it as an opaque token — `defineOpaqueToken` in `stitchkit/server` draws at
+  least 32 random bytes, gives the application a digest to store and verifies in constant time.
 
 ## Audit and delivery
 

@@ -5,7 +5,11 @@ import {
   grammyPollingResource,
 } from 'stitchkit/application/grammy';
 import { telegramOutboundBudget } from 'stitchkit/telegram';
-import { telegramBudgetTransformer, telegramWidgetApi } from 'stitchkit/telegram/grammy';
+import {
+  grammySignal,
+  telegramBudgetTransformer,
+  telegramWidgetApi,
+} from 'stitchkit/telegram/grammy';
 import {
   back,
   createScreenTestChat,
@@ -109,4 +113,30 @@ const sent = await telegramWidgetApi(widgetApi).sendWidget({
 });
 if (sent.message_id !== 3 || widgetBudget.stats().messages !== 1)
   throw new Error('widgets: the send did not spend exactly one budgeted message');
+// Signals: a platform signal reaches a grammY call through the one bridge, without a cast,
+// and aborting it cancels the request grammY handed to `fetch`.
+const signalApi = new Api('packed-signal-token', {
+  fetch: (_url: unknown, init?: { readonly signal?: AbortSignal | null }) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (signal?.aborted) reject(new Error('aborted'));
+      else signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    }),
+});
+const cancel = new AbortController();
+const cancelled = signalApi.getMe(grammySignal(cancel.signal)).then(
+  () => 'sent',
+  () => 'cancelled',
+);
+setTimeout(() => cancel.abort(), 0);
+let signalDeadline: ReturnType<typeof setTimeout> | undefined;
+const signalOutcome = await Promise.race([
+  cancelled,
+  new Promise<string>((resolve) => {
+    signalDeadline = setTimeout(() => resolve('still running'), 5_000);
+  }),
+]);
+clearTimeout(signalDeadline);
+if (signalOutcome !== 'cancelled')
+  throw new Error('signals: aborting the platform signal did not cancel the grammY call');
 console.log('grammy consumer: typed adapters ok');

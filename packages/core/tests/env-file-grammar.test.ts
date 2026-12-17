@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import dotenv from 'dotenv';
-import { parseEnvFileText } from '../src/env/file-grammar';
+import { parseAssignments } from '../src/env/file-grammar';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -110,7 +110,7 @@ describe('the environment file grammar', () => {
     const disagreements: string[] = [];
     let accepted = 0;
     texts.forEach((text, index) => {
-      const ours = parseEnvFileText(text);
+      const ours = parseAssignments(text);
       if (!ours.ok) return;
       accepted += 1;
       const readings = { bun: parseEnv(text), node: node[index], dotenv: dotenv.parse(text) };
@@ -126,7 +126,7 @@ describe('the environment file grammar', () => {
 
   test('a refusal names the line and never repeats the text of a value', () => {
     for (const text of inputs(20_000)) {
-      const ours = parseEnvFileText(`SECRET_WORD_LINE=1\n${text}`);
+      const ours = parseAssignments(`SECRET_WORD_LINE=1\n${text}`);
       if (ours.ok) continue;
       expect(ours.line).toBeGreaterThan(0);
       expect(ours.message).not.toContain('x y');

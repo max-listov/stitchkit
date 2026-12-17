@@ -1,20 +1,23 @@
 /**
- * An application's environment schemas as `env.variables` of the project
- * declaration: name, shape, whether a deployment must supply it, enum members.
- * Names and shapes only — never a default or a value. It reads Zod schemas, not
- * an environment definition, so the declaration imports no other framework part.
+ * An application's environment definition as `env.variables` of the project
+ * declaration: name, shape, whether a deployment must supply it, whether its
+ * value is secret, enum members. Names and shapes only — never a default or a
+ * value. It reads the definition by its structure (`shape`, `secretNames()`),
+ * not by importing `stitchkit/env`, so the declaration imports no other
+ * framework part.
  */
 import { z } from 'zod';
-import {
-  BindingVariableSchema,
-  type ProjectEnvVariable,
-  ProjectEnvVariableSchema,
-} from './declaration';
+import { BindingVariableSchema } from './declaration';
+import { type ProjectEnvVariable, ProjectEnvVariableSchema } from './variable';
 
 const SHAPE_BY_JSON_TYPE: Readonly<Record<string, ProjectEnvVariable['shape']>> = {
   integer: 'integer',
+  number: 'number',
   boolean: 'boolean',
 };
+
+/** What a variable's schema says, before its secrecy is added. */
+type DescribedVariable = Omit<ProjectEnvVariable, 'secret'>;
 
 const JsonPropertySchema = z.object({
   type: z.string().optional(),
@@ -39,7 +42,7 @@ function describeVariable(
   name: string,
   property: JsonProperty,
   required: boolean,
-): ProjectEnvVariable {
+): DescribedVariable {
   if (property.enum) {
     // A member is never stringified: `String(1)` would declare a value the
     // schema then rejects.
@@ -63,23 +66,22 @@ function describeVariable(
   if (!shape) {
     // A reader acting on the wrong shape is worse off than one told the
     // variable cannot be described.
-    refuse(
-      name,
-      `the declaration has no shape for JSON Schema type "${property.type}"${
-        property.type === 'number' ? ' (declare a whole number with .int())' : ''
-      }`,
-    );
+    refuse(name, `the declaration has no shape for JSON Schema type "${property.type}"`);
   }
   return { name, shape, required };
 }
 
 /**
- * The `env.variables` entries of an environment's schemas (`defineEnv(...).shape`), in the
- * order they are declared; refuses, by name, a variable the declaration has no shape for.
+ * The `env.variables` entries of an environment definition (`defineEnv(...)`), in the
+ * order it declares them, each `secret` exactly when the definition lists it in
+ * `secretNames()`; refuses, by name, a variable the declaration has no shape for.
  */
-export function declareEnvVariables(
-  shape: Readonly<Record<string, z.ZodType>>,
-): ProjectEnvVariable[] {
+export function declareEnvVariables(environment: {
+  readonly shape: Readonly<Record<string, z.ZodType>>;
+  secretNames(): readonly string[];
+}): ProjectEnvVariable[] {
+  const { shape } = environment;
+  const secret = new Set(environment.secretNames());
   for (const name of Object.keys(shape)) {
     if (!BindingVariableSchema.safeParse(name).success) {
       refuse(
@@ -93,8 +95,16 @@ export function declareEnvVariables(
   );
   const required = new Set(json.required ?? []);
   return Object.keys(shape).map((name) => {
-    const entry = describeVariable(name, json.properties[name] ?? {}, required.has(name));
-    const checked = ProjectEnvVariableSchema.safeParse(entry);
+    const { members, ...described } = describeVariable(
+      name,
+      json.properties[name] ?? {},
+      required.has(name),
+    );
+    const checked = ProjectEnvVariableSchema.safeParse({
+      ...described,
+      secret: secret.has(name),
+      ...(members !== undefined && { members }),
+    });
     if (!checked.success) {
       refuse(name, checked.error.issues.map((issue) => issue.message).join('; '));
     }

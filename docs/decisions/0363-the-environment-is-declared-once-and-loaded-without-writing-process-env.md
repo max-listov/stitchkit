@@ -50,7 +50,9 @@ hand.
      given one.
    - "Set" means a non-empty raw value, so a schema default does not set a variable; a condition by value
      compares the parsed value, a default included.
-3. **The file is explicit, and `process.env` is never written.** `readEnvFile({ path, required })` in
+3. **The file is explicit, and `process.env` is never written** (amended by ADR 0366: a bundler's config
+   writes the declared values through `loadEnvForBundler`, and `readEnvFile(path, { required, precedence })`
+   returns what `load({ file })` takes). `readEnvFile({ path, required })` in
    `stitchkit/env/file` reads it on the server, and `load({ file: { values, precedence }, environment })`
    takes the values:
    - one absolute path or `file:` URL, following a link;
@@ -82,7 +84,8 @@ hand.
    variables the way a bundler does: a name with the prefix is a browser variable, a `shared` one is read on
    both sides, every other one is a server variable.
    - `load({ client })` takes the browser and shared variables written out as `process.env.NAME`, the only
-     form a bundler replaces; the types require each of them. On the server the bundled value wins for a
+     form a bundler replaces; the types require each of them (amended by ADR 0366: `client` is removed, the
+     bundler writes the browser values in as one `define` that `load` reads). On the server the bundled value wins for a
      browser variable, so the page and the server render agree.
    - In the browser only the browser and shared variables and the rules that read nothing else are
      checked, and reading a server variable throws `EnvError` with reason `server-only`.
@@ -94,7 +97,9 @@ hand.
 8. **The declaration reads the schemas, not the module.** `stitchkit/env` does not import
    `stitchkit/declaration`. Instead, `declareEnvVariables(shape)` in `stitchkit/declaration` describes
    `defineEnv(...).shape` as `env.variables` of declaration schema version 1. It refuses, by name, a
-   variable version 1 has no shape for (a fractional number, a union).
+   variable version 1 has no shape for (a fractional number, a union). (amended by ADR 0369:
+   `declareEnvVariables(definition)` reads `shape` and `secretNames()` of the definition and writes
+   version 2, with `secret` on every variable and a `number` shape; a union is still refused.)
 
 ## Consequences
 

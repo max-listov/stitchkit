@@ -364,6 +364,7 @@ describe('a typed client built into an npm package', () => {
       externals,
       root: project,
       exportedFiles: new Map(),
+      allowPrerelease: new Set(),
     });
 
     // Only the client package and its declared peer should exist in consumer/node_modules/@example.
@@ -427,6 +428,7 @@ describe('a typed client built into an npm package', () => {
       externals,
       root: project,
       exportedFiles: new Map(),
+      allowPrerelease: new Set(),
     }).catch((error: unknown) => error);
     expect(bundledRefusal).toBeInstanceOf(ClientPackageError);
     expect(bundledRefusal).toMatchObject({

@@ -1272,6 +1272,7 @@
     "createAuditRecord",
     "createDomainEventSchema",
     "createExportResultSchema",
+    "createId",
     "createMoneySchema",
     "createQuantitySchema",
     "defineDeadlinePolicy",
@@ -4275,6 +4276,7 @@
     "TelegramSendWidgetParams",
     "TelegramWidgetApi",
     "TelegramWidgetCallOptions",
+    "grammySignal",
     "telegramBudgetTransformer",
     "telegramWidgetApi"
   ],
@@ -4491,6 +4493,13 @@
     "createPerformanceCollector",
     "isLabUserAgent"
   ],
+  "stitchkit/tracking/user-agent": [
+    "UserAgentDescription",
+    "UserAgentDescriptionSchema",
+    "UserAgentDeviceType",
+    "UserAgentDeviceTypeSchema",
+    "describeUserAgent"
+  ],
   "stitchkit/release": [
     "RELEASE_HEADER",
     "ReleaseMarker",
@@ -4543,6 +4552,7 @@
   ],
   "stitchkit/geo": [
     "GeoAttribution",
+    "GeoIpDatabase",
     "GeoIpReader",
     "GeoIpReaderLoader",
     "GeoIpResolver",
@@ -4682,14 +4692,14 @@
     "withSerializedPrismaTransactions"
   ],
   "stitchkit/env": [
-    "EnvBrowserNames",
     "EnvCondition",
     "EnvConditionValue",
     "EnvDefinition",
     "EnvError",
     "EnvFileIssueReason",
+    "EnvHandle",
+    "EnvHandleOptions",
     "EnvIssue",
-    "EnvLoadCommonOptions",
     "EnvLoadFile",
     "EnvLoadOptions",
     "EnvShape",
@@ -4700,7 +4710,15 @@
     "defineEnv",
     "secret"
   ],
-  "stitchkit/env/file": ["EnvFileOptions", "readEnvFile"],
+  "stitchkit/env/file": [
+    "EnvBundlerOptions",
+    "EnvFileOptions",
+    "EnvFileTextOptions",
+    "EnvForBundler",
+    "loadEnvForBundler",
+    "parseEnvFileText",
+    "readEnvFile"
+  ],
   "stitchkit/google": [
     "ExchangeGoogleAuthorizationCodeInput",
     "GoogleOidcClaims",
@@ -4724,6 +4742,7 @@
     "ProjectCommandSchema",
     "ProjectDeclaration",
     "ProjectDeclarationSchema",
+    "ProjectDeclarationVersion1",
     "ProjectDescriptionSchema",
     "ProjectEnvShapeSchema",
     "ProjectEnvVariable",

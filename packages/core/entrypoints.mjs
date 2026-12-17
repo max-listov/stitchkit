@@ -228,6 +228,11 @@ export const ENTRYPOINTS = [
     source: 'src/entrypoints/tracking/performance.ts',
     browser: true,
   },
+  {
+    subpath: './tracking/user-agent',
+    source: 'src/entrypoints/tracking/user-agent.ts',
+    browser: true,
+  },
   { subpath: './release', source: 'src/entrypoints/release.ts', browser: true },
   {
     subpath: './tracking/server',

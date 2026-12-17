@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { isBotUserAgent } from '../src/tracking/bot';
 import { activeIntervalOf } from '../src/tracking/server/active-interval';
-import { isBotUserAgent } from '../src/tracking/server/bot';
 import { dispositionTrackingBatch } from '../src/tracking/server/disposition';
 import { hashTrackingEvent } from '../src/tracking/server/hash';
 import { createPresenceRegistry } from '../src/tracking/server/presence';
@@ -30,6 +30,31 @@ describe('bot', () => {
     expect(isBotUserAgent('Mozilla/5.0 (Macintosh) Safari/605')).toBe(false);
     expect(isBotUserAgent(undefined)).toBe(false);
     expect(isBotUserAgent('Safari', /safari/i)).toBe(true);
+  });
+
+  test.each([
+    'Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)',
+    'Mozilla/5.0 (compatible; YandexImages/3.0; +http://yandex.com/bots)',
+    'Mozilla/5.0 (compatible; YandexMetrika/2.0; +http://yandex.com/bots)',
+    'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
+    'Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)',
+    'Mozilla/5.0 (compatible; Linux x86_64; Mail.RU_Bot/2.0; +https://help.mail.ru/webmaster/indexing/robots)',
+    'TelegramBot (like TwitterBot)',
+    'WhatsApp/2.23.20.0 A',
+    'vkShare; +http://vk.com/dev/Share',
+    'Mozilla/5.0 (Windows NT 6.1; WOW64) SkypeUriPreview Preview/0.5',
+  ])('a crawler is a bot: %s', (userAgent) => {
+    expect(isBotUserAgent(userAgent)).toBe(true);
+  });
+
+  test.each([
+    'Mozilla/5.0 (Linux; Android 10; CUBOT_X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36',
+    'Mozilla/5.0 (Linux; Android 10; CUBOT X30 Build/QP1A.190711.020) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 YandexSearch/7.30 YaApp_iOS/7.30 YaApp_iOS_Browser/7.30 Safari/604.1 SA/3',
+    'Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/141.0.0.0 Mobile Safari/537.36 YandexSearch/25.81',
+    'curl/8.5.0',
+  ])('a person or a plain client is not a bot: %s', (userAgent) => {
+    expect(isBotUserAgent(userAgent)).toBe(false);
   });
 });
 

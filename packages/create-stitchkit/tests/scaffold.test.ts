@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createContractFactory } from 'stitchkit/contract';
+import { readEnvFile } from 'stitchkit/env/file';
 import { implement } from 'stitchkit/server';
 import {
   assertSurfaceManifestSnapshot,
@@ -115,6 +116,15 @@ describe('scaffoldProject', () => {
     const environmentExample = await readFile(join(destination, '.env.example'), 'utf8');
     expect(environmentExample).toContain('CORS_ORIGIN=http://127.0.0.1:3210');
     expect(environmentExample).toContain('GITHUB_REPOSITORY=max-listov/stitchkit');
+    // The project reads `.env` by StitchKit's strict grammar, and `.env` is
+    // rendered from this file: the appended lines must read too, not only the base.
+    const exampleValues = readEnvFile(join(destination, '.env.example'), {
+      required: true,
+    }).values;
+    expect(exampleValues.GITHUB_REPOSITORY).toBe('max-listov/stitchkit');
+    expect(exampleValues.CORS_ORIGIN).toBe('http://127.0.0.1:3210');
+    // …and Bun must not load it first, expanding `$`, from the project root.
+    expect(await readFile(join(destination, 'bunfig.toml'), 'utf8')).toMatch(/^env = false$/m);
     // The example extends the environment through the one declaration of it,
     // and the declaration a deployment reads picks the extension up on its own.
     const variables = await readFile(
@@ -148,7 +158,13 @@ describe('scaffoldProject', () => {
     );
     // Parsed with the framework schema, not just compared: the scaffolder must
     // write something the reader that never sees this tree will accept. → ADR 0104
-    expect(declaration.schemaVersion).toBe(PROJECT_DECLARATION_SCHEMA_VERSION);
+    // It keeps the version the template declares: the template moves to a new
+    // declaration version in its own train, once the framework is published.
+    const template = parseProjectDeclaration(
+      JSON.parse(await readFile(join(templateRoot, 'project.json'), 'utf8')),
+    );
+    expect(declaration.schemaVersion).toBe(template.schemaVersion);
+    expect(declaration.env).toEqual(template.env);
     expect(declaration.identity).toEqual({
       slug: 'talk-control',
       name: 'Talk Control Console',

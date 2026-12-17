@@ -34,7 +34,7 @@ interface Cursor {
   index: number;
 }
 
-/** Leaves the parse at the first refused line; caught in `parseEnvFileText`, never seen outside. */
+/** Leaves the parse at the first refused line; caught in `parseAssignments`, never seen outside. */
 class GrammarRefusal extends Error {
   constructor(
     readonly line: number,
@@ -103,7 +103,7 @@ function assignedValue(cursor: Cursor, rest: string): string {
 }
 
 /** Read the text of an environment file. Blank lines and `#` comments are skipped; every other line assigns. */
-export function parseEnvFileText(text: string): EnvFileParse {
+export function parseAssignments(text: string): EnvFileParse {
   const cursor: Cursor = { lines: text.split(/\r?\n/), index: 0 };
   const values: Record<string, string> = {};
   const firstLine = new Map<string, number>();

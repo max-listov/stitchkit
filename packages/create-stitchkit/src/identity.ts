@@ -4,6 +4,7 @@ import {
   PROJECT_DECLARATION_SCHEMA_VERSION,
   type ProjectDeclaration,
   ProjectDeclarationSchema,
+  type ProjectDeclarationVersion1,
   ProjectIdentitySchema,
   ProjectSlugSchema,
   parseProjectDeclaration,
@@ -109,7 +110,7 @@ export function withIdentity(
   declaration: unknown,
   identity: ApplicationIdentity,
   starterVersion?: string,
-): ProjectDeclaration {
+): ProjectDeclaration | ProjectDeclarationVersion1 {
   const copied = parseProjectDeclaration(declaration);
   return parseProjectDeclaration({
     ...copied,

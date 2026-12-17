@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parse } from 'dotenv';
+import { readEnvFile } from 'stitchkit/env/file';
 import appConfig from '../devkit.config';
 import { appDeclaration } from '../packages/config/src/declaration';
 import {
@@ -96,7 +96,7 @@ describe('no repository file carries a value of the place', () => {
   // The real property, checked the same way the frontend build is checked: no
   // value that differs between two deployments may appear in a repository file.
   ensureLocalEnvironment(root);
-  const environment = parse(read('.env'));
+  const environment = readEnvFile({ path: resolve(root, '.env'), required: true });
   const placementValues = Object.values(environment).filter(
     (value) => /^\d+$/.test(value) || value.includes('://') || /\d+\.\d+\.\d+\.\d+/.test(value),
   );

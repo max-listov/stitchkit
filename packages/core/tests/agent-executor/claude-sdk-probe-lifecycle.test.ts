@@ -95,7 +95,8 @@ function createSpawningProbeQuery(
       [Symbol.asyncIterator]: () => records,
       interrupt: async () => undefined,
       initializationResult: async () => {
-        await until(() => existsSync(pidFile), 'probe child started', 10_000);
+        // The file exists before `writeFileSync` puts the pid in it: wait for the pid itself.
+        await until(() => pidIn(pidFile) !== undefined, 'probe child started', 10_000);
         return {
           commands: [],
           agents: [],

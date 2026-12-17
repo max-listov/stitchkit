@@ -240,6 +240,9 @@
   "stitchkit/env": {
     "EnvDefinition": ["defineEnv"]
   },
+  "stitchkit/env/file": {
+    "EnvForBundler": ["loadEnvForBundler"]
+  },
   "stitchkit/geo": {
     "GeoIpReaderLoader": ["createMaxMindGeoIpLoader"],
     "GeoIpResolver": ["createGeoIpResolver"]

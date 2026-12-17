@@ -290,6 +290,39 @@ const lcp = summarizePerformanceMetric(rows.map((row) => row.vitals.lcpMs))
 
 The report is yours: which routes matter and what is slow are the application's words.
 
+## Browser, OS and device
+
+`stitchkit/tracking/user-agent` reads a User-Agent string. `describeUserAgent` is a pure function, the
+same in a browser and on a server, and it loads no `zod` (the schemas below do):
+
+```ts
+import { describeUserAgent } from 'stitchkit/tracking/user-agent'
+
+const { browser, os, device, bot } = describeUserAgent(userAgent)
+// browser: { name: 'Mobile Chrome', version: '141.0.0.0', major: '141' }
+// os: { name: 'Android', version: '14', major: '14' }
+// device: { type: 'mobile', vendor: 'Samsung', model: 'SM-S918B' }
+// bot: false
+```
+
+A value the string does not carry is `null`. `device.type` is `null` when the agent names no form factor —
+a desktop browser, `curl` and an unknown client look alike, so the application decides what that means
+(`device.type ?? 'desktop'` where it wants a desktop default). A major is the version up to its first dot.
+`bot` is `true` exactly when `isBotUserAgent` refuses the header — one bot rule for visits and descriptions, link
+previews by WhatsApp, VK and Skype included, a plain HTTP client such as `curl` not;
+it is not a form factor, so a crawler that names a phone is still `mobile`.
+`UserAgentDescriptionSchema` is the shape for a contract that sends or stores a description.
+
+The values are the spellings already in applications' analytics columns, written by `ua-parser-js` 2.x:
+`macOS`, `Mobile Safari`, `Chrome WebView`, `Chrome OS`, an iOS version past the 18 that Safari 26 freezes in
+the string. A report grouped by them does not split when the parser changes. The rules are ported from the
+MIT-licensed `ua-parser-js` 1.0.42; a public corpus of 1,176 user agents holds them to 2.x's values, with the
+90 known differences listed field by field, and every rule pattern is the first match for one of them
+(`packages/core/tests/fixtures/user-agent-corpus.json`).
+
+Describe on the server where you can and send the fields: the browser then ships neither the raw string
+nor the rules (about 9 KB gzip).
+
 ## Privacy
 
 `redactTrackingText` masks passwords, sign-in credentials, API keys, bearer tokens and signed Telegram launch

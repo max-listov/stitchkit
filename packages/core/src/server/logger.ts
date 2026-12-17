@@ -5,25 +5,15 @@
  * Zero dependencies — a project that wants its own sink passes a `StitchLogger`
  * as `logging.logger` instead, and then the format does not apply.
  */
-const c = {
-  reset: '\x1b[0m',
-  dim: '\x1b[2m',
-  red: '\x1b[31m',
-  green: '\x1b[32m',
-  yellow: '\x1b[33m',
-  blue: '\x1b[34m',
-  magenta: '\x1b[35m',
-  cyan: '\x1b[36m',
-  gray: '\x1b[90m',
-};
+import { ANSI, terminalTime } from '../internal/terminal';
 
 const METHOD_COLOR: Record<string, string> = {
-  GET: c.green,
-  POST: c.yellow,
-  PUT: c.blue,
-  PATCH: c.cyan,
-  DELETE: c.red,
-  OPTIONS: c.gray,
+  GET: ANSI.green,
+  POST: ANSI.yellow,
+  PUT: ANSI.blue,
+  PATCH: ANSI.cyan,
+  DELETE: ANSI.red,
+  OPTIONS: ANSI.gray,
 };
 
 /**
@@ -47,14 +37,7 @@ export function resolveLogFormat(preference?: LogFormat): LogFormat {
 }
 
 function timestamp(): string {
-  const now = new Date();
-  const t = now.toLocaleTimeString('en-US', {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-  return `${t}.${now.getMilliseconds().toString().padStart(3, '0')}`;
+  return terminalTime(new Date());
 }
 
 /** Elapsed milliseconds since a `performance.now()` mark. */
@@ -130,22 +113,22 @@ function formatMs(ms: number): string {
 }
 
 function durationColor(ms: number): string {
-  if (ms >= 1000) return c.red;
-  if (ms > 300) return c.yellow;
-  return c.green;
+  if (ms >= 1000) return ANSI.red;
+  if (ms > 300) return ANSI.yellow;
+  return ANSI.green;
 }
 
 function statusColor(status: number): string {
-  if (status >= 500) return c.red;
-  if (status >= 400) return c.yellow;
-  if (status >= 300) return c.cyan;
-  return c.green;
+  if (status >= 500) return ANSI.red;
+  if (status >= 400) return ANSI.yellow;
+  if (status >= 300) return ANSI.cyan;
+  return ANSI.green;
 }
 
 function ipLabel(ip: string | null | undefined): string {
   if (ip === null) return '';
-  if (!ip || ip === '::1' || ip === '127.0.0.1') return `${c.magenta}local${c.reset}`;
-  return `${c.dim}${ip}${c.reset}`;
+  if (!ip || ip === '::1' || ip === '127.0.0.1') return `${ANSI.magenta}local${ANSI.reset}`;
+  return `${ANSI.dim}${ip}${ANSI.reset}`;
 }
 
 export interface RequestLog {
@@ -173,9 +156,9 @@ export function logIncoming(
 ): RequestLog {
   const log: RequestLog = { traceId };
   if (format === 'pretty') {
-    const mc = METHOD_COLOR[req.method] ?? c.dim;
+    const mc = METHOD_COLOR[req.method] ?? ANSI.dim;
     console.log(
-      `${c.gray}[${timestamp()}]${c.reset} ${mc}${req.method}${c.reset} ${c.dim}${traceId}${c.reset} ${c.cyan}→${c.reset} ${safePath(pathname)} ${ipLabel(ipAddress)}`,
+      `${ANSI.gray}[${timestamp()}]${ANSI.reset} ${mc}${req.method}${ANSI.reset} ${ANSI.dim}${traceId}${ANSI.reset} ${ANSI.cyan}→${ANSI.reset} ${safePath(pathname)} ${ipLabel(ipAddress)}`,
     );
   }
   return log;
@@ -254,9 +237,9 @@ export function logOutgoing(entry: CompletedRequest): void {
     return;
   }
 
-  const mc = METHOD_COLOR[req.method] ?? c.dim;
-  const code = errorCode ? ` ${c.red}${errorCode}${c.reset}` : '';
+  const mc = METHOD_COLOR[req.method] ?? ANSI.dim;
+  const code = errorCode ? ` ${ANSI.red}${errorCode}${ANSI.reset}` : '';
   console.log(
-    `${c.gray}[${timestamp()}]${c.reset} ${mc}${req.method}${c.reset} ${c.dim}${log.traceId}${c.reset} ${c.cyan}←${c.reset} ${safePath(pathname)} ${statusColor(status)}${status}${c.reset}${code} ${durationColor(ms)}${formatMs(ms)}${c.reset} ${ipLabel(ipAddress)}`,
+    `${ANSI.gray}[${timestamp()}]${ANSI.reset} ${mc}${req.method}${ANSI.reset} ${ANSI.dim}${log.traceId}${ANSI.reset} ${ANSI.cyan}←${ANSI.reset} ${safePath(pathname)} ${statusColor(status)}${status}${ANSI.reset}${code} ${durationColor(ms)}${formatMs(ms)}${ANSI.reset} ${ipLabel(ipAddress)}`,
   );
 }

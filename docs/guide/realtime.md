@@ -1272,6 +1272,11 @@ export const devicePresence = createDevicePresenceContract({
     ]),
     result: z.strictObject({ recording: z.boolean() }),
   },
+  windows: {
+    state: z.strictObject({ open: z.number().int().nonnegative() }),
+    command: z.strictObject({ action: z.literal('focus'), windowId: z.string() }),
+    serverOnly: true, // only presence.sendCommand may command it; a device gets FORBIDDEN
+  },
 })
 
 // server (stitchkit/server)
@@ -1329,6 +1334,20 @@ capability the target did not announce, `TIMEOUT` after `timeoutMs` (default `co
 fails the capability's `result` schema. A server command counts in `snapshot().pendingCommands`
 while it waits; the target's handler sees `context.fromDeviceId` as `'server'` unless `from` names
 the sender.
+
+### Commands only the server may send
+
+A capability declared `serverOnly: true` is commanded by the server alone. A device's
+`sendCommand` to it is refused with `FORBIDDEN` before it is routed, so the target's handler never
+runs; `presence.sendCommand` delivers it as usual. Declare a privileged capability this way — one
+that opens windows or takes over playback — instead of checking the sender in the device's handler:
+another tab of the same account may command every capability that is not `serverOnly`.
+
+The sender `'server'` is reserved: a device announcing `deviceId: 'server'`, with or without
+surrounding whitespace, is refused with `FORBIDDEN` and is not registered, so a handler seeing
+`context.fromDeviceId === 'server'` knows the command came from `presence.sendCommand` without
+`from`. A custom `from` label is not reserved — a device may announce the same id — so a handler
+must not trust it; whether a command can come from a device is answered by `serverOnly`.
 
 ## User Device Relay (`stitchkit/device-relay`)
 

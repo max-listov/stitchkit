@@ -15,6 +15,8 @@ import ts from '@typescript/typescript6';
 import { z } from 'zod';
 // @ts-expect-error — the manifest is plain ESM shared by the build and the gates.
 import { ENTRYPOINTS as RAW_MANIFEST } from '../entrypoints.mjs';
+// @ts-expect-error — the matrix is plain ESM shared by the consumer lane and its gates.
+import { OPTIONAL_PEER_MATRIX } from '../scripts/consumer-lane/optional-peer-matrix.mjs';
 
 interface ManifestEntry {
   readonly subpath: string;
@@ -80,13 +82,13 @@ describe('the published entrypoint list is one list', () => {
   });
 
   test('a browser-safe entry is exercised on the browser target by the consumer lane', () => {
-    const matrix = readFileSync(
-      join(SRC, '../scripts/consumer-lane/optional-peer-matrix.mjs'),
-      'utf8',
-    );
+    // The composed matrix, not one file's text: a scenario family lives in a module of its own.
+    const matrix = z
+      .array(z.object({ subpath: z.string(), target: z.string() }))
+      .parse(OPTIONAL_PEER_MATRIX);
     const targets = new Map<string, string[]>();
-    for (const row of matrix.matchAll(/subpath: '([^']+)',[\s\S]*?target: '([^']+)'/g)) {
-      targets.set(row[1] ?? '', [...(targets.get(row[1] ?? '') ?? []), row[2] ?? '']);
+    for (const row of matrix) {
+      targets.set(row.subpath, [...(targets.get(row.subpath) ?? []), row.target]);
     }
     // At least one row, not every row: a subpath legitimately has several, and
     // an entry that works in a browser AND on a server should be exercised as

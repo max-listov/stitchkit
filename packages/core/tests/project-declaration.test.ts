@@ -21,6 +21,7 @@ import {
   PROJECT_DECLARATION_SCHEMA_VERSION,
   type ProjectDeclaration,
   ProjectDeclarationSchema,
+  type ProjectDeclarationVersion1,
   ProjectIdentitySchema,
   type ProjectRole,
   parseProjectDeclaration,
@@ -74,10 +75,17 @@ const valid: ProjectDeclaration = {
     // to omit both and still parse — a declaration contradicting itself, which
     // is what the cross-field check now refuses.
     variables: [
-      { name: 'API_PORT', shape: 'integer', required: true },
-      { name: 'BIND_HOST', shape: 'string', required: false },
-      { name: 'DATABASE_URL', shape: 'url', required: true },
-      { name: 'LOG_FORMAT', shape: 'enum', required: false, members: ['pretty', 'json'] },
+      { name: 'API_PORT', shape: 'integer', required: true, secret: false },
+      { name: 'BIND_HOST', shape: 'string', required: false, secret: false },
+      { name: 'DATABASE_URL', shape: 'url', required: true, secret: true },
+      {
+        name: 'LOG_FORMAT',
+        shape: 'enum',
+        required: false,
+        secret: false,
+        members: ['pretty', 'json'],
+      },
+      { name: 'SAMPLE_RATE', shape: 'number', required: false, secret: false },
     ],
   },
 };
@@ -128,6 +136,28 @@ function withEnvShape(name: string, shape: string): unknown {
     env: {
       variables: valid.env.variables.map((entry) =>
         entry.name === name ? { ...entry, shape } : entry,
+      ),
+    },
+  };
+}
+
+function withVariableField(name: string, field: string, value: unknown): unknown {
+  return {
+    ...valid,
+    env: {
+      variables: valid.env.variables.map((entry) =>
+        entry.name === name ? { ...entry, [field]: value } : entry,
+      ),
+    },
+  };
+}
+
+function withoutSecret(name: string): unknown {
+  return {
+    ...valid,
+    env: {
+      variables: valid.env.variables.map(({ secret, ...entry }) =>
+        entry.name === name ? entry : { ...entry, secret },
       ),
     },
   };
@@ -227,6 +257,7 @@ const REFUSED: Array<[string, unknown]> = [
             name: 'LOG_FORMAT',
             shape: 'enum',
             required: false,
+            secret: false,
             members: ['pretty', 'postgres://u:p@10.0.0.5/x'],
           },
         ],
@@ -269,6 +300,12 @@ const REFUSED: Array<[string, unknown]> = [
     withEnvShape('API_PORT', 'string'),
   ],
   ['a bind variable declared as an integer', withEnvShape('BIND_HOST', 'integer')],
+  ['a port variable declared as any number', withEnvShape('API_PORT', 'number')],
+
+  // ─── version 2 states secrecy for every variable ─────────────────────────
+  ['a variable that does not say whether it is secret', withoutSecret('DATABASE_URL')],
+  ['secrecy written as a word', withVariableField('DATABASE_URL', 'secret', 'yes')],
+  ['a shape no reader knows', withEnvShape('SAMPLE_RATE', 'float')],
   [
     'a port and a bind address pointing at one variable',
     withListenerBinding('API_PORT', 'API_PORT'),
@@ -381,14 +418,21 @@ const REFUSED: Array<[string, unknown]> = [
   ],
   [
     'an enum variable with no members, which tells a reader nothing',
-    { ...valid, env: { variables: [{ name: 'LOG_FORMAT', shape: 'enum', required: false }] } },
+    {
+      ...valid,
+      env: {
+        variables: [{ name: 'LOG_FORMAT', shape: 'enum', required: false, secret: false }],
+      },
+    },
   ],
   [
     'members on a variable that is not an enum',
     {
       ...valid,
       env: {
-        variables: [{ name: 'DATABASE_URL', shape: 'url', required: true, members: ['x'] }],
+        variables: [
+          { name: 'DATABASE_URL', shape: 'url', required: true, secret: true, members: ['x'] },
+        ],
       },
     },
   ],
@@ -398,8 +442,8 @@ const REFUSED: Array<[string, unknown]> = [
       ...valid,
       env: {
         variables: [
-          { name: 'DATABASE_URL', shape: 'url', required: true },
-          { name: 'DATABASE_URL', shape: 'string', required: false },
+          { name: 'DATABASE_URL', shape: 'url', required: true, secret: true },
+          { name: 'DATABASE_URL', shape: 'string', required: false, secret: true },
         ],
       },
     },
@@ -472,7 +516,7 @@ describe('project declaration', () => {
     // report as a version this build cannot serve, never as a broken file.
     expect(() =>
       parseProjectDeclaration({ schemaVersion: PROJECT_DECLARATION_SCHEMA_VERSION + 1 }),
-    ).toThrow(/schema version 2 is not supported/);
+    ).toThrow(/schema version 3 is not supported/);
   });
 
   test('refuses a declaration with no schema version at all', () => {
@@ -507,6 +551,77 @@ describe('project declaration', () => {
     expect(() => bilingual.parse({ ...bilingualInput, kind: 'library' })).toThrow(
       /library declares none/,
     );
+  });
+});
+
+/** `valid` as a version 1 project wrote it: no `secret`, no `number` shape. */
+const versionOne: ProjectDeclarationVersion1 = {
+  ...valid,
+  schemaVersion: 1,
+  env: {
+    variables: [
+      { name: 'API_PORT', shape: 'integer', required: true },
+      { name: 'BIND_HOST', shape: 'string', required: false },
+      { name: 'DATABASE_URL', shape: 'url', required: true },
+      { name: 'LOG_FORMAT', shape: 'enum', required: false, members: ['pretty', 'json'] },
+    ],
+  },
+};
+
+describe('version 1, read for one release', () => {
+  test('a version 1 declaration comes back as itself, with no secrecy to read', () => {
+    const declaration = parseProjectDeclaration(versionOne);
+    expect(declaration.schemaVersion).toBe(1);
+    expect(declaration).toEqual(versionOne);
+    for (const variable of declaration.env.variables) expect('secret' in variable).toBe(false);
+  });
+
+  test('version 2 is what this build writes, and a reader tells the two apart by it', () => {
+    expect(PROJECT_DECLARATION_SCHEMA_VERSION).toBe(2);
+    const declaration = parseProjectDeclaration(valid);
+    if (declaration.schemaVersion !== 2) throw new Error('expected version 2');
+    expect(
+      declaration.env.variables.filter((entry) => entry.secret).map((entry) => entry.name),
+    ).toEqual(['DATABASE_URL']);
+  });
+
+  test.each([
+    [
+      'a version 1 variable that says it is secret',
+      {
+        ...versionOne,
+        env: {
+          variables: versionOne.env.variables.map((entry) => ({ ...entry, secret: false })),
+        },
+      },
+    ],
+    [
+      'a number shape in version 1',
+      {
+        ...versionOne,
+        env: {
+          variables: [
+            ...versionOne.env.variables,
+            { name: 'SAMPLE_RATE', shape: 'number', required: false },
+          ],
+        },
+      },
+    ],
+    [
+      'a version 1 listener whose port the env contract does not declare',
+      {
+        ...versionOne,
+        env: {
+          variables: versionOne.env.variables.filter((entry) => entry.name !== 'API_PORT'),
+        },
+      },
+    ],
+  ])('refuses %s', (_reason, declaration) => {
+    expect(() => parseProjectDeclaration(declaration)).toThrow();
+  });
+
+  test('findProjectRole reads a role of either version', () => {
+    expect(findProjectRole(parseProjectDeclaration(versionOne), 'api')?.name).toBe('api');
   });
 });
 

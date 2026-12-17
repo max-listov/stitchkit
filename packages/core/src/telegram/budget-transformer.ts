@@ -17,32 +17,9 @@
  */
 
 import type { Transformer } from 'grammy';
-import { abortReason } from '../internal/abort-race';
+import { platformSignal } from './grammy-signal';
 import { TelegramNotDispatchedError } from './not-dispatched';
 import type { TelegramOutboundBudget, TelegramOutboundCallOptions } from './outbound-budget';
-
-interface PlatformSignal {
-  readonly signal: AbortSignal | undefined;
-  /** Detach from the caller's signal once the call has settled. */
-  release(): void;
-}
-
-/**
- * The platform signal the budget needs, for a signal that may not be one. A
- * platform signal is used as it is, so its `reason` reaches the caller intact.
- */
-function platformSignal(signal: Parameters<Transformer>[3]): PlatformSignal {
-  if (signal === undefined) return { signal: undefined, release: () => undefined };
-  if (signal instanceof AbortSignal) return { signal, release: () => undefined };
-  const controller = new AbortController();
-  const abort = (): void => controller.abort(abortReason(signal));
-  if (signal.aborted) abort();
-  else signal.addEventListener('abort', abort);
-  return {
-    signal: controller.signal,
-    release: () => signal.removeEventListener('abort', abort),
-  };
-}
 
 /**
  * A grammY client transformer that runs every Bot API call under `budget`.

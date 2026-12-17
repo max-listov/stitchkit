@@ -18,14 +18,6 @@ export type EnvValues<S extends EnvShape> = Readonly<
 export type EnvSource = Readonly<Record<string, string | undefined>>;
 
 /**
- * The variables a browser holds: those whose name starts with the client
- * prefix `P`, and the shared ones `H`.
- */
-export type EnvBrowserNames<S extends EnvShape, P extends string, H extends string> =
-  | ([P] extends [never] ? never : Extract<keyof S, `${P}${string}`>)
-  | Extract<H, keyof S>;
-
-/**
  * When a rule applies: the name of a variable that is set, or exactly one
  * variable and the parsed value it must equal (`{ MEDIA_STORE: 's3' }`).
  */
@@ -40,7 +32,11 @@ export type EnvCondition<S extends EnvShape> =
     }[keyof S & string];
 
 /** How `defineEnv` splits the variables between the browser and the server. */
-export interface EnvSidesOptions<P extends string, H extends string> {
+export interface EnvSidesOptions<
+  P extends string,
+  H extends string,
+  F extends string = string,
+> {
   /**
    * A variable whose name starts with it is a browser variable (`NEXT_PUBLIC_`,
    * `VITE_`, `PUBLIC_`): the rule a bundler uses to decide what it writes into
@@ -49,11 +45,19 @@ export interface EnvSidesOptions<P extends string, H extends string> {
   readonly clientPrefix?: P;
   /** Variables both sides read without the prefix, such as `NODE_ENV`. */
   readonly shared?: readonly H[];
+  /**
+   * Variables the browser reads from the page instead of the bundle: values of
+   * the place the application runs in (a site key, a public client id, a bot
+   * name). The server writes them into the page with `pageScript()` when it
+   * serves it, so one build serves every place. Named without the prefix,
+   * which would make a bundler write them into the bundle; never `secret()`.
+   */
+  readonly fromPage?: readonly F[];
 }
 
 /** An environment file's values and which side wins when it and the environment both set a name. */
 export interface EnvLoadFile {
-  /** What the file holds: `readEnvFile` from `stitchkit/env/file`, on the server. */
+  /** What the file holds; `readEnvFile` from `stitchkit/env/file` gives the whole object, on the server. */
   readonly values: EnvSource;
   /**
    * `'environment'` keeps a value the process already has — what a supervisor
@@ -64,8 +68,11 @@ export interface EnvLoadFile {
   readonly precedence: 'file' | 'environment';
 }
 
-/** What `load` takes on either side, the client values aside. */
-export interface EnvLoadCommonOptions {
+/**
+ * What `load` takes. The browser variables need nothing here: the bundler
+ * writes them into the bundle from `loadEnvForBundler`'s `define`.
+ */
+export interface EnvLoadOptions {
   /** An environment file's values beside the process environment; read on the server only. */
   readonly file?: EnvLoadFile;
   /** The values to use in place of `process.env` on the server — a test, an isolated run. */
@@ -84,16 +91,42 @@ export interface EnvLoadCommonOptions {
   readonly skipValidation?: boolean;
 }
 
+/** What `handle` takes: what `load` takes, and whether a test may override the values. */
+export interface EnvHandleOptions extends EnvLoadOptions {
+  /**
+   * Whether `override` may replace the values: `true` for a test run. Absent
+   * or `false`, `override` throws, so code outside a test cannot change the
+   * environment it was started with.
+   */
+  readonly allowOverride?: boolean;
+}
+
 /**
- * Where `load` takes the values from. A definition with browser variables
- * needs `client`: each of them written out as `process.env.NAME` (or the
- * bundler's own form, `import.meta.env.NAME`), the only form a bundler
- * replaces with its value.
+ * A loaded environment a test can override. The application exports `env`
+ * once; a test calls `override` and the restore function it returns.
  */
-export type EnvLoadOptions<C extends string = never> = EnvLoadCommonOptions &
-  ([C] extends [never]
-    ? { readonly client?: undefined }
-    : { readonly client: { readonly [K in C]: string | undefined } });
+export interface EnvHandle<S extends EnvShape> {
+  /**
+   * The current values, read as `load`'s result is read. It cannot be written,
+   * and it shows itself with the secrets masked. Every declared variable is
+   * an own key, an unset one reading `undefined`.
+   */
+  readonly env: EnvValues<S>;
+  /**
+   * Load again with `values` over every other source — the file whatever its
+   * precedence, the process environment, the bundled values — and return the
+   * function that restores the values from before. A name given `undefined`
+   * or `''` is unset. The schemas and rules apply, so a refused override
+   * throws {@link EnvError} and changes nothing. Overrides add up; restore
+   * them in reverse order. The names are the declared ones: a misspelt name
+   * does not compile, and one passed through a wider type is refused when
+   * the override runs.
+   */
+  override(values: { readonly [K in keyof S & string]?: string | undefined }): () => void;
+}
+
+/** The client prefix a definition carries in its type, so `extend` refuses another prefix when it compiles. */
+declare const clientPrefixOf: unique symbol;
 
 /** A declared environment. Every method returns a new definition; none changes this one. */
 export interface EnvDefinition<
@@ -101,6 +134,8 @@ export interface EnvDefinition<
   P extends string = never,
   H extends string = never,
 > {
+  /** Type only: never set at run time. */
+  readonly [clientPrefixOf]?: P;
   /** Each variable's schema, in declaration order — what `declareEnvVariables` describes. */
   readonly shape: S;
   /** Only the named variables, for one role; a rule moves along only when every variable it reads does. */
@@ -139,14 +174,26 @@ export interface EnvDefinition<
   parse(environment: EnvSource): EnvValues<S>;
   /**
    * Validate the environment of the side this runs on; never writes `process.env`.
-   * On a server: `client`, then the process environment and the file. In a
-   * browser: `client` only, and reading a server variable is refused.
+   * On a server: the process environment and the file, the bundled browser
+   * values over them when a bundler wrote them in. In a browser: the bundled
+   * values and the `fromPage` values the page script left, and reading a
+   * server variable is refused.
    */
-  load(
-    ...options: [EnvBrowserNames<S, P, H>] extends [never]
-      ? [options?: EnvLoadOptions]
-      : [options: EnvLoadOptions<EnvBrowserNames<S, P, H>>]
-  ): EnvValues<S>;
+  load(options?: EnvLoadOptions): EnvValues<S>;
+  /**
+   * Load as `load` does into an object a test can override — the form for an
+   * application whose tests change the environment its modules read.
+   */
+  handle(options?: EnvHandleOptions): EnvHandle<S>;
   /** Names whose values are secret: marked with `secret()` or named as a secret. */
   secretNames(): readonly string[];
+  /**
+   * The script that brings the `fromPage` variables to the page, read and
+   * checked on the server from the same sources `load` reads: the body of an
+   * inline `<script>` rendered before the application's own scripts, or of a
+   * script file. Render it when the page is served — a page rendered while
+   * building carries the build's values. Throws {@link EnvError} when a value
+   * is refused, and a `TypeError` in a browser or without `fromPage` variables.
+   */
+  pageScript(options?: Pick<EnvLoadOptions, 'environment' | 'file'>): string;
 }

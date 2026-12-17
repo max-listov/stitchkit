@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { defineEnv, EnvError, type EnvIssue, secret } from '../src/entrypoints/env';
+import { withBundledEnv } from './support/env-bundle';
 
 function refusal(run: () => unknown): EnvError {
   try {
@@ -45,7 +46,9 @@ const bundled = {
 
 describe('the browser and the server', () => {
   test('in the browser only the browser variables are read and checked', () => {
-    const env = application.load({ client: bundled, isServer: false, environment: server });
+    const env = withBundledEnv(bundled, () =>
+      application.load({ isServer: false, environment: server }),
+    );
     expect(env.NEXT_PUBLIC_API_URL).toBe('https://api.example.com');
     expect(env.NODE_ENV).toBe('production');
     expect(JSON.parse(JSON.stringify(env))).toEqual({
@@ -56,17 +59,16 @@ describe('the browser and the server', () => {
     expect(
       reasons(
         refusal(() =>
-          application.load({
-            client: { ...bundled, NEXT_PUBLIC_API_URL: '' },
-            isServer: false,
-          }),
+          withBundledEnv({ ...bundled, NEXT_PUBLIC_API_URL: '' }, () =>
+            application.load({ isServer: false }),
+          ),
         ),
       ),
     ).toEqual([['NEXT_PUBLIC_API_URL', 'missing']]);
   });
 
   test('reading a server variable in the browser is refused by name', () => {
-    const env = application.load({ client: bundled, isServer: false });
+    const env = withBundledEnv(bundled, () => application.load({ isServer: false }));
     const error = refusal(() => env.DATABASE_URL);
     expect(reasons(error)).toEqual([['DATABASE_URL', 'server-only']]);
     expect(error.message).toContain('DATABASE_URL: is a server variable');
@@ -78,17 +80,20 @@ describe('the browser and the server', () => {
   });
 
   test('on the server every variable is checked, and the bundled value wins for a browser variable', () => {
-    const env = application.load({
-      client: bundled,
-      isServer: true,
-      environment: { ...server, NEXT_PUBLIC_API_URL: 'https://stale.example.com' },
-    });
+    const env = withBundledEnv(bundled, () =>
+      application.load({
+        isServer: true,
+        environment: { ...server, NEXT_PUBLIC_API_URL: 'https://stale.example.com' },
+      }),
+    );
     expect(env.DATABASE_URL).toBe('postgres://db/app');
     expect(env.NEXT_PUBLIC_API_URL).toBe('https://api.example.com');
     expect(JSON.stringify(env)).not.toContain('a-long-signing-key');
     expect(
       reasons(
-        refusal(() => application.load({ client: bundled, isServer: true, environment: {} })),
+        refusal(() =>
+          withBundledEnv(bundled, () => application.load({ isServer: true, environment: {} })),
+        ),
       ),
     ).toEqual([
       ['DATABASE_URL', 'missing'],
@@ -102,13 +107,13 @@ describe('the browser and the server', () => {
     const previous: unknown = Reflect.get(globalThis, 'document');
     Reflect.set(globalThis, 'document', {});
     try {
-      const env = application.load({ client: bundled, environment: server });
+      const env = withBundledEnv(bundled, () => application.load({ environment: server }));
       expect(() => env.DATABASE_URL).toThrow(EnvError);
     } finally {
       if (had) Reflect.set(globalThis, 'document', previous);
       else Reflect.deleteProperty(globalThis, 'document');
     }
-    const env = application.load({ client: bundled, environment: server });
+    const env = withBundledEnv(bundled, () => application.load({ environment: server }));
     expect(env.DATABASE_URL).toBe('postgres://db/app');
   });
 
@@ -117,12 +122,11 @@ describe('the browser and the server', () => {
       { NODE_ENV: z.string(), API_TOKEN: z.string() },
       { clientPrefix: 'PUBLIC_', shared: ['NODE_ENV'] },
     );
-    expect(shared.load({ client: { NODE_ENV: 'test' }, isServer: false }).NODE_ENV).toBe(
-      'test',
+    const inBrowser = withBundledEnv({ NODE_ENV: 'test' }, () =>
+      shared.load({ isServer: false }),
     );
-    expect(
-      () => shared.load({ client: { NODE_ENV: 'test' }, isServer: false }).API_TOKEN,
-    ).toThrow(EnvError);
+    expect(inBrowser.NODE_ENV).toBe('test');
+    expect(() => inBrowser.API_TOKEN).toThrow(EnvError);
     expect(() =>
       defineEnv({ PUBLIC_KEY: secret(z.string()) }, { clientPrefix: 'PUBLIC_' }),
     ).toThrow(/cannot be secret/);
@@ -151,13 +155,13 @@ describe('the browser and the server', () => {
     )
       .requireTogether(['PUBLIC_MAP_STYLE', 'PUBLIC_MAP_TOKEN'])
       .requireWhen('PUBLIC_MAP_STYLE', ['MAP_SERVER_KEY']);
-    const client = { PUBLIC_MAP_STYLE: 'dark', PUBLIC_MAP_TOKEN: undefined };
-    expect(reasons(refusal(() => ruled.load({ client, isServer: false })))).toEqual([
+    const browserValues = { PUBLIC_MAP_STYLE: 'dark', PUBLIC_MAP_TOKEN: undefined };
+    const loadIn = (isServer: boolean) => () =>
+      withBundledEnv(browserValues, () => ruled.load({ isServer, environment: {} }));
+    expect(reasons(refusal(loadIn(false)))).toEqual([
       ['PUBLIC_MAP_TOKEN', 'required-together'],
     ]);
-    expect(
-      reasons(refusal(() => ruled.load({ client, isServer: true, environment: {} }))),
-    ).toEqual([
+    expect(reasons(refusal(loadIn(true)))).toEqual([
       ['PUBLIC_MAP_TOKEN', 'required-together'],
       ['MAP_SERVER_KEY', 'required-when'],
     ]);
@@ -166,21 +170,20 @@ describe('the browser and the server', () => {
 
 describe('skipValidation', () => {
   test('skipValidation returns the raw values unchecked, with secrets hidden and server variables still refused in the browser', () => {
-    const onServer = application.load({
-      client: { ...bundled, NEXT_PUBLIC_API_URL: 'not a url' },
-      environment: { SESSION_SIGNING_KEY: 'short' },
-      isServer: true,
-      skipValidation: true,
-    });
+    const onServer = withBundledEnv({ ...bundled, NEXT_PUBLIC_API_URL: 'not a url' }, () =>
+      application.load({
+        environment: { SESSION_SIGNING_KEY: 'short' },
+        isServer: true,
+        skipValidation: true,
+      }),
+    );
     expect(Reflect.get(onServer, 'NEXT_PUBLIC_API_URL')).toBe('not a url');
     expect(Reflect.get(onServer, 'DATABASE_URL')).toBeUndefined();
     expect(Reflect.get(onServer, 'NODE_ENV')).toBe('production');
     expect(JSON.stringify(onServer)).not.toContain('short');
-    const inBrowser = application.load({
-      client: bundled,
-      isServer: false,
-      skipValidation: true,
-    });
+    const inBrowser = withBundledEnv(bundled, () =>
+      application.load({ isServer: false, skipValidation: true }),
+    );
     expect(() => inBrowser.SESSION_SIGNING_KEY).toThrow(EnvError);
   });
 });
@@ -223,10 +226,10 @@ describe('check and extend', () => {
         ),
       ),
     ).toEqual([['POOL_MIN', 'check']]);
-    const inBrowser = joined.load({
-      client: { NODE_ENV: 'test', PUBLIC_SITE: 'https://a.example' },
-      isServer: false,
-    });
+    const inBrowser = withBundledEnv(
+      { NODE_ENV: 'test', PUBLIC_SITE: 'https://a.example' },
+      () => joined.load({ isServer: false }),
+    );
     expect(inBrowser.NODE_ENV).toBe('test');
     expect(() => inBrowser.POOL_MAX).toThrow(EnvError);
     const other = defineEnv({ VITE_X: z.string() }, { clientPrefix: 'VITE_' });

@@ -492,5 +492,6 @@ describe('recorded engine traffic is scanned', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  });
+    // Dozens of `git` processes one after another: under a loaded run they outlast the default 5 s.
+  }, 30_000);
 });

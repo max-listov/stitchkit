@@ -37,6 +37,12 @@ A reader that does not recognise the version refuses the repository instead of
 interpreting it partially — a half-understood declaration is the one failure
 mode that produces a running, wrong deployment rather than an error.
 
+This build writes version 2. For one release it also reads version 1, returned
+with `schemaVersion: 1` and without `secret`, so a deployment can still read the
+projects that have not moved and the releases they wrote before they did. A
+reader checks `schemaVersion` before it reads `secret`; a missing answer is not
+"not secret" ([ADR 0369](../decisions/0369-the-declaration-states-secrecy-and-any-number-in-version-2.md)).
+
 ## Why declare yourself
 
 ### Identity is not product membership
@@ -61,7 +67,7 @@ membership. The embedding product/registry owns these explicit relationships and
 A private companion repository can be part of a product without becoming a separate product. Its
 relationship and working context stay in an authorized private registry, never in a potentially public
 library declaration. No registry or membership fields are required here; the declaration remains
-optional. Existing exports and schema version 1 are unchanged.
+optional. No registry or membership field exists in any schema version.
 
 ### One statement, several readers
 
@@ -160,7 +166,7 @@ invisible: it succeeds on the machine that happens to have the database.
 | `build` | the build command and the artifact paths it produces |
 | `requires` | what the code needs and does not provide, per phase (`release`, `start`) |
 | `release` | what must happen once before any role starts — migrations declared as bytes |
-| `env` | the variables a deployment must supply, by name and shape |
+| `env` | the variables a deployment must supply, by name and shape, and whether each value is secret |
 
 Two details are load-bearing:
 
@@ -174,23 +180,29 @@ Two details are load-bearing:
 
 ## Writing `env.variables` from the schemas
 
-`env.variables` is not typed by hand. `declareEnvVariables` describes the Zod
-schemas the application already validates its environment with —
-`defineEnv(...).shape` from [`stitchkit/env`](./env.md) — in the order they are
-declared:
+`env.variables` is not typed by hand. `declareEnvVariables` describes the
+environment definition the application already validates its environment with —
+`defineEnv(...)` from [`stitchkit/env`](./env.md) — in the order it declares the
+variables:
 
 ```ts
 import { declareEnvVariables } from 'stitchkit/declaration';
 import { applicationEnv } from '../packages/config/src/env';
 
-const variables = declareEnvVariables(applicationEnv.shape);
+const variables = declareEnvVariables(applicationEnv);
 ```
 
-A variable is `required` unless its schema is optional or has a default. A
-variable the declaration has no shape for — a fractional number, a union, a
-lower-case name — is refused by name; declare a whole number with `.int()`. It
-reads schemas, not an environment definition, so nothing else in the framework
-imports this entrypoint.
+| field | what decides it |
+| --- | --- |
+| `shape` | the schema: `z.url()` is `url`, `.int()` is `integer`, any other number `number`, `z.boolean()` `boolean`, `z.enum` `enum` with its `members`, the rest `string` |
+| `required` | `false` when the schema is optional or has a default |
+| `secret` | `true` exactly for the names in `secretNames()`: marked with `secret()` or named as a secret, and never a variable the browser holds |
+
+A variable the declaration has no shape for — a union, an array, a lower-case
+name — is refused by name. The definition is read by its structure (`shape` and
+`secretNames()`), so neither `stitchkit/env` nor this entrypoint imports the
+other. `secret` is what a deployment reads to mask a value in its logs, and
+`shape` what it checks a value against before it starts a release.
 
 ## Narrowing it for your project
 

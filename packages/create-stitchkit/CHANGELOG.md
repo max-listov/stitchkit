@@ -12,6 +12,22 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+Generate projects that declare their environment with stitchkit/env from StitchKit 0.145.2, and pin StitchDevKit 0.317.0.
+
+### Changed
+
+- A generated project pins `stitchdevkit@0.317.0`: a library tree reaches it for a trial with `devkit preview try` and leaves with `devkit preview restore`, manifests and lockfile given back byte for byte.
+- The starter catalog tracks `stitchkit@^0.145.2`, and the application template declares its environment with `defineEnv` from `stitchkit/env` instead of `@t3-oss/env-core` and `@t3-oss/env-nextjs`.
+  - `packages/config/src/variables.ts` exports `applicationEnv`; the API role loads it, the web role takes its variables with `pick`, and the tooling scripts declare theirs the same way.
+  - `.env` is read with `readEnvFile` by one strict grammar, and the process environment wins over the file. A line the grammar refuses stops the role at startup, naming the line number; `dotenv` is gone from the manifests.
+  - `env.variables` in `project.json` comes from `declareEnvVariables`, and `scripts/env-variables.ts` is gone; the rendered declaration is unchanged.
+  - `childEnvironment` is gone: `env` never writes the process environment, so a child gets its values from `env`.
+  - Existing projects may take the same change; check every `.env` against the grammar first ([`UPGRADING.md`](./UPGRADING.md#environment-from-stitchkit-env)).
+
+### Fixed
+
+- A `$` in a value of a generated project's `.env` reaches the application as written. Bun loaded the file into every command run from the project root and expanded `$`, so `PASSWORD=p$ss` arrived as `p`; the template's `bunfig.toml` now sets `env = false`.
+
 ## [0.9.9] - 2026-12-16
 
 Generate projects with StitchKit 0.145.1, whose MCP streams stay open on Bun, and make the browser tests wait for the rendered card.

@@ -403,6 +403,7 @@ const NODE_RUNTIME_PAIRS = [
   ['retry-boundary.mjs', 'retry boundary'],
   ['migration.mjs', 'migration'],
   ['local-host.mjs', 'local host'],
+  ['commonjs-require.cjs', 'CommonJS require', 'packed CommonJS require: ok'],
 ];
 
 /** Run Node and Bun packed capability proofs against the `node` fixture. */

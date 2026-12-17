@@ -1,5 +1,80 @@
 # Upgrading stitchkit
 
+## Unreleased migration: environment-bundled-by-the-bundler
+
+### environment-bundled-by-the-bundler
+
+**Who must act:** callers of `load` or `handle` on `stitchkit/env` that pass `client`, and callers of `readEnvFile` on `stitchkit/env/file`.
+
+A bundler's config now writes the browser values in, so the application no longer spells them out ([ADR 0366](../decisions/0366-the-bundler-writes-the-browser-values-as-one-define.md)):
+
+1. Keep the `defineEnv(...)` call in a module that does not load (`env-definition.ts`), and make the loading module `export const env = definition.load();` — drop `client`, and drop `isServer: typeof window === 'undefined'`, which is the default.
+2. In `next.config.ts`, replace the `.env` reading, `Object.assign(process.env, …)` and any import of the environment module that only checked it with one call, and pass its `define` on:
+
+   ```ts
+   // Before
+   Object.assign(process.env, readEnvFile({ path: rootFile, required: false }));
+   jiti.import('./src/env');
+   const nextConfig: NextConfig = { /* … */ };
+
+   // After
+   const { env, define } = loadEnvForBundler(siteEnv, { file: readEnvFile(rootFile) });
+   const nextConfig: NextConfig = { compiler: { define }, /* … */ };
+   ```
+
+   Without a root file, `loadEnvForBundler(siteEnv)`. A Vite config passes `define` to `define`, and its `.env` as `file`. An `env:` block that only repeated `NEXT_PUBLIC_` values goes.
+3. Replace `readEnvFile({ path, required: false })` with `readEnvFile(path)`, and `file: { values: readEnvFile(…), precedence }` with `file: readEnvFile(path, { precedence })`; a reader of the raw record takes `.values`.
+4. A test setup that runs browser code with a document and filled `process.env` from a file calls `loadEnvForBundler(definition, { file: readEnvFile(path) })`.
+
+## Unreleased migration: geoip-database-checks
+
+### geoip-database-checks
+
+**Who must act:** applications whose `createGeoIpResolver` on `stitchkit/geo` serves a database built more than 8 days ago, such as a fixed test file, or must not re-read its files.
+
+The resolver now refuses a database built more than 8 days ago or in the future, re-reads changed files every 60 seconds, and `createMaxMindGeoIpLoader` refuses a file whose declared type is not its path's ([ADR 0367](../decisions/0367-a-geoip-database-is-checked-for-age-and-type-and-re-read-by-default.md)):
+
+1. Where the resolver serves a fixed database, such as MaxMind's published test files, add `freshness: false`; where a longer limit is wanted, `freshness: { maxAgeMs }`.
+2. Where the files must be read once, add `reload: false`. Remove an application timer that called `reload()` every minute: the resolver's own does it from `activate()`.
+3. Check that the `city` path holds a City database and the `asn` path an ASN one; a refused file shows its declared type in `snapshot().reloadError`.
+4. The resolver is now an optional resource unless `required: true`. A required resource that lists it in `dependsOn` is refused by `createApplication`: pass `required: true` where the application must not run without the databases, or drop the dependency.
+5. Where one build serves both production and a check with fixed test databases, choose `freshness` from the application's environment for the check (`freshness: false`) rather than in code shared with production.
+
+```ts
+// Before
+createGeoIpResolver({ paths, loader: createMaxMindGeoIpLoader() });
+
+// After — a fixed test database, read once
+createGeoIpResolver({ paths, loader: createMaxMindGeoIpLoader(), freshness: false, reload: false });
+```
+
+## Unreleased migration: declaration-version-2
+
+### declaration-version-2
+
+**Who must act:** projects that write a project declaration (`project.json`) — by hand or with `declareEnvVariables` from `stitchkit/declaration` — and programs that read one with `parseProjectDeclaration`.
+
+A declaration is version 2: every `env.variables` entry states whether its value is secret, and a number without `.int()` has the shape `number` ([ADR 0369](../decisions/0369-the-declaration-states-secrecy-and-any-number-in-version-2.md)):
+
+1. Where `env.variables` is generated, pass the environment definition instead of its schemas, and write the version this build writes:
+
+   ```ts
+   // Before
+   const declaration = { ...current, env: { variables: declareEnvVariables(applicationEnv.shape) } };
+
+   // After
+   const declaration = {
+     ...current,
+     schemaVersion: PROJECT_DECLARATION_SCHEMA_VERSION,
+     env: { variables: declareEnvVariables(applicationEnv) },
+   };
+   ```
+
+   A project from the starter does this in `scripts/declaration.ts` and runs it to rewrite `project.json`. A generator that merged extra schemas into the shape (`{ ...applicationEnv.shape, ...more }`) passes `applicationEnv.extend(more)`, so their secrecy is read too.
+2. Where `project.json` is written by hand, set `"schemaVersion": 2` and add `"secret": true` or `"secret": false` to every variable — `true` for a value that must never be shown, such as a password, a token or a database address with credentials.
+3. Mark a secret whose name does not read as one with `secret()` from `stitchkit/env` before step 1: `secret` is what `secretNames()` lists, and a variable the browser holds is never secret.
+4. A program that reads declarations takes `ProjectDeclaration | ProjectDeclarationVersion1` from `parseProjectDeclaration` and checks `schemaVersion` before it reads `secret`; version 1 is read for this release only. Handle the `number` shape wherever it switches over `shape`.
+
 ## Released migration: 0.145.0
 
 ### anthropic-system-messages-in-place

@@ -69,8 +69,12 @@ import { namesAMachine, refuseMachineNames } from './machine-names';
  * the repository rather than interpreting it partially. Because unknown keys
  * are refused too, the version is what a reader consults when the *shape*
  * changed — and every added field is a version bump, not a silent widening.
+ *
+ * This is the version a build writes. `parseProjectDeclaration` also reads
+ * version 1 for one release, because a deployment reads the declaration of
+ * every project it serves, at every release it brings back.
  */
-export const PROJECT_DECLARATION_SCHEMA_VERSION = 1;
+export const PROJECT_DECLARATION_SCHEMA_VERSION = 2;
 
 /**
  * Lowercase, hyphen-separated identity. Everything named after the project —
@@ -103,10 +107,6 @@ export const ProjectDescriptionSchema = z
     'Describe the project in at least one locale',
   );
 
-const SemanticVersionSchema = z
-  .string()
-  .regex(/^\d+\.\d+\.\d+$/, 'Use a semantic version such as 0.1.0');
-
 /**
  * Who the project is. True of the code with no machine in existence.
  *
@@ -120,16 +120,6 @@ export const ProjectIdentitySchema = z
     description: ProjectDescriptionSchema,
   })
   .strict();
-
-/**
- * The scaffolder release that generated this repository.
- *
- * Optional on purpose: a repository not created from the starter legitimately
- * omits it, so absence is a real answer rather than a migration gap.
- */
-const ProjectStarterSchema = z.strictObject({
-  version: SemanticVersionSchema,
-});
 
 /**
  * A path inside the source. Repository-relative on purpose: a path is code
@@ -305,168 +295,7 @@ export const ProjectReleaseSchema = z
   .object({ migrations: ProjectMigrationsSchema.optional() })
   .strict();
 
-/** The value shapes a declaration can describe without naming a value. */
-export const ProjectEnvShapeSchema = z.enum(['string', 'integer', 'boolean', 'url', 'enum']);
-
-/**
- * A variable a deployment must supply.
- *
- * `members` is required for `enum` and forbidden otherwise: a reader without a
- * TypeScript runtime learns nothing from "one of an unnamed set", which is the
- * only thing this list exists to tell it.
- */
-export const ProjectEnvVariableSchema = z
-  .object({
-    name: BindingVariableSchema,
-    shape: ProjectEnvShapeSchema,
-    required: z.boolean(),
-    members: z
-      .array(refuseMachineNames('An enum member')(z.string().min(1)))
-      .min(1)
-      .optional(),
-  })
-  .strict()
-  .refine(
-    (value) => (value.shape === 'enum') === (value.members !== undefined),
-    'An enum variable lists its members; every other shape has none',
-  );
-
-/** The declaration itself. Every field here is true about the code alone. */
-export const ProjectDeclarationSchema = z
-  .object({
-    schemaVersion: z.literal(PROJECT_DECLARATION_SCHEMA_VERSION),
-    kind: z.enum(['library', 'application']),
-    identity: ProjectIdentitySchema,
-    starter: ProjectStarterSchema.optional(),
-    roles: z.array(ProjectRoleSchema),
-    build: ProjectBuildSchema.optional(),
-    requires: z.array(ProjectRequirementSchema),
-    release: ProjectReleaseSchema,
-    /**
-     * The variables a deployment must supply, by name and shape.
-     *
-     * Names only. A default, a coercion or an error message belongs to the
-     * project's own validation, which stays the source — this list is derived
-     * from it so that a reader without a TypeScript runtime can still see what
-     * the project needs.
-     */
-    env: z.object({ variables: z.array(ProjectEnvVariableSchema) }).strict(),
-  })
-  .strict()
-  .refine(
-    (value) =>
-      value.kind === 'application' ? value.roles.length > 0 : value.roles.length === 0,
-    'An application declares at least one role; a library declares none',
-  )
-  .refine(
-    (value) => new Set(value.roles.map((role) => role.name)).size === value.roles.length,
-    'Role names must be unique',
-  )
-  .refine(
-    (value) =>
-      new Set(value.requires.map((entry) => entry.name)).size === value.requires.length,
-    'Name each requirement once and list its phases',
-  )
-  .refine(
-    (value) =>
-      value.requires.every((entry) => new Set(entry.phases).size === entry.phases.length),
-    'List each phase of a requirement once',
-  )
-  .refine(
-    (value) =>
-      new Set(value.env.variables.map((entry) => entry.name)).size ===
-      value.env.variables.length,
-    'Declare each environment variable once',
-  )
-  /**
-   * A listener names two bindings. The env contract must contain both, with the
-   * right shapes, and they must not be the same variable.
-   *
-   * Without this a declaration can be internally contradictory and still parse:
-   * a reader outside the tree is told a role listens on `API_PORT`, looks for it
-   * in the contract that lists what a deployment must supply, and does not find
-   * it. Nothing fails — the deployment simply starts without a port. The
-   * repository's own fixture demonstrated exactly that shape before this check.
-   */
-  .refine((value) => listenerBindingProblem(value) === undefined, {
-    error: (issue) =>
-      listenerBindingProblem(issue.input) ?? 'Listener bindings are inconsistent',
-  });
-
-interface ListenerBindingSubject {
-  roles: ReadonlyArray<{
-    name: string;
-    listener?: { portVariable: string; bindVariable: string };
-  }>;
-  env: { variables: ReadonlyArray<{ name: string; shape: string }> };
-}
-
-function isListenerBindingSubject(value: unknown): value is ListenerBindingSubject {
-  return typeof value === 'object' && value !== null && 'roles' in value && 'env' in value;
-}
-
-/** Why a listener's bindings disagree with the env contract, or `undefined`. */
-function listenerBindingProblem(value: unknown): string | undefined {
-  if (!isListenerBindingSubject(value)) return undefined;
-  const shapes = new Map(value.env.variables.map((entry) => [entry.name, entry.shape]));
-  for (const role of value.roles) {
-    const listener = role.listener;
-    if (!listener) continue;
-    if (listener.portVariable === listener.bindVariable) {
-      return `Role "${role.name}" points its port and its bind address at the same variable "${listener.portVariable}"`;
-    }
-    const expected: ReadonlyArray<readonly [string, string]> = [
-      [listener.portVariable, 'integer'],
-      [listener.bindVariable, 'string'],
-    ];
-    for (const [name, shape] of expected) {
-      const declared = shapes.get(name);
-      if (declared === undefined) {
-        return `Role "${role.name}" listens on "${name}", which env.variables does not declare — a deployment reading this cannot know it has to supply it`;
-      }
-      if (declared !== shape) {
-        return `Role "${role.name}" listens on "${name}", declared as "${declared}" where a ${shape} is needed`;
-      }
-    }
-  }
-  return undefined;
-}
-
-export type ProjectDeclaration = z.infer<typeof ProjectDeclarationSchema>;
 export type ProjectRole = z.infer<typeof ProjectRoleSchema>;
 export type ProjectCommand = z.infer<typeof ProjectCommandSchema>;
 export type ProjectRoleCommand = z.infer<typeof ProjectRoleCommandSchema>;
-export type ProjectEnvVariable = z.infer<typeof ProjectEnvVariableSchema>;
 export type ProjectIdentity = z.infer<typeof ProjectIdentitySchema>;
-
-/** The declared version, or `undefined` when the source does not carry one. */
-const VersionProbeSchema = z.object({ schemaVersion: z.unknown() }).loose();
-
-/**
- * Parse a declaration, refusing an unknown schema version **before** any field
- * is read.
- *
- * Order matters. The object is strict, so a newer declaration would otherwise
- * report as a list of unrecognised keys — which reads like a broken file rather
- * than a version this build is too old to serve. The version check is
- * fail-closed: an unrecognised version is refused, never assumed compatible.
- */
-export function parseProjectDeclaration(source: unknown): ProjectDeclaration {
-  const probe = VersionProbeSchema.safeParse(source);
-  const declared = probe.success ? probe.data.schemaVersion : undefined;
-  if (declared !== undefined && declared !== PROJECT_DECLARATION_SCHEMA_VERSION) {
-    throw new Error(
-      `Project declaration schema version ${JSON.stringify(declared)} is not supported — ` +
-        `this build understands version ${PROJECT_DECLARATION_SCHEMA_VERSION}.`,
-    );
-  }
-  return ProjectDeclarationSchema.parse(source);
-}
-
-/** The role with this name, or `undefined`. */
-export function findProjectRole(
-  declaration: ProjectDeclaration,
-  name: string,
-): ProjectRole | undefined {
-  return declaration.roles.find((role) => role.name === name);
-}

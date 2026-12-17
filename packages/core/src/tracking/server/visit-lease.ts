@@ -1,5 +1,5 @@
+import { DEFAULT_BOT_USER_AGENT_PATTERN, isBotUserAgent } from '../bot';
 import type { VisitBootstrapResponse, VisitEntryContext } from '../schemas';
-import { DEFAULT_BOT_USER_AGENT_PATTERN, isBotUserAgent } from './bot';
 
 /** Who is asking for the lease. */
 export interface VisitActor {

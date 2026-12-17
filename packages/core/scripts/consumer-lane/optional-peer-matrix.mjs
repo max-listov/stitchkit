@@ -7,6 +7,7 @@ import {
 } from './optional-peer-inspection.mjs';
 import { agentExecutorPeerCases } from './optional-peer-matrix-agent-executor.mjs';
 import { agentRuntimePeerCases } from './optional-peer-matrix-agent-runtime.mjs';
+import { trackingPeerCases } from './optional-peer-matrix-tracking.mjs';
 
 export { observedRuntimeOptionalPeers };
 
@@ -45,6 +46,7 @@ function featureSource(subpath, name) {
  * a mixed barrel prove that a neutral feature remains tree-shakeable beside an
  * explicitly peer-backed feature.
  */
+const ENV_BROWSER_DEFINE = `--define=process.env.STITCHKIT_BROWSER_ENV:${JSON.stringify({ PUBLIC_API_URL: 'https://api.example.com', NODE_ENV: 'production' })}`;
 // A server reads its file with `stitchkit/env/file` and loads it with `stitchkit/env`.
 function envServerSource(runtime) {
   return `import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -57,7 +59,7 @@ const dir = mkdtempSync(join(tmpdir(), 'env-lane-'));
 const file = join(dir, '.env');
 writeFileSync(file, '\\uFEFFPORT=4100\\nAPI_TOKEN="from file"\\n');
 const variables = defineEnv({ PORT: z.coerce.number().int(), API_TOKEN: secret(z.string()), MODE: z.enum(['a', 'b']).default('a') });
-const env = variables.load({ file: { values: readEnvFile({ path: file, required: true }), precedence: 'file' }, environment: { PORT: '1' } });
+const env = variables.load({ file: readEnvFile(file, { required: true, precedence: 'file' }), environment: { PORT: '1' } });
 if (env.PORT !== 4100 || env.API_TOKEN !== 'from file' || env.MODE !== 'a') throw new Error('unexpected env ' + JSON.stringify(env));
 if (JSON.stringify(env).includes('from file')) throw new Error('secret shown');
 if (process.env.API_TOKEN !== undefined) throw new Error('process.env written');
@@ -382,17 +384,11 @@ console.log('tools-toolkit: ok');
     declarationPeers: [],
     execute: false,
   },
-  {
-    id: 'tracking-browser',
-    subpath: './tracking',
-    fixture: 'minimal',
-    installedPeers: FIXTURE_PEERS.minimal,
-    target: 'browser',
-    source: featureSource('stitchkit/tracking', 'createTrackingClient'),
-    runtimePeers: [],
-    declarationPeers: [],
-    execute: false,
-  },
+  ...trackingPeerCases({
+    featureSource,
+    minimalPeers: FIXTURE_PEERS.minimal,
+    vitalsPeers: FIXTURE_PEERS.vitals,
+  }),
   {
     id: 'release-browser',
     subpath: './release',
@@ -411,17 +407,6 @@ console.log('tools-toolkit: ok');
     installedPeers: FIXTURE_PEERS.minimal,
     target: 'bun',
     source: featureSource('stitchkit/release', 'createReleaseMarker'),
-    runtimePeers: [],
-    declarationPeers: [],
-    execute: true,
-  },
-  {
-    id: 'tracking-server',
-    subpath: './tracking/server',
-    fixture: 'minimal',
-    installedPeers: FIXTURE_PEERS.minimal,
-    target: 'bun',
-    source: featureSource('stitchkit/tracking/server', 'dispositionTrackingBatch'),
     runtimePeers: [],
     declarationPeers: [],
     execute: true,
@@ -742,28 +727,6 @@ console.log('process-instance-schema browser: ok');`,
     execute: true,
   },
   {
-    id: 'tracking-contract',
-    subpath: './tracking/contract',
-    fixture: 'minimal',
-    installedPeers: FIXTURE_PEERS.minimal,
-    target: 'browser',
-    source: featureSource('stitchkit/tracking/contract', 'createTrackingContract'),
-    runtimePeers: [],
-    declarationPeers: [],
-    execute: false,
-  },
-  {
-    id: 'tracking-performance',
-    subpath: './tracking/performance',
-    fixture: 'vitals',
-    installedPeers: FIXTURE_PEERS.vitals,
-    target: 'browser',
-    source: featureSource('stitchkit/tracking/performance', 'createPerformanceCollector'),
-    runtimePeers: ['web-vitals'],
-    declarationPeers: [],
-    execute: false,
-  },
-  {
     id: 'xlsx',
     subpath: './xlsx',
     fixture: 'minimal',
@@ -917,13 +880,11 @@ console.log('postgres node: ok');`,
     fixture: 'minimal',
     installedPeers: FIXTURE_PEERS.minimal,
     target: 'browser',
-    source: `import { z } from 'zod';
-import { defineEnv, EnvError } from 'stitchkit/env';
-const site = defineEnv({ NODE_ENV: z.string(), DATABASE_URL: z.url(), PUBLIC_API_URL: z.url() }, { clientPrefix: 'PUBLIC_', shared: ['NODE_ENV'] });
-const env = site.load({ client: { PUBLIC_API_URL: 'https://api.example.com', NODE_ENV: 'production' }, isServer: false });
+    source: `import { z } from 'zod'; import { defineEnv, EnvError } from 'stitchkit/env';
+const env = defineEnv({ NODE_ENV: z.string(), DATABASE_URL: z.url(), PUBLIC_API_URL: z.url() }, { clientPrefix: 'PUBLIC_', shared: ['NODE_ENV'] }).load({ isServer: false });
 if (env.PUBLIC_API_URL !== 'https://api.example.com' || env.NODE_ENV !== 'production') throw new Error('unexpected env ' + JSON.stringify(env));
-try { void env.DATABASE_URL; throw new Error('expected a refusal'); } catch (error) { if (!(error instanceof EnvError) || error.issues[0]?.reason !== 'server-only') throw error; }
-console.log('env browser: ok');`,
+try { void env.DATABASE_URL; throw new Error('expected a refusal'); } catch (error) { if (!(error instanceof EnvError) || error.issues[0]?.reason !== 'server-only') throw error; } console.log('env browser: ok');`,
+    buildArgs: [ENV_BROWSER_DEFINE],
     runtimePeers: [],
     declarationPeers: [],
     execute: true,
@@ -1315,6 +1276,7 @@ export function runOptionalPeerMatrix({ fixtureDirectories }) {
         `--outdir=${directory}`,
         `--entry-naming=matrix-${entry.id}.js`,
         `--metafile=${metafile}`,
+        ...(entry.buildArgs ?? []),
       ],
       directory,
     );

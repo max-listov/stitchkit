@@ -58,6 +58,11 @@ export interface DevicePresenceCapabilityDef<
   readonly state: TState;
   readonly command: TCommand;
   readonly result?: TResult;
+  /**
+   * Only the server may command this capability, through `DevicePresenceServer.sendCommand`: a
+   * device's `sendCommand` to it is refused with `FORBIDDEN` and never delivered (default `false`).
+   */
+  readonly serverOnly?: boolean;
 }
 
 /** Map of capability names to their strict Zod state and command schemas. */
@@ -290,6 +295,10 @@ export function createDevicePresenceContract<const TCaps extends DevicePresenceC
   for (const key of keys) {
     if (!key.trim()) {
       throw new TypeError('Device presence capability name cannot be empty');
+    }
+    const serverOnly = capabilities[key]?.serverOnly;
+    if (serverOnly !== undefined && typeof serverOnly !== 'boolean') {
+      throw new TypeError(`Device presence capability "${key}".serverOnly must be a boolean`);
     }
   }
 

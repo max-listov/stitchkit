@@ -1,16 +1,20 @@
 import { resolve } from 'node:path';
-import type { ProjectDeclaration, ProjectRole } from 'stitchkit/declaration';
+import {
+  declareEnvVariables,
+  type ProjectDeclaration,
+  type ProjectEnvVariable,
+  type ProjectRole,
+} from 'stitchkit/declaration';
+import type { EnvShape } from 'stitchkit/env';
 import { appDeclaration } from '../packages/config/src/declaration';
 import * as shutdownBudgets from '../packages/config/src/shutdown';
-import { renderEnvVariables } from './env-variables';
-
-export { renderEnvVariables };
+import { applicationEnv } from '../packages/config/src/variables';
 
 /**
  * Everything derived from the project declaration.
  *
- * Environment variables are derived from `variables.ts`; `app-identity.generated.ts`
- * is derived from `project.json`. Independent copies can disagree about required
+ * Environment variables are derived from `applicationEnv` in `variables.ts`;
+ * `app-identity.generated.ts` is derived from `project.json`. Independent copies can disagree about required
  * variables or leak internal topology into client bundles. The gate refuses a
  * checked-in file that does not match what this module renders.
  *
@@ -51,6 +55,20 @@ const { FORCE_BUDGET_MS, CLEANUP_BUDGET_MS } = shutdownBudgets;
 /** The shortest time a supervisor may allow this role and still see it finish. */
 export function terminationBudgetMs(role: ProjectRole): number {
   return role.drainFloorMs + FORCE_BUDGET_MS + CLEANUP_BUDGET_MS;
+}
+
+/**
+ * The variables a deployment must supply, described by StitchKit from the one
+ * environment definition: name, shape, whether it is required, enum members.
+ * Sorted by name, so the declaration reads the same whatever order the
+ * definition and a feature overlay declare them in.
+ */
+export function renderEnvVariables(
+  shape: EnvShape = applicationEnv.shape,
+): ProjectEnvVariable[] {
+  return declareEnvVariables(shape).toSorted((left, right) =>
+    left.name.localeCompare(right.name),
+  );
 }
 
 /** The declaration as it must appear on disk: authored fields plus derived ones. */

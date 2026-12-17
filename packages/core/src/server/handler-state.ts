@@ -94,6 +94,14 @@ export type CompleteRequest = (
   outcome?: 'cancelled',
 ) => void;
 
+/**
+ * Start the observability row's read of the request body (`includePayload`), at most once.
+ * Called when the request is admitted and before its handler reads the body: a raw route after
+ * `onRequest`, an endpoint after both `authorize` hooks. `textPlain` is set when the endpoint
+ * takes its JSON under `text/plain` (`safelistedBody`).
+ */
+export type CapturePayload = (body: { textPlain: boolean }) => void;
+
 /** What one request carries through every phase after its trace id is known. */
 export interface RequestState<TServer> {
   req: Request;
@@ -103,6 +111,7 @@ export interface RequestState<TServer> {
   clientIp: ClientIpOptions;
   ipAddress: string | undefined;
   complete: CompleteRequest;
+  capturePayload: CapturePayload;
   respondError: RespondError;
   /** This request's CORS answer; absent when the handler has no CORS config. */
   cors: RequestCors | undefined;

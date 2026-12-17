@@ -11,7 +11,10 @@
 import { z } from 'zod';
 import { ENVIRONMENT_VARIABLE_NAME } from '../internal/environment-variable-name';
 import { envValuesAsDeclared, isRecord, pickKeys } from '../internal/typed';
+import { bundleDefine, bundledValues } from './bundle';
+import { createEnvHandle, withOverride } from './handle';
 import { EnvError, type EnvIssue, withoutValue } from './issues';
+import { deliveredPageValues, renderPageScript } from './page';
 import { checkRules, type EnvRule, ruleNames } from './rules';
 import { hideSecrets, isMarkedSecret, isSecretVariable } from './secret';
 import {
@@ -21,11 +24,13 @@ import {
   guardServerVariables,
   joinSides,
   runsOnServer,
+  visibleInBrowser,
 } from './sides';
 import type {
-  EnvBrowserNames,
   EnvCondition,
   EnvDefinition,
+  EnvHandle,
+  EnvHandleOptions,
   EnvLoadOptions,
   EnvShape,
   EnvSidesOptions,
@@ -40,7 +45,18 @@ import type {
  */
 const RESERVED_NAMES = new Set(['toJSON', ...Object.getOwnPropertyNames(Object.prototype)]);
 
-const NO_SIDES: EnvSides = { shared: new Set() };
+const NO_SIDES: EnvSides = { shared: new Set(), fromPage: new Set() };
+
+/** What a refused `fromPage` variable says when no page script ran: the cause, not "is not set". */
+const NOT_ON_PAGE =
+  'is not on the page: the server renders pageScript() into it before the application';
+
+/** What a refused browser variable says when no bundler wrote the values in: the cause, not "is not set". */
+const NOT_BUNDLED =
+  'is not set, and no bundler wrote the browser values in: its config takes loadEnvForBundler().define';
+
+/** The sources a load or a bundle reads on the server. */
+type ServerSources = Pick<EnvLoadOptions, 'environment' | 'file'>;
 
 function checkShape(shape: EnvShape): void {
   for (const [name, schema] of Object.entries(shape)) {
@@ -105,6 +121,14 @@ function processEnvironment(): Readonly<Record<string, unknown>> {
   return isRecord(proc) && isRecord(proc.env) ? proc.env : {};
 }
 
+/** The server's sources in the order they win: the file first only when it takes precedence. */
+function serverLayers(given: ServerSources): readonly Readonly<Record<string, unknown>>[] {
+  const environment = given.environment ?? processEnvironment();
+  const file = given.file;
+  if (file === undefined) return [environment];
+  return file.precedence === 'file' ? [file.values, environment] : [environment, file.values];
+}
+
 /** Whether `extend` was handed a definition rather than a shape. */
 function isDefinition<M extends EnvShape, P extends string, H extends string>(
   value: M | EnvDefinition<M, P, H> | EnvDefinition<M, never, H>,
@@ -136,6 +160,7 @@ class Definition<S extends EnvShape, P extends string, H extends string>
       {
         ...this.sides,
         shared: new Set([...this.sides.shared].filter((name) => kept.has(name))),
+        fromPage: new Set([...this.sides.fromPage].filter((name) => kept.has(name))),
       },
     );
   }
@@ -212,42 +237,116 @@ class Definition<S extends EnvShape, P extends string, H extends string>
     return this.validate(presentValues(Object.keys(this.shape), [environment]));
   }
 
-  load(
-    ...options: [EnvBrowserNames<S, P, H>] extends [never]
-      ? [options?: EnvLoadOptions]
-      : [options: EnvLoadOptions<EnvBrowserNames<S, P, H>>]
-  ): EnvValues<S> {
-    const [given = {}] = options;
-    const client: Readonly<Record<string, unknown>> = given.client ?? {};
-    const browser = browserNames(this.shape, this.sides);
-    if (!runsOnServer(given.isServer)) {
-      const raw = presentValues(browser, [client]);
-      const shown = given.skipValidation
-        ? this.unchecked(raw)
-        : this.validateBrowser(new Set(browser), raw);
-      const serverNames = Object.keys(this.shape).filter((name) => !browser.includes(name));
-      return guardServerVariables(shown, new Set(serverNames));
-    }
-    const environment = given.environment ?? processEnvironment();
-    const file = given.file;
-    const layers =
-      file === undefined
-        ? [environment]
-        : file.precedence === 'file'
-          ? [file.values, environment]
-          : [environment, file.values];
-    const raw = {
-      ...presentValues(Object.keys(this.shape), layers),
-      // The bundle holds what the browser sees; the server renders with the same value.
-      ...presentValues(browser, [client]),
-    };
+  load(given: EnvLoadOptions = {}): EnvValues<S> {
+    return this.loadWith(given, undefined);
+  }
+
+  handle(given: EnvHandleOptions = {}): EnvHandle<S> {
+    const browser = visibleInBrowser(this.shape, this.sides);
+    const onServer = runsOnServer(given.isServer);
+    const declared = Object.keys(this.shape);
+    return createEnvHandle<S>({
+      names: onServer ? declared : browser,
+      serverNames: new Set(onServer ? [] : declared.filter((name) => !browser.includes(name))),
+      secretNames: new Set(this.secretNames()),
+      allowOverride: given.allowOverride ?? false,
+      load: (override) => {
+        if (override !== undefined) checkNames(this.shape, Object.keys(override), 'override');
+        return this.loadWith(given, override);
+      },
+    });
+  }
+
+  /** One load on the side this runs on, with `override` over every other source. */
+  private loadWith(given: EnvLoadOptions, override: EnvSource | undefined): EnvValues<S> {
+    if (!runsOnServer(given.isServer)) return this.loadInBrowser(given, override);
+    const bundled = bundledValues();
+    const raw = withOverride(
+      {
+        ...presentValues(Object.keys(this.shape), serverLayers(given)),
+        // The bundle holds what the browser sees; the server renders with the same value.
+        ...presentValues(browserNames(this.shape, this.sides), bundled ? [bundled] : []),
+      },
+      override,
+    );
     return given.skipValidation ? this.unchecked(raw) : this.validate(raw);
   }
 
+  /**
+   * The browser's load: the values the bundler wrote in — the runtime's own
+   * where none were, as in a test with a document — and the `fromPage` ones
+   * from the page.
+   */
+  private loadInBrowser(given: EnvLoadOptions, override: EnvSource | undefined): EnvValues<S> {
+    const browser = browserNames(this.shape, this.sides);
+    const bundled = bundledValues();
+    const page = [...this.sides.fromPage];
+    const delivered = page.length > 0 ? deliveredPageValues() : undefined;
+    const raw = withOverride(
+      {
+        ...presentValues(browser, [bundled ?? processEnvironment()]),
+        ...presentValues(page, [delivered ?? {}]),
+      },
+      override,
+    );
+    const visible = new Set([...browser, ...page]);
+    const serverNames = Object.keys(this.shape).filter((name) => !visible.has(name));
+    if (given.skipValidation) {
+      return guardServerVariables(this.unchecked(raw), new Set(serverNames));
+    }
+    try {
+      return guardServerVariables(this.validateBrowser(visible, raw), new Set(serverNames));
+    } catch (error) {
+      if (!EnvError.is(error)) throw error;
+      const unsupplied = new Map<string, string>();
+      if (bundled === undefined) for (const name of browser) unsupplied.set(name, NOT_BUNDLED);
+      if (delivered === undefined) for (const name of page) unsupplied.set(name, NOT_ON_PAGE);
+      if (unsupplied.size === 0) throw error;
+      throw new EnvError(
+        error.issues.map((issue) => {
+          const message = issue.reason === 'missing' ? unsupplied.get(issue.name) : undefined;
+          return message === undefined ? issue : { ...issue, message };
+        }),
+        { cause: error },
+      );
+    }
+  }
+
+  /** What a bundler's config takes from the server's sources: every declared value, and the browser ones as a `define`. */
+  bundlerView(given: ServerSources): BundlerView {
+    const declared = presentValues(Object.keys(this.shape), serverLayers(given));
+    const browser = presentValues(browserNames(this.shape, this.sides), [declared]);
+    return { declared, define: bundleDefine(browser) };
+  }
+
+  pageScript(options: ServerSources = {}): string {
+    const page = [...this.sides.fromPage];
+    if (page.length === 0) {
+      throw new TypeError(
+        'pageScript writes the fromPage variables, and this definition declares none',
+      );
+    }
+    if (!runsOnServer(undefined)) {
+      throw new TypeError(
+        'pageScript runs on the server, where the values of the place are read',
+      );
+    }
+    const raw = presentValues(page, serverLayers(options));
+    this.validateBrowser(new Set(page), raw);
+    return renderPageScript(raw);
+  }
+
   secretNames(): readonly string[] {
-    return Object.entries(this.shape)
-      .filter(([name, schema]) => isSecretVariable(name, schema))
-      .map(([name]) => name);
+    return Object.keys(this.shape).filter((name) => this.isSecret(name));
+  }
+
+  /**
+   * Whether a variable is secret: marked, or named as one — never a variable the browser holds
+   * (bundled, shared or brought by the page), whose value anyone can read, however it is named.
+   */
+  private isSecret(name: string): boolean {
+    if (visibleInBrowser(this.shape, this.sides).includes(name)) return false;
+    return isSecretVariable(name, this.shape[name] ?? z.never());
   }
 
   private withRule(rule: EnvRule): EnvDefinition<S, P, H> {
@@ -289,7 +388,7 @@ class Definition<S extends EnvShape, P extends string, H extends string>
     message: string,
     raw: Readonly<Record<string, string>>,
   ): string {
-    if (isSecretVariable(name, this.shape[name] ?? z.never())) return 'is not valid';
+    if (this.isSecret(name)) return 'is not valid';
     return withoutValue(message, raw[name]);
   }
 
@@ -319,20 +418,41 @@ class Definition<S extends EnvShape, P extends string, H extends string>
   }
 }
 
+/** Every declared value a bundler's config read, and the browser ones as the bundler's `define`. */
+export interface BundlerView {
+  readonly declared: Readonly<Record<string, string>>;
+  readonly define: Readonly<Record<string, string>>;
+}
+
+/** `loadEnvForBundler`'s reading of `definition`; only a definition `defineEnv` made has one. */
+export function bundlerViewOf(definition: object, sources: ServerSources): BundlerView {
+  if (!(definition instanceof Definition)) {
+    throw new TypeError('loadEnvForBundler takes a definition made by defineEnv');
+  }
+  return definition.bundlerView(sources);
+}
+
 /**
  * Declare an application's environment once: each variable's name and Zod
  * schema, and — for an application with a browser bundle — which variables
- * the browser holds. Roles take `pick` projections; `load` validates;
+ * the browser holds, bundled or brought by the page. Roles take `pick`
+ * projections; `load` validates;
  * `declareEnvVariables` feeds the project declaration.
  */
 export function defineEnv<
   const S extends EnvShape,
   const P extends string = never,
   const H extends keyof S & string = never,
->(shape: S, sides: EnvSidesOptions<P, H> = {}): EnvDefinition<S, P, H> {
+  const F extends keyof S & string = never,
+>(shape: S, sides: EnvSidesOptions<P, H, F> = {}): EnvDefinition<S, P, H> {
   checkShape(shape);
-  const split: EnvSides = { clientPrefix: sides.clientPrefix, shared: new Set(sides.shared) };
+  const split: EnvSides = {
+    clientPrefix: sides.clientPrefix,
+    shared: new Set(sides.shared),
+    fromPage: new Set(sides.fromPage),
+  };
   checkNames(shape, [...split.shared], 'shared');
+  checkNames(shape, [...split.fromPage], 'fromPage');
   checkSides(shape, split);
   return new Definition({ ...shape }, [], split);
 }

@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { defineEnv, type EnvValues, secret } from '../src/entrypoints/env';
+import {
+  defineEnv,
+  EnvError,
+  type EnvIssue,
+  type EnvLoadFile,
+  type EnvValues,
+  secret,
+} from '../src/entrypoints/env';
+import { loadEnvForBundler, readEnvFile } from '../src/entrypoints/env/file';
 
 type Equal<Left, Right> =
   (<Value>() => Value extends Left ? 1 : 2) extends <Value>() => Value extends Right ? 1 : 2
@@ -56,26 +64,32 @@ variables.pick(['NOT_DECLARED']);
 variables.load({ file: { values: {} } });
 // @ts-expect-error load takes the values of a file the server read, not its path
 variables.load({ file: { path: '/srv/app/.env', required: false, precedence: 'file' } });
-// @ts-expect-error a definition without browser variables has no client values
-variables.load({ client: { PORT: '1' } });
-
-// A definition with browser variables needs every one of them, and the shared ones, written out.
+// A definition with browser variables loads with nothing more: the bundler writes them in.
 const site = defineEnv(
   { NODE_ENV: z.string(), API_URL: z.url(), NEXT_PUBLIC_API_URL: z.url() },
   { clientPrefix: 'NEXT_PUBLIC_', shared: ['NODE_ENV'] },
 );
-site.load({ client: { NEXT_PUBLIC_API_URL: undefined, NODE_ENV: 'test' } });
-// @ts-expect-error client values are required
 site.load();
-// @ts-expect-error every browser variable is written out
-site.load({ client: { NEXT_PUBLIC_API_URL: 'https://a.example' } });
-// @ts-expect-error a server variable is not a client value
-site.load({ client: { NEXT_PUBLIC_API_URL: 'x', NODE_ENV: 'test', API_URL: 'x' } });
+site.pick(['API_URL']).load({ environment: {} });
 // @ts-expect-error a shared variable is a declared one
 defineEnv({ A: z.string() }, { clientPrefix: 'P_', shared: ['B'] });
-// The client values follow a projection: a role without browser variables needs none.
-site.pick(['API_URL']).load({ environment: {} });
-site.pick(['NODE_ENV']).load({ client: { NODE_ENV: 'test' } });
+
+// readEnvFile gives what load({ file }) takes; its precedence is one of the two sides.
+const fileValues: EnvLoadFile = readEnvFile('/srv/app/.env', { precedence: 'file' });
+site.load({ file: fileValues });
+// @ts-expect-error precedence names a side
+readEnvFile('/srv/app/.env', { precedence: 'process' });
+// @ts-expect-error the path is the first argument, not an option
+readEnvFile({ path: '/srv/app/.env' });
+
+// loadEnvForBundler reads the server's sources and returns the definition's values and a define.
+const bundler = loadEnvForBundler(site, { file: fileValues, environment: {} });
+// @ts-expect-error a bundler's config runs on a server: the side is not an option
+loadEnvForBundler(site, { isServer: false });
+// The values a config computes are named by the declaration.
+loadEnvForBundler(site, { values: { NEXT_PUBLIC_API_URL: 'https://build.example' } });
+// @ts-expect-error a computed value names a declared variable
+loadEnvForBundler(site, { values: { NEXT_PUBLIC_BUILD: 'abc' } });
 // check reads the parsed values of the variables it names.
 variables.check(
   ['PORT', 'LOG_LEVEL'],
@@ -84,6 +98,33 @@ variables.check(
 );
 // @ts-expect-error check reads only the variables it names
 variables.check(['PORT'], (values) => values.LOG_LEVEL === undefined, 'x');
+
+// A handle reads what load reads and is typed as its result.
+const handled = variables.handle({ environment: {}, allowOverride: true });
+const restoreHandled: () => void = handled.override({ PORT: '1', LOG_LEVEL: undefined });
+void restoreHandled;
+// @ts-expect-error an override value is a raw string, as the environment holds it
+handled.override({ PORT: 1 });
+// @ts-expect-error an override names declared variables only, so a misspelt name does not compile
+handled.override({ PROT: '1' });
+site.handle({ allowOverride: true });
+
+// EnvError.is and instanceof narrow unknown to EnvError.
+declare const unknownError: unknown;
+// @ts-expect-error unknown has no issues before narrowing
+void unknownError.issues;
+if (EnvError.is(unknownError)) {
+  const narrowedIs: Equal<typeof unknownError, EnvError> = true;
+  const issues: readonly EnvIssue[] = unknownError.issues;
+  void narrowedIs;
+  void issues;
+}
+if (unknownError instanceof EnvError) {
+  const narrowedInstance: Equal<typeof unknownError, EnvError> = true;
+  const issues: readonly EnvIssue[] = unknownError.issues;
+  void narrowedInstance;
+  void issues;
+}
 
 // A required variable and one with a default are their type; an optional one may be absent; a
 // projection and an extension carry their own keys and types.
@@ -96,5 +137,13 @@ const exact: [
   Equal<keyof typeof web, 'PORT' | 'LOG_LEVEL'>,
   Equal<typeof tightened.LOG_LEVEL, 'info' | 'debug'>,
   Equal<EnvValues<{ A: z.ZodDefault<z.ZodString> }>, { readonly A: string }>,
-] = [true, true, true, true, true, true, true, true];
+  Equal<typeof handled.env, typeof env>,
+  Equal<typeof bundler.env, EnvValues<typeof site.shape>>,
+  Equal<typeof bundler.define, Readonly<Record<string, string>>>,
+] = [true, true, true, true, true, true, true, true, true, true, true];
 void exact;
+
+// A fromPage variable is a declared one: a misspelt name does not compile, and the page script is a string.
+defineEnv({ SITE_KEY: z.string() }, { fromPage: ['SITE_KEY'] }).pageScript() satisfies string;
+// @ts-expect-error fromPage names declared variables only
+defineEnv({ SITE_KEY: z.string() }, { fromPage: ['SITE_KYE'] });

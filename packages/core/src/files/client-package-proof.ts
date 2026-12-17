@@ -27,6 +27,7 @@ import {
   ClientPackageError,
   type ClientPackageOptions,
 } from './client-package-contract';
+import { proveRanges } from './client-package-ranges';
 
 /** Where a package the build leaves outside is installed, and which version that is. */
 export interface ExternalPackage {
@@ -133,16 +134,6 @@ process.stdout.write(
 `;
 }
 
-const RangeReportSchema = z.array(
-  z.object({ package: z.string(), range: z.string(), installed: z.string() }),
-);
-
-/** Runs in Bun, which owns the range grammar its installer applies. */
-const RANGE_SCRIPT = `const declared = JSON.parse(await Bun.file('ranges.json').text());
-const outside = declared.filter((entry) => !Bun.semver.satisfies(entry.installed, entry.range));
-process.stdout.write(JSON.stringify(outside));
-`;
-
 /** What the proof needs from the build. */
 export interface ClientPackageProofInput {
   options: ClientPackageOptions;
@@ -159,6 +150,8 @@ export interface ClientPackageProofInput {
   root: string;
   /** Exported file subpath → the packed file it names, `./`-relative. */
   exportedFiles: ReadonlyMap<string, string>;
+  /** Snapshot of declared externals whose strict prerelease may match by base release. */
+  allowPrerelease: ReadonlySet<string>;
   browserEntries?: readonly string[];
 }
 
@@ -292,55 +285,6 @@ async function install(input: ClientPackageProofInput): Promise<ProvenPackage['f
     files.push({ path, sha256: digest, bytes: packed.byteLength });
   }
   return files;
-}
-
-/** Refuse a peer or dependency whose installed version its declared range does not admit. */
-async function proveRanges(input: ClientPackageProofInput): Promise<Record<string, string>> {
-  const { options, consumer } = input;
-  const declared = { ...options.dependencies, ...options.peerDependencies };
-  const installedVersions: Record<string, string> = {};
-  for (const name of Object.keys(declared)) {
-    // A dependency of the archive may be nested under it; a peer never is.
-    const manifest = [join(options.name, 'node_modules', name), name]
-      .map((path) => join(consumer, 'node_modules', path, 'package.json'))
-      .find((path) => existsSync(path));
-    if (manifest === undefined) {
-      throw new ClientPackageError(
-        'install',
-        `Client package was installed without "${name}"`,
-        { package: name },
-      );
-    }
-    installedVersions[name] = InstalledManifestSchema.parse(
-      safeJsonParse(await readFile(manifest, 'utf8')),
-    ).version;
-  }
-  await writeFile(
-    join(consumer, 'ranges.json'),
-    JSON.stringify(
-      Object.entries(declared).map(([name, range]) => ({
-        package: name,
-        range,
-        installed: installedVersions[name] ?? '',
-      })),
-    ),
-  );
-  await writeFile(join(consumer, 'ranges.mjs'), RANGE_SCRIPT);
-  const ran = ranOrRefuse(
-    await runClientTool(input.step, input.tools.bun, ['ranges.mjs'], consumer),
-    'install',
-    'range check',
-  );
-  const [outside] = RangeReportSchema.parse(safeJsonParse(ran.stdout));
-  if (outside !== undefined) {
-    throw new ClientPackageError(
-      'peer-range',
-      `Client package declares "${outside.package}" as ${outside.range}, ` +
-        `but it is built and proven against ${outside.installed}`,
-      outside,
-    );
-  }
-  return installedVersions;
 }
 
 /** Import every subpath in each runtime; refuse a missing name and a value that differs between subpaths. */

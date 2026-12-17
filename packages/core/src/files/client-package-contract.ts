@@ -129,6 +129,21 @@ export interface ClientPackageOptions {
      * `'@types/node'` for a client whose declarations name Node types.
      */
     types?: readonly string[];
+    /**
+     * Distinct declared peer or dependency names whose installed strict SemVer 2.0.0 prerelease is
+     * checked by its `major.minor.patch` base release against the declared range when that range
+     * has no prerelease comparator on the same `major.minor.patch` tuple. Unlike `browserEntries`,
+     * an empty array is accepted and relaxes nothing; unknown names, duplicates, non-strings and
+     * non-arrays throw a `TypeError` before any tool runs or any previous archive is removed, and
+     * the list is snapshotted on entry. Base-release matching differs from `node-semver`
+     * `{ includePrerelease: true }`: `0.145.2-dev.1` satisfies `^0.145.2`, `~0.145.2`, `0.145.2`
+     * and `>=0.145.2`, while `0.146.0-dev.1` fails `<0.146.0` and `^0.145.0`, and `0.145.2-dev.1`
+     * fails `<0.145.2`. Range evaluation delegates to `Bun.semver.satisfies`; non-semver specifiers
+     * without a prerelease comparator on the same tuple behave the same as for stable versions,
+     * while a comparator targeting that tuple disables the base-release fallback. `proof.externals`
+     * still records the actual installed prerelease version.
+     */
+    allowPrerelease?: readonly string[];
   };
   /**
    * The tools the build runs. `bun` and `node` default to the ones on `PATH`,

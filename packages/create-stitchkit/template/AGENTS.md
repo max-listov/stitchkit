@@ -13,8 +13,11 @@ framework source repository.
 - `packages/frontend` owns Next.js pages, typed clients, query/mutation hooks and
   cache reactions.
 - `packages/config/src/variables.ts` is the only declaration of an environment
-  variable. `server.ts` and `frontend/src/env.ts` are projections of it, and
-  the declaration's `env.variables` is derived from it — never restated.
+  variable (`defineEnv` from `stitchkit/env`). `server.ts` loads it,
+  `frontend/src/env.ts` picks the web role's variables from it, and the
+  declaration's `env.variables` is derived from it — never restated. Code reads
+  configuration from `env`, never from `process.env`; `.env` is read by
+  `readEnvFile`, and `bunfig.toml` keeps Bun from loading it first.
 - `project.json` is the only place this project describes itself. It is written
   by machine — the scaffolder stamps the identity, `bun run gen:declaration`
   derives `env.variables` — so the formatter leaves it alone and

@@ -28,6 +28,9 @@ export type EnvIssue =
       readonly message: string;
     };
 
+/** Cross-copy brand for `EnvError`, surviving duplicate package loads, bundle splits and realms. */
+const ENV_ERROR_BRAND = Symbol.for('stitchkit.EnvError');
+
 /**
  * The environment did not satisfy its definition. `issues` lists every problem
  * found in one pass. A secret variable's problem never carries its schema's
@@ -41,6 +44,22 @@ export class EnvError extends Error {
   constructor(issues: readonly EnvIssue[], options?: ErrorOptions) {
     super(describeIssues(issues), options);
     this.issues = Object.freeze([...issues]);
+    // Non-enumerable own brand — invisible to JSON / spread, survives duplicate module loads.
+    Object.defineProperty(this, ENV_ERROR_BRAND, { value: true });
+  }
+
+  /** Cross-copy/realm predicate that rejects prototype-delegated fakes (`Object.create`). */
+  static is(error: unknown): error is EnvError {
+    return (
+      typeof error === 'object' && error !== null && Object.hasOwn(error, ENV_ERROR_BRAND)
+    );
+  }
+
+  /** Brand-backed `instanceof` for `EnvError`; subclasses keep ordinary prototype matching. */
+  static [Symbol.hasInstance](value: unknown): boolean {
+    // biome-ignore lint/complexity/noThisInStatic: subclasses inherit [Symbol.hasInstance] and must keep ordinary prototype matching
+    if (this !== EnvError) return Function.prototype[Symbol.hasInstance].call(this, value);
+    return EnvError.is(value);
   }
 }
 

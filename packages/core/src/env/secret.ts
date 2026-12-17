@@ -73,23 +73,34 @@ export function isSecretVariable(name: string, schema: z.ZodType): boolean {
   return isMarkedSecret(schema) || isSecretVariableName(name);
 }
 
+/** What a loaded environment shows of itself: every value, the secret ones masked. */
+export function maskedValues(
+  values: object,
+  secretNames: ReadonlySet<string>,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [
+      name,
+      secretNames.has(name) ? SECRET_MASK : value,
+    ]),
+  );
+}
+
+/** Make `target` show `shown()` to `JSON.stringify`, `util.inspect` and `console.log`. */
+export function showAs(target: object, shown: () => Record<string, unknown>): void {
+  Object.defineProperty(target, 'toJSON', { value: shown, enumerable: false });
+  Object.defineProperty(target, Symbol.for('nodejs.util.inspect.custom'), {
+    value: shown,
+    enumerable: false,
+  });
+}
+
 /**
  * Freeze the loaded values with the secret ones hidden from `JSON.stringify`,
  * `util.inspect` and `console.log`. The values themselves stay readable by
  * property; a spread or `Object.entries` copies them as they are.
  */
 export function hideSecrets<T extends object>(values: T, secretNames: ReadonlySet<string>): T {
-  const shown = (): Record<string, unknown> =>
-    Object.fromEntries(
-      Object.entries(values).map(([name, value]) => [
-        name,
-        secretNames.has(name) ? SECRET_MASK : value,
-      ]),
-    );
-  Object.defineProperty(values, 'toJSON', { value: shown, enumerable: false });
-  Object.defineProperty(values, Symbol.for('nodejs.util.inspect.custom'), {
-    value: shown,
-    enumerable: false,
-  });
+  showAs(values, () => maskedValues(values, secretNames));
   return Object.freeze(values);
 }

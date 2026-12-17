@@ -252,7 +252,7 @@ queryable across all three:
 | `ok` / `statusCode` | legacy success bit plus real HTTP status, or `200`/`400` for a tool; an opted-in cancellation is `false` / `499`. `statusCode` is **absent** on a job — it had no transport to have a status on, and inventing one would be the same defect as the `method: 'AGENT'` this replaced. A job's outcome is `ok`, plus `errorCode` when it failed |
 | `durationMs` / `startedAt` | timing |
 | `errorCode` / `errorMessage` / `errorDetail` | failures only — `errorDetail` carries the structure the message flattens (e.g. Zod issues) |
-| `payload` | sanitised tool arguments; HTTP is `null` unless request `includePayload` is enabled, or when the body was larger than `payloadMaxBytes` (then `payloadTruncated: true`) |
+| `payload` | sanitised tool arguments; HTTP is `null` unless request `includePayload` is enabled, for a request refused before its handler or a non-JSON body, or when the body was larger than `payloadMaxBytes` (then `payloadTruncated: true`) |
 | `resultSize` / `responseBytes` | result item count + serialised size |
 | `userId` / `ipAddress` / `userAgent` | identity |
 
@@ -606,8 +606,12 @@ A payload goes into an audit row only after `sanitizePayload`:
   `postgresql://user:password@host` (user, host and path stay), the user of an
   `http(s)` / `ws(s)` address with no password (a Sentry DSN's key — a database
   or SSH user stays), the credential after `Bearer`, a provider key (`sk-…`, `or-v1-…`, `AIza…`), a
-  JSON Web Token (`eyJ….eyJ….…`), and the value of a query parameter named as a
-  secret (`?access_token=`, `?api-key=`, `?key=`, `?sig=`). A URL in an error
+  GitHub token (`ghp_…`, `github_pat_…` and the other documented prefixes), a
+  JSON Web Token (`eyJ….eyJ….…`), the value of a query parameter named as a
+  secret (`?access_token=`, `?api-key=`, `?key=`, `?sig=`), and the value of a
+  secret-named `password=…`, `apiKey = "…"` or `"token": "…"` written in text —
+  after a bare colon only a value that reads as a credential, so
+  `verify token: jwt expired` keeps its reason. A URL in an error
   message or a request log line is the usual way a token reaches a journal;
 - **an error keeps what it says about itself** — its own fields (`error_code`,
   `parameters`, a provider's `status`) are written beside `name`, `message`,
@@ -641,9 +645,8 @@ need to sanitise something outside the audit path.
 
 With `includePayload: true` the row reads a clone of the request body, and it reads at most
 `payloadMaxBytes` of it. Unset, the limit is the handler's `maxJsonBodyBytes`, or 1 MiB when the
-handler has none, so one number bounds both. The clone is taken when the request opens, before
-a route is matched, so an endpoint's own `maxJsonBodyBytes` is not known to it: set
-`payloadMaxBytes` when endpoints accept more than the handler default. A body that is larger
+handler has none, so one number bounds both; an endpoint's own `maxJsonBodyBytes` does not move it,
+so set `payloadMaxBytes` when endpoints accept more than the handler default. A body that is larger
 is cancelled at the limit, its `payload` is `null`, and the row carries `payloadTruncated: true` — a `null` payload with that flag
 means "too large to record", not "no body". Set `payloadMaxBytes` (a positive integer) to record
 more or less than the handler accepts:
@@ -653,6 +656,13 @@ createObservability({
   request: { write, includePayload: true, payloadMaxBytes: 256 * 1024 },
 })
 ```
+
+The clone is taken once the request is admitted, just before its handler reads the body: for a
+contract endpoint after `hooks.authorize` and the group's `authorize`, for a raw route after
+`hooks.onRequest`. Only a JSON body is read — `Content-Type` `application/json` or `*+json`, or
+`text/plain` on a `safelistedBody` endpoint. A request refused by `onRequest` or an `authorize`
+hook, a `404` or `405`, and a multipart or other non-JSON body are recorded with a `null`
+payload, and their body is never cloned or pulled for the row.
 
 ## The raw hooks
 
@@ -872,3 +882,47 @@ Keyed by name, not by path — the question is "what is this field", not "where 
 it". The entry ceiling (`entryBytes`) keeps the last word: a record that does not
 fit still collapses, but the decision is made for the record, not by cutting one
 field short in advance.
+
+### The process journal
+
+`createJsonLogger` is the journal of a process: one JSON object per line on
+standard output in pino's shape — numeric `level` (`debug` 20, `info` 30,
+`warn` 40, `error` 50), `time` in epoch milliseconds, `msg` — through
+`createBoundedLogger`, so every value is masked and bounded. A reader that
+recognises an error by `"level":50` reads it unchanged. Bot specifics — the
+token mask, the error line contract — are in [Telegram](telegram.md#the-journal).
+
+A caught error goes in as it is. `log.error('failed', error)` writes it under
+`err` with its name, message, stack and cause, as `{ err: error }` would; any
+other value that is not a plain object goes under `value`. The logger takes
+`unknown` for the data, so the `catch` variable needs no cast:
+
+```ts
+import { createJsonLogger } from 'stitchkit/observability'
+
+export const log = createJsonLogger({
+  level: env.LOG_LEVEL,
+  fields: { service: 'api' },
+  format: env.NODE_ENV === 'development' ? 'pretty' : 'json',
+  stderrFrom: 'error',
+})
+
+try {
+  await start()
+} catch (error) {
+  log.error('startup failed', error)
+}
+```
+
+`format: 'pretty'` renders the same record for a developer's terminal: local
+time, a coloured level, the message, then one field per line — an error with
+its stack frames and its cause chain indented below it. It is masked and
+bounded exactly as the JSON line is, and a control character a value carries
+is written as `\xHH`, so logged text cannot drive the terminal; keep it off a
+journal a machine reads.
+
+`stderrFrom` routes by level: lines at that level and above go to standard
+error, the rest to standard output, which is how a supervisor that keeps a
+separate error log (PM2) files them. Without it every line goes to standard
+output. A caller that passes `write` routes its lines itself, and the type
+refuses `stderrFrom` beside it.

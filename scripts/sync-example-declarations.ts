@@ -10,9 +10,12 @@
  * the drift only surfaces in the packed lane minutes into a run. So it is
  * generated, like the supervision files, and the gate refuses a stale copy.
  *
- * The derivation itself is the TEMPLATE's — `renderEnvVariables` — rather than a
- * second implementation here. One rule for what a variable's shape is, wherever
- * the question is asked.
+ * The derivation itself is the TEMPLATE's — `renderEnvVariables` in its
+ * `scripts/declaration.ts` — rather than a second implementation here. One
+ * rule for what a variable's shape is, wherever the question is asked. It is
+ * handed the example's environment definition — the template's, extended by
+ * the example's features — because only a definition knows which variables
+ * are secret.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -28,10 +31,8 @@ export function declarationPath(example: string): string {
 
 /** The exact bytes an example's declaration must contain right now. */
 export async function renderExampleDeclaration(example: string): Promise<string> {
-  const { renderEnvVariables } = await import(
-    `${scaffolder}/template/scripts/env-variables.ts`
-  );
-  const { applicationVariables } = await import(
+  const { renderEnvVariables } = await import(`${scaffolder}/template/scripts/declaration.ts`);
+  const { applicationEnv } = await import(
     `${scaffolder}/template/packages/config/src/variables.ts`
   );
   const { featureServerSchema } = await import(
@@ -41,13 +42,41 @@ export async function renderExampleDeclaration(example: string): Promise<string>
   const template: unknown = JSON.parse(
     await readFile(resolve(scaffolder, 'template/project.json'), 'utf8'),
   );
+  const declared = typeof template === 'object' && template !== null ? template : {};
   const declaration = {
-    ...(typeof template === 'object' && template !== null ? template : {}),
+    ...declared,
     env: {
-      variables: renderEnvVariables({ ...applicationVariables, ...featureServerSchema }),
+      variables: inDeclaredVersion(
+        declared,
+        renderEnvVariables(applicationEnv.extend(featureServerSchema)),
+      ),
     },
   };
   return `${JSON.stringify(declaration, undefined, 2)}\n`;
+}
+
+/**
+ * The variables in the form of the version the template declares.
+ *
+ * The template moves to a new declaration version in its own train, after the
+ * framework that writes it is published; until then the framework in this tree
+ * states secrecy a version 1 declaration has no field for, and the example
+ * keeps the template's version. A shape version 1 cannot state is refused, not
+ * dropped.
+ */
+function inDeclaredVersion(template: object, variables: unknown): unknown {
+  if (Reflect.get(template, 'schemaVersion') !== 1 || !Array.isArray(variables)) {
+    return variables;
+  }
+  return variables.map((variable: unknown) => {
+    if (typeof variable !== 'object' || variable === null) return variable;
+    if (Reflect.get(variable, 'shape') === 'number') {
+      throw new Error(
+        `${String(Reflect.get(variable, 'name'))} has the shape "number", which a version 1 declaration cannot state`,
+      );
+    }
+    return Object.fromEntries(Object.entries(variable).filter(([key]) => key !== 'secret'));
+  });
 }
 
 if (import.meta.main) {

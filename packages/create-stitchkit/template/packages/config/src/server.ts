@@ -1,25 +1,20 @@
-import path from 'node:path';
-import { createEnv } from '@t3-oss/env-core';
-import { config } from 'dotenv';
-import { applicationVariables } from './variables';
-
-config({ path: path.resolve(import.meta.dirname, '../../../.env'), quiet: true });
+import { readEnvFile } from 'stitchkit/env/file';
+import { applicationEnv } from './variables';
 
 /**
  * The API role's view of the environment: every declared variable.
  *
  * The variables themselves are declared once in `variables.ts` — this module
- * only says which of them this role validates, and where the file is read from.
+ * only says where the values come from. The repository's `.env` fills what the
+ * process was not given: a value a supervisor, a deployment or a test supplies
+ * wins over the file. The file is read by StitchKit's one grammar, literally —
+ * no `$` expansion — and never written into the process environment, so a child
+ * process or a library sees only what this process was started with. Hand them
+ * values from `env`.
  */
-export const env = createEnv({
-  server: applicationVariables,
-  runtimeEnv: process.env,
-  emptyStringAsUndefined: true,
+export const env = applicationEnv.load({
+  file: {
+    values: readEnvFile({ path: new URL('../../../.env', import.meta.url), required: false }),
+    precedence: 'environment',
+  },
 });
-
-/** Preserve the host process environment while applying explicit child-process overrides. */
-export function childEnvironment(
-  overrides: Record<string, string>,
-): Record<string, string | undefined> {
-  return { ...process.env, ...overrides };
-}

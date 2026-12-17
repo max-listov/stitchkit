@@ -91,7 +91,8 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   'device-relay': ['browser', 'internal', 'realtime'],
   live: ['browser', 'contract', 'internal', 'realtime'],
   react: ['browser', 'contract', 'internal', 'live', 'realtime'],
-  application: ['contract', 'internal', 'live', 'observability', 'server'],
+  // grammY's signal bridge (`telegram/grammy-signal`) has one owner, which the grammY resources use.
+  application: ['contract', 'internal', 'live', 'observability', 'server', 'telegram'],
   geo: ['application', 'internal'],
   xlsx: ['contract', 'primitives'],
   tracking: ['browser', 'contract', 'internal'],

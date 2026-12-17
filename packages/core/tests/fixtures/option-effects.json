@@ -906,6 +906,12 @@
     },
     "repeat": {
       "test": "integrates with createBoundedLogger and createJsonLogger via repeat option"
+    },
+    "format": {
+      "test": "format 'pretty' renders the same record: time, level label, message, fields and the error stack"
+    },
+    "stderrFrom": {
+      "test": "stderrFrom sends error lines to standard error and the rest to standard output"
     }
   },
   "TelegramBroadcastConfig": {
@@ -1526,9 +1532,6 @@
     "environment": {
       "test": "environment replaces process.env, and without it load reads process.env"
     },
-    "client": {
-      "test": "on the server every variable is checked, and the bundled value wins for a browser variable"
-    },
     "isServer": {
       "test": "in the browser only the browser variables are read and checked"
     },
@@ -1544,12 +1547,45 @@
       "test": "an empty value on either side never hides the other"
     }
   },
+  "EnvHandleOptions": {
+    "allowOverride": {
+      "test": "override is refused unless the handle allows it"
+    },
+    "environment": {
+      "test": "handle reads what load reads: file, environment, bundled values, side and skipValidation"
+    },
+    "file": {
+      "test": "handle reads what load reads: file, environment, bundled values, side and skipValidation"
+    },
+    "isServer": {
+      "test": "handle reads what load reads: file, environment, bundled values, side and skipValidation"
+    },
+    "skipValidation": {
+      "test": "handle reads what load reads: file, environment, bundled values, side and skipValidation"
+    }
+  },
+  "EnvBundlerOptions": {
+    "environment": {
+      "test": "loadEnvForBundler with environment reads it and writes nothing into process.env"
+    },
+    "file": {
+      "test": "loadEnvForBundler writes the declared values the file supplies into process.env, never undeclared ones"
+    },
+    "values": {
+      "test": "loadEnvForBundler takes a value the config computes over the file and the process, writes and bundles it"
+    }
+  },
+  "EnvFileTextOptions": {
+    "source": {
+      "test": "parseEnvFileText reads text by the file grammar and names its source, never the line's text"
+    }
+  },
   "EnvFileOptions": {
-    "path": {
-      "test": "a relative path is refused and a file: URL is read"
+    "precedence": {
+      "test": "precedence 'environment' keeps the process value and 'file' replaces it"
     },
     "required": {
-      "test": "a missing file is refused when required and reads nothing when not"
+      "test": "readEnvFile reads a missing file as empty and keeps the process value by default"
     }
   },
   "TelegramHtmlTruncateOptions": {
@@ -4845,6 +4881,20 @@
       "test": "every declared contract, server, client and relay-adapter option is load-bearing"
     }
   },
+  "DevicePresenceCapabilityDef": {
+    "command": {
+      "test": "mounts on one shared RealtimeServerHandle alongside watchContract and DeviceRelayHub, syncs states and executes typed remote commands"
+    },
+    "result": {
+      "test": "a device result failing the capability's result schema settles HANDLER_ERROR"
+    },
+    "serverOnly": {
+      "test": "refuses a device command to a serverOnly capability with FORBIDDEN and never delivers it"
+    },
+    "state": {
+      "test": "mounts on one shared RealtimeServerHandle alongside watchContract and DeviceRelayHub, syncs states and executes typed remote commands"
+    }
+  },
   "DevicePresenceServerOptions": {
     "accountOf": {
       "test": "enforces strict accountId isolation, refuses non-user principals without breaking other protocols, and never retries failing/timed-out commands"
@@ -7241,6 +7291,43 @@
     },
     "shared": {
       "test": "a shared variable is read on both sides; a browser variable cannot be secret"
+    },
+    "fromPage": {
+      "test": "a fromPage variable reaches the browser through the page script, not the bundle"
+    }
+  },
+  "GeoIpResolverOptions": {
+    "id": {
+      "test": "the reload timer re-reads every 60 s by default and never with reload: false"
+    },
+    "required": {
+      "test": "a required resolver refuses to start without its databases"
+    },
+    "paths": {
+      "test": "fake-peer City and ASN generation delivers full and sparse snapshots through the public resolver"
+    },
+    "loader": {
+      "test": "fake-peer City and ASN generation delivers full and sparse snapshots through the public resolver"
+    },
+    "reload": {
+      "test": "the reload timer re-reads every 60 s by default and never with reload: false"
+    },
+    "freshness": {
+      "test": "a database built more than freshness.maxAgeMs ago is refused and the last good one keeps serving"
+    },
+    "map": {
+      "test": "custom mapper identity and extras remain untouched while lookup errors stay observable"
+    },
+    "clock": {
+      "test": "a database built more than freshness.maxAgeMs ago is refused and the last good one keeps serving"
+    },
+    "onError": {
+      "test": "files that age in place past freshness.maxAgeMs mark the snapshot last-known-good"
+    }
+  },
+  "MaxMindGeoIpLoaderOptions": {
+    "loadPeer": {
+      "test": "the MaxMind loader refuses a path whose file declares another database type"
     }
   }
 }

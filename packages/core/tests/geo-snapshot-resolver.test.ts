@@ -27,6 +27,10 @@ test('fake-peer City and ASN generation delivers full and sparse snapshots throu
         open: async (path: string) => {
           opened.push(path);
           return {
+            metadata: {
+              databaseType: path === paths.city ? 'GeoIP2-City' : 'GeoLite2-ASN',
+              buildEpoch: new Date(),
+            },
             get: (ip: string) => {
               lookups.push(ip);
               return path === paths.city ? city : asn;

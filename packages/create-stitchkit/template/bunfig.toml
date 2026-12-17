@@ -1,0 +1,6 @@
+# The application reads `.env` itself, with one strict grammar and the process
+# environment first (`packages/config/src/server.ts`, `scripts/tooling-env.ts`).
+# Bun would otherwise load `.env` into the process of every command run from
+# this directory before that, expanding `$` — `PASSWORD=p$ss` would arrive as
+# `p` and, being the process's value, win over the file's.
+env = false

@@ -61,6 +61,67 @@ the first scaffolder release with a migration channel of its own.
 
 ---
 
+## Unreleased migration: environment-from-stitchkit-env
+
+**Voluntary.** Your copies keep working. A new project declares its environment with `stitchkit/env`, reads `.env`
+with `readEnvFile` and no longer depends on `@t3-oss/env-core`, `@t3-oss/env-nextjs` or `dotenv`. The values your
+roles see change in two ways, so do step 2 on every machine before the first rollout that carries the change:
+
+- `.env` is read by one strict grammar. A line `dotenv` read one way and Bun another — a `#` inside an unquoted
+  value, `NAME= ` with only blanks after `=`, an indented comment, a backslash escape other than `\n` in double
+  quotes — now stops the role at startup, naming the file and the line number.
+- A `$` in a value is kept as written. Bun used to load `.env` into every command run from the project root and
+  expand `$`, so `PASSWORD=p$ss` arrived as `p`; a value that relied on `$OTHER` being expanded now arrives
+  literally.
+
+1. Move the root catalog to `stitchkit@^0.145.2` and run `bun install`.
+2. Find the lines the grammar refuses, on every machine with a `.env` and in your own checkout. From the project
+   root:
+
+   ```sh
+   bun -e "import { readEnvFile } from 'stitchkit/env/file'; try { readEnvFile({ path: process.cwd() + '/.env', required: true }); console.log('.env reads') } catch (error) { console.error(error.message); process.exit(1) }"
+   ```
+
+   It names the first refused line by number and why (`quote a value that contains #`, …), never its text. Fix that
+   line — quote a value with `#` in single quotes, write `NAME=` for an empty one, move a comment to the start of
+   its line, write a value out instead of `$OTHER` — and run it again until it prints `.env reads`.
+3. In `packages/config/src/variables.ts` import `defineEnv` from `stitchkit/env` and replace `applicationVariables`
+   (and the `ApplicationVariable` type) with
+   `export const applicationEnv = defineEnv({ ...baseVariables, ...featureServerSchema });`.
+4. Replace `packages/config/src/server.ts` with:
+
+   ```ts
+   import { readEnvFile } from 'stitchkit/env/file';
+   import { applicationEnv } from './variables';
+
+   export const env = applicationEnv.load({
+     file: {
+       values: readEnvFile({ path: new URL('../../../.env', import.meta.url), required: false }),
+       precedence: 'environment',
+     },
+   });
+   ```
+
+   `childEnvironment` goes: `env` never writes the process environment, so pass the values a child needs from `env`.
+5. In `packages/frontend/src/env.ts` take the web role's variables with
+   `applicationEnv.pick(['NODE_ENV', 'BIND_HOST', 'PORT', 'WEB_PORT', 'PUBLIC_WEB_ORIGIN', 'PUBLIC_WEB_HOSTS', 'INTERNAL_API_URL', 'PUBLIC_API_ORIGIN', 'PUBLIC_REALTIME_ORIGIN', 'SERVICE_SURFACES'])`
+   and `.load({ file: { values: readEnvFile({ path: path.resolve(process.cwd(), '../../.env'), required: false }), precedence: 'environment' } })`
+   — the working directory, because Next bundles this module — and make `catalogueIsOpen()` return
+   `serviceSurfacesAreOpen(env)`.
+6. In `scripts/tooling-env.ts` declare the tooling variables with `defineEnv` and load them with the same `file`
+   option, `required: true`; read the file in `deploymentEnvironment` with
+   `readEnvFile({ path, required: false })`. In `scripts/declaration.test.ts` read `.env` with `readEnvFile` instead of
+   `dotenv`'s `parse`.
+7. In `scripts/declaration.ts` render the variables with
+   `declareEnvVariables(applicationEnv.shape).toSorted((left, right) => left.name.localeCompare(right.name))` from
+   `stitchkit/declaration`, delete `scripts/env-variables.ts`, run `bun run gen:declaration` and check that
+   `git diff project.json` is empty.
+8. In `scripts/check-authored.ts` leave only `scripts/tooling-env.ts` in `processEnvBoundaries`; the gate then names
+   any other module that still reads the process environment.
+9. Add `bunfig.toml` at the project root with `env = false`.
+10. Remove `@t3-oss/env-core`, `@t3-oss/env-nextjs` and `dotenv` from the manifests, run `bun install`, then
+    `bun run check` and `bun run test`.
+
 ## Released migration: 0.9.8
 
 ### proxy-and-fence-from-the-library

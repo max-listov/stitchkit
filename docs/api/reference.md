@@ -408,6 +408,7 @@ schedules, transports and file generation remain application-owned.
 | `scanMoneyNumberRisks` / `scanOwnerFilterRisks` | functions | source-text migration diagnostics with caller-owned identifiers |
 | `orderKeyBetween` / `isOrderKey` | functions | a fractional order key strictly between two keys (`null` is an open end), compared code unit by code unit as `COLLATE "C"` sorts; the format and keys of the `fractional-indexing` package's default alphabets; plain JavaScript |
 | `OrderKeySchema` / `OrderKeyError` / `OrderKeyRefusal` | schema / class / _type_ | a well-formed key at a boundary; a refusal with `reason` `malformed`, `order` (bounds not ascending) or `exhausted` |
+| `createId` | function | a random record id in the shape of cuid2's default `createId()` — `[a-z][a-z0-9]{23}`, so `z.cuid2()` and existing id patterns accept it — from `crypto.getRandomValues` with every character equally likely (about 123 bits); not ordered by time; runs on a plain `http:` page; an id, not a secret — a credential is `defineOpaqueToken` |
 | `SourceText` / `SourceRisk` | _types_ | migration scanner input and exact path/line evidence |
 
 ---
@@ -512,7 +513,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `RawRouteContext` | _type_ | the Bun-bound routing context a raw handler receives |
 | `BunServer` | _type_ | the `Bun.serve` instance type |
 | `ServerPassthrough` | _type_ | extra `Bun.serve` options |
-| `StitchLogger` | _type_ | the custom-logger interface |
+| `StitchLogger` | _type_ | the custom-logger interface; `StitchLogger<Data>` names what a call may pass after the message, fields by default |
 | `LoggingConfig` | _type_ | [request logging](../guide/server.md#request-logging) with `path`, `includeIp`, `logger`, `format`, `skip` and `enrich` |
 | `LogFormat` | _type_ | `'pretty'` or `'json'` — what the built-in formatter writes |
 | `LogOutcome` | _type_ | how a request finished, as `enrich` sees it |
@@ -579,7 +580,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 
 | `bindSocketRegistry` | function | room membership and consistent replay over an already-authenticated realtime server |
 | `AuthorizedSocketRoom` / `SocketRegistry` / `SocketRegistryConnection` / `SocketRegistryOptions` / `SocketRegistryServer` / `SocketRegistrySnapshot` / `SocketReplayFrame` | _type_ | authorized room token, structural server boundary, replay frames and immutable registry state |
-| `bindDevicePresence` | function | mounts account-scoped online device presence, ephemeral capability state slots and targeted remote commands onto an existing `RealtimeServerHandle` |
+| `bindDevicePresence` | function | mounts account-scoped online device presence, ephemeral capability state slots and targeted remote commands onto an existing `RealtimeServerHandle`; refuses a device announcing the reserved sender id `'server'` and a device command to a `serverOnly` capability with `FORBIDDEN` |
 | `DevicePresenceServer` / `DevicePresenceServerOptions` / `DevicePresenceServerSnapshot` / `DevicePresenceAccountResolver` / `DevicePresenceServerCommandInput` | _type_ | mounted server registry handle (with `sendCommand`, a typed server-initiated command to one online device of an account), `accountOf` authorization callback and diagnostic snapshot for `bindDevicePresence` |
 | Export | Kind | Summary |
 |--------|------|---------|
@@ -2038,10 +2039,10 @@ audit event. See the [Observability guide](../guide/observability.md).
 | `createSpooledSink` / `SpooledSink` / `SpooledSinkConfig` / `SpoolRecovery` | function / _types_ | spool the row to an append-only file before the store, replay what a previous process left undelivered (`recover()`), and redeliver spooled rows in the same process via bounded single-flight auto-drain once the store accepts a write again plus explicit `flush(): Promise<SpoolRecovery>` — at least once, keyed on `spanId`; `recover()` reads the file line by line, and a debt over `maxFileBytes` goes to `<path>.<ms>.overflow`, named by `SpoolRecovery.quarantined` and reported as `SPOOL_QUARANTINED`, so new records still spool; a file that cannot be read sets `unread: true` and reports `SPOOL_UNREADABLE` with its `cause`, never `{ replayed: 0, failed: 0 }`; a row past `maxPendingEntries` or `maxFileBytes` that the store also refuses rejects `write` with `SPOOL_UNSPOOLED` (store error as `cause`) and `onSpoolError` reports `SPOOL_FULL` (ADR 0323) |
 | `createDimensionsProjector` / `DimensionsProjector` / `DimensionsProjectorConfig` / `ProjectedDimensions` | function / _type_ | typed request/result/error attribution projected into the existing request context |
 | `DimensionCollision` / `SetRequestDimensionsOptions` | _type_ | explicit overwrite, preserve or error policy for dimension keys |
-| `createBoundedLogger` | function | decorate a `StitchLogger` with request context, shared sanitisation, redaction and total bounds |
+| `createBoundedLogger` | function | decorate a `StitchLogger` with request context, shared sanitisation, redaction and total bounds; returns `StitchLogger<unknown>` — an `Error` passed as the data is written under `err`, any other non-plain value under `value` |
 | `DEFAULT_REDACT_PATHS` | constant | baseline credential/token paths added to the sanitizer's sensitive-key policy |
-| `createJsonLogger` | function | the process journal: one JSON line per call in pino's shape (numeric `level`, epoch `time`, `msg`) on standard output, through `createBoundedLogger` — an `Error` in any field keeps name, message, stack and cause; secrets masked; `level` threshold, static `fields`, injectable `write` |
-| `JsonLoggerOptions` / `JsonLogLevel` / `JSON_LOG_LEVELS` | _type_ / constant | the bounded-logger options plus `level`, `fields`, `write`, `now`, `repeat`; pino's numbers `debug` 20 … `error` 50, which a line reader matches on; `sensitiveValues` masks exact secrets in every string |
+| `createJsonLogger` | function | the process journal: one JSON line per call in pino's shape (numeric `level`, epoch `time`, `msg`) on standard output, through `createBoundedLogger` — an `Error` in any field, or passed as the data itself (under `err`), keeps name, message, stack and cause; secrets masked; `level` threshold, static `fields`, injectable `write`, `format: 'pretty'` for a terminal, `stderrFrom` to route by level |
+| `JsonLoggerOptions` / `JsonLogLevel` / `JSON_LOG_LEVELS` | _type_ / constant | the bounded-logger options plus `level`, `fields`, `format` (`json` default, `pretty`), `write` or `stderrFrom` (one of the two), `now`, `repeat`; pino's numbers `debug` 20 … `error` 50, which a line reader matches on; `sensitiveValues` masks exact secrets in every string |
 | `repeatLimited` / `RepeatLimitOptions` / `DEFAULT_REPEAT_WINDOW_MS` / `DEFAULT_REPEAT_MAX_KINDS` | function / _type_ / const | bounded per-kind repeat suppression for `warn`/`error`: a kind is the level, the message with numbers as `#`, the stable data fields with every number as `#`, and the `name` and `code` of `cause` and `error` (their `message` too, unless it names the code as a system error's `ENOENT: …, open '/path'` does); `kindOf(level, message, data)` replaces all but the level, for a string field such as a path; the suppressed count is written as `repeatedSinceLastWrite` at the end of its window, with the next entry of the kind, or on LRU eviction (`info`/`debug` pass through unthrottled) |
 | `secretValuesFromEnv` / `SecretValuesOptions` | function / _type_ | every secret an environment holds, for `sensitiveValues`: variables named as a token, secret, key, password or credential, the password and secret query values in any URL variable, each URL-encoded too, longest first; values under `minLength` (8) skipped |
 | `BoundedLoggerBounds` / `BoundedLoggerOptions` | _type_ | per-value and total record ceilings (`stringLengthByKey` raises the string bound for named keys such as `stack`) plus sink/redaction configuration |
@@ -2056,7 +2057,7 @@ audit event. See the [Observability guide](../guide/observability.md).
 | `ObservabilityDrainReport` | _type_ | final closed/drained snapshot, `durationMs` (the shared drain's age, not this call's wait), and `drained` — read from the counters, `false` only when `total.pending + total.preparing` is nonzero |
 | `ObservabilitySinkStatusSchema` / `ObservabilityStatusSchema` / `ObservabilityDrainReportSchema` | schema | runtime schemas for status/report integration boundaries |
 | `RequestEventSinkConfig` | _type_ | `write`, filter/sanitisation, `maxPending`, `onSinkError` and `onDrop` |
-| `RequestObservabilityConfig` | _type_ | request sink plus opt-in payload capture (`payloadMaxBytes` bounds the body read, `payloadTruncated` marks a cut one) and default-off `includeCancelled` rows |
+| `RequestObservabilityConfig` | _type_ | request sink plus opt-in payload capture of an admitted JSON body (`payloadMaxBytes` bounds the body read, `payloadTruncated` marks a cut one) and default-off `includeCancelled` rows |
 | `SinkDropReason` | _type_ | `'capacity' \| 'closed'` |
 | `SinkError` | _type_ | isolated sink/projection failure and optional event |
 | `SinkDrop` | _type_ | rejected event, reason and current pending count |
@@ -2840,10 +2841,10 @@ injected grammY bot. → ADR 0143, ADR 0201, ADR 0274 — [guide](../guide/teleg
 
 ## `stitchkit/telegram/grammy`
 
-The token's outbound budget as one grammY client transformer, and the widget
-methods over the same client. Server-only, Bun or Node; `grammy` appears in the
+The token's outbound budget as one grammY client transformer, the widget
+methods over the same client, and the bridge from a platform `AbortSignal` to a grammY call. Server-only, Bun or Node; `grammy` appears in the
 declarations and is never imported at run time — the bot brings it. → ADR 0274 —
-[guide](../guide/telegram.md#one-token-one-outbound-budget), [widgets](../guide/telegram.md#widgets)
+[guide](../guide/telegram.md#one-token-one-outbound-budget), [widgets](../guide/telegram.md#widgets), [signals](../guide/telegram.md#cancelling-a-grammy-call)
 
 | Export | Kind | Summary |
 |--------|------|---------|
@@ -2852,6 +2853,7 @@ declarations and is never imported at run time — the bot brings it. → ADR 02
 | `TelegramSendWidgetParams` / `TelegramEditMessageWidgetDataParams` / `TelegramAnswerWidgetQueryParams` | _type_ | the methods' Bot API parameters by their Bot API names; `is_shared: true` creates a shared widget, whose message must carry `widget.id`; an edit names `chat_id` with `message_id` or `inline_message_id`, and `chat_data` or `public_data` (`''` removes it, an omitted field keeps it) |
 | `TelegramSendSharedWidgetParams` / `TelegramEditSharedWidgetDataParams` | _type_ | `sendSharedWidget` sends an existing shared widget by `widget_id` again, costs one message, and its message must carry that id; `editSharedWidgetData` changes `public_data` (`''` removes it) of every message with the widget, with an optional `cache_time` of 5–3600 s, and costs no message |
 | `TelegramWidgetCallOptions` | _type_ | `signal` for one call: aborted before the request leaves, the call is not dispatched |
+| `grammySignal` | function | `api.sendMessage(chat, text, undefined, grammySignal(signal))`: a platform `AbortSignal` as the `abort-controller` signal grammY declares, the one cast of that boundary; aborted in flight the call fails as grammY's `HttpError`, already aborted it throws `TelegramNotDispatchedError` and nothing is sent; `undefined` in is `undefined` out |
 
 ---
 
@@ -2988,6 +2990,18 @@ browser code that only sends events does not import it. → ADR 0280
 | `createPerformanceCollector` / `PerformanceCollector` / `PerformanceCollectorConfig` | function / _types_ | Web Vitals of this page after load: an `early` sample and a `final` beacon to `url`, undelivered ones kept for the next page; inert for a lab agent |
 | `PerformanceHost` / `VitalsLibrary` / `VitalsMetric` / `VitalsObserver` | _types_ | the seams of the collector: the page, and the part of `web-vitals` it uses |
 | `isLabUserAgent` | function | whether an agent admits to being a lab run or a crawler |
+
+## `stitchkit/tracking/user-agent`
+
+The browser, the OS and the device a User-Agent string names, in the spellings
+applications already store. A pure function for a browser or a server; the rules
+are ported from the MIT-licensed `ua-parser-js` 1.0.42. → ADR 0368
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `describeUserAgent` | function | browser and OS name, version and major (the version up to its first dot); device type, vendor and model — `null` where the string carries none; `bot`, what `isBotUserAgent` decides; loads no `zod` |
+| `UserAgentDescription` / `UserAgentDescriptionSchema` | _type_ / schema | the description, for a contract that sends or stores it |
+| `UserAgentDeviceType` / `UserAgentDeviceTypeSchema` | _type_ / schema | `mobile`, `tablet`, `console`, `smarttv`, `wearable`, `xr`, `embedded`; a description holds `null` when the agent names none |
 
 ## `stitchkit/tracking/server`
 
@@ -3142,8 +3156,8 @@ const prisma = new PrismaClient({ adapter });
 
 Browser and server. An application's environment declared once as Zod schemas and loaded the same way in
 every role **without writing `process.env`**. One module serves a server and a browser bundle: variables
-whose name starts with `clientPrefix` and the `shared` ones are read in the browser, every other variable
-only on the server, and reading a server variable in the browser is refused by name. An empty value is unset
+whose name starts with `clientPrefix` and the `shared` ones are read in the browser from its bundle, the
+`fromPage` ones from the page the server renders, every other variable only on the server, and reading a server variable in the browser is refused by name. An empty value is unset
 in every layer; a refusal lists every problem with a typed `reason`, and a secret variable's without its
 schema's message. The module imports no Node built-in; a server reads its file with
 [`stitchkit/env/file`](#stitchkitenvfile). Guide: [Environment](../guide/env.md). See
@@ -3161,34 +3175,39 @@ export const env = defineEnv(
     NEXT_PUBLIC_API_URL: z.url(),
   },
   { clientPrefix: 'NEXT_PUBLIC_', shared: ['NODE_ENV'] },
-).load({
-  client: { NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL, NODE_ENV: process.env.NODE_ENV },
-});
+).load(); // in the browser: the values loadEnvForBundler's define wrote into the bundle
 ```
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `defineEnv` / `EnvSidesOptions` | function / _type_ | declare the variables as name → Zod schema, and `{ clientPrefix, shared }`: a name with the prefix is a browser variable, a `shared` one (declared, without the prefix) is read on both sides; refuses a name that is not a variable name, `toJSON` or a name every object inherits (`constructor`), a value that is not a Zod schema, an empty prefix and a browser variable marked `secret()` |
-| `EnvDefinition` | _type_ | the immutable definition: `shape` (the schemas, frozen, in declaration order), `pick(names)`, `extend(more)` — a shape, or another definition with its rules and `shared` (refuses dropping a `secret()` mark and a different prefix), `requireTogether(names)`, `requireWhen(condition, names)`, `check(names, passes, message)` — a relation between parsed values, checked when each is valid itself, `parse(environment)`, `load(options)`, `secretNames()` |
-| `EnvShape` / `EnvValues` / `EnvSource` / `EnvCondition` / `EnvConditionValue` / `EnvBrowserNames` | _types_ | the schemas by name; the frozen loaded values inferred from them; raw values as `process.env` holds them; a `requireWhen` condition — a variable's name (set) or `{ NAME: value }` compared with the parsed value; the browser variables of a definition |
-| `EnvLoadOptions` / `EnvLoadCommonOptions` / `EnvLoadFile` | _types_ | where `load` reads: `client` — every browser and shared variable written out as `process.env.NAME`, required by the types when there are any; on the server `environment` in place of `process.env` and `file: { values, precedence: 'file' \| 'environment' }`; `isServer` (absent: a server has no `document`); `skipValidation` returns the raw values unchecked, secrets hidden, server variables still refused in the browser |
-| `EnvError` / `EnvIssue` / `EnvVariableIssueReason` / `EnvFileIssueReason` | class / _types_ | the refusal: `issues` with `reason` `missing`, `invalid`, `required-together`, `required-when`, `check`, `server-only` (by `name`) or `file-missing`, `file-unreadable`, `file-invalid` (by `file`); a secret variable's problem reads `is not valid`, another's message has the raw value replaced; no Zod error as cause |
+| `defineEnv` / `EnvSidesOptions` | function / _type_ | declare the variables as name → Zod schema, and `{ clientPrefix, shared }`: a name with the prefix is a browser variable, a `shared` one (declared, without the prefix) is read on both sides; refuses a name that is not a variable name, `toJSON` or a name every object inherits (`constructor`), a value that is not a Zod schema, an empty prefix and a browser variable marked `secret()`; `fromPage` names variables the browser reads from the page the server renders (`pageScript()`) instead of the bundle — refused when undeclared, prefixed, `shared` or `secret()` |
+| `EnvDefinition` | _type_ | the immutable definition: `shape` (the schemas, frozen, in declaration order), `pick(names)`, `extend(more)` — a shape, or another definition with its rules and `shared` (refuses dropping a `secret()` mark and a different prefix), `requireTogether(names)`, `requireWhen(condition, names)`, `check(names, passes, message)` — a relation between parsed values, checked when each is valid itself, `parse(environment)`, `load(options)`, `handle(options)`, `secretNames()`, `pageScript({ environment, file })` — the script that brings the `fromPage` variables to the page, read and checked on the server, escaped so a value cannot end its element; refused in a browser and without `fromPage` variables |
+| `EnvShape` / `EnvValues` / `EnvSource` / `EnvCondition` / `EnvConditionValue` | _types_ | the schemas by name; the frozen loaded values inferred from them; raw values as `process.env` holds them; a `requireWhen` condition — a variable's name (set) or `{ NAME: value }` compared with the parsed value |
+| `EnvLoadOptions` / `EnvLoadFile` | _types_ | where `load` reads: on the server `environment` in place of `process.env` and `file: { values, precedence: 'file' \| 'environment' }` — what `readEnvFile` returns; in the browser the values a bundler wrote in from `loadEnvForBundler`'s `define`, or the runtime's `process.env` where none were; on the server the bundled values win for a browser variable; `isServer` (absent: a server has no `document`); `skipValidation` returns the raw values unchecked, secrets hidden, server variables still refused in the browser |
+| `EnvHandle` / `EnvHandleOptions` | _types_ | `handle(options)` loads as `load` does into `env` — one frozen object answering every declared variable from the current load, secrets masked when shown — and `override(values)`: loads again with `values` over every other source (`undefined` or `''` unsets), schemas and rules applied, a refused override changing nothing, and returns the restore function; overrides add up. `override` throws unless the options say `allowOverride: true`, the setting of a test run; `values` is typed by the declared names, and an undeclared one that a wider type lets through is refused |
+| `EnvError` / `EnvIssue` / `EnvVariableIssueReason` / `EnvFileIssueReason` | class / _types_ | the refusal: `issues` with `reason` `missing`, `invalid`, `required-together`, `required-when`, `check`, `server-only` (by `name`) or `file-missing`, `file-unreadable`, `file-invalid` (by `file`); a secret variable's problem reads `is not valid`, another's message has the raw value replaced; no Zod error as cause; `EnvError.is(error)` and brand-backed `instanceof EnvError` identify instances across duplicate module copies, bundle chunks and realms via a non-enumerable own `Symbol.for('stitchkit.EnvError')` brand while rejecting prototype-delegated fakes |
 | `secret` | function | mark a variable's schema secret, kept on schemas built on or around it (wrappers, refinements, either side of a pipe, union options, `z.lazy()`); with the shared secret-name rule it decides `secretNames()` and the `[redacted]` the loaded object shows to `JSON.stringify`, `console.log` and `util.inspect` |
 
 ## `stitchkit/env/file`
 
-Server-only. Reads one environment file for `load({ file })`.
+Server-only. Reads one environment file for `load({ file })`, and gives a bundler's config the
+environment it builds with.
 
 ```ts
-import { readEnvFile } from 'stitchkit/env/file';
+import { loadEnvForBundler, readEnvFile } from 'stitchkit/env/file';
 
-const file = readEnvFile({ path: new URL('../.env', import.meta.url), required: false });
-export const env = applicationEnv.load({ file: { values: file, precedence: 'environment' } });
+export const env = applicationEnv.load({ file: readEnvFile(new URL('../.env', import.meta.url)) });
+
+// next.config.ts
+const { define } = loadEnvForBundler(siteEnv, { file: readEnvFile(new URL('../../.env', import.meta.url)) });
+export default { compiler: { define } };
 ```
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `readEnvFile` / `EnvFileOptions` | function / _type_ | read one environment file (`path` absolute or `file:` URL, followed through a link; `required`) into a frozen record with the strict grammar Bun, Node and `dotenv` agree on: a line they read differently is refused as `file-invalid` by its number; byte order mark dropped, 256 KiB limit, UTF-8 only; `required: false` forgives only a file that does not exist |
+| `readEnvFile` / `EnvFileOptions` | function / _type_ | `readEnvFile(path, { required, precedence })` reads one environment file (`path` absolute or `file:` URL, followed through a link) with the strict grammar Bun, Node and `dotenv` agree on — a line they read differently is refused as `file-invalid` by its number; byte order mark dropped, 256 KiB limit, UTF-8 only — into `{ values, precedence }`, what `load({ file })` takes; `required` (default `false`) refuses a missing file, `precedence` (default `'environment'`) says which side wins |
+| `parseEnvFileText` / `EnvFileTextOptions` | function / _type_ | `parseEnvFileText(text, { source })` reads environment-file text that arrived without a file by the same grammar, byte order mark dropped, into frozen assignments; a refused line throws `EnvError` `file-invalid` naming `source` and the line number, never the line's text |
+| `loadEnvForBundler` / `EnvBundlerOptions` / `EnvForBundler` | function / _types_ | in a bundler's config: loads the definition as a server does from `file` and `environment` (absent: `process.env`), refusing it before anything else; writes the declared values it read into `process.env` (nothing with `environment` given, nothing undeclared); `values` — declared variables the config computes, such as a build id — win over the file and the process; returns `{ env, define }` — `define` the browser and shared values, never `fromPage` ones, as one entry for Next.js `compiler.define` or Vite `define` |
 
 ---
 
@@ -3200,9 +3219,9 @@ adapter is used.
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `createGeoIpResolver` / `GeoIpResolver` / `GeoIpResolverOptions` / `GeoIpSnapshot` | function / _type_ | public-IP lookup over one stable reader generation; unavailable start, last-known-good degraded reload and cleanup are explicit states |
-| `createMaxMindGeoIpLoader` / `MaxMindGeoIpLoaderOptions` / `MaxMindGeoIpPaths` | function / _type_ | lazy optional-peer City+ASN loader with stable before/after file revision checks |
-| `GeoIpReader` / `GeoIpReaderLoader` | _type_ | peer-neutral reader/generation seam for adapters and tests |
+| `createGeoIpResolver` / `GeoIpResolver` / `GeoIpResolverOptions` / `GeoIpSnapshot` | function / _type_ | public-IP lookup over one stable reader generation; unavailable start, last-known-good degraded reload and cleanup are explicit states; re-reads changed files every 60 s (`reload`) and refuses files built over 8 days ago or in the future (`freshness`) unless told otherwise; a refused file is not reopened until it changes; `required: true` makes `start()` reject without databases; the snapshot names the serving files and `reloadErrorSince` — [guide](../guide/geo.md#freshness-and-reloads) |
+| `createMaxMindGeoIpLoader` / `MaxMindGeoIpLoaderOptions` / `MaxMindGeoIpPaths` | function / _type_ | lazy optional-peer City+ASN loader with stable before/after file revision checks; refuses a file whose declared type is not its path's (City, ASN) and reports each file's build date |
+| `GeoIpReader` / `GeoIpReaderLoader` / `GeoIpDatabase` | _type_ | peer-neutral reader/generation seam for adapters and tests; `GeoIpDatabase` is one file of a generation: `path`, declared `type`, vendor `builtAt` |
 | `GeoAttribution` / `mapGeoIpRecord` | _type_ / function | strict readonly sparse City + ASN snapshot: continent, located and registered country as separate facts, GeoNames IDs, first region/city/postal, coordinates/timezone, `accuracyRadiusKm`, autonomous system and all source languages in five `localizedNames` groups; each malformed field is omitted on its own; custom resolver mappers remain app-owned — [guide](../guide/geo.md#lookups) |
 
 ## `stitchkit/geo/contract`
@@ -3300,10 +3319,11 @@ is how a partially understood declaration becomes a running, wrong deployment.
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `ProjectDeclarationSchema` / `ProjectDeclaration` | schema / _type_ | the declaration: `schemaVersion`, `kind`, `identity`, optional `starter: { version }`, `roles`, `build`, `requires`, `release`, `env` |
-| `parseProjectDeclaration` | function | parse a declaration, refusing an unrecognised `schemaVersion` **before** any field is read |
-| `declareEnvVariables` | function | describe an environment's Zod schemas (`defineEnv(...).shape` from `stitchkit/env`) as `env.variables` entries in declaration order — name, shape, `required`, enum members; refuses by name a variable schema version 1 has no shape for (a fractional number, a union, a lower-case name). It reads schemas, so `stitchkit/env` does not import this entrypoint |
-| `PROJECT_DECLARATION_SCHEMA_VERSION` | constant | the declaration format this build understands — the number a reader refuses on |
+| `ProjectDeclarationSchema` / `ProjectDeclaration` | schema / _type_ | the declaration, version 2: `schemaVersion`, `kind`, `identity`, optional `starter: { version }`, `roles`, `build`, `requires`, `release`, `env` |
+| `ProjectDeclarationVersion1` | _type_ | a version 1 declaration as `parseProjectDeclaration` reads it for one release: its variables carry no `secret` and no `number` shape |
+| `parseProjectDeclaration` | function | parse a declaration, refusing an unrecognised `schemaVersion` **before** any field is read; returns `ProjectDeclaration`, or for one release a `ProjectDeclarationVersion1` with `schemaVersion: 1`, which a reader tells apart by that field |
+| `declareEnvVariables` | function | describe an environment definition (`defineEnv(...)` from `stitchkit/env`) as `env.variables` entries in declaration order — name, shape, `required`, `secret` exactly for the names in its `secretNames()`, enum members; refuses by name a variable the declaration has no shape for (a union, an array, a lower-case name). It reads the definition by its structure (`shape`, `secretNames()`), so neither entrypoint imports the other |
+| `PROJECT_DECLARATION_SCHEMA_VERSION` | constant | the declaration format this build writes (`2`) — the number a reader refuses on; version 1 is still read for one release |
 | `namesAMachine` | function | why a string names a particular machine, or `undefined` — the one predicate every free string is checked against |
 | `findProjectRole` | function | the role with a given name, or `undefined` |
 | `ProjectIdentitySchema` / `ProjectIdentity` | schema / _type_ | `slug`, `name` and a per-locale `description` (version lives solely in the root `package.json`) |
@@ -3316,7 +3336,7 @@ is how a partially understood declaration becomes a running, wrong deployment.
 | `ProjectBuildInputSchema` / `ProjectBuildInput` | schema / _type_ | data the build may read: a `name`, a frozen export `path` inside the source, and the `sha256:` `digest` that pins its bytes. **Absent `inputs` means the build reads no data** — an answer, not a gap |
 | `ProjectRequirementSchema` / `ProjectRequirementPhaseSchema` | schema | something the code needs but does not provide, and the `phases` — `release`, `start` — it is needed in |
 | `ProjectReleaseSchema` / `ProjectMigrationsSchema` | schema | what must happen once before roles start; migrations are declared as `engine`, `root` and `lockfile` — **bytes, not a command to run** |
-| `ProjectEnvVariableSchema` / `ProjectEnvVariable` / `ProjectEnvShapeSchema` | schema / _type_ | a variable a deployment must supply: `name`, `shape`, `required`, and `members` for an enum |
+| `ProjectEnvVariableSchema` / `ProjectEnvVariable` / `ProjectEnvShapeSchema` | schema / _type_ | a variable a deployment must supply: `name`, `shape` (`string`, `integer`, `number`, `boolean`, `url`, `enum`), `required`, `secret` — whether its value must never be shown — and `members` for an enum |
 | `ProjectSlugSchema` | schema | lowercase hyphen-separated identity everything else is named after |
 | `ProjectDescriptionSchema` | schema | description per locale tag |
 | `RepositoryPathSchema` | schema | a path inside the source — absolute, `..`, `~` and Windows paths are refused |
@@ -3325,7 +3345,9 @@ is how a partially understood declaration becomes a running, wrong deployment.
 Version handling is **fail-closed**: an unrecognised `schemaVersion` is refused,
 never assumed compatible, and refused before any field is read so a newer
 declaration reports as a version this build cannot serve rather than as a list of
-unrecognised keys.
+unrecognised keys. Version 1 is read for one release only, because a deployment
+reads the declaration of every project it serves at the release it brings back
+([ADR 0369](../decisions/0369-the-declaration-states-secrecy-and-any-number-in-version-2.md)).
 
 To compose a stricter declaration, build on the exported member schemas — for
 example `ProjectDeclarationSchema.safeExtend({ identity: … })`, which keeps the
@@ -3723,7 +3745,7 @@ It also owns the two builds of a client — one self-contained file, and a typed
 | `ClientArtifactOptions` | _type_ | entry, output file, runtime, forbidden modules, `executables.bun`, deadline and signal |
 | `ClientArtifact` | _type_ | the built file, its SHA-256 and size, and the bundled modules |
 | `buildClientPackage` | function | build one graph with external peers and dependencies, install the archive, import it in the target runtimes and typecheck it under Bundler and NodeNext. Optionally bundle selected installed entries for browsers with Bun and load them in Node's VM — [guide](../guide/native-io.md#what-the-proof-runs), [ADR 0331](../decisions/0331-a-client-package-is-one-module-graph-proven-installed.md) |
-| `ClientPackageOptions` | _type_ | name, version, `entries` by subpath, `tsconfig`, peers and dependencies, forbidden modules, runtime, output directory, `manifest`, extra `files`, `exportedFiles` (`./package.json` and packed files a consumer imports by subpath), `replaceModules` (a module built from given contents), `proof` (consumer sources, required and distinct exports, type packages, optional `browserEntries` selected from `entries`), `executables`, deadline and signal |
+| `ClientPackageOptions` | _type_ | name, version, `entries` by subpath, `tsconfig`, peers and dependencies, forbidden modules, runtime, output directory, `manifest`, extra `files`, `exportedFiles` (`./package.json` and packed files a consumer imports by subpath), `replaceModules` (a module built from given contents), `proof` (consumer sources, required and distinct exports, type packages, optional `browserEntries` selected from `entries`, optional `allowPrerelease` matching strict SemVer 2.0.0 prereleases of named externals by their `major.minor.patch` base release when the declared range carries no prerelease comparator on that tuple), `executables`, deadline and signal |
 | `ClientPackageManifest` | _type_ | descriptive `package.json` fields of the package; a field the build writes itself is refused |
 | `ClientPackage` | _type_ | archive digest and size, packed file digests, bundled modules, exports, shared names, runtimes, resolutions and resolved files. Optional `proof.browser` reports `entries`, `target: 'browser'` and `execution: 'node:vm'` |
 | `ClientPackageError` | class | the refusal of a client package: a closed `reason` and `details` naming the file, specifier, package or names |
@@ -3835,7 +3857,7 @@ acknowledgements (`ok`, `DEVICE_OFFLINE`, `FORBIDDEN`, `TIMEOUT`, `UNSUPPORTED_C
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `createDevicePresenceContract` / `DevicePresenceContract` / `DevicePresenceContractOptions` / `DevicePresenceCapabilityDef` / `DevicePresenceCapabilityMap` / `DevicePresenceCapabilityKey` / `DevicePresenceCapabilityResult` / `DevicePresenceEventNames` / `DevicePresenceSchemas` | function / _types_ | capability-driven strict Zod contract (`{ [capability]: { state, command, result? } }`) generating namespaced wire events and schemas |
+| `createDevicePresenceContract` / `DevicePresenceContract` / `DevicePresenceContractOptions` / `DevicePresenceCapabilityDef` / `DevicePresenceCapabilityMap` / `DevicePresenceCapabilityKey` / `DevicePresenceCapabilityResult` / `DevicePresenceEventNames` / `DevicePresenceSchemas` | function / _types_ | capability-driven strict Zod contract (`{ [capability]: { state, command, result?, serverOnly? } }`) generating namespaced wire events and schemas; a `serverOnly` capability is commanded by `DevicePresenceServer.sendCommand` alone, a device's command to it is refused with `FORBIDDEN` |
 | `createDevicePresenceClient` / `DevicePresenceClient` / `DevicePresenceClientConfig` / `DevicePresenceSubscriber` / `DevicePresenceSendCommandInput` / `DevicePresenceCommandHandler` / `DevicePresenceCommandContext` | function / _types_ | typed browser / native client over `RealtimeClientTransport` with `subscribe`, `publishState`, `sendCommand`, `onCommand`, automatic re-announce and local state republication after reconnect |
 | `createDevicePresenceRelayAdapter` / `DevicePresenceRelayAdapter` / `DevicePresenceRelayAdapterConfig` / `DevicePresenceRelayStateSource` / `DevicePresenceRelayStateSchema` / `DevicePresenceRelayState` | function / schema / _types_ | connects a desktop or mobile relay host's lifecycle state to a presence capability slot over the shared socket |
 | `DevicePresenceIdentitySchema` / `DevicePresenceIdentity` / `DevicePresenceErrorCodeSchema` / `DevicePresenceErrorCode` | schemas / _types_ | strict device identity metadata and closed error code vocabulary |

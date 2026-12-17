@@ -1,7 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { config as dotenvConfig, parse as parseDotenv } from 'dotenv';
+import { defineEnv } from 'stitchkit/env';
+import { readEnvFile } from 'stitchkit/env/file';
 import { z } from 'zod';
 import { ensureLocalEnvironment } from './local-env';
 
@@ -9,7 +9,7 @@ const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 // Tooling addresses are LEGITIMATELY bound to a place — they name the deployment a
 // check is dialling. They must not be named `NEXT_PUBLIC_*`, because that
 // prefix makes Next substitute the value into the build output.
-const ToolingEnvSchema = z.object({
+const toolingVariables = defineEnv({
   SMOKE_API_ORIGIN: z.url(),
   SMOKE_WEB_ORIGIN: z.url(),
   PLAYWRIGHT_BASE_URL: z.url().optional(),
@@ -32,8 +32,12 @@ export function loadToolingEnv(root = path.resolve(scriptDirectory, '..')) {
   // fire before the environment can be created (the second-developer path:
   // `runtime:smoke` and `e2e` both start here).
   ensureLocalEnvironment(root);
-  dotenvConfig({ path: path.resolve(root, '.env'), quiet: true });
-  return ToolingEnvSchema.parse(process.env);
+  return toolingVariables.load({
+    file: {
+      values: readEnvFile({ path: path.resolve(root, '.env'), required: true }),
+      precedence: 'environment',
+    },
+  });
 }
 
 /**
@@ -47,8 +51,7 @@ export function loadToolingEnv(root = path.resolve(scriptDirectory, '..')) {
 export function deploymentEnvironment(
   root = path.resolve(scriptDirectory, '..'),
 ): Record<string, string | undefined> {
-  const file = path.resolve(root, '.env');
-  const fromFile = existsSync(file) ? parseDotenv(readFileSync(file, 'utf8')) : {};
+  const fromFile = readEnvFile({ path: path.resolve(root, '.env'), required: false });
   return { ...fromFile, ...process.env };
 }
 

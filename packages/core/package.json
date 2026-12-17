@@ -59,339 +59,428 @@
   "exports": {
     ".": {
       "types": "./dist/entrypoints/index.d.ts",
-      "import": "./dist/entrypoints/index.js"
+      "import": "./dist/entrypoints/index.js",
+      "default": "./dist/entrypoints/index.js"
     },
     "./live": {
       "types": "./dist/entrypoints/live.d.ts",
-      "import": "./dist/entrypoints/live.js"
+      "import": "./dist/entrypoints/live.js",
+      "default": "./dist/entrypoints/live.js"
     },
     "./react": {
       "types": "./dist/entrypoints/react.d.ts",
-      "import": "./dist/entrypoints/react.js"
+      "import": "./dist/entrypoints/react.js",
+      "default": "./dist/entrypoints/react.js"
     },
     "./react/keyboard": {
       "types": "./dist/entrypoints/react/keyboard.d.ts",
-      "import": "./dist/entrypoints/react/keyboard.js"
+      "import": "./dist/entrypoints/react/keyboard.js",
+      "default": "./dist/entrypoints/react/keyboard.js"
     },
     "./react/keyboard/testing": {
       "types": "./dist/entrypoints/react/keyboard/testing.d.ts",
-      "import": "./dist/entrypoints/react/keyboard/testing.js"
+      "import": "./dist/entrypoints/react/keyboard/testing.js",
+      "default": "./dist/entrypoints/react/keyboard/testing.js"
     },
     "./tools": {
       "types": "./dist/entrypoints/tools.d.ts",
-      "import": "./dist/entrypoints/tools.js"
+      "import": "./dist/entrypoints/tools.js",
+      "default": "./dist/entrypoints/tools.js"
     },
     "./tools/mcp": {
       "types": "./dist/entrypoints/tools/mcp.d.ts",
-      "import": "./dist/entrypoints/tools/mcp.js"
+      "import": "./dist/entrypoints/tools/mcp.js",
+      "default": "./dist/entrypoints/tools/mcp.js"
     },
     "./tools/agent": {
       "types": "./dist/entrypoints/tools/agent.d.ts",
-      "import": "./dist/entrypoints/tools/agent.js"
+      "import": "./dist/entrypoints/tools/agent.js",
+      "default": "./dist/entrypoints/tools/agent.js"
     },
     "./tools/toolkit": {
       "types": "./dist/entrypoints/tools/toolkit.d.ts",
-      "import": "./dist/entrypoints/tools/toolkit.js"
+      "import": "./dist/entrypoints/tools/toolkit.js",
+      "default": "./dist/entrypoints/tools/toolkit.js"
     },
     "./tools/contract": {
       "types": "./dist/entrypoints/tools/contract.d.ts",
-      "import": "./dist/entrypoints/tools/contract.js"
+      "import": "./dist/entrypoints/tools/contract.js",
+      "default": "./dist/entrypoints/tools/contract.js"
     },
     "./tools/invoker": {
       "types": "./dist/entrypoints/tools/invoker.d.ts",
-      "import": "./dist/entrypoints/tools/invoker.js"
+      "import": "./dist/entrypoints/tools/invoker.js",
+      "default": "./dist/entrypoints/tools/invoker.js"
     },
     "./tools/connections": {
       "types": "./dist/entrypoints/tools/connections.d.ts",
-      "import": "./dist/entrypoints/tools/connections.js"
+      "import": "./dist/entrypoints/tools/connections.js",
+      "default": "./dist/entrypoints/tools/connections.js"
     },
     "./cli": {
       "types": "./dist/entrypoints/cli.d.ts",
-      "import": "./dist/entrypoints/cli.js"
+      "import": "./dist/entrypoints/cli.js",
+      "default": "./dist/entrypoints/cli.js"
     },
     "./cli/publish": {
       "types": "./dist/entrypoints/cli/publish.d.ts",
-      "import": "./dist/entrypoints/cli/publish.js"
+      "import": "./dist/entrypoints/cli/publish.js",
+      "default": "./dist/entrypoints/cli/publish.js"
     },
     "./remote": {
       "types": "./dist/entrypoints/remote.d.ts",
-      "import": "./dist/entrypoints/remote.js"
+      "import": "./dist/entrypoints/remote.js",
+      "default": "./dist/entrypoints/remote.js"
     },
     "./contract": {
       "types": "./dist/entrypoints/contract.d.ts",
-      "import": "./dist/entrypoints/contract.js"
+      "import": "./dist/entrypoints/contract.js",
+      "default": "./dist/entrypoints/contract.js"
     },
     "./primitives": {
       "types": "./dist/entrypoints/primitives.d.ts",
-      "import": "./dist/entrypoints/primitives.js"
+      "import": "./dist/entrypoints/primitives.js",
+      "default": "./dist/entrypoints/primitives.js"
     },
     "./handler": {
       "types": "./dist/entrypoints/handler.d.ts",
-      "import": "./dist/entrypoints/handler.js"
+      "import": "./dist/entrypoints/handler.js",
+      "default": "./dist/entrypoints/handler.js"
     },
     "./server": {
       "types": "./dist/entrypoints/server.d.ts",
-      "import": "./dist/entrypoints/server.js"
+      "import": "./dist/entrypoints/server.js",
+      "default": "./dist/entrypoints/server.js"
     },
     "./observability": {
       "types": "./dist/entrypoints/observability.d.ts",
-      "import": "./dist/entrypoints/observability.js"
+      "import": "./dist/entrypoints/observability.js",
+      "default": "./dist/entrypoints/observability.js"
     },
     "./agent-runtime": {
       "types": "./dist/entrypoints/agent-runtime.d.ts",
-      "import": "./dist/entrypoints/agent-runtime.js"
+      "import": "./dist/entrypoints/agent-runtime.js",
+      "default": "./dist/entrypoints/agent-runtime.js"
     },
     "./agent-runtime/testing": {
       "types": "./dist/entrypoints/agent-runtime/testing.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/testing.js"
+      "import": "./dist/entrypoints/agent-runtime/testing.js",
+      "default": "./dist/entrypoints/agent-runtime/testing.js"
     },
     "./agent-runtime/harness": {
       "types": "./dist/entrypoints/agent-runtime/harness.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/harness.js"
+      "import": "./dist/entrypoints/agent-runtime/harness.js",
+      "default": "./dist/entrypoints/agent-runtime/harness.js"
     },
     "./agent-runtime/coding-tools": {
       "types": "./dist/entrypoints/agent-runtime/coding-tools.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/coding-tools.js"
+      "import": "./dist/entrypoints/agent-runtime/coding-tools.js",
+      "default": "./dist/entrypoints/agent-runtime/coding-tools.js"
     },
     "./agent-runtime/browser": {
       "types": "./dist/entrypoints/agent-runtime/browser.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/browser.js"
+      "import": "./dist/entrypoints/agent-runtime/browser.js",
+      "default": "./dist/entrypoints/agent-runtime/browser.js"
     },
     "./agent-runtime/openrouter": {
       "types": "./dist/entrypoints/agent-runtime/openrouter.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/openrouter.js"
+      "import": "./dist/entrypoints/agent-runtime/openrouter.js",
+      "default": "./dist/entrypoints/agent-runtime/openrouter.js"
     },
     "./agent-runtime/openai": {
       "types": "./dist/entrypoints/agent-runtime/openai.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/openai.js"
+      "import": "./dist/entrypoints/agent-runtime/openai.js",
+      "default": "./dist/entrypoints/agent-runtime/openai.js"
     },
     "./agent-runtime/anthropic": {
       "types": "./dist/entrypoints/agent-runtime/anthropic.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/anthropic.js"
+      "import": "./dist/entrypoints/agent-runtime/anthropic.js",
+      "default": "./dist/entrypoints/agent-runtime/anthropic.js"
     },
     "./agent-executor": {
       "types": "./dist/entrypoints/agent-executor.d.ts",
-      "import": "./dist/entrypoints/agent-executor.js"
+      "import": "./dist/entrypoints/agent-executor.js",
+      "default": "./dist/entrypoints/agent-executor.js"
     },
     "./agent-executor/acp": {
       "types": "./dist/entrypoints/agent-executor/acp.d.ts",
-      "import": "./dist/entrypoints/agent-executor/acp.js"
+      "import": "./dist/entrypoints/agent-executor/acp.js",
+      "default": "./dist/entrypoints/agent-executor/acp.js"
     },
     "./agent-executor/claude": {
       "types": "./dist/entrypoints/agent-executor/claude.d.ts",
-      "import": "./dist/entrypoints/agent-executor/claude.js"
+      "import": "./dist/entrypoints/agent-executor/claude.js",
+      "default": "./dist/entrypoints/agent-executor/claude.js"
     },
     "./agent-executor/claude-sdk": {
       "types": "./dist/entrypoints/agent-executor/claude-sdk.d.ts",
-      "import": "./dist/entrypoints/agent-executor/claude-sdk.js"
+      "import": "./dist/entrypoints/agent-executor/claude-sdk.js",
+      "default": "./dist/entrypoints/agent-executor/claude-sdk.js"
     },
     "./agent-executor/codex": {
       "types": "./dist/entrypoints/agent-executor/codex.d.ts",
-      "import": "./dist/entrypoints/agent-executor/codex.js"
+      "import": "./dist/entrypoints/agent-executor/codex.js",
+      "default": "./dist/entrypoints/agent-executor/codex.js"
     },
     "./agent-executor/testing": {
       "types": "./dist/entrypoints/agent-executor/testing.d.ts",
-      "import": "./dist/entrypoints/agent-executor/testing.js"
+      "import": "./dist/entrypoints/agent-executor/testing.js",
+      "default": "./dist/entrypoints/agent-executor/testing.js"
     },
     "./agent-executor/testing/claude-sdk": {
       "types": "./dist/entrypoints/agent-executor/testing/claude-sdk.d.ts",
-      "import": "./dist/entrypoints/agent-executor/testing/claude-sdk.js"
+      "import": "./dist/entrypoints/agent-executor/testing/claude-sdk.js",
+      "default": "./dist/entrypoints/agent-executor/testing/claude-sdk.js"
     },
     "./agent-runtime/postgres": {
       "types": "./dist/entrypoints/agent-runtime/postgres.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/postgres.js"
+      "import": "./dist/entrypoints/agent-runtime/postgres.js",
+      "default": "./dist/entrypoints/agent-runtime/postgres.js"
     },
     "./agent-runtime/sqlite/bun": {
       "types": "./dist/entrypoints/agent-runtime/sqlite/bun.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/sqlite/bun.js"
+      "import": "./dist/entrypoints/agent-runtime/sqlite/bun.js",
+      "default": "./dist/entrypoints/agent-runtime/sqlite/bun.js"
     },
     "./agent-runtime/sqlite/node": {
       "types": "./dist/entrypoints/agent-runtime/sqlite/node.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/sqlite/node.js"
+      "import": "./dist/entrypoints/agent-runtime/sqlite/node.js",
+      "default": "./dist/entrypoints/agent-runtime/sqlite/node.js"
     },
     "./application": {
       "types": "./dist/entrypoints/application.d.ts",
-      "import": "./dist/entrypoints/application.js"
+      "import": "./dist/entrypoints/application.js",
+      "default": "./dist/entrypoints/application.js"
     },
     "./application/grammy": {
       "types": "./dist/entrypoints/application/grammy.d.ts",
-      "import": "./dist/entrypoints/application/grammy.js"
+      "import": "./dist/entrypoints/application/grammy.js",
+      "default": "./dist/entrypoints/application/grammy.js"
     },
     "./application/opentelemetry": {
       "types": "./dist/entrypoints/application/opentelemetry.d.ts",
-      "import": "./dist/entrypoints/application/opentelemetry.js"
+      "import": "./dist/entrypoints/application/opentelemetry.js",
+      "default": "./dist/entrypoints/application/opentelemetry.js"
     },
     "./application/directory-inbox": {
       "types": "./dist/entrypoints/application/directory-inbox.d.ts",
-      "import": "./dist/entrypoints/application/directory-inbox.js"
+      "import": "./dist/entrypoints/application/directory-inbox.js",
+      "default": "./dist/entrypoints/application/directory-inbox.js"
     },
     "./application/diagnostic-journal": {
       "types": "./dist/entrypoints/application/diagnostic-journal.d.ts",
-      "import": "./dist/entrypoints/application/diagnostic-journal.js"
+      "import": "./dist/entrypoints/application/diagnostic-journal.js",
+      "default": "./dist/entrypoints/application/diagnostic-journal.js"
     },
     "./testing": {
       "types": "./dist/entrypoints/testing.d.ts",
-      "import": "./dist/entrypoints/testing.js"
+      "import": "./dist/entrypoints/testing.js",
+      "default": "./dist/entrypoints/testing.js"
     },
     "./agent-runtime/sandbox": {
       "types": "./dist/entrypoints/agent-runtime/sandbox.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/sandbox.js"
+      "import": "./dist/entrypoints/agent-runtime/sandbox.js",
+      "default": "./dist/entrypoints/agent-runtime/sandbox.js"
     },
     "./spend": {
       "types": "./dist/entrypoints/spend.d.ts",
-      "import": "./dist/entrypoints/spend.js"
+      "import": "./dist/entrypoints/spend.js",
+      "default": "./dist/entrypoints/spend.js"
     },
     "./spend/testing": {
       "types": "./dist/entrypoints/spend/testing.d.ts",
-      "import": "./dist/entrypoints/spend/testing.js"
+      "import": "./dist/entrypoints/spend/testing.js",
+      "default": "./dist/entrypoints/spend/testing.js"
     },
     "./files": {
       "types": "./dist/entrypoints/files.d.ts",
-      "import": "./dist/entrypoints/files.js"
+      "import": "./dist/entrypoints/files.js",
+      "default": "./dist/entrypoints/files.js"
     },
     "./service-host": {
       "types": "./dist/entrypoints/service-host.d.ts",
-      "import": "./dist/entrypoints/service-host.js"
+      "import": "./dist/entrypoints/service-host.js",
+      "default": "./dist/entrypoints/service-host.js"
     },
     "./service-host/macos": {
       "types": "./dist/entrypoints/service-host/macos.d.ts",
-      "import": "./dist/entrypoints/service-host/macos.js"
+      "import": "./dist/entrypoints/service-host/macos.js",
+      "default": "./dist/entrypoints/service-host/macos.js"
     },
     "./service-host/work": {
       "types": "./dist/entrypoints/service-host/work.d.ts",
-      "import": "./dist/entrypoints/service-host/work.js"
+      "import": "./dist/entrypoints/service-host/work.js",
+      "default": "./dist/entrypoints/service-host/work.js"
     },
     "./telegram": {
       "types": "./dist/entrypoints/telegram.d.ts",
-      "import": "./dist/entrypoints/telegram.js"
+      "import": "./dist/entrypoints/telegram.js",
+      "default": "./dist/entrypoints/telegram.js"
     },
     "./telegram/grammy": {
       "types": "./dist/entrypoints/telegram/grammy.d.ts",
-      "import": "./dist/entrypoints/telegram/grammy.js"
+      "import": "./dist/entrypoints/telegram/grammy.js",
+      "default": "./dist/entrypoints/telegram/grammy.js"
     },
     "./telegram/html": {
       "types": "./dist/entrypoints/telegram/html.d.ts",
-      "import": "./dist/entrypoints/telegram/html.js"
+      "import": "./dist/entrypoints/telegram/html.js",
+      "default": "./dist/entrypoints/telegram/html.js"
     },
     "./telegram/voice": {
       "types": "./dist/entrypoints/telegram/voice.d.ts",
-      "import": "./dist/entrypoints/telegram/voice.js"
+      "import": "./dist/entrypoints/telegram/voice.js",
+      "default": "./dist/entrypoints/telegram/voice.js"
     },
     "./telegram/screens": {
       "types": "./dist/entrypoints/telegram/screens.d.ts",
-      "import": "./dist/entrypoints/telegram/screens.js"
+      "import": "./dist/entrypoints/telegram/screens.js",
+      "default": "./dist/entrypoints/telegram/screens.js"
     },
     "./tracking": {
       "types": "./dist/entrypoints/tracking.d.ts",
-      "import": "./dist/entrypoints/tracking.js"
+      "import": "./dist/entrypoints/tracking.js",
+      "default": "./dist/entrypoints/tracking.js"
     },
     "./release": {
       "types": "./dist/entrypoints/release.d.ts",
-      "import": "./dist/entrypoints/release.js"
+      "import": "./dist/entrypoints/release.js",
+      "default": "./dist/entrypoints/release.js"
     },
     "./tracking/contract": {
       "types": "./dist/entrypoints/tracking/contract.d.ts",
-      "import": "./dist/entrypoints/tracking/contract.js"
+      "import": "./dist/entrypoints/tracking/contract.js",
+      "default": "./dist/entrypoints/tracking/contract.js"
     },
     "./tracking/performance": {
       "types": "./dist/entrypoints/tracking/performance.d.ts",
-      "import": "./dist/entrypoints/tracking/performance.js"
+      "import": "./dist/entrypoints/tracking/performance.js",
+      "default": "./dist/entrypoints/tracking/performance.js"
+    },
+    "./tracking/user-agent": {
+      "types": "./dist/entrypoints/tracking/user-agent.d.ts",
+      "import": "./dist/entrypoints/tracking/user-agent.js",
+      "default": "./dist/entrypoints/tracking/user-agent.js"
     },
     "./tracking/server": {
       "types": "./dist/entrypoints/tracking/server.d.ts",
-      "import": "./dist/entrypoints/tracking/server.js"
+      "import": "./dist/entrypoints/tracking/server.js",
+      "default": "./dist/entrypoints/tracking/server.js"
     },
     "./geo": {
       "types": "./dist/entrypoints/geo.d.ts",
-      "import": "./dist/entrypoints/geo.js"
+      "import": "./dist/entrypoints/geo.js",
+      "default": "./dist/entrypoints/geo.js"
     },
     "./geo/contract": {
       "types": "./dist/entrypoints/geo/contract.d.ts",
-      "import": "./dist/entrypoints/geo/contract.js"
+      "import": "./dist/entrypoints/geo/contract.js",
+      "default": "./dist/entrypoints/geo/contract.js"
     },
     "./xlsx": {
       "types": "./dist/entrypoints/xlsx.d.ts",
-      "import": "./dist/entrypoints/xlsx.js"
+      "import": "./dist/entrypoints/xlsx.js",
+      "default": "./dist/entrypoints/xlsx.js"
     },
     "./voice": {
       "types": "./dist/entrypoints/voice.d.ts",
-      "import": "./dist/entrypoints/voice.js"
+      "import": "./dist/entrypoints/voice.js",
+      "default": "./dist/entrypoints/voice.js"
     },
     "./sync": {
       "types": "./dist/entrypoints/sync.d.ts",
-      "import": "./dist/entrypoints/sync.js"
+      "import": "./dist/entrypoints/sync.js",
+      "default": "./dist/entrypoints/sync.js"
     },
     "./sync/postgres": {
       "types": "./dist/entrypoints/sync/postgres.d.ts",
-      "import": "./dist/entrypoints/sync/postgres.js"
+      "import": "./dist/entrypoints/sync/postgres.js",
+      "default": "./dist/entrypoints/sync/postgres.js"
     },
     "./postgres": {
       "types": "./dist/entrypoints/postgres.d.ts",
-      "import": "./dist/entrypoints/postgres.js"
+      "import": "./dist/entrypoints/postgres.js",
+      "default": "./dist/entrypoints/postgres.js"
     },
     "./env": {
       "types": "./dist/entrypoints/env.d.ts",
-      "import": "./dist/entrypoints/env.js"
+      "import": "./dist/entrypoints/env.js",
+      "default": "./dist/entrypoints/env.js"
     },
     "./env/file": {
       "types": "./dist/entrypoints/env/file.d.ts",
-      "import": "./dist/entrypoints/env/file.js"
+      "import": "./dist/entrypoints/env/file.js",
+      "default": "./dist/entrypoints/env/file.js"
     },
     "./oauth": {
       "types": "./dist/entrypoints/oauth.d.ts",
-      "import": "./dist/entrypoints/oauth.js"
+      "import": "./dist/entrypoints/oauth.js",
+      "default": "./dist/entrypoints/oauth.js"
     },
     "./google": {
       "types": "./dist/entrypoints/google.d.ts",
-      "import": "./dist/entrypoints/google.js"
+      "import": "./dist/entrypoints/google.js",
+      "default": "./dist/entrypoints/google.js"
     },
     "./apple": {
       "types": "./dist/entrypoints/apple.d.ts",
-      "import": "./dist/entrypoints/apple.js"
+      "import": "./dist/entrypoints/apple.js",
+      "default": "./dist/entrypoints/apple.js"
     },
     "./declaration": {
       "types": "./dist/entrypoints/declaration.d.ts",
-      "import": "./dist/entrypoints/declaration.js"
+      "import": "./dist/entrypoints/declaration.js",
+      "default": "./dist/entrypoints/declaration.js"
     },
     "./node": {
       "types": "./dist/entrypoints/node.d.ts",
-      "import": "./dist/entrypoints/node.js"
+      "import": "./dist/entrypoints/node.js",
+      "default": "./dist/entrypoints/node.js"
     },
     "./agent-runtime/react": {
       "types": "./dist/entrypoints/agent-runtime/react.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/react.js"
+      "import": "./dist/entrypoints/agent-runtime/react.js",
+      "default": "./dist/entrypoints/agent-runtime/react.js"
     },
     "./agent-runtime/realtime": {
       "types": "./dist/entrypoints/agent-runtime/realtime.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/realtime.js"
+      "import": "./dist/entrypoints/agent-runtime/realtime.js",
+      "default": "./dist/entrypoints/agent-runtime/realtime.js"
     },
     "./agent-runtime/ai-sdk": {
       "types": "./dist/entrypoints/agent-runtime/ai-sdk.d.ts",
-      "import": "./dist/entrypoints/agent-runtime/ai-sdk.js"
+      "import": "./dist/entrypoints/agent-runtime/ai-sdk.js",
+      "default": "./dist/entrypoints/agent-runtime/ai-sdk.js"
     },
     "./process": {
       "types": "./dist/entrypoints/process.d.ts",
-      "import": "./dist/entrypoints/process.js"
+      "import": "./dist/entrypoints/process.js",
+      "default": "./dist/entrypoints/process.js"
     },
     "./process/bootstrap": {
       "types": "./dist/entrypoints/process/bootstrap.d.ts",
-      "import": "./dist/entrypoints/process/bootstrap.js"
+      "import": "./dist/entrypoints/process/bootstrap.js",
+      "default": "./dist/entrypoints/process/bootstrap.js"
     },
     "./files/packaging": {
       "types": "./dist/entrypoints/files/packaging.d.ts",
-      "import": "./dist/entrypoints/files/packaging.js"
+      "import": "./dist/entrypoints/files/packaging.js",
+      "default": "./dist/entrypoints/files/packaging.js"
     },
     "./http": {
       "types": "./dist/entrypoints/http.d.ts",
-      "import": "./dist/entrypoints/http.js"
+      "import": "./dist/entrypoints/http.js",
+      "default": "./dist/entrypoints/http.js"
     },
     "./realtime": {
       "types": "./dist/entrypoints/realtime.d.ts",
-      "import": "./dist/entrypoints/realtime.js"
+      "import": "./dist/entrypoints/realtime.js",
+      "default": "./dist/entrypoints/realtime.js"
     },
     "./device-relay": {
       "types": "./dist/entrypoints/device-relay.d.ts",
-      "import": "./dist/entrypoints/device-relay.js"
+      "import": "./dist/entrypoints/device-relay.js",
+      "default": "./dist/entrypoints/device-relay.js"
     }
   },
   "publishConfig": {

@@ -477,6 +477,8 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
     'an age',
   "internal/atomic-staging.ts: assertPositiveSafeInteger('olderThanMs', olderThanMs, RangeError);":
     'an age',
+  "geo/freshness.ts: assertPositiveSafeInteger('GeoIP freshness maxAgeMs', maxAgeMs, RangeError);":
+    'an age',
   "spend/reconcile.ts: assertPositiveSafeInteger('maxPendingAgeMs', maxPendingAgeMs);":
     'an age',
   "agent-runtime/providers/openrouter-route.ts: assertPositiveSafeInteger('ttlMs', ttlMs);":

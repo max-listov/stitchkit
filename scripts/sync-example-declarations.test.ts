@@ -52,12 +52,12 @@ test('actual declaration CLI preserves no-op generation, repairs stale/missing f
       JSON.stringify({ schemaVersion: 1, name: 'fixture' }),
     );
     await writeFile(
-      join(scaffolder, 'template/scripts/env-variables.ts'),
+      join(scaffolder, 'template/scripts/declaration.ts'),
       'export function renderEnvVariables(input) { return input; }\n',
     );
     await writeFile(
       join(scaffolder, 'template/packages/config/src/variables.ts'),
-      "export const applicationVariables = { APP: 'required' };\n",
+      "export const applicationEnv = { extend: (more) => ({ APP: 'required', ...more }) };\n",
     );
     await writeFile(
       join(scaffolder, 'examples/repository/packages/config/src/features.ts'),

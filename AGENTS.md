@@ -20,7 +20,8 @@ AI-agent tools, a CLI and a typed client. What it is and is not: [`docs/PRINCIPL
   a duplicate type. → PRINCIPLES I3
 - **NEVER** write `as` in business logic. Casts live only at named boundaries — `internal/typed.ts`,
   `executableAgentRuntimeTools` in `tools/runtime-tool.ts`, adapters over untyped emitters (Socket.IO,
-  event bus, cache bridge), the generic bridges in `browser/client.ts` — each with a comment saying why;
+  event bus, cache bridge), the generic bridges in `browser/client.ts`, grammY's declared signal in
+  `telegram/grammy-signal.ts` — each with a comment saying why;
   elsewhere fix the types upstream. → ADR 0003, [engineering-rules](./docs/architecture/engineering-rules.md#casts-are-a-boundary-and-a-count)
 - Transport and hooks use `RuntimeContext` (loose), handlers `HandlerContext` (typed); never cast between them. → ADR 0003
 - **ALWAYS** keep the core Web Fetch-clean: `createHandler` takes `HandlerConfig` (no Bun types); Bun

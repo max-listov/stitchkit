@@ -1,30 +1,40 @@
+import type { ManagedResourceContext } from '../application/resource';
 import { assertTimerMs } from '../internal/deadline';
 import { messageOf } from '../internal/error-message';
 import { isPublicIp } from '../internal/request';
+import { geoIpMaxAgeMs, geoIpStaleness } from './freshness';
+import { finishRetire, type ReaderGeneration, retire } from './generation';
 import { mapGeoIpRecord } from './record';
-import type { GeoIpReader, GeoIpResolver, GeoIpResolverOptions, GeoIpSnapshot } from './types';
+import { GeoIpFileRefusal } from './refusal';
+import type {
+  GeoIpDatabase,
+  GeoIpReader,
+  GeoIpResolver,
+  GeoIpResolverOptions,
+  GeoIpSnapshot,
+} from './types';
 
-interface ReaderGeneration {
-  readonly reader: GeoIpReader;
-  readonly revision: string;
-  lookups: number;
-  retired: boolean;
-  closePromise?: Promise<void>;
-  closeResolve?: () => void;
-  closing?: boolean;
-}
+/** How often a resolver re-reads its files unless `reload` says otherwise. */
+const DEFAULT_RELOAD_INTERVAL_MS = 60_000;
 
 const errorMessage = (error: unknown): string => messageOf(error) || 'unknown reload error';
 
 /**
  * Create a server-only GeoIP managed resource with atomic generation swaps.
- * Initial absence is non-fatal; reload failure preserves the last good reader.
+ * Initial absence is non-fatal unless `required`; reload failure preserves the last good reader.
+ * Changed files are re-read every 60 s and files built over 8 days ago are refused,
+ * unless `reload` and `freshness` say otherwise.
  */
 export function createGeoIpResolver<TPaths>(
   options: GeoIpResolverOptions<TPaths>,
 ): GeoIpResolver {
   // Taken here; the reload timer it paces starts only at `activate()`.
-  if (options.reload) assertTimerMs('GeoIP reload intervalMs', options.reload.intervalMs);
+  const reloadIntervalMs =
+    options.reload === false
+      ? undefined
+      : (options.reload?.intervalMs ?? DEFAULT_RELOAD_INTERVAL_MS);
+  assertTimerMs('GeoIP reload intervalMs', reloadIntervalMs);
+  const maxAgeMs = geoIpMaxAgeMs(options.freshness);
   const clock = options.clock ?? Date.now;
   const map = options.map ?? mapGeoIpRecord;
   let generation: ReaderGeneration | null = null;
@@ -32,30 +42,39 @@ export function createGeoIpResolver<TPaths>(
   let reloadChain: Promise<boolean> = Promise.resolve(false);
   let timer: ReturnType<typeof setInterval> | undefined;
   let closed = false;
+  /** The last failure, kept as the cause a required start rejects with. */
+  let failure: unknown;
+  /** The application's context from `start`, which hears the resolver's health. */
+  let context: ManagedResourceContext | undefined;
+  /**
+   * A revision refused for what its files hold: not reopened while it stays on disk. Refused for
+   * age, its build dates are kept, so a file built "in the future" is retried once that time comes.
+   */
+  let refused:
+    | {
+        readonly revision: string;
+        readonly databases?: Readonly<Record<string, GeoIpDatabase>>;
+      }
+    | undefined;
 
-  const finishRetire = async (current: ReaderGeneration): Promise<void> => {
-    if (current.closing) return current.closePromise ?? Promise.resolve();
-    current.closing = true;
-    try {
-      await current.reader.close?.();
-    } catch (error) {
-      options.onError?.(error);
-    } finally {
-      current.closeResolve?.();
-    }
-  };
-  const retire = (current: ReaderGeneration): Promise<void> => {
-    current.retired = true;
-    if (current.closePromise) return current.closePromise;
-    if (current.lookups > 0) {
-      current.closePromise = new Promise<void>((resolve) => {
-        current.closeResolve = resolve;
-      });
-      return current.closePromise;
-    }
-    current.closePromise = finishRetire(current);
-    return current.closePromise;
-  };
+  /** The `ready` snapshot of the serving generation, last-known-good when `reloadError` is given. */
+  const ready = (
+    current: ReaderGeneration,
+    loadedAt: number | undefined,
+    reloadError?: string,
+  ): GeoIpSnapshot =>
+    Object.freeze({
+      state: 'ready',
+      revision: current.revision,
+      ...(loadedAt === undefined ? {} : { loadedAt }),
+      ...(current.reader.databases ? { databases: current.reader.databases } : {}),
+      ...failing(reloadError),
+    });
+  /** `reloadError` with the moment its run of failures began: kept while failures continue. */
+  const failing = (reloadError: string | undefined) =>
+    reloadError === undefined
+      ? {}
+      : { reloadError, reloadErrorSince: snapshot.reloadErrorSince ?? clock() };
 
   const swap = async (): Promise<boolean> => {
     if (closed) return false;
@@ -64,64 +83,107 @@ export function createGeoIpResolver<TPaths>(
       revision = await options.loader.revision(options.paths);
       if (revision === null) throw new Error('GeoIP database is unavailable');
       if (generation && revision === generation.revision) {
-        if (snapshot.reloadError) {
-          snapshot = Object.freeze({
-            state: 'ready',
-            revision,
-            loadedAt: snapshot.loadedAt,
-          });
+        // The same files keep serving; they may have aged past the limit since they loaded.
+        const aged = geoIpStaleness(generation.reader.databases, clock(), maxAgeMs);
+        if (aged !== snapshot.reloadError) {
+          if (aged !== undefined) options.onError?.(new Error(aged));
+          snapshot = ready(generation, snapshot.loadedAt, aged);
         }
         return false;
       }
-      const next = await options.loader.open(options.paths, revision);
+      if (refused?.revision === revision) {
+        const stillRefused =
+          !refused.databases || geoIpStaleness(refused.databases, clock(), maxAgeMs);
+        if (stillRefused) return false;
+      }
+      refused = undefined;
+      let next: GeoIpReader;
+      try {
+        next = await options.loader.open(options.paths, revision);
+      } catch (error) {
+        if (error instanceof GeoIpFileRefusal) refused = { revision };
+        throw error;
+      }
       if (closed) {
         await next.close?.();
         return false;
       }
+      const stale = geoIpStaleness(next.databases, clock(), maxAgeMs);
+      if (stale !== undefined) {
+        refused = { revision, ...(next.databases ? { databases: next.databases } : {}) };
+        try {
+          await next.close?.();
+        } catch (error) {
+          options.onError?.(error);
+        }
+        throw new Error(stale);
+      }
       const previous = generation;
       generation = { reader: next, revision, lookups: 0, retired: false };
-      snapshot = Object.freeze({ state: 'ready', revision, loadedAt: clock() });
-      if (previous) await retire(previous);
+      snapshot = ready(generation, clock());
+      if (previous) await retire(previous, options.onError);
       return true;
     } catch (error) {
+      failure = error;
       options.onError?.(error);
       snapshot = generation
-        ? Object.freeze({
-            state: 'ready',
-            revision: generation.revision,
-            loadedAt: snapshot.loadedAt,
-            reloadError: errorMessage(error),
-          })
-        : Object.freeze({ state: 'unavailable', reloadError: errorMessage(error) });
+        ? ready(generation, snapshot.loadedAt, errorMessage(error))
+        : Object.freeze({ state: 'unavailable', ...failing(errorMessage(error)) });
       return false;
     }
   };
+  /**
+   * Tell the application what the snapshot says: `degraded` while no files serve or the serving
+   * ones are last-known-good, so a resolver without `onError` is not silent. A required resolver
+   * keeps `healthy` once started: reporting otherwise would close the application's admission
+   * while the last good files still answer; its failures reach `onError` and `snapshot()`.
+   */
+  const reportHealth = (): void => {
+    if (!context || options.required) return;
+    const serving = snapshot.state === 'ready' && snapshot.reloadError === undefined;
+    context.reportHealth(serving ? 'healthy' : 'degraded');
+  };
   const reload = (): Promise<boolean> => {
-    reloadChain = reloadChain.then(swap, swap);
+    reloadChain = reloadChain.then(swap, swap).then((swapped) => {
+      reportHealth();
+      return swapped;
+    });
     return reloadChain;
   };
   const close = async (): Promise<void> => {
     closed = true;
+    context = undefined;
     if (timer) clearInterval(timer);
     timer = undefined;
     await reloadChain.catch(() => undefined);
     const current = generation;
     generation = null;
-    if (current) await retire(current);
+    if (current) await retire(current, options.onError);
     snapshot = Object.freeze({ state: 'uninitialized' });
+    refused = undefined;
+    failure = undefined;
   };
 
   return {
     id: options.id ?? 'geoip',
-    async start() {
+    required: options.required ?? false,
+    async start(startContext) {
       closed = false;
+      context = startContext;
       await reload();
+      if (options.required && snapshot.state !== 'ready') {
+        throw new Error(
+          `GeoIP databases are required and none loaded: ${snapshot.reloadError}`,
+          {
+            cause: failure,
+          },
+        );
+      }
       return { value: this };
     },
     activate() {
-      const intervalMs = options.reload === false ? undefined : options.reload?.intervalMs;
-      if (intervalMs !== undefined && !timer) {
-        timer = setInterval(() => void reload(), intervalMs);
+      if (reloadIntervalMs !== undefined && !timer) {
+        timer = setInterval(() => void reload(), reloadIntervalMs);
         timer.unref?.();
       }
     },
@@ -139,7 +201,8 @@ export function createGeoIpResolver<TPaths>(
         return null;
       } finally {
         current.lookups -= 1;
-        if (current.retired && current.lookups === 0) await finishRetire(current);
+        if (current.retired && current.lookups === 0)
+          await finishRetire(current, options.onError);
       }
     },
     reload,

@@ -6,6 +6,7 @@
  * application implements. No database, no schema, no domain. → ADR 0166.
  */
 
+export { DEFAULT_BOT_USER_AGENT_PATTERN, isBotUserAgent } from '../../tracking/bot';
 // The schema types this entrypoint's own signatures are written in.
 //
 // They are shared with the browser side and live on `stitchkit/tracking`, which
@@ -24,7 +25,6 @@ export {
   type ActiveTimeInterval,
   activeIntervalOf,
 } from '../../tracking/server/active-interval';
-export { DEFAULT_BOT_USER_AGENT_PATTERN, isBotUserAgent } from '../../tracking/server/bot';
 export {
   type DispositionEvent,
   type DispositionInput,

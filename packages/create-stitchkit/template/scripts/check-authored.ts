@@ -8,14 +8,10 @@ const rootFiles = ['playwright.config.ts', 'devkit.config.ts'];
 const processEnvMarker = ['process', 'env'].join('.');
 const replacedThemePackage = ['next', 'themes'].join('-');
 const generatedDirectories = new Set(['.devkit', '.git', '.next', 'dist', 'node_modules']);
-// Roles read their own validated bindings; DevKit supervision passes no
-// environment values in argv. Runtime and tooling schemas are the only
-// environment boundaries.
-const processEnvBoundaries = new Set([
-  'packages/frontend/src/env.ts',
-  'packages/config/src/server.ts',
-  'scripts/tooling-env.ts',
-]);
+// Roles read their own validated bindings from `env`, which reads the process
+// environment itself; DevKit supervision passes no environment values in argv.
+// Only tooling hands the process environment on, to the processes it starts.
+const processEnvBoundaries = new Set(['scripts/tooling-env.ts']);
 
 function lineAt(source: string, offset: number): number {
   return source.slice(0, offset).split('\n').length;

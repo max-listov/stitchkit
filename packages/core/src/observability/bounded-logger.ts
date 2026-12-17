@@ -1,4 +1,5 @@
 import type { StitchLogger } from '../internal/logger';
+import { isUnsafeKey } from '../internal/safe-json';
 import { isRecord } from '../internal/typed';
 import { getRequestContext } from './context';
 import { type RepeatLimitOptions, repeatLimited } from './log-repeat';
@@ -94,12 +95,52 @@ function fitLogRecord(
   return { message, ...(data && { data }) };
 }
 
+/**
+ * What a call's data becomes on the line. A plain object is its fields. An
+ * `Error` — `catch (error) { log.error('…', error) }`, the call every pino-era
+ * wrapper accepted — goes under `err`, pino's key, and is written with its name,
+ * message, stack and cause; spread as fields it had none and vanished. Any
+ * other value — a thrown string, an array, a class instance — goes under `value`.
+ *
+ * The fields are copied one by one: a getter that throws marks its own field
+ * `[unreadable]`, as the sanitiser does inside an error, and the line is still
+ * written — a spread would throw on it and cost the whole line. Data that
+ * refuses even to be inspected (a hostile `Proxy`) is `data: '[unreadable]'`.
+ */
+export function logFields(data: unknown): Record<string, unknown> | undefined {
+  if (data === undefined) return undefined;
+  try {
+    if (data instanceof Error) return { err: data };
+    if (isRecord(data)) {
+      const prototype: unknown = Object.getPrototypeOf(data);
+      if (prototype === Object.prototype || prototype === null) return readableFields(data);
+    }
+  } catch {
+    return { data: '[unreadable]' };
+  }
+  return { value: data };
+}
+
+function readableFields(record: Record<string, unknown>): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const key of Object.keys(record)) {
+    // A `__proto__` key would set the prototype of the copy; the sanitiser drops it too.
+    if (isUnsafeKey(key)) continue;
+    try {
+      fields[key] = Reflect.get(record, key);
+    } catch {
+      fields[key] = '[unreadable]';
+    }
+  }
+  return fields;
+}
+
 function swallowRejection(result: unknown): void {
   if (result instanceof Promise) result.catch(() => undefined);
 }
 
 /** Decorate any canonical logger with context, redaction, and hard bounds. */
-export function createBoundedLogger(options: BoundedLoggerOptions): StitchLogger {
+export function createBoundedLogger(options: BoundedLoggerOptions): StitchLogger<unknown> {
   const entryBytes = options.bounds?.entryBytes ?? 65_536;
   if (!Number.isSafeInteger(entryBytes) || entryBytes < 128) {
     throw new TypeError('createBoundedLogger entryBytes must be an integer of at least 128');
@@ -117,11 +158,11 @@ export function createBoundedLogger(options: BoundedLoggerOptions): StitchLogger
     debug: emitToSink('debug'),
   };
   const target = options.repeat ? repeatLimited(safeSink, options.repeat) : safeSink;
-  const write = (level: LogLevel, message: string, data?: Record<string, unknown>): void => {
+  const write = (level: LogLevel, message: string, data: unknown): void => {
     try {
       const context = getRequestContext();
       const enriched: Record<string, unknown> = {
-        ...data,
+        ...logFields(data),
         ...(context?.trace.traceId !== undefined && { traceId: context.trace.traceId }),
         ...(context?.trace.spanId !== undefined && { spanId: context.trace.spanId }),
         ...(context?.userId !== undefined && { userId: context.userId }),

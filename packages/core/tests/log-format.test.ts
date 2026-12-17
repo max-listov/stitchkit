@@ -5,12 +5,12 @@
  * who installs it.
  */
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import { setRequestUser, wrapInRequestContext } from '../src/entrypoints/observability';
 import { createHandler, implement } from '../src/entrypoints/server';
-import { resolveLogFormat } from '../src/server/logger';
+import { logIncoming, logOutgoing, resolveLogFormat } from '../src/server/logger';
 
 const ITEM = z.object({ id: z.string() });
 
@@ -174,5 +174,34 @@ describe('a custom logger is not a format', () => {
     const done = rows.find((r) => typeof r.status === 'number');
     expect(done?.mine).toBe('kept');
     expect(done?.status).toBe(200);
+  });
+});
+
+describe('format: pretty, byte for byte', () => {
+  test('the arrival and completion lines keep their time, palette and layout', async () => {
+    setSystemTime(new Date(2026, 0, 2, 3, 4, 5, 6));
+    try {
+      const req = new Request('http://x.test/items/1', { method: 'POST' });
+      const lines = await captured(async () => {
+        const log = logIncoming(req, '/items/1\x1b[2J', 'trace-1', 'pretty', '203.0.113.9');
+        logOutgoing({
+          req,
+          pathname: '/items/1',
+          status: 503,
+          level: 'error',
+          log,
+          ipAddress: undefined,
+          errorCode: 'UNAVAILABLE',
+          durationMs: 1234,
+          format: 'pretty',
+        });
+      });
+      expect(lines).toEqual([
+        '\x1b[90m[03:04:05.006]\x1b[0m \x1b[33mPOST\x1b[0m \x1b[2mtrace-1\x1b[0m \x1b[36m→\x1b[0m /items/1[2J \x1b[2m203.0.113.9\x1b[0m',
+        '\x1b[90m[03:04:05.006]\x1b[0m \x1b[33mPOST\x1b[0m \x1b[2mtrace-1\x1b[0m \x1b[36m←\x1b[0m /items/1 \x1b[31m503\x1b[0m \x1b[31mUNAVAILABLE\x1b[0m \x1b[31m1.23s\x1b[0m \x1b[35mlocal\x1b[0m',
+      ]);
+    } finally {
+      setSystemTime();
+    }
   });
 });

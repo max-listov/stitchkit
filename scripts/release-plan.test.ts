@@ -248,7 +248,8 @@ describe('the one entrypoint', () => {
       expect(result.exitCode).not.toBe(0);
       expect(result.stderr.toString()).toContain('Usage: release-plan.ts release train');
     }
-  });
+    // Three `bun` processes one after another: under a loaded run they outlast the default 5 s.
+  }, 30_000);
 
   test('the root scripts carry one release command', async () => {
     const manifest = await Bun.file(`${import.meta.dir}/../package.json`).json();

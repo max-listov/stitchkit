@@ -19,8 +19,11 @@ import {
   validateCommandLimits,
 } from './device-presence-registry';
 
-/** Sender label a target device sees as `context.fromDeviceId` for a server-initiated command. */
-const DEFAULT_SERVER_SENDER = 'server';
+/**
+ * Sender label a target device sees as `context.fromDeviceId` for a server-initiated command. It is
+ * reserved: no device may announce it as its `deviceId`, trimmed or not.
+ */
+export const DEFAULT_SERVER_SENDER = 'server';
 
 /** Input for `DevicePresenceServer.sendCommand`: one typed command from the server to one online device of an account. */
 export interface DevicePresenceServerCommandInput<

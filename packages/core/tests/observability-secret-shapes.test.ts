@@ -93,6 +93,47 @@ describe('secrets recognised by their shape', () => {
       'https://x.test/users?email=a@b.test',
     );
   });
+
+  test('a secret-named value written inside text is masked; the name, spacing and quotes stay', () => {
+    expect(redact('login failed password=hunter2 user=bob')).toBe(
+      'login failed password=[redacted] user=bob',
+    );
+    expect(redact('retry with token=abc&page=2')).toBe('retry with token=[redacted]&page=2');
+    expect(redact('password: hunter2; apiKey = "k-1"')).toBe(
+      'password: [redacted]; apiKey = "[redacted]"',
+    );
+    expect(redact('{"password":"x","name":"n"}')).toBe('{"password":"[redacted]","name":"n"}');
+    expect(redact('SECRET_KEY=abcdef')).toBe('SECRET_KEY=[redacted]');
+    // Prose after a bare colon, a benign name and a header's scheme word stay.
+    expect(redact('Failed to verify token: jwt expired; author=ann; count=3')).toBe(
+      'Failed to verify token: jwt expired; author=ann; count=3',
+    );
+    expect(redact('Authorization: Bearer abc123def')).toBe('Authorization: Bearer [redacted]');
+  });
+
+  test('a GitHub token is masked by its documented prefix, in free text', () => {
+    const classic = `ghp_${'A1'.repeat(18)}`;
+    const fineGrained = `github_pat_${'B2'.repeat(20)}`;
+    expect(redact(`clone failed with ${classic} and ${fineGrained}`)).toBe(
+      'clone failed with [redacted] and [redacted]',
+    );
+    expect(redact('ghp_short gh_x ghx_AAAAAAAAAAAAAAAAAAAAAAAA')).toBe(
+      'ghp_short gh_x ghx_AAAAAAAAAAAAAAAAAAAAAAAA',
+    );
+  });
+
+  test('an error message and its cause carry no inline secret into the journal', () => {
+    const lines: string[] = [];
+    const log = createJsonLogger({ write: (line) => void lines.push(line) });
+    const failure = new Error('connect failed password=hunter2', {
+      cause: new Error(`fetch refused token=${'ghp_'}${'C3'.repeat(18)}`),
+    });
+    log.error('request failed token=abc123', failure);
+    expect(lines[0]).not.toContain('hunter2');
+    expect(lines[0]).not.toContain('abc123');
+    expect(lines[0]).not.toContain('C3C3C3');
+    expect(lines[0]).toContain('password=[redacted]');
+  });
 });
 
 describe('an error in a journal line', () => {

@@ -5,7 +5,9 @@
  * (`NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`): the prefix is the rule a bundler uses
  * to decide which values it writes into a browser bundle, so the name alone
  * says where the value can be. A shared variable (`NODE_ENV`) is written into
- * both bundles without a prefix. Every other variable is a server variable.
+ * both bundles without a prefix. A `fromPage` variable is read by the browser
+ * from the page the server renders, never from a bundle. Every other variable
+ * is a server variable.
  */
 import type { z } from 'zod';
 import { EnvError } from './issues';
@@ -17,6 +19,8 @@ export interface EnvSides {
   readonly clientPrefix?: string;
   /** Variables both sides read without a prefix, such as `NODE_ENV`. */
   readonly shared: ReadonlySet<string>;
+  /** Variables the browser reads from the page the server renders. */
+  readonly fromPage: ReadonlySet<string>;
 }
 
 /** The names a browser holds: every variable with the client prefix, and every shared one. */
@@ -29,6 +33,43 @@ export function browserNames(
     (name) =>
       sides.shared.has(name) || (clientPrefix !== undefined && name.startsWith(clientPrefix)),
   );
+}
+
+/** Every name a browser can read: the bundled ones and the ones the page brings. */
+export function visibleInBrowser(
+  shape: Readonly<Record<string, z.ZodType>>,
+  sides: EnvSides,
+): string[] {
+  return [...browserNames(shape, sides), ...sides.fromPage];
+}
+
+/**
+ * Refuse a `fromPage` variable the page cannot bring: one not declared, one a
+ * bundler would write into the bundle anyway (it carries the prefix or is
+ * shared), and one marked `secret()` — the page is as public as a bundle.
+ */
+function checkFromPage(shape: Readonly<Record<string, z.ZodType>>, sides: EnvSides): void {
+  const { clientPrefix } = sides;
+  for (const name of sides.fromPage) {
+    const schema = shape[name];
+    if (schema === undefined)
+      throw new TypeError(`fromPage names ${name}, which is not declared`);
+    if (clientPrefix !== undefined && name.startsWith(clientPrefix)) {
+      throw new TypeError(
+        `${name} starts with ${clientPrefix}: a bundler writes it into the bundle, so the page cannot bring it`,
+      );
+    }
+    if (sides.shared.has(name)) {
+      throw new TypeError(
+        `${name} is shared, and fromPage names a variable read from the page only`,
+      );
+    }
+    if (isMarkedSecret(schema)) {
+      throw new TypeError(
+        `${name} is read from the page, where it cannot be secret: anyone who opens the page reads it`,
+      );
+    }
+  }
 }
 
 /**
@@ -58,6 +99,7 @@ export function checkSides(shape: Readonly<Record<string, z.ZodType>>, sides: En
       );
     }
   }
+  checkFromPage(shape, sides);
 }
 
 /** Two definitions joined by `extend` must agree on the prefix. */
@@ -67,7 +109,11 @@ export function joinSides(own: EnvSides, more: EnvSides): EnvSides {
       `extend joins a definition with clientPrefix ${more.clientPrefix} to one with ${own.clientPrefix ?? 'none'}`,
     );
   }
-  return { ...own, shared: new Set([...own.shared, ...more.shared]) };
+  return {
+    ...own,
+    shared: new Set([...own.shared, ...more.shared]),
+    fromPage: new Set([...own.fromPage, ...more.fromPage]),
+  };
 }
 
 /**

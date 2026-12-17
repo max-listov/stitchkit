@@ -42,6 +42,7 @@ import {
   proveClientPackage,
   resolveExternalPackage,
 } from './client-package-proof';
+import { planAllowPrerelease } from './client-package-ranges';
 
 const PACKAGE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 const NON_REGISTRY_SPECIFIER =
@@ -79,6 +80,8 @@ interface ClientPackagePlan {
   exportedFiles: ReadonlyMap<string, string>;
   /** Absolute path of a replaced module → its contents. */
   replacements: ReadonlyMap<string, string>;
+  /** Snapshot of declared externals whose strict prerelease may match by base release. */
+  allowPrerelease: ReadonlySet<string>;
   tarball: string;
 }
 
@@ -145,15 +148,21 @@ function plan(options: ClientPackageOptions): ClientPackagePlan {
     }
     files.set(path, resolve(source));
   }
+  const external = [...peers, ...dependencies];
+  const allowPrerelease = planAllowPrerelease(
+    options.proof?.allowPrerelease,
+    new Set(external),
+  );
   return {
     root,
     tsconfig,
     entries,
-    external: [...peers, ...dependencies],
+    external,
     manifest,
     files,
     exportedFiles: planExportedFiles(options, entries, files),
     replacements: planReplacements(options),
+    allowPrerelease,
     tarball: join(
       resolve(options.outDir),
       `${options.name.replace(/^@/, '').replaceAll('/', '-')}-${options.version}.tgz`,
@@ -400,6 +409,7 @@ export async function buildClientPackage(
       externals,
       root: planned.root,
       exportedFiles: planned.exportedFiles,
+      allowPrerelease: planned.allowPrerelease,
       browserEntries,
     });
     const archive = await readFile(planned.tarball);

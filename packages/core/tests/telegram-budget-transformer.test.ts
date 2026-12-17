@@ -13,7 +13,7 @@ import {
   classifyTelegramSendFailure,
   TelegramNotDispatchedError,
 } from '../src/entrypoints/telegram';
-import { telegramBudgetTransformer } from '../src/entrypoints/telegram/grammy';
+import { grammySignal, telegramBudgetTransformer } from '../src/entrypoints/telegram/grammy';
 import { createManualClock } from '../src/entrypoints/testing';
 import { type BotApiAnswer, botClient, OK } from './support/telegram-bot-client';
 import { manualBudget } from './support/telegram-budget-clock';
@@ -22,11 +22,11 @@ import { manualBudget } from './support/telegram-budget-clock';
 type GrammySignal = NonNullable<Parameters<Transformer>[3]>;
 
 /**
- * Named boundary: grammY declares its signal as the polyfill's type, and what a
- * running bot hands it is the platform `AbortSignal`, so a test that passes one
- * through the client must say so once, here.
+ * Named boundary: the fixture below is shaped like the polyfill grammY declares
+ * but is not its class, so a test that passes one through the client says so
+ * once, here. A platform signal crosses through `grammySignal`.
  */
-function grammySignal(signal: AbortSignal | LegacySignal): GrammySignal {
+function polyfillSignal(signal: LegacySignal): GrammySignal {
   return signal as unknown as GrammySignal;
 }
 
@@ -193,11 +193,13 @@ describe('the budget as a grammY client transformer', () => {
     const { budget } = manualBudget(clock);
     const { api, calls } = botClient(clock, budget);
 
+    // Bridged first and aborted after, so the refusal is the transformer's, not the bridge's.
     const before = new AbortController();
+    const bridged = grammySignal(before.signal);
     before.abort(new Error('before'));
-    await expect(
-      api.sendMessage(1, 'x', undefined, grammySignal(before.signal)),
-    ).rejects.toBeInstanceOf(TelegramNotDispatchedError);
+    await expect(api.sendMessage(1, 'x', undefined, bridged)).rejects.toBeInstanceOf(
+      TelegramNotDispatchedError,
+    );
     expect(budget.stats().granted).toBe(0);
 
     // Granted, then cancelled before the request was handed to the client: nothing was sent,
@@ -256,7 +258,7 @@ describe('a signal that is not the platform AbortSignal', () => {
 
     const signal = new LegacySignal();
     const waiting = api
-      .sendMessage(1, 'held', undefined, grammySignal(signal))
+      .sendMessage(1, 'held', undefined, polyfillSignal(signal))
       .catch((error: unknown) => error);
     await clock.advance(0);
     expect(signal.listeners.size).toBe(1);
@@ -282,7 +284,7 @@ describe('a signal that is not the platform AbortSignal', () => {
     const signal = Object.assign(new LegacySignal(), { reason: stated });
     signal.abort();
     const refused = await api
-      .sendMessage(1, 'late', undefined, grammySignal(signal))
+      .sendMessage(1, 'late', undefined, polyfillSignal(signal))
       .catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(TelegramNotDispatchedError);
     expect(Reflect.get(Object(refused), 'cause')).toBe(stated);
@@ -296,7 +298,7 @@ describe('a signal that is not the platform AbortSignal', () => {
     const { api, calls } = botClient(clock, budget);
 
     const signal = new LegacySignal();
-    await api.sendMessage(1, 'sent', undefined, grammySignal(signal));
+    await api.sendMessage(1, 'sent', undefined, polyfillSignal(signal));
     expect(calls).toHaveLength(1);
     expect(signal.listeners.size).toBe(0);
     expect(budget.stats().granted).toBe(1);

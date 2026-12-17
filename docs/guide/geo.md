@@ -4,7 +4,7 @@ description: A server-only managed GeoIP reader with three observable states and
 type: guide
 status: active
 created: 2026-09-06
-updated: 2026-11-04 19:00 +07:00
+updated: 2026-12-17 12:53 +04:00
 ---
 
 # GeoIP
@@ -34,7 +34,6 @@ const geo = createGeoIpResolver({
     asn: '/srv/geo/GeoLite2-ASN.mmdb',
   },
   loader: createMaxMindGeoIpLoader(),
-  reload: { intervalMs: 60_000 },
   onError(error) {
     logger.warn('GeoIP reader unavailable', { error });
   },
@@ -45,7 +44,56 @@ const application = createApplication({ resources: [geo] });
 
 The loader imports the optional peer lazily. City and optional ASN files open
 as one revision: if either changes during the open, the incomplete generation
-is discarded.
+is discarded. Each file must declare the type its path names — a City database
+(`GeoLite2-City`, `GeoIP2-City`) under `city`, an ASN database (`GeoLite2-ASN`)
+under `asn` — so two swapped paths, or a Country database where the City one
+belongs, are refused rather than answering with half a place.
+
+## Freshness and reloads
+
+```ts
+const geo = createGeoIpResolver({
+  paths,
+  loader: createMaxMindGeoIpLoader(),
+  reload: { intervalMs: 5 * 60_000 }, // default 60 000; `false` never re-reads
+  freshness: { maxAgeMs: 14 * 24 * 60 * 60_000 }, // default 8 days; `false` accepts any age
+});
+```
+
+From `activate()` on, the resolver re-reads its files every 60 seconds and swaps
+in a generation when they changed, so a process does not answer for months from
+the files it found at start. `reload: false` keeps the first generation.
+
+A database states when its vendor built it. A file built more than `maxAgeMs`
+ago — 8 days unless `freshness` says otherwise — or in the future is refused as a
+failed load: at start the resolver is `unavailable`, later the previous files keep
+serving with `reloadError` set. A database its updater keeps current is days
+old; one past the limit means the updater stopped. Files that age past the
+limit while they serve also set `reloadError`, reported to `onError` once, and keep
+answering. `freshness: false` accepts any build date, for a fixed test database.
+
+A file refused for what it holds — too old, of the wrong type, without readable
+metadata — is not opened again while it stays as it is on disk: the next tick
+neither reads it nor calls `onError`, and a replaced file (new size or
+modification time) is opened at once. A file built in the future is tried again
+once that time has come. A failure outside the file, such as a denied read, is
+retried on every tick. With `reload: false` there are no ticks: files age, and
+`reloadError` says so, only when the application calls `reload()`.
+
+The type rule knows City and ASN databases by name; another MaxMind product, such
+as `GeoIP2-Enterprise` or `GeoIP2-ISP`, is read through a custom `GeoIpReaderLoader`.
+
+`snapshot().databases` names the files of the serving generation by path key,
+each with its `path`, declared `type` and `builtAt` (epoch milliseconds), so a
+health check reports their age without opening them:
+
+```ts
+const { databases } = geo.snapshot();
+health.geoCityBuiltAt = databases?.city?.builtAt ?? null;
+```
+
+A custom reader reports its files the same way through `GeoIpReader.databases`;
+a reader that names none is not checked for age.
 
 ## Three states
 
@@ -56,8 +104,32 @@ is discarded.
 - `ready` — lookups use a complete generation.
 
 A refresh failure while a reader is already `ready` preserves that reader and
-sets `reloadError`. This is last-known-good service, not a successful refresh.
-Applications decide whether that fact degrades their own readiness.
+sets `reloadError`; so do serving files that aged past `freshness.maxAgeMs`. This
+is last-known-good service, not a successful refresh. `reloadErrorSince` is when
+the current run of failures began, by the resolver's `clock`: further failures
+keep it, the next good load clears both.
+
+`createMaxMindGeoIpLoader` names a file it cannot read, path and system code:
+`GeoIP database is unavailable: /var/lib/GeoIP/GeoLite2-City.mmdb (ENOENT)`, so an
+alert built on `reloadError` says which file to fix. A custom loader whose
+`revision()` returns `null` gives the reason without a file; one that knows the
+file throws instead, and its message becomes `reloadError`.
+
+By default the resolver starts `unavailable` without its databases and is an
+optional resource of the application. It reports `degraded` to the application
+while no files serve or the serving ones are last-known-good, and `healthy` once
+good files load, so the application's health shows it without an `onError`. An
+application that must not run without its databases says so:
+
+```ts
+const geo = createGeoIpResolver({ paths, loader, required: true });
+```
+
+`start()` then rejects with `reloadError` in its message and the failure as
+`cause`, so `createApplication` does not come up; once started, a failed refresh
+still keeps the last good files and the resolver stays `healthy` — a degraded
+required resource would close the application's admission while those files still
+answer — so its failures reach `onError` and `snapshot()` only.
 
 ## Lookups
 
@@ -115,8 +187,9 @@ The previous reader closes only after its in-flight lookups finish.
 
 Use `GeoIpReaderLoader` when the database is not MaxMind-compatible. `revision`
 must identify the complete input generation and return `null` when it cannot be
-read. `open` returns a reader for exactly that revision. StitchKit serializes
-reloads, swaps generations and owns their close lifecycle.
+read. `open` returns a reader for exactly that revision, with `databases` when it
+knows their build dates. StitchKit serializes reloads, swaps generations, checks
+their age and owns their close lifecycle.
 
 Download schedules, licenses, database paths, attribution persistence and
 analytics policy belong to the application.

@@ -137,7 +137,7 @@ async function dispatch<TServer>(
     ipAddress,
     context,
   };
-  const complete = openRequestCompletion(state, window);
+  const { complete, capturePayload } = openRequestCompletion(state, window);
   // One CORS answer per request, decided before any work and read by every exit.
   let cors: RequestCors | undefined;
   let corsFailed = false;
@@ -176,6 +176,7 @@ async function dispatch<TServer>(
     clientIp,
     ipAddress,
     complete,
+    capturePayload,
     respondError,
     cors,
     context,
@@ -231,6 +232,8 @@ async function dispatch<TServer>(
         }
       }
       try {
+        // Admitted by `onRequest`: the audit read starts before the handler takes the body.
+        capturePayload({ textPlain: false });
         const res = await rawMatch.route.handler(req, {
           params: rawMatch.params,
           server,
