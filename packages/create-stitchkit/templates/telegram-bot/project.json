@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "kind": "application",
   "identity": {
     "slug": "stitchkit-telegram-bot-starter",
@@ -37,12 +37,14 @@
       {
         "name": "BOT_TOKEN",
         "shape": "string",
-        "required": true
+        "required": true,
+        "secret": true
       },
       {
         "name": "LOG_LEVEL",
         "shape": "enum",
         "required": false,
+        "secret": false,
         "members": [
           "debug",
           "info",
@@ -53,22 +55,26 @@
       {
         "name": "DATABASE_PATH",
         "shape": "string",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "OPERATOR_CHAT_ID",
         "shape": "integer",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "BOT_API_URL",
         "shape": "url",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "BOT_API_FILES_ROOT",
         "shape": "string",
-        "required": false
+        "required": false,
+        "secret": false
       }
     ]
   }

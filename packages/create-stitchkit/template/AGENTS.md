@@ -14,7 +14,8 @@ framework source repository.
   cache reactions.
 - `packages/config/src/variables.ts` is the only declaration of an environment
   variable (`defineEnv` from `stitchkit/env`). `server.ts` loads it,
-  `frontend/src/env.ts` picks the web role's variables from it, and the
+  `frontend/src/env-definition.ts` picks the web role's variables from it
+  (`next.config.ts` checks them with `loadEnvForBundler`), and the
   declaration's `env.variables` is derived from it — never restated. Code reads
   configuration from `env`, never from `process.env`; `.env` is read by
   `readEnvFile`, and `bunfig.toml` keeps Bun from loading it first.

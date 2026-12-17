@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "kind": "application",
   "identity": {
     "slug": "stitchkit-agent-starter",
@@ -32,12 +32,14 @@
       {
         "name": "OPENROUTER_API_KEY",
         "shape": "string",
-        "required": true
+        "required": true,
+        "secret": true
       },
       {
         "name": "OPENROUTER_MODEL",
         "shape": "string",
-        "required": false
+        "required": false,
+        "secret": false
       }
     ]
   }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { PROJECT_DECLARATION_SCHEMA_VERSION } from 'stitchkit/declaration';
 import { readEnvFile } from 'stitchkit/env/file';
 import appConfig from '../devkit.config';
 import { appDeclaration } from '../packages/config/src/declaration';
@@ -25,22 +26,35 @@ describe('the declaration is the source of what is derived from it', () => {
 
   test('env.variables in the declaration matches the one environment schema', () => {
     // Content, not bytes: roles are authored in this file and the formatter
-    // owns its shape — only the derived block has to agree.
+    // owns its shape — only the derived block has to agree, secrecy included.
+    expect(appDeclaration.schemaVersion).toBe(PROJECT_DECLARATION_SCHEMA_VERSION);
     expect(appDeclaration.env.variables).toEqual(renderEnvVariables());
   });
 
   test('every declared variable appears once, with a shape a reader can act on', () => {
     const derived = renderEnvVariables();
     expect(new Set(derived.map((entry) => entry.name)).size).toBe(derived.length);
-    expect(derived).toContainEqual({ name: 'DATABASE_URL', shape: 'url', required: true });
+    // Secret although the name does not say so: the address carries the password.
+    expect(derived).toContainEqual({
+      name: 'DATABASE_URL',
+      shape: 'url',
+      required: true,
+      secret: true,
+    });
     // A variable with a default is NOT required — the schema decides, not this list.
-    expect(derived).toContainEqual({ name: 'BIND_HOST', shape: 'string', required: false });
+    expect(derived).toContainEqual({
+      name: 'BIND_HOST',
+      shape: 'string',
+      required: false,
+      secret: false,
+    });
     // An enum names its members: "one of an unnamed set" is useless to the
     // reader this list exists for.
     expect(derived).toContainEqual({
       name: 'LOG_FORMAT',
       shape: 'enum',
       required: false,
+      secret: false,
       members: ['pretty', 'json'],
     });
   });
@@ -96,7 +110,7 @@ describe('no repository file carries a value of the place', () => {
   // The real property, checked the same way the frontend build is checked: no
   // value that differs between two deployments may appear in a repository file.
   ensureLocalEnvironment(root);
-  const environment = readEnvFile({ path: resolve(root, '.env'), required: true });
+  const environment = readEnvFile(resolve(root, '.env'), { required: true }).values;
   const placementValues = Object.values(environment).filter(
     (value) => /^\d+$/.test(value) || value.includes('://') || /\d+\.\d+\.\d+\.\d+/.test(value),
   );

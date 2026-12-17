@@ -33,10 +33,7 @@ export function loadToolingEnv(root = path.resolve(scriptDirectory, '..')) {
   // `runtime:smoke` and `e2e` both start here).
   ensureLocalEnvironment(root);
   return toolingVariables.load({
-    file: {
-      values: readEnvFile({ path: path.resolve(root, '.env'), required: true }),
-      precedence: 'environment',
-    },
+    file: readEnvFile(path.resolve(root, '.env'), { required: true }),
   });
 }
 
@@ -51,8 +48,7 @@ export function loadToolingEnv(root = path.resolve(scriptDirectory, '..')) {
 export function deploymentEnvironment(
   root = path.resolve(scriptDirectory, '..'),
 ): Record<string, string | undefined> {
-  const fromFile = readEnvFile({ path: path.resolve(root, '.env'), required: false });
-  return { ...fromFile, ...process.env };
+  return { ...readEnvFile(path.resolve(root, '.env')).values, ...process.env };
 }
 
 /** Process inheritance is isolated to this tooling environment boundary. */

@@ -59,7 +59,7 @@ The scaffold ships no browser transport layer, and that is the first thing this
 step builds. It also makes one decision for you, because the starter already
 made it: **no address is compiled into the artifact.** The environment in
 `packages/config/src/variables.ts` declares no `clientPrefix` on purpose, so
-`packages/frontend/src/env.ts` holds server variables only — a `NEXT_PUBLIC_`
+`packages/frontend/src/env-definition.ts` picks server variables only — a `NEXT_PUBLIC_`
 variable is substituted at build time, which freezes a value of the place into
 the bundle. So the client
 is a factory over an origin the server reads per request, never a module-level

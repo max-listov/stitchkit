@@ -1,6 +1,0 @@
-{
-  "coreVersion": "0.146.0",
-  "outcome": "deferred",
-  "reason": "The starter template targeting ^0.145.2 builds against published stitchkit 0.145.2: it calls readEnvFile({ path, required }) and declareEnvVariables(applicationEnv.shape), and its project.json is declaration version 1. 0.146.0 takes readEnvFile(path, options), declareEnvVariables(definition) and writes declaration version 2 with secret and the number shape, so one template source cannot compile against both. After 0.146.0 is published on npm, the starter train updates the catalog to ^0.146.0, moves the template to the new calls, regenerates every project.json of the template, its examples and the agent and telegram-bot templates as version 2, removes this record, and ships create-stitchkit@0.10.0.",
-  "followUp": "create-stitchkit@0.10.0"
-}

@@ -74,12 +74,12 @@ roles see change in two ways, so do step 2 on every machine before the first rol
   expand `$`, so `PASSWORD=p$ss` arrived as `p`; a value that relied on `$OTHER` being expanded now arrives
   literally.
 
-1. Move the root catalog to `stitchkit@^0.145.2` and run `bun install`.
+1. Move the root catalog to `stitchkit@^0.146.0` and run `bun install`.
 2. Find the lines the grammar refuses, on every machine with a `.env` and in your own checkout. From the project
    root:
 
    ```sh
-   bun -e "import { readEnvFile } from 'stitchkit/env/file'; try { readEnvFile({ path: process.cwd() + '/.env', required: true }); console.log('.env reads') } catch (error) { console.error(error.message); process.exit(1) }"
+   bun -e "import { readEnvFile } from 'stitchkit/env/file'; try { readEnvFile(process.cwd() + '/.env', { required: true }); console.log('.env reads') } catch (error) { console.error(error.message); process.exit(1) }"
    ```
 
    It names the first refused line by number and why (`quote a value that contains #`, …), never its text. Fix that
@@ -95,32 +95,87 @@ roles see change in two ways, so do step 2 on every machine before the first rol
    import { applicationEnv } from './variables';
 
    export const env = applicationEnv.load({
-     file: {
-       values: readEnvFile({ path: new URL('../../../.env', import.meta.url), required: false }),
-       precedence: 'environment',
-     },
+     file: readEnvFile(new URL('../../../.env', import.meta.url)),
    });
    ```
 
    `childEnvironment` goes: `env` never writes the process environment, so pass the values a child needs from `env`.
-5. In `packages/frontend/src/env.ts` take the web role's variables with
-   `applicationEnv.pick(['NODE_ENV', 'BIND_HOST', 'PORT', 'WEB_PORT', 'PUBLIC_WEB_ORIGIN', 'PUBLIC_WEB_HOSTS', 'INTERNAL_API_URL', 'PUBLIC_API_ORIGIN', 'PUBLIC_REALTIME_ORIGIN', 'SERVICE_SURFACES'])`
-   and `.load({ file: { values: readEnvFile({ path: path.resolve(process.cwd(), '../../.env'), required: false }), precedence: 'environment' } })`
-   — the working directory, because Next bundles this module — and make `catalogueIsOpen()` return
-   `serviceSurfacesAreOpen(env)`.
-6. In `scripts/tooling-env.ts` declare the tooling variables with `defineEnv` and load them with the same `file`
-   option, `required: true`; read the file in `deploymentEnvironment` with
-   `readEnvFile({ path, required: false })`. In `scripts/declaration.test.ts` read `.env` with `readEnvFile` instead of
-   `dotenv`'s `parse`.
-7. In `scripts/declaration.ts` render the variables with
-   `declareEnvVariables(applicationEnv.shape).toSorted((left, right) => left.name.localeCompare(right.name))` from
-   `stitchkit/declaration`, delete `scripts/env-variables.ts`, run `bun run gen:declaration` and check that
-   `git diff project.json` is empty.
+5. Give the web role its variables in a module that loads nothing, and let the bundler's config load them:
+   - `packages/frontend/src/env-definition.ts`:
+     `export const webEnv = applicationEnv.pick(['NODE_ENV', 'BIND_HOST', 'PORT', 'WEB_PORT', 'PUBLIC_WEB_ORIGIN', 'PUBLIC_WEB_HOSTS', 'INTERNAL_API_URL', 'PUBLIC_API_ORIGIN', 'PUBLIC_REALTIME_ORIGIN', 'SERVICE_SURFACES']);`
+   - `packages/frontend/src/env.ts`: `export const env = webEnv.load();`, and `catalogueIsOpen()` returns
+     `serviceSurfacesAreOpen(env)`.
+   - `packages/frontend/next.config.ts`:
+
+     ```ts
+     import { loadEnvForBundler, readEnvFile } from 'stitchkit/env/file';
+     import { webEnv } from './src/env-definition';
+
+     const { define } = loadEnvForBundler(webEnv, {
+       file: readEnvFile(path.resolve(import.meta.dirname, '../../.env')),
+     });
+     // and `compiler: { define }` in the config object
+     ```
+
+   - `packages/frontend/scripts/serve.ts` starts before Next, so it reads the file itself:
+     `const env = webEnv.load({ file: readEnvFile(new URL('../../../.env', import.meta.url)) });`
+6. In `scripts/tooling-env.ts` declare the tooling variables with `defineEnv` and load them with
+   `file: readEnvFile(path.resolve(root, '.env'), { required: true })`; in `deploymentEnvironment` spread
+   `readEnvFile(path.resolve(root, '.env')).values` under `process.env`. In `scripts/declaration.test.ts` read `.env`
+   with `readEnvFile(path, { required: true }).values` instead of `dotenv`'s `parse`.
+7. Delete `scripts/env-variables.ts`: `scripts/declaration.ts` renders the variables as
+   [declaration-version-2](#declaration-version-2) step 2 shows.
 8. In `scripts/check-authored.ts` leave only `scripts/tooling-env.ts` in `processEnvBoundaries`; the gate then names
    any other module that still reads the process environment.
 9. Add `bunfig.toml` at the project root with `env = false`.
 10. Remove `@t3-oss/env-core`, `@t3-oss/env-nextjs` and `dotenv` from the manifests, run `bun install`, then
     `bun run check` and `bun run test`.
+
+## Unreleased migration: declaration-version-2
+
+**With stitchkit 0.146.0.** Required for an application-template project on `stitchkit@^0.146.0`: its
+`scripts/declaration.ts` no longer compiles against declaration version 2. `project.json` then states for every
+variable whether its value is secret, so a deployment knows what to keep out of its output
+([`docs/guide/upgrading.md`](../../docs/guide/upgrading.md#declaration-version-2)).
+
+1. Take [environment-from-stitchkit-env](#environment-from-stitchkit-env) first, or at least its steps 1 and 3:
+   `declareEnvVariables` reads secrecy from the `applicationEnv` definition.
+2. In `scripts/declaration.ts` render the variables from the definition and write the version this StitchKit writes:
+
+   ```ts
+   import {
+     declareEnvVariables,
+     PROJECT_DECLARATION_SCHEMA_VERSION,
+     type ProjectDeclaration,
+     type ProjectEnvVariable,
+   } from 'stitchkit/declaration';
+   import { applicationEnv } from '../packages/config/src/variables';
+
+   export function renderEnvVariables(
+     environment: Parameters<typeof declareEnvVariables>[0] = applicationEnv,
+   ): ProjectEnvVariable[] {
+     return declareEnvVariables(environment).toSorted((left, right) =>
+       left.name.localeCompare(right.name),
+     );
+   }
+
+   // in renderProjectJson
+   const declaration: ProjectDeclaration = {
+     ...appDeclaration,
+     schemaVersion: PROJECT_DECLARATION_SCHEMA_VERSION,
+     env: { variables: renderEnvVariables() },
+   };
+   ```
+
+3. In `packages/config/src/variables.ts` import `secret` from `stitchkit/env` and mark `DATABASE_URL: secret(z.url())`,
+   and every other variable whose value must never be shown and whose name does not end like `TOKEN`, `SECRET`,
+   `KEY` or `PASSWORD`.
+4. Run `bun run gen:declaration`. `git diff project.json` shows `"schemaVersion": 2` and a `secret` on every variable;
+   check that each value that must not be shown has `true`.
+5. In a `--template agent` or `--template telegram-bot` project, edit `project.json` by hand: `"schemaVersion": 2`,
+   `"secret": true` on `OPENROUTER_API_KEY` or `BOT_TOKEN` and on any variable of yours that holds a secret,
+   `"secret": false` on every other variable.
+6. Run `bun run check` and `bun run test`.
 
 ## Released migration: 0.9.8
 

@@ -1,4 +1,4 @@
-import { defineEnv } from 'stitchkit/env';
+import { defineEnv, secret } from 'stitchkit/env';
 import { z } from 'zod';
 import { featureServerSchema } from './features';
 
@@ -11,8 +11,8 @@ import { featureServerSchema } from './features';
  * - `server.ts` loads all of them for the API role;
  * - `frontend/src/env.ts` picks the handful the web role reads;
  * - `scripts/declaration.ts` derives `env.variables` in `project.json` from
- *   `applicationEnv.shape`, so the declaration a deployment reads can never
- *   fall behind.
+ *   `applicationEnv`, secrecy included, so the declaration a deployment reads
+ *   can never fall behind.
  *
  * Defaults, coercion and error messages live here and only here. The
  * declaration carries names and shapes; it deliberately carries no values.
@@ -34,7 +34,11 @@ const baseVariables = {
    * `open`, which is what a deployment under acceptance does.
    */
   SERVICE_SURFACES: z.enum(['open', 'closed']).optional(),
-  DATABASE_URL: z.url(),
+  /**
+   * Secret although its name does not say so: the address carries the
+   * database password.
+   */
+  DATABASE_URL: secret(z.url()),
   // Loopback by default — exposing the app to the network is an explicit
   // opt-in (`BIND_HOST=0.0.0.0`), never something a forgotten edit causes.
   BIND_HOST: z.string().min(1).default('127.0.0.1'),

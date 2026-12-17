@@ -12,15 +12,25 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
-Generate projects that declare their environment with stitchkit/env from StitchKit 0.145.2, and pin StitchDevKit 0.317.0.
+Generate projects on StitchKit 0.146.0 that declare their environment with stitchkit/env and mark secrets in project.json version 2.
+
+### ⚠️ Breaking changes
+
+**Who must act:** every application-template project that moves to `stitchkit@^0.146.0`, whose `scripts/declaration.ts` no longer compiles against declaration version 2; agent and telegram-bot projects before the StitchKit release that stops reading version 1 ([migration](./UPGRADING.md#declaration-version-2)).
+
+- A generated `project.json` is declaration version 2: every variable states whether its value is secret, and `DATABASE_URL` is marked `secret()` because its address carries the password.
+  - `scripts/declaration.ts` renders the variables with `declareEnvVariables(applicationEnv)` and writes `schemaVersion: PROJECT_DECLARATION_SCHEMA_VERSION`; the agent and telegram-bot templates declare `OPENROUTER_API_KEY` and `BOT_TOKEN` secret.
+  - Before: `"schemaVersion": 1` and `{ "name": "DATABASE_URL", "shape": "url", "required": true }`. After: `"schemaVersion": 2` and `{ "name": "DATABASE_URL", "shape": "url", "required": true, "secret": true }`.
+  - The scaffolder refuses a template whose `project.json` is older than version 2.
 
 ### Changed
 
 - A generated project pins `stitchdevkit@0.317.0`: a library tree reaches it for a trial with `devkit preview try` and leaves with `devkit preview restore`, manifests and lockfile given back byte for byte.
-- The starter catalog tracks `stitchkit@^0.145.2`, and the application template declares its environment with `defineEnv` from `stitchkit/env` instead of `@t3-oss/env-core` and `@t3-oss/env-nextjs`.
-  - `packages/config/src/variables.ts` exports `applicationEnv`; the API role loads it, the web role takes its variables with `pick`, and the tooling scripts declare theirs the same way.
-  - `.env` is read with `readEnvFile` by one strict grammar, and the process environment wins over the file. A line the grammar refuses stops the role at startup, naming the line number; `dotenv` is gone from the manifests.
-  - `env.variables` in `project.json` comes from `declareEnvVariables`, and `scripts/env-variables.ts` is gone; the rendered declaration is unchanged.
+- The starter catalog tracks `stitchkit@^0.146.0`, and the application template declares its environment with `defineEnv` from `stitchkit/env` instead of `@t3-oss/env-core` and `@t3-oss/env-nextjs`.
+  - `packages/config/src/variables.ts` exports `applicationEnv`; the API role loads it, and the tooling scripts declare theirs the same way.
+  - The web role picks its variables in `packages/frontend/src/env-definition.ts`; `next.config.ts` checks them with `loadEnvForBundler` and hands the Next process the root `.env`'s declared values, so `src/env.ts` is `webEnv.load()`.
+  - `.env` is read with `readEnvFile(path)` by one strict grammar, and the process environment wins over the file. A line the grammar refuses stops the role at startup, naming the line number; `dotenv` is gone from the manifests.
+  - `env.variables` in `project.json` comes from `declareEnvVariables`, and `scripts/env-variables.ts` is gone.
   - `childEnvironment` is gone: `env` never writes the process environment, so a child gets its values from `env`.
   - Existing projects may take the same change; check every `.env` against the grammar first ([`UPGRADING.md`](./UPGRADING.md#environment-from-stitchkit-env)).
 

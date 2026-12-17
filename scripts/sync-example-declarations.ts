@@ -45,38 +45,9 @@ export async function renderExampleDeclaration(example: string): Promise<string>
   const declared = typeof template === 'object' && template !== null ? template : {};
   const declaration = {
     ...declared,
-    env: {
-      variables: inDeclaredVersion(
-        declared,
-        renderEnvVariables(applicationEnv.extend(featureServerSchema)),
-      ),
-    },
+    env: { variables: renderEnvVariables(applicationEnv.extend(featureServerSchema)) },
   };
   return `${JSON.stringify(declaration, undefined, 2)}\n`;
-}
-
-/**
- * The variables in the form of the version the template declares.
- *
- * The template moves to a new declaration version in its own train, after the
- * framework that writes it is published; until then the framework in this tree
- * states secrecy a version 1 declaration has no field for, and the example
- * keeps the template's version. A shape version 1 cannot state is refused, not
- * dropped.
- */
-function inDeclaredVersion(template: object, variables: unknown): unknown {
-  if (Reflect.get(template, 'schemaVersion') !== 1 || !Array.isArray(variables)) {
-    return variables;
-  }
-  return variables.map((variable: unknown) => {
-    if (typeof variable !== 'object' || variable === null) return variable;
-    if (Reflect.get(variable, 'shape') === 'number') {
-      throw new Error(
-        `${String(Reflect.get(variable, 'name'))} has the shape "number", which a version 1 declaration cannot state`,
-      );
-    }
-    return Object.fromEntries(Object.entries(variable).filter(([key]) => key !== 'secret'));
-  });
 }
 
 if (import.meta.main) {

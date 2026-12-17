@@ -1,4 +1,8 @@
-import { env } from '../src/env';
+import { readEnvFile } from 'stitchkit/env/file';
+import { webEnv } from '../src/env-definition';
+
+// Before Next and its config exist: the root `.env` names the port to start on.
+const env = webEnv.load({ file: readEnvFile(new URL('../../../.env', import.meta.url)) });
 
 /**
  * Run the web role.

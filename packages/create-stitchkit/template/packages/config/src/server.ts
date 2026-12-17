@@ -13,8 +13,5 @@ import { applicationEnv } from './variables';
  * values from `env`.
  */
 export const env = applicationEnv.load({
-  file: {
-    values: readEnvFile({ path: new URL('../../../.env', import.meta.url), required: false }),
-    precedence: 'environment',
-  },
+  file: readEnvFile(new URL('../../../.env', import.meta.url)),
 });

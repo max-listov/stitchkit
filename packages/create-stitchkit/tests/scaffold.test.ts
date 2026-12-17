@@ -158,13 +158,14 @@ describe('scaffoldProject', () => {
     );
     // Parsed with the framework schema, not just compared: the scaffolder must
     // write something the reader that never sees this tree will accept. → ADR 0104
-    // It keeps the version the template declares: the template moves to a new
-    // declaration version in its own train, once the framework is published.
-    const template = parseProjectDeclaration(
-      JSON.parse(await readFile(join(templateRoot, 'project.json'), 'utf8')),
-    );
-    expect(declaration.schemaVersion).toBe(template.schemaVersion);
-    expect(declaration.env).toEqual(template.env);
+    expect(declaration.schemaVersion).toBe(PROJECT_DECLARATION_SCHEMA_VERSION);
+    // A deployment reads which values to keep out of its logs from here.
+    expect(declaration.env.variables).toContainEqual({
+      name: 'DATABASE_URL',
+      shape: 'url',
+      required: true,
+      secret: true,
+    });
     expect(declaration.identity).toEqual({
       slug: 'talk-control',
       name: 'Talk Control Console',
@@ -493,6 +494,24 @@ describe('scaffoldProject', () => {
       '"name":"stitchkit-starter"',
     );
     expect(await readFile(join(destination, '.gitignore'), 'utf8')).toBe('node_modules\n');
+  });
+
+  test('refuses a template whose declaration is older than the version the framework writes', async () => {
+    const template = await mkdtemp(join(tmpdir(), 'stitchkit-template-'));
+    const parent = await mkdtemp(join(tmpdir(), 'stitchkit-target-'));
+    created.push(template, parent);
+    await writeFile(join(template, 'package.json'), '{"name":"stitchkit-starter"}\n');
+    await writeFile(
+      join(template, 'project.json'),
+      `${JSON.stringify({ ...MINIMAL_DECLARATION, schemaVersion: 1 }, undefined, 2)}\n`,
+    );
+    await writeFile(join(template, 'bun.lock'), '{"name":"stitchkit-starter"}\n');
+    await writeFile(join(template, '_gitignore'), 'node_modules\n');
+
+    // Version 1 says nothing about secrecy: a new project must not start there.
+    await expect(scaffoldProject(template, join(parent, 'app'))).rejects.toThrow(
+      /schemaVersion/,
+    );
   });
 
   test('creates a project-specific local environment from the neutral example', async () => {

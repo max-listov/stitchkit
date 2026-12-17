@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "kind": "application",
   "identity": {
     "slug": "stitchkit-starter",
@@ -97,57 +97,68 @@
       {
         "name": "API_PORT",
         "shape": "integer",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "BIND_HOST",
         "shape": "string",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "BOARD_STORE_PATH",
         "shape": "string",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "CORS_ORIGIN",
         "shape": "url",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "DATABASE_URL",
         "shape": "url",
-        "required": true
+        "required": true,
+        "secret": true
       },
       {
         "name": "GITHUB_API_URL",
         "shape": "url",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "GITHUB_CACHE_TTL_SECONDS",
         "shape": "integer",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "GITHUB_REPOSITORY",
         "shape": "string",
-        "required": true
+        "required": true,
+        "secret": false
       },
       {
         "name": "GITHUB_TOKEN",
         "shape": "string",
-        "required": false
+        "required": false,
+        "secret": true
       },
       {
         "name": "INTERNAL_API_URL",
         "shape": "url",
-        "required": true
+        "required": true,
+        "secret": false
       },
       {
         "name": "LOG_FORMAT",
         "shape": "enum",
         "required": false,
+        "secret": false,
         "members": [
           "pretty",
           "json"
@@ -157,6 +168,7 @@
         "name": "NODE_ENV",
         "shape": "enum",
         "required": false,
+        "secret": false,
         "members": [
           "development",
           "test",
@@ -166,32 +178,38 @@
       {
         "name": "PORT",
         "shape": "integer",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "PUBLIC_API_ORIGIN",
         "shape": "url",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "PUBLIC_REALTIME_ORIGIN",
         "shape": "url",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "PUBLIC_WEB_HOSTS",
         "shape": "string",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "PUBLIC_WEB_ORIGIN",
         "shape": "url",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "SERVICE_SURFACES",
         "shape": "enum",
         "required": false,
+        "secret": false,
         "members": [
           "open",
           "closed"
@@ -200,12 +218,14 @@
       {
         "name": "TRUSTED_HOSTS",
         "shape": "string",
-        "required": false
+        "required": false,
+        "secret": false
       },
       {
         "name": "WEB_PORT",
         "shape": "integer",
-        "required": false
+        "required": false,
+        "secret": false
       }
     ]
   }

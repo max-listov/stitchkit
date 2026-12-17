@@ -14,14 +14,14 @@ const exampleName = existsSync(join(root, '.env.example')) ? '.env.example' : '_
 
 describe('the environment file is read by one grammar', () => {
   test('the example, and the .env rendered from it, read without a refusal', async () => {
-    const example = readEnvFile({ path: join(root, exampleName), required: true });
+    const example = readEnvFile(join(root, exampleName), { required: true }).values;
     expect(Object.keys(example)).toContain('DATABASE_URL');
 
     const project = await mkdtemp(join(tmpdir(), 'app-env-example-'));
     try {
       await copyFile(join(root, exampleName), join(project, '.env.example'));
       ensureLocalEnvironment(project);
-      const rendered = readEnvFile({ path: join(project, '.env'), required: true });
+      const rendered = readEnvFile(join(project, '.env'), { required: true }).values;
       expect(Object.keys(rendered)).toEqual(Object.keys(example));
     } finally {
       await rm(project, { recursive: true, force: true });
@@ -29,7 +29,7 @@ describe('the environment file is read by one grammar', () => {
   });
 
   test('every variable the example sets for the application is one it declares', () => {
-    const example = readEnvFile({ path: join(root, exampleName), required: true });
+    const example = readEnvFile(join(root, exampleName), { required: true }).values;
     // Tooling variables are the checks' own, declared in `scripts/tooling-env.ts`.
     const tooling = new Set([
       'ACCEPTANCE_DATABASE_URL',

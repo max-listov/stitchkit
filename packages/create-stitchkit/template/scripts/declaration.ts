@@ -1,14 +1,15 @@
 import { resolve } from 'node:path';
 import {
   declareEnvVariables,
+  PROJECT_DECLARATION_SCHEMA_VERSION,
   type ProjectDeclaration,
   type ProjectEnvVariable,
   type ProjectRole,
+  parseProjectDeclaration,
 } from 'stitchkit/declaration';
-import type { EnvShape } from 'stitchkit/env';
-import { appDeclaration } from '../packages/config/src/declaration';
 import * as shutdownBudgets from '../packages/config/src/shutdown';
 import { applicationEnv } from '../packages/config/src/variables';
+import source from '../project.json' with { type: 'json' };
 
 /**
  * Everything derived from the project declaration.
@@ -24,6 +25,12 @@ import { applicationEnv } from '../packages/config/src/variables';
  * shorter than its full shutdown budget.
  */
 const root = resolve(import.meta.dir, '..');
+
+/**
+ * The declaration on disk, read in either version: `@app/config` refuses an
+ * older one, and this module is what rewrites it.
+ */
+const current = parseProjectDeclaration(source);
 
 interface SupervisionPolicy {
   restart: boolean;
@@ -59,22 +66,26 @@ export function terminationBudgetMs(role: ProjectRole): number {
 
 /**
  * The variables a deployment must supply, described by StitchKit from the one
- * environment definition: name, shape, whether it is required, enum members.
- * Sorted by name, so the declaration reads the same whatever order the
- * definition and a feature overlay declare them in.
+ * environment definition: name, shape, whether it is required, whether its
+ * value is secret, enum members. Sorted by name, so the declaration reads the
+ * same whatever order the definition and a feature overlay declare them in.
  */
 export function renderEnvVariables(
-  shape: EnvShape = applicationEnv.shape,
+  environment: Parameters<typeof declareEnvVariables>[0] = applicationEnv,
 ): ProjectEnvVariable[] {
-  return declareEnvVariables(shape).toSorted((left, right) =>
+  return declareEnvVariables(environment).toSorted((left, right) =>
     left.name.localeCompare(right.name),
   );
 }
 
-/** The declaration as it must appear on disk: authored fields plus derived ones. */
+/**
+ * The declaration as it must appear on disk: authored fields plus derived ones,
+ * in the version this StitchKit writes.
+ */
 export function renderProjectJson(): string {
   const declaration: ProjectDeclaration = {
-    ...appDeclaration,
+    ...current,
+    schemaVersion: PROJECT_DECLARATION_SCHEMA_VERSION,
     env: { variables: renderEnvVariables() },
   };
   return `${JSON.stringify(declaration, undefined, 2)}\n`;
@@ -115,7 +126,7 @@ const IDENTITY_BANNER = `// GENERATED FILE — do not edit.
 /** Identity alone, safe for the client graph. */
 export function renderAppIdentity(): string {
   return `${IDENTITY_BANNER}
-export const appIdentity = ${JSON.stringify(appDeclaration.identity, undefined, 2)};
+export const appIdentity = ${JSON.stringify(current.identity, undefined, 2)};
 `;
 }
 

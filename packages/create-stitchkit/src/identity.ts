@@ -4,7 +4,6 @@ import {
   PROJECT_DECLARATION_SCHEMA_VERSION,
   type ProjectDeclaration,
   ProjectDeclarationSchema,
-  type ProjectDeclarationVersion1,
   ProjectIdentitySchema,
   ProjectSlugSchema,
   parseProjectDeclaration,
@@ -103,16 +102,17 @@ function issueText(error: z.ZodError): string {
  * Only `identity` (and optional `starter`) is written — roles, build,
  * requirements, release steps and environment names are properties of the
  * template's code and travel with it unchanged. The result is re-parsed rather
- * than trusted, so the scaffolder cannot leave behind a declaration the
- * framework would refuse.
+ * than trusted, in the version the framework writes, so the scaffolder cannot
+ * leave behind a declaration the framework would refuse or one in an older
+ * version.
  */
 export function withIdentity(
   declaration: unknown,
   identity: ApplicationIdentity,
   starterVersion?: string,
-): ProjectDeclaration | ProjectDeclarationVersion1 {
+): ProjectDeclaration {
   const copied = parseProjectDeclaration(declaration);
-  return parseProjectDeclaration({
+  return ProjectDeclarationSchema.parse({
     ...copied,
     identity,
     ...(starterVersion !== undefined && { starter: { version: starterVersion } }),

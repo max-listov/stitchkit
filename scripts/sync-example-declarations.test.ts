@@ -49,7 +49,7 @@ test('actual declaration CLI preserves no-op generation, repairs stale/missing f
       await mkdir(join(scaffolder, path), { recursive: true });
     await writeFile(
       join(scaffolder, 'template/project.json'),
-      JSON.stringify({ schemaVersion: 1, name: 'fixture' }),
+      JSON.stringify({ schemaVersion: 2, name: 'fixture' }),
     );
     await writeFile(
       join(scaffolder, 'template/scripts/declaration.ts'),

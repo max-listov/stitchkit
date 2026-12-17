@@ -2,9 +2,18 @@ import path from 'node:path';
 import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 import createNextIntlPlugin from 'next-intl/plugin';
+import { loadEnvForBundler, readEnvFile } from 'stitchkit/env/file';
+import { webEnv } from './src/env-definition';
+
+// Checks the web role's variables and hands the Next process the root `.env`'s
+// declared values: Next reads only its own package's files.
+const { define } = loadEnvForBundler(webEnv, {
+  file: readEnvFile(path.resolve(import.meta.dirname, '../../.env')),
+});
 
 const config: NextConfig = {
   agentRules: false,
+  compiler: { define },
   reactStrictMode: true,
   reactCompiler: true,
   transpilePackages: ['shiki'],
