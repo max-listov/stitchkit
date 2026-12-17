@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.146.0] - 2026-12-17
+
 The bundler writes the browser environment, tests override it, project.json marks secrets, CommonJS resolves every entrypoint, GeoIP refuses stale databases.
 
 ### ⚠️ Breaking changes

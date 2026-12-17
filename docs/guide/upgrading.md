@@ -1,6 +1,6 @@
 # Upgrading stitchkit
 
-## Unreleased migration: environment-bundled-by-the-bundler
+## Released migration: 0.146.0
 
 ### environment-bundled-by-the-bundler
 
@@ -26,8 +26,6 @@ A bundler's config now writes the browser values in, so the application no longe
 3. Replace `readEnvFile({ path, required: false })` with `readEnvFile(path)`, and `file: { values: readEnvFile(…), precedence }` with `file: readEnvFile(path, { precedence })`; a reader of the raw record takes `.values`.
 4. A test setup that runs browser code with a document and filled `process.env` from a file calls `loadEnvForBundler(definition, { file: readEnvFile(path) })`.
 
-## Unreleased migration: geoip-database-checks
-
 ### geoip-database-checks
 
 **Who must act:** applications whose `createGeoIpResolver` on `stitchkit/geo` serves a database built more than 8 days ago, such as a fixed test file, or must not re-read its files.
@@ -47,8 +45,6 @@ createGeoIpResolver({ paths, loader: createMaxMindGeoIpLoader() });
 // After — a fixed test database, read once
 createGeoIpResolver({ paths, loader: createMaxMindGeoIpLoader(), freshness: false, reload: false });
 ```
-
-## Unreleased migration: declaration-version-2
 
 ### declaration-version-2
 
