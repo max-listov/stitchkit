@@ -61,7 +61,9 @@ the first scaffolder release with a migration channel of its own.
 
 ---
 
-## Unreleased migration: environment-from-stitchkit-env
+## Released migration: 0.10.0
+
+### environment-from-stitchkit-env
 
 **Voluntary.** Your copies keep working. A new project declares its environment with `stitchkit/env`, reads `.env`
 with `readEnvFile` and no longer depends on `@t3-oss/env-core`, `@t3-oss/env-nextjs` or `dotenv`. The values your
@@ -131,7 +133,7 @@ roles see change in two ways, so do step 2 on every machine before the first rol
 10. Remove `@t3-oss/env-core`, `@t3-oss/env-nextjs` and `dotenv` from the manifests, run `bun install`, then
     `bun run check` and `bun run test`.
 
-## Unreleased migration: declaration-version-2
+### declaration-version-2
 
 **With stitchkit 0.146.0.** Required for an application-template project on `stitchkit@^0.146.0`: its
 `scripts/declaration.ts` no longer compiles against declaration version 2. `project.json` then states for every

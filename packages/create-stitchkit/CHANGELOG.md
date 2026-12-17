@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-17
+
 Generate projects on StitchKit 0.146.0 that declare their environment with stitchkit/env and mark secrets in project.json version 2.
 
 ### ⚠️ Breaking changes
