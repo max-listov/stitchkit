@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { ApiError } from '../src/browser/api-error';
 import { type ClientFetch, createClient } from '../src/browser/client';
@@ -141,7 +142,7 @@ describe('a contract fingerprint', () => {
       const entry = join(import.meta.dir, '../src/entrypoints/contract.ts');
       await writeFile(
         file,
-        `import { z } from 'zod';
+        `import { z } from ${JSON.stringify(fileURLToPath(import.meta.resolve('zod')))};
 import { contractFingerprint, defineContract } from '${entry}';
 const Entry = z.object({ name: z.string(), address: z.string() });
 const contract = defineContract({ prefix: 'records' }, {

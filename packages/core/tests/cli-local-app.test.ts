@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
   cliExitCode,
@@ -211,7 +212,7 @@ describe('CLI targeting a local application over a unix socket', () => {
       const entryRoot = join(import.meta.dir, '../src/entrypoints');
       writeFileSync(
         scriptPath,
-        `import { z } from 'zod';
+        `import { z } from ${JSON.stringify(fileURLToPath(import.meta.resolve('zod')))};
 import { createHttpClient } from '${entryRoot}/http.ts';
 import { createCli } from '${entryRoot}/cli.ts';
 import { defineContract } from '${entryRoot}/contract.ts';

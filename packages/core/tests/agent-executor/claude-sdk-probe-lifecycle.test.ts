@@ -13,6 +13,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Readable, Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import type { Options, SpawnedProcess } from '@anthropic-ai/claude-agent-sdk';
 import {
   type ClaudeSdkDriverConfig,
@@ -173,7 +174,7 @@ describe('Claude SDK probeCapabilities settings delivery and child exit tracking
       writeFileSync(
         positiveScript,
         `
-        import { query as realQuery } from '@anthropic-ai/claude-agent-sdk';
+        import { query as realQuery } from ${JSON.stringify(fileURLToPath(import.meta.resolve('@anthropic-ai/claude-agent-sdk')))};
         import { createClaudeSdkDriver } from ${JSON.stringify(CLAUDE_SDK_ENTRY)};
 
         const warnings: Array<{ name: string; code: unknown }> = [];
@@ -218,7 +219,7 @@ describe('Claude SDK probeCapabilities settings delivery and child exit tracking
       writeFileSync(
         negativeScript,
         `
-        import { query as realQuery } from '@anthropic-ai/claude-agent-sdk';
+        import { query as realQuery } from ${JSON.stringify(fileURLToPath(import.meta.resolve('@anthropic-ai/claude-agent-sdk')))};
 
         const warnings: Array<{ name: string; code: unknown }> = [];
         process.on('warning', (warning) => {

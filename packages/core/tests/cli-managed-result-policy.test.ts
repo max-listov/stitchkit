@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import { implement } from '../src/entrypoints/server';
@@ -385,7 +386,7 @@ describe('a contract stream runs as a command', () => {
       const root = join(import.meta.dir, '../src/entrypoints');
       await writeFile(
         file,
-        `import { z } from 'zod';
+        `import { z } from ${JSON.stringify(fileURLToPath(import.meta.resolve('zod')))};
 import { defineContract } from '${root}/contract.ts';
 import { implement } from '${root}/server.ts';
 import { createCli } from '${root}/cli.ts';
