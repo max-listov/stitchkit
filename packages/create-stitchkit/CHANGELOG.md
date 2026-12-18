@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-18
+
 Generate projects on StitchKit 0.147.0, whose acceptance stand skips a role that has no production command.
 
 ### Changed
