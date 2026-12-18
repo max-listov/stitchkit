@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, readdir, readFile, rm, symlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parse } from 'dotenv';
+import { clearStaleStore } from './starter-store';
 
 const repositoryRoot = resolve(import.meta.dir, '..');
 const templateRoot = resolve(repositoryRoot, 'packages/create-stitchkit/template');
@@ -37,7 +38,17 @@ async function run(command: string[], cwd: string, env = Bun.env): Promise<void>
   }
 }
 
-await run(['bun', 'install', '--frozen-lockfile'], templateRoot);
+async function installFrozen(root: string): Promise<void> {
+  const stale = await clearStaleStore(root);
+  if (stale.length > 0) {
+    console.log(
+      `prepare-starter: ${root} held ${stale.length} installed package(s) its bun.lock no longer names; reinstalling from the lockfile`,
+    );
+  }
+  await run(['bun', 'install', '--frozen-lockfile'], root);
+}
+
+await installFrozen(templateRoot);
 // The checked-in template is the development workspace (ADR 0066), while a
 // generated project must keep the published catalog target. Link only this
 // workspace's installed package to the core tree after the frozen install; the
@@ -59,5 +70,5 @@ for (const templateCore of templateCoreLinks) {
   await symlink(localCore, templateCore, 'dir');
 }
 await run(['bun', 'run', 'db:generate'], templateRoot, { ...Bun.env, ...environment });
-await run(['bun', 'install', '--frozen-lockfile'], agentTemplateRoot);
-await run(['bun', 'install', '--frozen-lockfile'], telegramBotTemplateRoot);
+await installFrozen(agentTemplateRoot);
+await installFrozen(telegramBotTemplateRoot);

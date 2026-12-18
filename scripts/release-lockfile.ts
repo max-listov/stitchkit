@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { parseLock, record } from './bun-lock';
 import { packageDirectory, ReleaseTargetSchema } from './release-train';
 import type { ReleaseTreeReader } from './starter-lockfile';
 
@@ -46,17 +47,6 @@ const LOCKED_FIELDS = [
   'optionalDependencies',
   'peerDependencies',
 ] as const;
-
-/** `bun.lock` is JSON with trailing commas. */
-function parseLock(lock: string): unknown {
-  return JSON.parse(lock.replace(/,(\s*[}\]])/g, '$1'));
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : {};
-}
 
 /**
  * Every dependency a workspace manifest declares, `bun.lock` records as declared — the ranges of
