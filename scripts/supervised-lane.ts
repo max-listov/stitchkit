@@ -199,7 +199,8 @@ try {
 
   for (const role of declaration.roles) {
     const command = role.commands.production;
-    if (!command) throw new Error(`Role "${role.name}" declares no production command`);
+    // A role that names no production command runs only in development.
+    if (!command) continue;
     const port = rolePorts[role.name];
     if (port === undefined) throw new Error(`Unexpected role "${role.name}" in declaration`);
     const roleEnv: Record<string, string | undefined> = {

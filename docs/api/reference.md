@@ -3327,7 +3327,7 @@ is how a partially understood declaration becomes a running, wrong deployment.
 | `namesAMachine` | function | why a string names a particular machine, or `undefined` — the one predicate every free string is checked against |
 | `findProjectRole` | function | the role with a given name, or `undefined` |
 | `ProjectIdentitySchema` / `ProjectIdentity` | schema / _type_ | `slug`, `name` and a per-locale `description` (version lives solely in the root `package.json`) |
-| `ProjectRoleSchema` / `ProjectRole` | schema / _type_ | one runnable role: a `workingDirectory` inside the source, per-mode `commands`, an optional `listener`, and `drainFloorMs` |
+| `ProjectRoleSchema` / `ProjectRole` | schema / _type_ | one runnable role: a `workingDirectory` inside the source, `commands` for each mode it runs in — `development`, `production` or both, never none — an optional `listener`, and `drainFloorMs` |
 | `ProjectCommandSchema` / `ProjectCommand` | schema / _type_ | `executable` plus `args` — argv, never a shell string |
 | `ProjectRoleCommandSchema` / `ProjectRoleCommand` | schema / _type_ | a command run under a supervisor: additionally never a script runner, because a launcher duplicates the shutdown signal |
 | `ProjectListenerSchema` | schema | `portVariable`, `bindVariable` and `readinessPath` — **absent means the role has no listener at all** |

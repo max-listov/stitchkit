@@ -1,5 +1,34 @@
 # Upgrading stitchkit
 
+## Unreleased migration: role-runs-in-the-modes-it-names
+
+### role-runs-in-the-modes-it-names
+
+**Who must act:** programs that read a mode's command from a parsed project declaration — `role.commands.development` or `role.commands.production` after `parseProjectDeclaration`.
+
+A role's `commands` names only the modes it runs in, so a mode can be absent: a bundler's development server declares `development` alone. A declaration that parsed before still parses; `commands: {}` is refused.
+
+1. Where a program starts the roles of one mode, skip a role that does not name it instead of treating the absence as an error:
+
+   ```ts
+   // Before
+   for (const role of declaration.roles) {
+     const command = role.commands.production;
+     if (!command) throw new Error(`Role "${role.name}" declares no production command`);
+     start(role, command);
+   }
+
+   // After
+   for (const role of declaration.roles) {
+     const command = role.commands.production;
+     if (!command) continue;
+     start(role, command);
+   }
+   ```
+
+   A project from the starter does this in `scripts/acceptance-local.ts`, and waits in `scripts/readiness.ts` only for roles a production start runs.
+2. A reader that dereferenced a mode directly (`role.commands.production.args`) no longer compiles; check the mode first, as above.
+
 ## Released migration: 0.146.0
 
 ### environment-bundled-by-the-bundler

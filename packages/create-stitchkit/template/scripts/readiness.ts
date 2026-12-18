@@ -7,11 +7,13 @@ export interface RoleReadiness {
 }
 
 /**
- * The readiness address of every role that listens — from the DECLARATION.
+ * The readiness address of every role a production start runs and that listens
+ * — from the DECLARATION.
  *
  * Which variable holds the port and which holds the bind address are the
  * role's own statement, so a new role is covered by declaring it rather than by
- * a second list here that would go stale.
+ * a second list here that would go stale. A role that names no production
+ * command runs only in development and is not waited for.
  */
 export function declaredRoleReadiness(
   declaration: ProjectDeclaration,
@@ -19,7 +21,7 @@ export function declaredRoleReadiness(
 ): RoleReadiness[] {
   return declaration.roles.flatMap((role) => {
     const listener = role.listener;
-    if (!listener) return [];
+    if (!listener || !role.commands.production) return [];
     const port = environment[listener.portVariable];
     // Not skipped: a role that declares a listener and has no port is a
     // deployment that cannot have started it, and quietly waiting for nothing

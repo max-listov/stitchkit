@@ -643,6 +643,73 @@ describe('roles', () => {
       'packages/backend',
     );
   });
+
+  // A bundler's development server (Expo Metro) has no production command. The
+  // key enum of a full record made every mode required, so such a role could
+  // not be declared at all and ran from a command outside the declaration.
+  const devServer: ProjectRole = {
+    name: 'metro',
+    workingDirectory: 'packages/mobile',
+    commands: { development: { executable: 'expo', args: ['start'] } },
+    drainFloorMs: 1_000,
+  };
+
+  test('a role that runs only in development names that mode alone', () => {
+    const declaration = parseProjectDeclaration({ ...valid, roles: [apiRole, devServer] });
+    const metro = findProjectRole(declaration, 'metro');
+    expect(metro?.commands.development).toEqual({
+      executable: 'expo',
+      args: ['start'],
+    });
+    expect(metro?.commands.production).toBeUndefined();
+    expect(findProjectRole(declaration, 'api')?.commands).toEqual(apiRole.commands);
+  });
+
+  test('a role that runs only in production names that mode alone', () => {
+    const release = {
+      ...workerRole,
+      commands: { production: workerRole.commands.production },
+    };
+    const worker = findProjectRole(
+      parseProjectDeclaration({ ...valid, roles: [apiRole, release] }),
+      'worker',
+    );
+    expect(worker?.commands.development).toBeUndefined();
+    expect(worker?.commands.production).toEqual({
+      executable: 'bun',
+      args: ['dist/worker.js'],
+    });
+  });
+
+  test('a role with no mode at all is refused, since it would never run', () => {
+    const result = ProjectDeclarationSchema.safeParse({
+      ...valid,
+      roles: [apiRole, { ...devServer, commands: {} }],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        path: ['roles', 1, 'commands'],
+        message:
+          'A role runs in at least one mode: declare its development command, its production command or both',
+      }),
+    ]);
+  });
+
+  test('a mode outside the declared ones is refused, not carried along', () => {
+    expect(
+      ProjectDeclarationSchema.safeParse({
+        ...valid,
+        roles: [
+          apiRole,
+          {
+            ...devServer,
+            commands: { ...devServer.commands, staging: devServer.commands.development },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe('release steps', () => {

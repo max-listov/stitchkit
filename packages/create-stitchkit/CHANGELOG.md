@@ -12,6 +12,12 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+The local acceptance stand skips a role that has no production command instead of stopping on it.
+
+### Changed
+
+- The local acceptance stand starts only the roles that name a production command and waits only for those, so a role declared for development alone, such as a bundler's development server, no longer stops it.
+
 ## [0.10.0] - 2026-12-17
 
 Generate projects on StitchKit 0.146.0 that declare their environment with stitchkit/env and mark secrets in project.json version 2.

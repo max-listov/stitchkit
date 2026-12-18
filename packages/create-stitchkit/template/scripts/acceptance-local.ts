@@ -62,9 +62,10 @@ type RoleProcess = {
 };
 
 function startDeclaredRoles(env: Record<string, string>): RoleProcess[] {
-  return appDeclaration.roles.map((role) => {
+  return appDeclaration.roles.flatMap((role) => {
     const command = role.commands.production;
-    if (!command) throw new Error(`Role "${role.name}" declares no production command.`);
+    // A role that names no production command runs only in development.
+    if (!command) return [];
     const port = role.listener ? env[role.listener.portVariable] : undefined;
     const roleEnv = port ? { ...env, PORT: port } : env;
     const child = Bun.spawn([command.executable, ...command.args], {
@@ -75,7 +76,7 @@ function startDeclaredRoles(env: Record<string, string>): RoleProcess[] {
       stdout: 'inherit',
       stderr: 'inherit',
     });
-    return { name: role.name, pid: child.pid, exited: child.exited };
+    return [{ name: role.name, pid: child.pid, exited: child.exited }];
   });
 }
 

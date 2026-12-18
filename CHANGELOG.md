@@ -15,6 +15,23 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+A project declaration names only the modes a role runs in, so a development server without a production command can be declared.
+
+### ⚠️ Breaking changes
+
+**Who must act:** programs that read a mode's command from a parsed project declaration, `role.commands.development` or `role.commands.production`.
+
+- `stitchkit/declaration` — a role names only the modes it runs in: `commands` takes `development`, `production` or both and refuses `{}`, so a reader finds a mode absent from a role that does not run in it.
+  - A bundler's development server, such as Expo Metro, has no production command; with both modes required it could not be declared and ran from a command outside the declaration. A declaration that parsed before still parses, and the schema version stays 2.
+  ```ts
+  // before — every role had both modes
+  const command = role.commands.production;
+  // after — a role without the mode does not run in it
+  const command = role.commands.production;
+  if (!command) continue;
+  ```
+  **Affects:** `stitchkit/declaration` ProjectRoleSchema(commands), ProjectRole(commands), ProjectDeclarationSchema, ProjectDeclaration, parseProjectDeclaration(return)
+
 ## [0.146.0] - 2026-12-17
 
 The bundler writes the browser environment, tests override it, project.json marks secrets, CommonJS resolves every entrypoint, GeoIP refuses stale databases.

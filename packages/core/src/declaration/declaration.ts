@@ -185,8 +185,18 @@ export const ProjectRoleSchema = z
      * `ProjectCommandSchema` refuses.
      */
     workingDirectory: RepositoryPathSchema.optional(),
-    /** How to run this role, per mode. The key enum makes every mode required. */
-    commands: z.record(ProjectRunModeSchema, ProjectRoleCommandSchema),
+    /**
+     * How to run this role, for each mode it runs in. A role that exists in one
+     * mode only names that mode: a bundler's development server has no
+     * production command, and a reader runs a role only in the modes it names.
+     * A role with no mode at all would never run, so at least one is required.
+     */
+    commands: z
+      .partialRecord(ProjectRunModeSchema, ProjectRoleCommandSchema)
+      .refine(
+        (commands) => Object.keys(commands).length > 0,
+        'A role runs in at least one mode: declare its development command, its production command or both',
+      ),
     listener: ProjectListenerSchema.optional(),
     /**
      * The FLOOR: how long this role may need to drain cleanly, in milliseconds.
