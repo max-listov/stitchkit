@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.147.0] - 2026-12-18
+
 A project declaration names only the modes a role runs in, so a development server without a production command can be declared.
 
 ### ⚠️ Breaking changes

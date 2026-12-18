@@ -1,6 +1,6 @@
 # Upgrading stitchkit
 
-## Unreleased migration: role-runs-in-the-modes-it-names
+## Released migration: 0.147.0
 
 ### role-runs-in-the-modes-it-names
 
