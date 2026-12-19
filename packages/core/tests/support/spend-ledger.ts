@@ -37,9 +37,13 @@ export function memorySpendLedger() {
     },
     async openAttempts({ startedBefore, limit }) {
       return [...attempts.values()]
-        .filter(
-          (attempt) => !receipts.has(attempt.attemptId) && attempt.startedAt < startedBefore,
-        )
+        .filter((attempt) => {
+          const receipt = receipts.get(attempt.attemptId);
+          return (
+            (receipt === undefined || receipt.outcome === 'pending') &&
+            attempt.startedAt < startedBefore
+          );
+        })
         .slice(0, limit);
     },
   };

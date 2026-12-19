@@ -174,4 +174,21 @@ describe('service-host/macos createDefaultMacosCommandRunner', () => {
     expect(events.some((entry) => entry.channel === 'stdout')).toBe(true);
     expect(events.some((entry) => entry.channel === 'stderr')).toBe(true);
   });
+
+  test('createDefaultMacosCommandRunner isolates buffered stderr from in-place chunk mutation inside onOutput', async () => {
+    const runner = createDefaultMacosCommandRunner();
+    const result = await runner.runCommand(
+      process.execPath,
+      ['-e', "process.stderr.write('err-alpha\\n'); process.stderr.write('err-beta\\n');"],
+      {
+        timeoutMs: 10_000,
+        onOutput(chunk, channel) {
+          if (channel === 'stderr') chunk.fill(0x58);
+        },
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe('err-alpha\nerr-beta\n');
+  });
 });

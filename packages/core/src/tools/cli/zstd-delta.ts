@@ -263,7 +263,7 @@ async function runZstdStreamingToFile(
         if (channel === 'stderr') {
           if (stderrBytes < STDERR_CAPTURE_LIMIT) {
             const take = Math.min(chunk.byteLength, STDERR_CAPTURE_LIMIT - stderrBytes);
-            stderrChunks.push(Uint8Array.from(chunk.subarray(0, take)));
+            stderrChunks.push(new Uint8Array(chunk.subarray(0, take)));
             stderrBytes += take;
           }
           return;
@@ -280,7 +280,7 @@ async function runZstdStreamingToFile(
         }
         stdoutWritten = nextTotal;
         hash.update(chunk);
-        const copy = Uint8Array.from(chunk);
+        const copy = new Uint8Array(chunk);
         const step = writeChain.then(async () => {
           if (closed) return;
           await writeAllBytes(outHandle, copy);

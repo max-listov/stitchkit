@@ -128,7 +128,7 @@ export function createDefaultMacosCommandRunner(): MacosCommandRunner {
               const remaining = MAX_STREAMED_STDERR_BYTES - stderrBytes;
               const slice =
                 bytes.byteLength <= remaining ? bytes : bytes.subarray(0, remaining);
-              stderrChunks.push(slice.slice());
+              stderrChunks.push(new Uint8Array(slice));
               stderrBytes += slice.byteLength;
             }
             await sink(bytes, channel);

@@ -106,7 +106,7 @@ function outputStream(
     if (chunk.byteLength === 0) return;
     const available = maxBufferedBytes - buffered;
     if (available > 0) {
-      const kept = Uint8Array.from(chunk.subarray(0, available));
+      const kept = new Uint8Array(chunk.subarray(0, available));
       queue.push(kept);
       buffered += kept.byteLength;
     }

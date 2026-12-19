@@ -15,6 +15,17 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Spend receipt merges close pending attempts on orphan sweeps, and process output capture copies chunks with memcpy instead of byte-by-byte.
+
+### Fixed
+
+- `stitchkit/spend` — `mergeSpendReceipt` closes a `pending` attempt when an `orphaned` sweep arrives even if a `pending` receipt of any rank already exists, and never reopens an `orphaned` attempt back to `pending`.
+  - Outcomes now advance strictly along `pending` < `orphaned` < real close (`succeeded`, `failed`, `aborted`, `refused`), while keeping higher-ranked facts and factual costs intact, giving rank-1 real closes precedence over `pending`/`orphaned` regardless of `at`, and dropping `failureCode: 'orphaned'` once a real close supersedes an orphan sweep.
+  **Affects:** `stitchkit/spend` mergeSpendReceipt
+- `stitchkit/process`, `stitchkit/cli`, `stitchkit/cli/publish`, `stitchkit/service-host/macos` — command output capture and stream buffering copy `Buffer` chunks with `new Uint8Array(...)` instead of byte-by-byte `Uint8Array.from(...)` iteration or `Buffer#slice()` views.
+  - Eliminates the per-byte iterator copy path on `Buffer` chunks emitted by child process pipes while keeping every retained chunk isolated in its own `ArrayBuffer`, and fixes an aliasing view in streamed macOS runner `stderr` capture.
+  **Affects:** `stitchkit/process` runNativeCommand, streamNativeCommand, createOperationProcesses, managedSubprocessResource; `stitchkit/cli` applyCliUpdate; `stitchkit/cli/publish` createCliDistributionRoutes; `stitchkit/service-host/macos` createDefaultMacosCommandRunner
+
 ## [0.147.0] - 2026-12-18
 
 A project declaration names only the modes a role runs in, so a development server without a production command can be declared.

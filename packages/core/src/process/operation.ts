@@ -214,7 +214,7 @@ export function createOperationProcesses(
           answerSize += bytes.byteLength;
           if (answerSize > maxResponseBytes)
             throw tooLarge(operation, maxResponseBytes, undefined);
-          answerBytes.push(Uint8Array.from(bytes));
+          answerBytes.push(new Uint8Array(bytes));
         },
         timeoutMs,
         signal: context.signal,

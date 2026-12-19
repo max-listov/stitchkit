@@ -231,6 +231,46 @@ describe('streamNativeCommand', () => {
     await expect(command.stderr.getReader().read()).rejects.toBe(error);
   });
 
+  test('emitted stream chunks are standalone non-Buffer Uint8Array copies', async () => {
+    const command = streamNativeCommand({
+      executable: process.execPath,
+      args: [
+        '-e',
+        "process.stdout.write('stdout-payload'); process.stderr.write('stderr-payload');",
+      ],
+      timeoutMs: 10_000,
+      onLeaderStarted: trackGroupLeader,
+    });
+    const collect = async (stream: ReadableStream<Uint8Array>) => {
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of stream) {
+        expect(chunk).toBeInstanceOf(Uint8Array);
+        expect(Buffer.isBuffer(chunk)).toBe(false);
+        expect(chunk.byteOffset).toBe(0);
+        expect(chunk.buffer.byteLength).toBe(chunk.byteLength);
+        chunks.push(chunk);
+      }
+      return chunks;
+    };
+    const [stdoutChunks, stderrChunks] = await Promise.all([
+      collect(command.stdout),
+      collect(command.stderr),
+    ]);
+    expect((await command.result).exitCode).toBe(0);
+    expect(text.decode(Buffer.concat(stdoutChunks))).toBe('stdout-payload');
+    expect(text.decode(Buffer.concat(stderrChunks))).toBe('stderr-payload');
+    // Mutating one emitted chunk never aliases another chunk's backing buffer.
+    const firstStdout = stdoutChunks[0];
+    const firstStderr = stderrChunks[0];
+    expect(firstStdout).toBeDefined();
+    expect(firstStderr).toBeDefined();
+    if (firstStdout && firstStderr) {
+      expect(firstStdout.buffer).not.toBe(firstStderr.buffer);
+      firstStdout.fill(0x58);
+      expect(text.decode(firstStderr)).toBe('stderr-payload');
+    }
+  });
+
   test('refuses the options its readers own', () => {
     const base = { executable: process.execPath, timeoutMs: 1000 };
     for (const owned of [{ capture: true }, { onOutput: () => undefined }, { stdio: 'pipe' }])

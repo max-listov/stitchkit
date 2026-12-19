@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/max-listov/stitchkit/master/assets/avatar.png" alt="StitchKit — a blue ball of yarn with a golden needle" width="128" height="128" />
+  <img src="https://raw.githubusercontent.com/max-listov/stitchkit/master/assets/avatar.png" alt="StitchKit — a blue ball of yarn with a golden needle" width="160" />
 </p>
 
 <p align="center">

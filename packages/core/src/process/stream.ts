@@ -38,7 +38,7 @@ export function streamNativeCommand(input: NativeCommandStreamOptions): NativeCo
   const owner = startNativeCommand({
     ...input,
     onOutput: async (bytes, name, signal) => {
-      await channels[name].push(Uint8Array.from(bytes), signal);
+      await channels[name].push(new Uint8Array(bytes), signal);
     },
   });
   void owner.result.then(

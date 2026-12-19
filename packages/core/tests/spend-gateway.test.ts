@@ -609,6 +609,273 @@ describe('mergeSpendReceipt', () => {
       failureMessage: 'socket reset',
     });
   });
+
+  test('an orphaned receipt closes a pending receipt of any rank, never reopens to pending, and stays commutative and associative', () => {
+    const orphan = receipt({
+      rank: 1,
+      at: at(20),
+      outcome: 'orphaned',
+      facts: { costStatus: 'unknown', failureCode: 'orphaned' },
+    });
+
+    // Pending receipts of ranks 1, 2, and 3 across every costStatus and timestamp order all close to orphaned.
+    const costFacts: SpendReceipt['facts'][] = [
+      { costStatus: 'pending', providerRequestId: 'gen-1' },
+      { costStatus: 'unknown', failureCode: 'price-never-reported' },
+      { costStatus: 'estimated', costUsd: 0.03 },
+      { costStatus: 'reported', costUsd: 0.05 },
+      { costStatus: 'free', costUsd: 0 },
+    ];
+    for (const rank of [1, 2, 3] as const) {
+      for (const pendingAt of [at(10), at(20), at(30)]) {
+        for (const facts of costFacts) {
+          const pending = receipt({ rank, at: pendingAt, outcome: 'pending', facts });
+          const forward = mergeSpendReceipt(pending, orphan);
+          const reverse = mergeSpendReceipt(orphan, pending);
+          expect(forward, `rank=${rank} at=${pendingAt} cost=${facts.costStatus}`).toEqual(
+            reverse,
+          );
+          expect(forward.outcome).toBe('orphaned');
+          expect(forward.rank).toBe(rank);
+          if (facts.costStatus === 'reported' || facts.costStatus === 'free') {
+            expect(forward.facts.costStatus).toBe(facts.costStatus);
+            expect(forward.facts.costUsd).toBe(facts.costUsd);
+          } else if (rank === 1 && pendingAt <= at(20)) {
+            // At rank 1 with pendingAt <= orphan.at (including exact-timestamp tie),
+            // orphan outranks pending and settles non-factual costs to unknown / orphaned.
+            expect(forward.facts.costStatus).toBe('unknown');
+            expect(forward.facts.costUsd).toBeUndefined();
+            expect(forward.facts.failureCode).toBe('orphaned');
+          }
+          if (facts.providerRequestId !== undefined) {
+            expect(forward.facts.providerRequestId).toBe('gen-1');
+          }
+          if (
+            facts.failureCode === 'price-never-reported' &&
+            (rank > 1 || pendingAt > at(20))
+          ) {
+            expect(forward.facts.failureCode).toBe('price-never-reported');
+          }
+        }
+      }
+    }
+
+    // Exact-timestamp equal-rank (rank 3) ties with equal cost-factuality break strictly by outcomeOrder:
+    // pending < orphaned < real close, regardless of arrival order.
+    const r3TiePending = receipt({
+      rank: 3,
+      at: at(25),
+      outcome: 'pending',
+      facts: { costStatus: 'pending', inputTokens: 10 },
+    });
+    const r3TieOrphaned = receipt({
+      rank: 3,
+      at: at(25),
+      outcome: 'orphaned',
+      facts: { costStatus: 'unknown', inputTokens: 20, failureCode: 'orphaned' },
+    });
+    const r3TieReal = receipt({
+      rank: 3,
+      at: at(25),
+      outcome: 'succeeded',
+      facts: { costStatus: 'pending', inputTokens: 30 },
+    });
+    const tiePendingOrphan = mergeSpendReceipt(r3TiePending, r3TieOrphaned);
+    expect(tiePendingOrphan).toEqual(mergeSpendReceipt(r3TieOrphaned, r3TiePending));
+    expect(tiePendingOrphan).toEqual({
+      attemptId: 'a',
+      rank: 3,
+      at: at(25),
+      outcome: 'orphaned',
+      facts: { costStatus: 'unknown', inputTokens: 20, failureCode: 'orphaned' },
+    });
+    const tieOrphanReal = mergeSpendReceipt(r3TieOrphaned, r3TieReal);
+    expect(tieOrphanReal).toEqual(mergeSpendReceipt(r3TieReal, r3TieOrphaned));
+    expect(tieOrphanReal).toEqual({
+      attemptId: 'a',
+      rank: 3,
+      at: at(25),
+      outcome: 'succeeded',
+      facts: { costStatus: 'pending', inputTokens: 30 },
+    });
+
+    // Every real-close outcome supersedes a rank-1 orphan sweep in either order and drops failureCode: 'orphaned'.
+    for (const realOutcome of ['succeeded', 'failed', 'aborted', 'refused'] as const) {
+      const realClose = receipt({
+        rank: 1,
+        at: at(5),
+        outcome: realOutcome,
+        facts: { costStatus: 'pending', inputTokens: 7 },
+      });
+      expect(mergeSpendReceipt(realClose, orphan), realOutcome).toEqual(realClose);
+      expect(mergeSpendReceipt(orphan, realClose), realOutcome).toEqual(realClose);
+    }
+
+    // Rank-1 real close + pending + orphaned (R.at < P.at < O.at) is associative without a comparator cycle.
+    const r1 = receipt({
+      rank: 1,
+      at: at(1),
+      outcome: 'succeeded',
+      facts: { costStatus: 'pending', inputTokens: 1 },
+    });
+    const p1 = receipt({
+      rank: 1,
+      at: at(2),
+      outcome: 'pending',
+      facts: { costStatus: 'pending', inputTokens: 2 },
+    });
+    const o1 = receipt({
+      rank: 1,
+      at: at(3),
+      outcome: 'orphaned',
+      facts: { costStatus: 'unknown', failureCode: 'orphaned' },
+    });
+    expect(mergeSpendReceipt(mergeSpendReceipt(r1, p1), o1)).toEqual(
+      mergeSpendReceipt(r1, mergeSpendReceipt(p1, o1)),
+    );
+    expect(mergeSpendReceipt(r1, mergeSpendReceipt(p1, o1))).toEqual({
+      attemptId: 'a',
+      rank: 1,
+      at: at(1),
+      outcome: 'succeeded',
+      facts: { costStatus: 'pending', inputTokens: 1 },
+    });
+
+    // At rank 2, timestamp precedence still applies between equal ranks (the isRealClose override is rank-1 only).
+    const r2Early = receipt({
+      rank: 2,
+      at: at(10),
+      outcome: 'succeeded',
+      facts: { costStatus: 'reported', costUsd: 0.01, inputTokens: 10 },
+    });
+    const o2Late = receipt({
+      rank: 2,
+      at: at(20),
+      outcome: 'orphaned',
+      facts: {
+        costStatus: 'reported',
+        costUsd: 0.02,
+        inputTokens: 20,
+        failureCode: 'orphaned',
+      },
+    });
+    const rank2Merged = mergeSpendReceipt(r2Early, o2Late);
+    expect(rank2Merged).toEqual(mergeSpendReceipt(o2Late, r2Early));
+    expect(rank2Merged).toEqual({
+      attemptId: 'a',
+      rank: 2,
+      at: at(20),
+      outcome: 'succeeded',
+      facts: { costStatus: 'reported', costUsd: 0.02, inputTokens: 20 },
+    });
+
+    // Rank-3 orphaned receipts resolve by timestamp even after a late rank-1 real close upgrades one to succeeded.
+    const o3Early = receipt({
+      rank: 3,
+      at: at(10),
+      outcome: 'orphaned',
+      facts: { costStatus: 'reported', costUsd: 0.01, inputTokens: 80 },
+    });
+    const o3Late = receipt({
+      rank: 3,
+      at: at(20),
+      outcome: 'orphaned',
+      facts: { costStatus: 'reported', costUsd: 0.02, inputTokens: 100 },
+    });
+    expect(mergeSpendReceipt(mergeSpendReceipt(o3Early, r1), o3Late)).toEqual(
+      mergeSpendReceipt(o3Early, mergeSpendReceipt(r1, o3Late)),
+    );
+    expect(mergeSpendReceipt(mergeSpendReceipt(o3Early, r1), o3Late)).toEqual({
+      attemptId: 'a',
+      rank: 3,
+      at: at(20),
+      outcome: 'succeeded',
+      facts: { costStatus: 'reported', costUsd: 0.02, inputTokens: 100 },
+    });
+
+    // Three-way associativity across rank-3 pending reported, rank-1 orphaned, and rank-1 real close:
+    // failureCode: 'orphaned' is cleared when the real close supersedes orphaned, while factual cost stays intact.
+    const p3Reported = receipt({
+      rank: 3,
+      at: at(15),
+      outcome: 'pending',
+      facts: { costStatus: 'reported', costUsd: 0.05 },
+    });
+    const p3MergedWithOrphan = mergeSpendReceipt(p3Reported, o1);
+    expect(p3MergedWithOrphan).toEqual({
+      attemptId: 'a',
+      rank: 3,
+      at: at(15),
+      outcome: 'orphaned',
+      facts: { costStatus: 'reported', costUsd: 0.05, failureCode: 'orphaned' },
+    });
+    const realWinsAfterOrphan = mergeSpendReceipt(p3MergedWithOrphan, r1);
+    expect(realWinsAfterOrphan).toEqual(
+      mergeSpendReceipt(p3Reported, mergeSpendReceipt(o1, r1)),
+    );
+    expect(realWinsAfterOrphan).toEqual({
+      attemptId: 'a',
+      rank: 3,
+      at: at(15),
+      outcome: 'succeeded',
+      facts: { costStatus: 'reported', costUsd: 0.05, inputTokens: 1 },
+    });
+
+    // Non-'orphaned' failureCode on a merged orphaned receipt (e.g. price-never-reported from rank 3)
+    // survives when a real close supersedes orphaned (only failureCode === 'orphaned' is dropped).
+    const p3Unknown = receipt({
+      rank: 3,
+      at: at(15),
+      outcome: 'pending',
+      facts: { costStatus: 'unknown', failureCode: 'price-never-reported' },
+    });
+    const p3UnknownAfterReal = mergeSpendReceipt(mergeSpendReceipt(p3Unknown, o1), r1);
+    expect(p3UnknownAfterReal).toEqual(
+      mergeSpendReceipt(p3Unknown, mergeSpendReceipt(o1, r1)),
+    );
+    expect(p3UnknownAfterReal).toEqual({
+      attemptId: 'a',
+      rank: 3,
+      at: at(15),
+      outcome: 'succeeded',
+      facts: { costStatus: 'unknown', failureCode: 'price-never-reported', inputTokens: 1 },
+    });
+
+    // Real failure codes from transport survive when superseding an orphaned receipt.
+    const r1Failed = receipt({
+      rank: 1,
+      at: at(1),
+      outcome: 'failed',
+      facts: { costStatus: 'unknown', failureCode: 'http-500' },
+    });
+    expect(mergeSpendReceipt(p3MergedWithOrphan, r1Failed)).toEqual({
+      attemptId: 'a',
+      rank: 3,
+      at: at(15),
+      outcome: 'failed',
+      facts: { costStatus: 'reported', costUsd: 0.05, failureCode: 'http-500' },
+    });
+
+    // Rank-3 pending reported vs earlier rank-3 real unknown plus rank-1 orphaned stays associative
+    // and keeps the later rank-3 reported receipt's timestamp and cost.
+    const r3UnknownEarly = receipt({
+      rank: 3,
+      at: at(10),
+      outcome: 'succeeded',
+      facts: { costStatus: 'unknown', failureCode: 'price-never-reported' },
+    });
+    const o1P3R3 = mergeSpendReceipt(mergeSpendReceipt(o1, p3Reported), r3UnknownEarly);
+    expect(o1P3R3).toEqual(
+      mergeSpendReceipt(o1, mergeSpendReceipt(p3Reported, r3UnknownEarly)),
+    );
+    expect(o1P3R3).toEqual({
+      attemptId: 'a',
+      rank: 3,
+      at: at(15),
+      outcome: 'succeeded',
+      facts: { costStatus: 'reported', costUsd: 0.05 },
+    });
+  });
 });
 
 describe('gateway and spool options', () => {

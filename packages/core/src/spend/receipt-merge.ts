@@ -1,6 +1,7 @@
 import {
   type SpendCostStatus,
   type SpendFacts,
+  type SpendOutcome,
   type SpendReceipt,
   SpendReceiptSchema,
 } from './schemas';
@@ -8,17 +9,28 @@ import {
 /** A cost that counts as a fact. `estimated` never does, and `pending`/`unknown` have no number. */
 const isFactual = (status: SpendCostStatus) => status === 'reported' || status === 'free';
 
+/** A real close from the gateway or provider, as opposed to `pending` or an orphan sweep. */
+const isRealClose = (outcome: SpendOutcome) => outcome !== 'pending' && outcome !== 'orphaned';
+
+/** Monotone finality order: `pending` < `orphaned` < real close. */
+function outcomeOrder(outcome: SpendOutcome): 0 | 1 | 2 {
+  if (outcome === 'pending') return 0;
+  if (outcome === 'orphaned') return 1;
+  return 2;
+}
+
 const RECONCILER_FAILURE_FIELDS = new Set<string>(['failureCode', 'failureMessage']);
 
 function pickFacts(
   facts: SpendFacts,
-  options: { readonly dropReconcilerFailure: boolean },
+  options: { readonly dropReconcilerFailure: boolean; readonly dropOrphanFailure: boolean },
 ): Partial<SpendFacts> {
   return Object.fromEntries(
     Object.entries(facts).filter(
       ([key, value]) =>
         value !== undefined &&
-        (!options.dropReconcilerFailure || !RECONCILER_FAILURE_FIELDS.has(key)),
+        (!options.dropReconcilerFailure || !RECONCILER_FAILURE_FIELDS.has(key)) &&
+        (!options.dropOrphanFailure || !(key === 'failureCode' && value === 'orphaned')),
     ),
   );
 }
@@ -41,16 +53,47 @@ function mergedCost(older: SpendFacts, newer: SpendFacts): CostFields {
 }
 
 /**
+ * Total precedence between two receipts of the same attempt: higher rank wins; at rank 1 a real
+ * close outranks `pending` and `orphaned` regardless of timestamp (so a later sweep never overrides
+ * a real transport close); otherwise equal ranks compare `at`, then factual cost, then outcome
+ * finality (`pending` < `orphaned` < real close).
+ */
+function incomingWins(
+  known: SpendReceipt,
+  incoming: SpendReceipt,
+  knownAt: number,
+  incomingAt: number,
+): boolean {
+  if (incoming.rank !== known.rank) return incoming.rank > known.rank;
+  if (incoming.rank === 1 && isRealClose(incoming.outcome) !== isRealClose(known.outcome)) {
+    return isRealClose(incoming.outcome);
+  }
+  if (incomingAt !== knownAt) return incomingAt > knownAt;
+  const incomingFactual = isFactual(incoming.facts.costStatus);
+  const knownFactual = isFactual(known.facts.costStatus);
+  if (incomingFactual !== knownFactual) return incomingFactual;
+  const incomingOutcome = outcomeOrder(incoming.outcome);
+  const knownOutcome = outcomeOrder(known.outcome);
+  if (incomingOutcome !== knownOutcome) return incomingOutcome > knownOutcome;
+  return true;
+}
+
+/**
  * Fold a receipt into what is known of its attempt. Monotone, so replays and
  * out-of-order delivery converge: a field the higher-ranked receipt knows wins, a
- * field it does not know keeps the other's value, a closed outcome never returns
- * to `pending`, and a provider-reported cost is never erased by a later guess.
- * Equal ranks: the receipt with the later `at` wins, whatever order they arrive in
- * (and a factual cost breaks an exact-timestamp tie). A non-factual rank-3
+ * field it does not know keeps the other's value, outcomes advance strictly along
+ * `pending` < `orphaned` < real close (`succeeded` / `failed` / `aborted` /
+ * `refused`), and a provider-reported cost is never erased by a later guess.
+ * At equal rank, rank-1 real closes outrank `pending` and `orphaned` regardless
+ * of `at`; otherwise equal ranks resolve by later `at`, breaking exact-timestamp
+ * ties by factual cost and then outcome finality. A non-factual rank-3
  * reconciler receipt never overwrites or leaves behind a reconciler `failureCode` /
  * `failureMessage` alongside a factual (`reported` or `free`) cost, while transport
- * failure codes from ranks 1–2 stay intact. An `orphaned` close (a sweep found
- * nothing) never replaces a real one. Fields are ranked by receipt, not each: it
+ * failure codes from ranks 1–2 stay intact. An `orphaned` sweep closes a `pending`
+ * attempt even when a `pending` receipt of any rank already exists, never returns
+ * to `pending`, and never replaces a real close — when a real close supersedes
+ * `orphaned`, `failureCode: 'orphaned'` is dropped while higher-ranked facts and
+ * factual costs remain intact. Fields are ranked by receipt, not each: it
  * assumes one transport-side receipt per attempt (the gateway writes exactly one),
  * followed by reconciler receipts.
  */
@@ -63,26 +106,19 @@ export function mergeSpendReceipt(
   const known = SpendReceiptSchema.parse(previous);
   if (known.attemptId !== incoming.attemptId)
     throw new TypeError('A spend receipt merges only with its own attempt');
-  // An orphan says only that nothing came back: it never replaces a close, and
-  // whatever does come back replaces it whole.
-  if (incoming.outcome === 'orphaned') return known;
-  if (known.outcome === 'orphaned') return incoming;
   const incomingAt = Date.parse(incoming.at);
   const knownAt = Date.parse(known.at);
-  const newerWins =
-    incoming.rank > known.rank ||
-    (incoming.rank === known.rank &&
-      (incomingAt > knownAt ||
-        (incomingAt === knownAt &&
-          (!isFactual(known.facts.costStatus) || isFactual(incoming.facts.costStatus)))));
+  const newerWins = incomingWins(known, incoming, knownAt, incomingAt);
   const [older, newer] = newerWins ? [known, incoming] : [incoming, known];
   const olderFactual = isFactual(older.facts.costStatus);
   const newerFactual = isFactual(newer.facts.costStatus);
   const baseFacts = pickFacts(older.facts, {
     dropReconcilerFailure: older.rank === 3 && !olderFactual && newerFactual,
+    dropOrphanFailure: older.outcome === 'orphaned' && isRealClose(newer.outcome),
   });
   const newerFacts = pickFacts(newer.facts, {
     dropReconcilerFailure: newer.rank === 3 && olderFactual && !newerFactual,
+    dropOrphanFailure: newer.outcome === 'orphaned' && isRealClose(older.outcome),
   });
   const facts: SpendFacts = {
     ...baseFacts,
@@ -90,12 +126,12 @@ export function mergeSpendReceipt(
     costStatus: newer.facts.costStatus,
   };
   const outcome =
-    newer.outcome === 'pending' && older.outcome !== 'pending' ? older.outcome : newer.outcome;
+    outcomeOrder(older.outcome) > outcomeOrder(newer.outcome) ? older.outcome : newer.outcome;
   const cost = mergedCost(older.facts, newer.facts);
   const { costUsd: _dropped, ...withoutCost } = facts;
   return SpendReceiptSchema.parse({
     attemptId: known.attemptId,
-    rank: newerWins ? incoming.rank : known.rank,
+    rank: newer.rank,
     at: newer.at,
     outcome,
     facts: { ...withoutCost, ...cost },

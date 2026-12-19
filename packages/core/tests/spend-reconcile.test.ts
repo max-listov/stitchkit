@@ -88,6 +88,151 @@ test('an attempt nobody closed becomes orphaned with an unknown cost, never zero
   expect(ledger.receipts.has('fresh')).toBe(false);
 });
 
+test('closeOrphanedSpend closes pending attempts that already hold a receipt and is idempotent on repeat', async () => {
+  const ledger = memorySpendLedger();
+  const baseStore = ledger.store;
+  let settleCalls = 0;
+  const countingStore = {
+    ...baseStore,
+    async settle(receipt: Parameters<typeof baseStore.settle>[0]) {
+      settleCalls += 1;
+      return baseStore.settle(receipt);
+    },
+    async pendingCosts({ limit }: { limit: number }) {
+      const records = [];
+      for (const [id, entry] of ledger.attempts) {
+        const receipt = ledger.receipts.get(id);
+        if (receipt === undefined || receipt.facts.costStatus === 'pending') {
+          records.push({ attempt: entry, ...(receipt !== undefined && { receipt }) });
+        }
+      }
+      return records.slice(0, limit);
+    },
+  };
+
+  // Attempt 1: receiptless attempt whose cost expired in reconcilePendingSpend (rank 3, pending, unknown).
+  await countingStore.begin(
+    attempt('reconciled-pending', 'models', '2026-11-23T22:00:00.000Z'),
+  );
+  const reconciled = await reconcilePendingSpend({
+    store: countingStore,
+    reconcilers: { models: async () => undefined },
+    maxPendingAgeMs: 10 * 60 * 1000,
+    now: () => new Date('2026-11-23T22:15:00.000Z'),
+  });
+  expect(reconciled).toEqual({ checked: 1, reconciled: 1, stillPending: 0, failed: 0 });
+  expect(ledger.receipts.get('reconciled-pending')).toEqual({
+    attemptId: 'reconciled-pending',
+    rank: 3,
+    at: '2026-11-23T22:15:00.000Z',
+    outcome: 'pending',
+    facts: { costStatus: 'unknown', failureCode: 'price-never-reported' },
+  });
+
+  // Attempt 2: pending attempt with an earlier rank-1 pending receipt.
+  await countingStore.begin(attempt('rank1-pending', 'models', '2026-11-23T22:00:00.000Z'));
+  await countingStore.settle({
+    attemptId: 'rank1-pending',
+    rank: 1,
+    at: '2026-11-23T22:00:05.000Z',
+    outcome: 'pending',
+    facts: { costStatus: 'pending', providerRequestId: 'gen-r1' },
+  });
+
+  // Attempt 3: pending attempt with a rank-2 pending receipt carrying a reported cost.
+  await countingStore.begin(attempt('rank2-pending', 'models', '2026-11-23T22:00:00.000Z'));
+  await countingStore.settle({
+    attemptId: 'rank2-pending',
+    rank: 2,
+    at: '2026-11-23T22:00:10.000Z',
+    outcome: 'pending',
+    facts: { costStatus: 'reported', costUsd: 0.04 },
+  });
+
+  // Negative controls: old attempts already closed with real outcomes must be excluded by openAttempts.
+  const closedControls = [
+    {
+      id: 'closed-succeeded',
+      outcome: 'succeeded' as const,
+      facts: { costStatus: 'pending' as const },
+    },
+    {
+      id: 'closed-failed',
+      outcome: 'failed' as const,
+      facts: { costStatus: 'unknown' as const, failureCode: 'http-500' },
+    },
+    {
+      id: 'closed-aborted',
+      outcome: 'aborted' as const,
+      facts: { costStatus: 'pending' as const },
+    },
+    {
+      id: 'closed-refused',
+      outcome: 'refused' as const,
+      facts: { costStatus: 'free' as const, costUsd: 0, failureCode: 'refused' },
+    },
+  ];
+  for (const control of closedControls) {
+    await countingStore.begin(attempt(control.id, 'models', '2026-11-23T22:00:00.000Z'));
+    await countingStore.settle({
+      attemptId: control.id,
+      rank: 1,
+      at: '2026-11-23T22:00:02.000Z',
+      outcome: control.outcome,
+      facts: control.facts,
+    });
+  }
+
+  settleCalls = 0;
+  const firstPass = await closeOrphanedSpend({
+    store: countingStore,
+    olderThanMs: 60 * 60 * 1000,
+    now: () => new Date('2026-11-24T01:00:00.000Z'),
+  });
+  expect(firstPass).toBe(3);
+  expect(settleCalls).toBe(3);
+  for (const control of closedControls) {
+    expect(ledger.receipts.get(control.id)).toEqual({
+      attemptId: control.id,
+      rank: 1,
+      at: '2026-11-23T22:00:02.000Z',
+      outcome: control.outcome,
+      facts: control.facts,
+    });
+  }
+  expect(ledger.receipts.get('reconciled-pending')).toEqual({
+    attemptId: 'reconciled-pending',
+    rank: 3,
+    at: '2026-11-23T22:15:00.000Z',
+    outcome: 'orphaned',
+    facts: { costStatus: 'unknown', failureCode: 'price-never-reported' },
+  });
+  expect(ledger.receipts.get('rank1-pending')).toEqual({
+    attemptId: 'rank1-pending',
+    rank: 1,
+    at: '2026-11-24T01:00:00.000Z',
+    outcome: 'orphaned',
+    facts: { costStatus: 'unknown', failureCode: 'orphaned', providerRequestId: 'gen-r1' },
+  });
+  expect(ledger.receipts.get('rank2-pending')).toEqual({
+    attemptId: 'rank2-pending',
+    rank: 2,
+    at: '2026-11-23T22:00:10.000Z',
+    outcome: 'orphaned',
+    facts: { costStatus: 'reported', costUsd: 0.04, failureCode: 'orphaned' },
+  });
+
+  // Repeat pass on the same ledger finds nothing open and issues zero writes.
+  settleCalls = 0;
+  const secondPass = await closeOrphanedSpend({
+    store: countingStore,
+    olderThanMs: 60 * 60 * 1000,
+    now: () => new Date('2026-11-24T01:05:00.000Z'),
+  });
+  expect(secondPass).toBe(0);
+  expect(settleCalls).toBe(0);
+});
+
 test('limit bounds one pass, and now stamps the reconciled receipt', async () => {
   const ledger = await seeded();
   const seen: string[] = [];

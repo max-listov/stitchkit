@@ -143,7 +143,7 @@ export interface SpendLedgerStore {
   settle(receipt: SpendReceipt): Promise<void>;
   /** Attempts whose cost is still `pending`, oldest first, for the reconciler. */
   pendingCosts?(input: { limit: number }): Promise<readonly SpendRecord[]>;
-  /** Attempts with no closing receipt that started before `startedBefore`, for the sweep. */
+  /** Attempts with no closing receipt (absent or `outcome: 'pending'`) that started before `startedBefore`, for the sweep. */
   openAttempts?(input: {
     startedBefore: string;
     limit: number;

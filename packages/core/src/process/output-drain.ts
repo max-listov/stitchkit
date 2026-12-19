@@ -33,7 +33,7 @@ export function createOutputDrain(options: ParsedNativeCommandOptions, signal: A
         throw new NativeCommandError('COMMAND_LIMIT', 'Command output budget exceeded', {
           reason: 'output-budget',
         });
-      if (options.capture) captured[channel].push(Uint8Array.from(chunk));
+      if (options.capture) captured[channel].push(new Uint8Array(chunk));
       if (options.onOutput)
         try {
           await raceAbort(

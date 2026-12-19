@@ -4,7 +4,7 @@ description: One door to paid model APIs — the attempt recorded before the cal
 type: guide
 status: active
 created: 2026-11-24
-updated: 2026-12-03
+updated: 2026-12-19
 ---
 
 # Spend
@@ -130,7 +130,9 @@ left on disk. Only a record that could be neither spooled nor stored refuses the
   `undefined` keeps the row `pending`, and reconciler failures stay `pending` for the next
   pass. The store needs `pendingCosts`.
 - `closeOrphanedSpend({ store, olderThanMs })` closes attempts whose process never
-  came back to them as `orphaned`, cost `unknown`. The store needs `openAttempts`.
+  came back to them as `orphaned`, cost `unknown`. The store needs `openAttempts`, which
+  returns attempts with no closing receipt (no receipt yet or a receipt whose `outcome` is
+  still `pending`, such as after `reconcilePendingSpend`).
 
 ## The coverage guard
 
