@@ -8,7 +8,7 @@
   },
   "scripts": {
     "check": "bun x tsc --noEmit",
-    "db:generate": "bunx prisma generate",
+    "db:generate": "devkit prisma generate",
     "db:migrate": "bunx prisma migrate dev",
     "db:deploy": "bunx prisma migrate deploy",
     "db:studio": "bunx prisma studio"

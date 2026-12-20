@@ -469,6 +469,18 @@ describe('scaffoldProject', () => {
     ).rejects.toThrow();
   });
 
+  test('generates Prisma client through devkit prisma generate on stitchdevkit 0.322.0+', async () => {
+    const templateRoot = join(import.meta.dir, '..', 'template');
+    const rootManifest = await readFile(join(templateRoot, 'package.json'), 'utf8');
+    const dbManifest = await readFile(join(templateRoot, 'packages/db/package.json'), 'utf8');
+    const gitignore = await readFile(join(templateRoot, '_gitignore'), 'utf8');
+
+    expect(dbManifest).toContain('"db:generate": "devkit prisma generate"');
+    expect(dbManifest).not.toContain('bunx prisma generate');
+    expect(rootManifest).toContain('"stitchdevkit": "0.322.0"');
+    expect(gitignore).toContain('packages/db/src/generated/');
+  });
+
   test('copies the neutral template and materialises dotfiles', async () => {
     const template = await mkdtemp(join(tmpdir(), 'stitchkit-template-'));
     const parent = await mkdtemp(join(tmpdir(), 'stitchkit-target-'));

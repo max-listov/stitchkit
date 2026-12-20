@@ -1,8 +1,4 @@
-import {
-  findProjectRole,
-  ProjectDeclarationSchema,
-  parseProjectDeclaration,
-} from 'stitchkit/declaration';
+import { findProjectRole, parseProjectDeclaration } from 'stitchkit/declaration';
 import { z } from 'zod';
 import rootManifest from '../../../package.json' with { type: 'json' };
 import source from '../../../project.json' with { type: 'json' };
@@ -23,9 +19,7 @@ export const appVersion = z
  * construction: the schema has nowhere to put them. A deployment supplies those
  * under the variable names the declaration lists.
  */
-// `ProjectDeclarationSchema.parse` narrows to version 2 while the starter catalog tracks `^0.147.0`
-// and remains valid once the starter moves to `0.148.0+`, where `parseProjectDeclaration` returns `ProjectDeclaration`.
-export const appDeclaration = ProjectDeclarationSchema.parse(parseProjectDeclaration(source));
+export const appDeclaration = parseProjectDeclaration(source);
 
 /**
  * This application's API role.

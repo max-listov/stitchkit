@@ -12,6 +12,13 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+Generate projects on StitchKit 0.148.0 and StitchDevKit 0.322.0 with watch-safe devkit prisma generate.
+
+### Changed
+
+- Generated projects target `stitchkit@^0.148.0`, reading `project.json` directly with `parseProjectDeclaration` now that the version 1 compatibility window is closed ([upgrading](../../docs/guide/upgrading.md)).
+- Generated projects pin `stitchdevkit@0.322.0` and run `devkit prisma generate` in `packages/db/package.json` instead of raw `bunx prisma generate`, giving every scaffolded application schema fingerprinting, no-op skips, and watch-safe atomic client replacement out of the box.
+
 ## [0.10.1] - 2026-12-18
 
 Generate projects on StitchKit 0.147.0, whose acceptance stand skips a role that has no production command.
