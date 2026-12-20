@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.148.0] - 2026-12-20
+
 GeoIP supports Country databases, declaration v1 reading closes, logs keep aggregate causes, grammY exposes cancellation signals, and spend closes orphans.
 
 ### ⚠️ Breaking changes

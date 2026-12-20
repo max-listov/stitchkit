@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: geoip-country-paths
+## Released migration: 0.148.0
+
+### geoip-country-paths
 
 **Who must act:** custom `GeoIpReaderLoader<MaxMindGeoIpPaths>` implementations (including test loaders) that read `paths.city` directly or extend `MaxMindGeoIpPaths` as an interface. Existing callers passing `{ city }` or `{ city, asn }` to `createGeoIpResolver` need no change.
 
@@ -24,7 +26,7 @@
 
 2. Replace `interface Custom extends MaxMindGeoIpPaths` with an intersection type (`type Custom = MaxMindGeoIpPaths & { ... }`).
 
-## Unreleased migration: declaration-v1-window-closed
+### declaration-v1-window-closed
 
 **Who must act:** programs importing `ProjectDeclarationVersion1` or branching on `schemaVersion === 1` after `parseProjectDeclaration`, and any repository still carrying a version 1 `project.json`. Projects already on declaration version 2 that do not reference `ProjectDeclarationVersion1` need no change.
 
