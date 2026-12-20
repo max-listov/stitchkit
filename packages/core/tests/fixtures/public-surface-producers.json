@@ -504,6 +504,7 @@
     "TelegramWebhookState": ["checkTelegramWebhook"]
   },
   "stitchkit/telegram/grammy": {
+    "PlatformSignal": ["platformSignal"],
     "TelegramWidgetApi": ["telegramWidgetApi"]
   },
   "stitchkit/telegram/html": {

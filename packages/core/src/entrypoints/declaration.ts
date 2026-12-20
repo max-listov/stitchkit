@@ -8,7 +8,6 @@ export {
   findProjectRole,
   type ProjectDeclaration,
   ProjectDeclarationSchema,
-  type ProjectDeclarationVersion1,
   parseProjectDeclaration,
 } from '../declaration/document';
 export { declareEnvVariables } from '../declaration/env-variables';

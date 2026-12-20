@@ -510,7 +510,7 @@ describe('scaffoldProject', () => {
 
     // Version 1 says nothing about secrecy: a new project must not start there.
     await expect(scaffoldProject(template, join(parent, 'app'))).rejects.toThrow(
-      /schemaVersion/,
+      /schema version 1 is not supported/,
     );
   });
 

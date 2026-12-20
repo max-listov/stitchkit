@@ -4,7 +4,7 @@ description: "Project declaration version 2 gives every env variable a required 
 type: decision
 status: accepted
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # ADR 0369 — The declaration states secrecy and any number in version 2
@@ -61,7 +61,10 @@ field is a breaking change for every project that writes a declaration, the star
 5. **The window closes in the next breaking minor after the release wave** has migrated the projects
    this repository's owner controls: the version 1 schema and `ProjectDeclarationVersion1` are
    removed, and `parseProjectDeclaration` returns `ProjectDeclaration` again. Closing it earlier is the
-   refusal described in item 4.
+   refusal described in item 4. *(Window closed 2026-12-20 after migrating controlled projects and active
+   deployments to version 2: `ProjectEnvVariableVersion1Schema`, `ProjectDeclarationVersion1Schema`, and
+   `ProjectDeclarationVersion1` are removed; `parseProjectDeclaration` refuses version 1 naming its
+   version before reading any field and returns `ProjectDeclaration`.)*
 6. **The starter moves in its own train.** Its template builds against the published release its
    catalog names, so it keeps declaration version 1 and `declareEnvVariables(applicationEnv.shape)`
    until this release is published; the starter-HEAD review records the deferral

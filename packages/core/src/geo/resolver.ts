@@ -78,11 +78,13 @@ export function createGeoIpResolver<TPaths>(
 
   const swap = async (): Promise<boolean> => {
     if (closed) return false;
-    let revision: string | null;
+    let revision: string | null | undefined;
     try {
       revision = await options.loader.revision(options.paths);
       if (revision === null) throw new Error('GeoIP database is unavailable');
       if (generation && revision === generation.revision) {
+        // The disk matches the active generation again: forget any previously refused candidate.
+        refused = undefined;
         // The same files keep serving; they may have aged past the limit since they loaded.
         const aged = geoIpStaleness(generation.reader.databases, clock(), maxAgeMs);
         if (aged !== snapshot.reloadError) {
@@ -124,6 +126,9 @@ export function createGeoIpResolver<TPaths>(
       if (previous) await retire(previous, options.onError);
       return true;
     } catch (error) {
+      if (revision === undefined || revision === null || refused?.revision !== revision) {
+        refused = undefined;
+      }
       failure = error;
       options.onError?.(error);
       snapshot = generation

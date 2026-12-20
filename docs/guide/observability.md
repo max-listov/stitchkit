@@ -914,6 +914,11 @@ try {
 }
 ```
 
+An `AggregateError` keeps its nested failures under `errors`, subject to the
+same masking, depth, collection and byte limits as other fields. A cycle
+back to an ancestor becomes `[circular]`. The same failure referenced by two
+siblings appears under both.
+
 `format: 'pretty'` renders the same record for a developer's terminal: local
 time, a coloured level, the message, then one field per line — an error with
 its stack frames and its cause chain indented below it. It is masked and

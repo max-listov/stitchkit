@@ -1,8 +1,6 @@
 import {
   findProjectRole,
-  PROJECT_DECLARATION_SCHEMA_VERSION,
-  type ProjectDeclaration,
-  type ProjectDeclarationVersion1,
+  ProjectDeclarationSchema,
   parseProjectDeclaration,
 } from 'stitchkit/declaration';
 import { z } from 'zod';
@@ -25,20 +23,9 @@ export const appVersion = z
  * construction: the schema has nowhere to put them. A deployment supplies those
  * under the variable names the declaration lists.
  */
-export const appDeclaration = inCurrentVersion(parseProjectDeclaration(source));
-
-/**
- * The version this StitchKit writes, or a refusal that says how to get there:
- * an older declaration says nothing about which values are secret.
- */
-function inCurrentVersion(
-  declaration: ProjectDeclaration | ProjectDeclarationVersion1,
-): ProjectDeclaration {
-  if (declaration.schemaVersion === PROJECT_DECLARATION_SCHEMA_VERSION) return declaration;
-  throw new Error(
-    `project.json is declaration version ${declaration.schemaVersion}; run \`bun run gen:declaration\` to write version ${PROJECT_DECLARATION_SCHEMA_VERSION}.`,
-  );
-}
+// `ProjectDeclarationSchema.parse` narrows to version 2 while the starter catalog tracks `^0.147.0`
+// and remains valid once the starter moves to `0.148.0+`, where `parseProjectDeclaration` returns `ProjectDeclaration`.
+export const appDeclaration = ProjectDeclarationSchema.parse(parseProjectDeclaration(source));
 
 /**
  * This application's API role.

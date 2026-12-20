@@ -21,7 +21,6 @@ import {
   PROJECT_DECLARATION_SCHEMA_VERSION,
   type ProjectDeclaration,
   ProjectDeclarationSchema,
-  type ProjectDeclarationVersion1,
   ProjectIdentitySchema,
   type ProjectRole,
   parseProjectDeclaration,
@@ -555,7 +554,7 @@ describe('project declaration', () => {
 });
 
 /** `valid` as a version 1 project wrote it: no `secret`, no `number` shape. */
-const versionOne: ProjectDeclarationVersion1 = {
+const versionOne = {
   ...valid,
   schemaVersion: 1,
   env: {
@@ -568,60 +567,23 @@ const versionOne: ProjectDeclarationVersion1 = {
   },
 };
 
-describe('version 1, read for one release', () => {
-  test('a version 1 declaration comes back as itself, with no secrecy to read', () => {
-    const declaration = parseProjectDeclaration(versionOne);
-    expect(declaration.schemaVersion).toBe(1);
-    expect(declaration).toEqual(versionOne);
-    for (const variable of declaration.env.variables) expect('secret' in variable).toBe(false);
+describe('version 1 window is closed', () => {
+  test('refuses a version 1 declaration naming its version before reading any field', () => {
+    expect(() => parseProjectDeclaration(versionOne)).toThrow(
+      /schema version 1 is not supported — this build understands version 2\./,
+    );
+    expect(() => parseProjectDeclaration({ schemaVersion: 1 })).toThrow(
+      /schema version 1 is not supported — this build understands version 2\./,
+    );
   });
 
-  test('version 2 is what this build writes, and a reader tells the two apart by it', () => {
+  test('parseProjectDeclaration returns version 2 directly without narrowing', () => {
     expect(PROJECT_DECLARATION_SCHEMA_VERSION).toBe(2);
-    const declaration = parseProjectDeclaration(valid);
-    if (declaration.schemaVersion !== 2) throw new Error('expected version 2');
+    const declaration: ProjectDeclaration = parseProjectDeclaration(valid);
+    expect(declaration.schemaVersion).toBe(2);
     expect(
       declaration.env.variables.filter((entry) => entry.secret).map((entry) => entry.name),
     ).toEqual(['DATABASE_URL']);
-  });
-
-  test.each([
-    [
-      'a version 1 variable that says it is secret',
-      {
-        ...versionOne,
-        env: {
-          variables: versionOne.env.variables.map((entry) => ({ ...entry, secret: false })),
-        },
-      },
-    ],
-    [
-      'a number shape in version 1',
-      {
-        ...versionOne,
-        env: {
-          variables: [
-            ...versionOne.env.variables,
-            { name: 'SAMPLE_RATE', shape: 'number', required: false },
-          ],
-        },
-      },
-    ],
-    [
-      'a version 1 listener whose port the env contract does not declare',
-      {
-        ...versionOne,
-        env: {
-          variables: versionOne.env.variables.filter((entry) => entry.name !== 'API_PORT'),
-        },
-      },
-    ],
-  ])('refuses %s', (_reason, declaration) => {
-    expect(() => parseProjectDeclaration(declaration)).toThrow();
-  });
-
-  test('findProjectRole reads a role of either version', () => {
-    expect(findProjectRole(parseProjectDeclaration(versionOne), 'api')?.name).toBe('api');
   });
 });
 

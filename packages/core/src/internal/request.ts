@@ -69,8 +69,8 @@ export interface ClientIpOptions {
   socketIp?: string;
 }
 
-function unmapIpv4(address: string): string {
-  return address.trim().replace(/^::ffff:/i, '');
+function extractIpAddress(value: string): string {
+  return normalizeIpLiteral(value);
 }
 
 function isIpAddress(value: string): boolean {
@@ -85,12 +85,12 @@ function isIpAddress(value: string): boolean {
  * address nobody can vouch for is not answered with a guess).
  */
 export function extractIp(req: Request, options: ClientIpOptions = {}): string {
-  const peer = unmapIpv4(options.socketIp ?? '');
+  const peer = extractIpAddress(options.socketIp ?? '');
   const policy = options.trustProxy;
   if (!policy || !peer || !policy.trustedPeer(peer)) return peer;
   const forwarded = req.headers.get('x-forwarded-for');
   if (!forwarded) return peer;
-  const hops = forwarded.split(',').map(unmapIpv4);
+  const hops = forwarded.split(',').map(extractIpAddress);
   let client = peer;
   for (let index = hops.length - 1; index >= 0; index -= 1) {
     const hop = hops[index] ?? '';
@@ -274,15 +274,48 @@ function hasPrefix(bytes: Uint8Array, prefix: readonly number[], bits: number): 
 
 const IPV4_MAPPED_PREFIX: readonly number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff];
 
+function mappedIpv4Bytes(
+  address: string,
+): readonly [number, number, number, number] | undefined {
+  if (!address || address.includes('%') || !address.includes(':')) return undefined;
+  const bytes = parseIpv6(address);
+  if (!bytes || !hasPrefix(bytes, IPV4_MAPPED_PREFIX, 96)) return undefined;
+  return [bytes[12] ?? 0, bytes[13] ?? 0, bytes[14] ?? 0, bytes[15] ?? 0];
+}
+
 /**
  * True when `value` parses as an IPv6 literal inside IPv4-mapped `::ffff:0:0/96`
  * (without zone index). Internal helper shared by the outbound safe-fetch boundary.
  */
 export function isIpv4MappedIpv6(value: string): boolean {
+  return mappedIpv4Bytes(value.trim()) !== undefined;
+}
+
+/** Precomputed `[networkInt, mask]` pairs so hot-path public-IP checks avoid re-parsing CIDRs. */
+const IPV4_RESERVED_MASKS: readonly (readonly [number, number])[] = IPV4_RESERVED.flatMap(
+  ([network, bits]): (readonly [number, number])[] => {
+    const base = parseIpv4(network);
+    if (base === undefined) return [];
+    // `>>> 0` keeps the shift unsigned: a /1..8 mask has the sign bit set,
+    // and a signed compare would read `240.0.0.0/4` as negative.
+    const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
+    return [[(base & mask) >>> 0, mask]];
+  },
+);
+
+function isPublicIpv4Int(v4: number): boolean {
+  return !IPV4_RESERVED_MASKS.some(([base, mask]) => (v4 & mask) >>> 0 === base);
+}
+
+/**
+ * Trim whitespace and unwrap RFC 4291 IPv4-mapped IPv6 literals (`::ffff:0:0/96`,
+ * including hex forms like `::ffff:5db8:d822`) into canonical dotted-quad IPv4.
+ * Non-mapped IPv6 and other inputs are returned trimmed as-is.
+ */
+export function normalizeIpLiteral(value: string): string {
   const address = value.trim();
-  if (!address || address.includes('%')) return false;
-  const bytes = parseIpv6(address);
-  return bytes !== undefined && hasPrefix(bytes, IPV4_MAPPED_PREFIX, 96);
+  const mapped = mappedIpv4Bytes(address);
+  return mapped ? `${mapped[0]}.${mapped[1]}.${mapped[2]}.${mapped[3]}` : address;
 }
 
 /**
@@ -311,22 +344,18 @@ export function isPublicIp(value: string): boolean {
   if (address.includes('%')) return false;
 
   const v4 = parseIpv4(address);
-  if (v4 !== undefined) {
-    return !IPV4_RESERVED.some(([network, bits]) => {
-      const base = parseIpv4(network);
-      if (base === undefined) return false;
-      // `>>> 0` keeps the shift unsigned: a /1..8 mask has the sign bit set,
-      // and a signed compare would read `240.0.0.0/4` as negative.
-      const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
-      return (v4 & mask) >>> 0 === (base & mask) >>> 0;
-    });
-  }
+  if (v4 !== undefined) return isPublicIpv4Int(v4);
 
   const bytes = parseIpv6(address);
   if (!bytes) return false;
   // IPv4-mapped: the last four bytes are the real address and answer for it.
   if (hasPrefix(bytes, IPV4_MAPPED_PREFIX, 96)) {
-    return isPublicIp(Array.from(bytes.slice(12)).join('.'));
+    const b0 = bytes[12] ?? 0;
+    const b1 = bytes[13] ?? 0;
+    const b2 = bytes[14] ?? 0;
+    const b3 = bytes[15] ?? 0;
+    const mapped = (((b0 << 24) >>> 0) + (b1 << 16) + (b2 << 8) + b3) >>> 0;
+    return isPublicIpv4Int(mapped);
   }
   // IPv6 states the rule the other way round: exactly one block, `2000::/3`, is
   // global unicast, and everything else — loopback, unique-local, link-local,

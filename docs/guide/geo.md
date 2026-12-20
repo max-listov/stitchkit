@@ -4,7 +4,7 @@ description: A server-only managed GeoIP reader with three observable states and
 type: guide
 status: active
 created: 2026-09-06
-updated: 2026-12-17 12:53 +04:00
+updated: 2026-12-20 16:40 +04:00
 ---
 
 # GeoIP
@@ -22,13 +22,15 @@ Install `maxmind` only in applications that use the adapter:
 bun add maxmind
 ```
 
-Create one resolver and place it in the application resource graph:
+Create one resolver and place it in the application resource graph. Pass **exactly
+one** geographic database — `city` or `country` — plus an optional `asn` database:
 
 ```ts
 import { createApplication } from 'stitchkit/application';
 import { createGeoIpResolver, createMaxMindGeoIpLoader } from 'stitchkit/geo';
 
-const geo = createGeoIpResolver({
+// City + optional ASN
+const cityGeo = createGeoIpResolver({
   paths: {
     city: '/srv/geo/GeoLite2-City.mmdb',
     asn: '/srv/geo/GeoLite2-ASN.mmdb',
@@ -39,15 +41,40 @@ const geo = createGeoIpResolver({
   },
 });
 
-const application = createApplication({ resources: [geo] });
+// Country only (no City database needed)
+const countryGeo = createGeoIpResolver({
+  paths: {
+    country: '/srv/geo/GeoLite2-Country.mmdb',
+  },
+  loader: createMaxMindGeoIpLoader(),
+});
+
+// Country + ASN
+const countryAsnGeo = createGeoIpResolver({
+  paths: {
+    country: '/srv/geo/GeoLite2-Country.mmdb',
+    asn: '/srv/geo/GeoLite2-ASN.mmdb',
+  },
+  loader: createMaxMindGeoIpLoader(),
+});
+
+const application = createApplication({ resources: [countryGeo] });
 ```
 
-The loader imports the optional peer lazily. City and optional ASN files open
-as one revision: if either changes during the open, the incomplete generation
-is discarded. Each file must declare the type its path names — a City database
-(`GeoLite2-City`, `GeoIP2-City`) under `city`, an ASN database (`GeoLite2-ASN`)
-under `asn` — so two swapped paths, or a Country database where the City one
-belongs, are refused rather than answering with half a place.
+The loader imports the optional peer lazily. The geographic database (`city` or
+`country`) and optional `asn` file open as one revision: if either changes during
+the open, the incomplete generation is discarded. TypeScript rejects omitting both
+`city` and `country` or supplying both at once; at runtime `createMaxMindGeoIpLoader`
+also validates non-empty string paths and throws `TypeError` for missing,
+simultaneous, blank, or non-string paths (through `createGeoIpResolver`, that refusal
+sets `state: 'unavailable'` and `reloadError`, or rejects `start()` with `cause: TypeError`
+when `required: true`).
+
+Each file must declare the type its path names — a City database (`GeoLite2-City`,
+`GeoIP2-City`) under `city`, a Country database (`GeoLite2-Country`,
+`GeoIP2-Country`) under `country`, and an ASN database (`GeoLite2-ASN`) under
+`asn` — so swapped paths, or a Country database where a City one belongs (and vice
+versa), are refused rather than answering with half a place.
 
 ## Freshness and reloads
 
@@ -80,20 +107,49 @@ once that time has come. A failure outside the file, such as a denied read, is
 retried on every tick. With `reload: false` there are no ticks: files age, and
 `reloadError` says so, only when the application calls `reload()`.
 
-The type rule knows City and ASN databases by name; another MaxMind product, such
+The type rule knows City, Country and ASN databases by name; another MaxMind product, such
 as `GeoIP2-Enterprise` or `GeoIP2-ISP`, is read through a custom `GeoIpReaderLoader`.
 
-`snapshot().databases` names the files of the serving generation by path key,
-each with its `path`, declared `type` and `builtAt` (epoch milliseconds), so a
-health check reports their age without opening them:
+`snapshot().databases` names the files of the serving generation by path key
+(`city` or `country`, plus `asn` when configured), each with its `path`, declared
+`type` and `builtAt` (epoch milliseconds), so a health check reports their type
+and age without opening them or exposing any client IP:
 
 ```ts
-const { databases } = geo.snapshot();
-health.geoCityBuiltAt = databases?.city?.builtAt ?? null;
+const snapshot = geo.snapshot();
+const primary = snapshot.databases?.country ?? snapshot.databases?.city;
+health.geo = {
+  state: snapshot.state,
+  type: primary?.type ?? null,
+  builtAt: primary?.builtAt ?? null,
+  ageMs: primary ? Date.now() - primary.builtAt : null,
+  reloadError: snapshot.reloadError ?? null,
+};
 ```
 
 A custom reader reports its files the same way through `GeoIpReader.databases`;
 a reader that names none is not checked for age.
+
+### Atomic file updates across nodes
+
+To update databases on one or more nodes without restarting processes or exposing
+half-written files to `reload()`:
+
+1. **Single database file (`country` or `city` alone):** distribute the new `.mmdb`
+   to each node into a temporary file on the **same filesystem** as the target path,
+   `fsync` it, and replace the target atomically with `rename(tmp, target)`.
+2. **Paired databases (`country` + `asn` or `city` + `asn`):** place the new pair
+   into a versioned directory (`releases/<version>/`) and flip a directory symlink
+   atomically (`ln -s releases/<version> current.next && mv -Tf current.next current`;
+   avoid `ln -sfn`, which briefly unlinks the target). Point `paths` through
+   `current/...` so `createMaxMindGeoIpLoader` checks `realpath` + `stat` before and
+   after opening and swaps both files as one generation.
+
+Each node's resolver picks up the new inode/target on the next reload tick, verifies
+type and `buildEpoch` before switching, and keeps the previous generation serving if
+the candidate is corrupt, of the wrong type, or stale. When an active generation
+ages past `freshness.maxAgeMs`, replacing the file atomically restores `healthy`
+state and clears `reloadError` without a process restart.
 
 ## Three states
 
@@ -134,15 +190,32 @@ answer — so its failures reach `onError` and `snapshot()` only.
 ## Lookups
 
 ```ts
+const readyBefore = geo.snapshot().state === 'ready';
 const attribution = await geo.resolve(requestIp);
+if (attribution === null && readyBefore) {
+  // Valid lookup with no matching record (or non-public address); lookup errors go to `onError`.
+}
 ```
 
-`resolve` returns `null` for invalid, loopback, private, link-local and otherwise
-non-public addresses without querying the reader. A database miss or lookup
-failure also returns `null`; `onError` receives operational failures. A result
-is a sparse `GeoAttribution`: absent facts have no own property, not `null` or
-an own `undefined` value. City and ASN can be present independently. The default
-mapper preserves the complete City + ASN place snapshot:
+`resolve` returns `null` for invalid, loopback, private, link-local,
+zone-scoped and otherwise non-public addresses without querying the reader;
+`createMaxMindGeoIpLoader` trims surrounding whitespace, unwraps
+IPv4-mapped IPv6 literals (`::ffff:2.125.160.216`, `::ffff:027d:a0d8`) to
+canonical IPv4, and skips IPv4-only (`ipVersion: 4`) MaxMind databases for
+non-mapped IPv6 addresses, while custom `GeoIpReader`
+implementations continue to receive the caller's address verbatim. A database miss or lookup failure also
+returns `null`; operational failures go to `onError` and never write client IPs
+into `snapshot()`. Reading `geo.snapshot().state` immediately before calling
+`geo.resolve(ip)` distinguishes a clean miss against a loaded generation from an
+`unavailable` or `uninitialized` reader without a race, because `resolve()` binds
+the serving generation synchronously before its first `await`.
+
+A result is a sparse `GeoAttribution`: absent facts have no own property, not
+`null` or an own `undefined` value. Country databases populate continent, located
+and registered country facts (and optional ASN) without fabricating `city`,
+`regionCode`, `postalCode`, `latitude`, `longitude`, `timezone`, or
+`accuracyRadiusKm`. City, Country and ASN can be present independently. The default
+mapper preserves the complete place snapshot:
 
 | Fields | Meaning |
 |--------|---------|
@@ -180,8 +253,10 @@ An explicit `map` callback receives the raw reader result and owns its
 answer. The resolver does not apply `GeoAttributionSchema` after a custom mapper,
 strip its application fields or replace its returned object.
 
-When a reload succeeds, new lookups move to the new generation immediately.
-The previous reader closes only after its in-flight lookups finish.
+When a reload succeeds, new lookups move to the new generation immediately — each
+`maxmind` reader holds its own isolated cache, and retired readers drop their
+references on `close()` so neither old references nor caches return prior
+generation data. The previous reader closes only after its in-flight lookups finish.
 
 ## A custom reader
 
@@ -191,5 +266,6 @@ read. `open` returns a reader for exactly that revision, with `databases` when i
 knows their build dates. StitchKit serializes reloads, swaps generations, checks
 their age and owns their close lifecycle.
 
-Download schedules, licenses, database paths, attribution persistence and
-analytics policy belong to the application.
+Download schedules, vendor credentials, database licenses, multi-node delivery,
+attribution persistence, UI presentation (such as rendering or updating room flags)
+and analytics policy belong to the operator and application.

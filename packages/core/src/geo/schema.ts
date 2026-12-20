@@ -18,7 +18,7 @@ const GeoLocalizedNameSetSchema = z
   .readonly();
 
 /**
- * Where an IP address is, as a GeoLite2 / GeoIP2 City and ASN record says it.
+ * Where an IP address is, as a GeoLite2 / GeoIP2 City, Country and ASN record says it.
  * Every field is optional: a record states what it knows. The located country
  * and the country the address block is registered to are separate facts.
  */

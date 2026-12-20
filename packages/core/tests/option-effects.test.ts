@@ -200,6 +200,7 @@ const COVERED: Record<string, string> = {
   RepeatLimitOptions: 'entrypoints/observability.ts',
   GeoIpResolverOptions: 'entrypoints/geo.ts',
   MaxMindGeoIpLoaderOptions: 'entrypoints/geo.ts',
+  MaxMindGeoIpPaths: 'entrypoints/geo.ts',
   VerifyArtifactOptions: 'entrypoints/service-host.ts',
   SignManifestOptions: 'entrypoints/service-host.ts',
   VerifyManifestSignatureOptions: 'entrypoints/service-host.ts',

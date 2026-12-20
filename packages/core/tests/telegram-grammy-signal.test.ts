@@ -5,12 +5,76 @@
  * what the caller holds.
  */
 import { describe, expect, test } from 'bun:test';
+import { createRequire } from 'node:module';
 import { Api, HttpError } from 'grammy';
 import {
   classifyTelegramSendFailure,
   TelegramNotDispatchedError,
 } from '../src/entrypoints/telegram';
-import { grammySignal } from '../src/entrypoints/telegram/grammy';
+import {
+  grammySignal,
+  type PlatformSignal,
+  platformSignal,
+} from '../src/entrypoints/telegram/grammy';
+
+// Bun resolves the bare package name to its native controller. Load the polyfill
+// grammY actually declares from its own dependency, including under isolated installs.
+const fromGrammy = createRequire(createRequire(import.meta.url).resolve('grammy'));
+const {
+  AbortController: Polyfill,
+}: {
+  AbortController: new () => {
+    readonly signal: NonNullable<Parameters<Api['getMe']>[0]>;
+    abort(): void;
+  };
+} = fromGrammy('abort-controller/dist/abort-controller.js');
+
+describe('platformSignal', () => {
+  test('a native signal keeps its identity and abort reason', () => {
+    const request = new AbortController();
+    const caller: PlatformSignal<AbortSignal> = platformSignal(grammySignal(request.signal));
+    const reason = new Error('request cancelled');
+    expect(caller.signal).toBe(request.signal);
+    request.abort(reason);
+    expect(caller.signal.reason).toBe(reason);
+    caller.release();
+  });
+
+  test('a polyfill participates in AbortSignal.any alongside shutdown', () => {
+    const request = new Polyfill();
+    expect(request.signal).not.toBeInstanceOf(AbortSignal);
+    const caller = platformSignal(request.signal);
+    const shutdown = new AbortController();
+    const combined = AbortSignal.any([caller.signal, shutdown.signal]);
+    expect(combined.aborted).toBe(false);
+    request.abort();
+    expect(combined.aborted).toBe(true);
+    expect(combined.reason).toMatchObject({ name: 'AbortError' });
+    caller.release();
+  });
+
+  test('an already-aborted polyfill cancels immediately', () => {
+    const request = new Polyfill();
+    request.abort();
+    const caller = platformSignal(request.signal);
+    expect(caller.signal.aborted).toBe(true);
+    caller.release();
+  });
+
+  test('release detaches before the polyfill aborts', () => {
+    const request = new Polyfill();
+    const caller = platformSignal(request.signal);
+    caller.release();
+    request.abort();
+    expect(caller.signal.aborted).toBe(false);
+  });
+
+  test('an absent caller signal can still be released', () => {
+    const caller: PlatformSignal = platformSignal(undefined);
+    expect(caller.signal).toBeUndefined();
+    caller.release();
+  });
+});
 
 interface FetchCall {
   readonly url: string;

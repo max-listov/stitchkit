@@ -7329,5 +7329,16 @@
     "loadPeer": {
       "test": "the MaxMind loader refuses a path whose file declares another database type"
     }
+  },
+  "MaxMindGeoIpPaths": {
+    "city": {
+      "test": "MaxMindGeoIpPaths city, country, and asn options each load their declared database"
+    },
+    "country": {
+      "test": "MaxMindGeoIpPaths city, country, and asn options each load their declared database"
+    },
+    "asn": {
+      "test": "MaxMindGeoIpPaths city, country, and asn options each load their declared database"
+    }
   }
 }

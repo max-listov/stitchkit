@@ -4269,6 +4269,7 @@
     "verifyTelegramInitData"
   ],
   "stitchkit/telegram/grammy": [
+    "PlatformSignal",
     "TelegramAnswerWidgetQueryParams",
     "TelegramEditMessageWidgetDataParams",
     "TelegramEditSharedWidgetDataParams",
@@ -4277,6 +4278,7 @@
     "TelegramWidgetApi",
     "TelegramWidgetCallOptions",
     "grammySignal",
+    "platformSignal",
     "telegramBudgetTransformer",
     "telegramWidgetApi"
   ],
@@ -4742,7 +4744,6 @@
     "ProjectCommandSchema",
     "ProjectDeclaration",
     "ProjectDeclarationSchema",
-    "ProjectDeclarationVersion1",
     "ProjectDescriptionSchema",
     "ProjectEnvShapeSchema",
     "ProjectEnvVariable",

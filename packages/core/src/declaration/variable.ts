@@ -52,17 +52,3 @@ export const ProjectEnvVariableSchema = z
   .refine(membersMatchShape, MEMBERS_MATCH_SHAPE);
 
 export type ProjectEnvVariable = z.infer<typeof ProjectEnvVariableSchema>;
-
-/**
- * A variable of a version 1 declaration: no `secret`, and no `number` shape.
- * Read for one release only (`parseProjectDeclaration`), never written.
- */
-export const ProjectEnvVariableVersion1Schema = z
-  .object({
-    name: BindingVariableSchema,
-    shape: ProjectEnvShapeSchema.exclude(['number']),
-    required: z.boolean(),
-    members: MembersSchema.optional(),
-  })
-  .strict()
-  .refine(membersMatchShape, MEMBERS_MATCH_SHAPE);

@@ -56,6 +56,68 @@ describe('createJsonLogger', () => {
     expect(record.nested.err).toMatchObject({ name: 'RangeError', message: 'bad port' });
   });
 
+  test('a nested AggregateError keeps each failure and only marks ancestor cycles', () => {
+    const { logger, records } = capture();
+    const cause = Object.assign(new Error('connect failed'), { code: 'ECONNREFUSED' });
+    const aggregate = new AggregateError([cause, cause], 'all addresses failed', { cause });
+    expect(Object.keys(aggregate)).not.toContain('errors');
+    logger.error('failure', new Error('request failed', { cause: aggregate }));
+    const [record] = records();
+    const failure = { message: 'connect failed', code: 'ECONNREFUSED' };
+    expect(record.err.cause).toMatchObject({
+      cause: failure,
+      errors: [failure, failure],
+    });
+  });
+
+  test('a cause loop stops at the first back edge, including through errors', () => {
+    const { logger, records } = capture();
+    const loop = new Error('loop');
+    Object.defineProperty(loop, 'cause', { value: loop });
+    const nested = new Error('nested');
+    const group = new AggregateError([nested], 'failure');
+    nested.cause = group;
+    logger.error('failure', { loop, group });
+    const [record] = records();
+    expect(record.loop.cause).toBe('[circular]');
+    expect(record.group.errors[0].cause).toBe('[circular]');
+  });
+
+  test('aggregate members respect redaction, depth and collection bounds', () => {
+    const { logger, lines, records } = capture({
+      sensitiveValues: ['hidden-text'],
+      redact: { paths: ['err.errors.0.detail'] },
+      bounds: { collectionLength: 2, depth: 5 },
+    });
+    const cause = Object.assign(new Error('failed hidden-text'), {
+      detail: 'hidden-detail',
+      password: 'hidden-password',
+      nested: { value: 'too-deep' },
+    });
+    logger.error('failure', new AggregateError([cause, 'hidden-text', 'omitted']));
+    expect(records()[0].err.errors).toMatchObject([
+      {
+        message: 'failed [redacted]',
+        password: '[redacted]',
+        detail: '[redacted]',
+        nested: { value: '[max depth]' },
+      },
+      '[redacted]',
+      '[truncated 1 items]',
+    ]);
+    expect(lines[0]).not.toMatch(/hidden-|too-deep|omitted/);
+  });
+
+  test('pretty prints each aggregate member with its own escaped stack and fields', () => {
+    const { logger, lines } = capture({ format: 'pretty' });
+    const cause = Object.assign(new TypeError('bad input\x1b[2J'), { code: 'EBADINPUT' });
+    logger.error('failure', new AggregateError([cause, 42], 'group'));
+    const plain = stripVTControlCharacters(lines[0] ?? '');
+    expect(plain).toContain('      errors:\n        [0]: TypeError: bad input\\x1b[2J');
+    expect(plain).toContain('          code: EBADINPUT');
+    expect(plain).toContain('        [1]: 42');
+  });
+
   test('a call cannot rewrite the contract fields', () => {
     const { logger, records } = capture();
     logger.error('real', { level: 30, msg: 'fake', time: 1 });

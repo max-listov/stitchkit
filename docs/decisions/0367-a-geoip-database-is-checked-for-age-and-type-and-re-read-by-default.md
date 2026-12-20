@@ -3,8 +3,9 @@ title: "ADR 0367 — A GeoIP database is checked for age and type, and re-read b
 description: "stitchkit/geo refuses a file built more than eight days ago or in the future, refuses a MaxMind file whose declared type is not its path's, names the serving files with their build dates in the snapshot, and re-reads changed files every 60 seconds unless told otherwise."
 type: decision
 status: accepted
+amendedBy: ["0370"]
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # ADR 0367 — A GeoIP database is checked for age and type, and re-read by default
@@ -42,7 +43,8 @@ file's build date, which the resolver's snapshot did not carry.
    checked for age.
 4. `createMaxMindGeoIpLoader` reads each file's metadata and refuses a `city` file whose declared type
    does not name `City` and an `asn` file whose type does not name `ASN`, or a file without readable
-   metadata.
+   metadata (amended by ADR 0370: also supports mutually exclusive `country` whose declared type must
+   name `Country`, refuses blank `databaseType`, and enforces exclusive `city` xor `country` at runtime).
 5. A revision refused for what its files hold — age, type, metadata — is not reopened, nor reported to
    `onError`, while it stays on disk; one refused for a build date in the future is retried once that time
    has come. A failure outside the files, such as a denied read, is retried on every tick.

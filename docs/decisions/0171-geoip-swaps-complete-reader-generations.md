@@ -3,8 +3,9 @@ title: GeoIP swaps complete reader generations
 description: City and optional ASN databases open as one revisioned generation; failed reloads preserve the last known good reader.
 type: decision
 status: accepted
+amendedBy: ["0370"]
 created: 2026-09-06
-updated: 2026-09-06
+updated: 2026-12-20
 ---
 
 # 0171 — GeoIP swaps complete reader generations
@@ -13,7 +14,7 @@ updated: 2026-09-06
 
 `stitchkit/geo` is a server-only managed resource with three observable states:
 `uninitialized`, `unavailable` and `ready`. It accepts a peer-neutral loader;
-the optional MaxMind adapter opens City and optional ASN files as one verified
+the optional MaxMind adapter opens City (amended by ADR 0370: or mutually exclusive Country) and optional ASN files as one verified
 revision, then swaps the complete generation atomically. A failed refresh is
 reported while the last known good generation continues serving lookups.
 

@@ -1,10 +1,21 @@
 import type { ManagedResource, ManagedResourceContext } from '../application/resource';
 import type { GeoAttribution } from './schema';
 
-export interface MaxMindGeoIpPaths {
-  readonly city: string;
-  readonly asn?: string;
-}
+/**
+ * MaxMind database paths for one reader generation: either a City or a Country
+ * geographic database, plus an optional ASN database.
+ */
+export type MaxMindGeoIpPaths =
+  | {
+      readonly city: string;
+      readonly country?: never;
+      readonly asn?: string;
+    }
+  | {
+      readonly country: string;
+      readonly city?: never;
+      readonly asn?: string;
+    };
 
 export interface MaxMindGeoIpLoaderOptions {
   /** Test seam; production loads the optional `maxmind` peer lazily. */
@@ -14,7 +25,7 @@ export interface MaxMindGeoIpLoaderOptions {
 /** One database file of a reader generation: where it is, what it holds, when it was built. */
 export interface GeoIpDatabase {
   readonly path: string;
-  /** The type the file declares, such as `GeoLite2-City` or `GeoLite2-ASN`. */
+  /** The type the file declares, such as `GeoLite2-City`, `GeoLite2-Country` or `GeoLite2-ASN`. */
   readonly type: string;
   /** When the vendor built the file, in epoch milliseconds — not when it was downloaded. */
   readonly builtAt: number;

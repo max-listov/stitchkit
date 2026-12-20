@@ -15,10 +15,47 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-Spend receipt merges close pending attempts on orphan sweeps, and process output capture copies chunks with memcpy instead of byte-by-byte.
+GeoIP supports Country databases, declaration v1 reading closes, logs keep aggregate causes, grammY exposes cancellation signals, and spend closes orphans.
+
+### ⚠️ Breaking changes
+
+**Who must act:** custom `GeoIpReaderLoader<MaxMindGeoIpPaths>` implementations (including test fakes) that read `paths.city` without narrowing, interfaces extending `MaxMindGeoIpPaths`, and callers importing `ProjectDeclarationVersion1` or parsing version 1 `project.json` declarations. Callers passing `{ city }` or `{ city, asn }` and projects already on declaration version 2 need no change.
+
+- `stitchkit/declaration` — closes the one-release version 1 read window: removes `ProjectDeclarationVersion1` and narrows `parseProjectDeclaration` and `findProjectRole` to `ProjectDeclaration` ([guide](docs/guide/declaration.md), [ADR 0369](docs/decisions/0369-the-declaration-states-secrecy-and-any-number-in-version-2.md)).
+  - Version 1 declarations are now refused with `schema version 1 is not supported` before any field is read, and readers no longer branch on `schemaVersion: 1`.
+  ```ts
+  // before — version 1 read window required narrowing
+  import { type ProjectDeclarationVersion1, parseProjectDeclaration } from 'stitchkit/declaration';
+  const parsed = parseProjectDeclaration(source);
+  if (parsed.schemaVersion === 1) handleLegacy(parsed);
+  // after — parseProjectDeclaration returns version 2 directly
+  import { parseProjectDeclaration } from 'stitchkit/declaration';
+  const declaration = parseProjectDeclaration(source);
+  ```
+  **Affects:** `stitchkit/declaration` ProjectDeclarationVersion1, parseProjectDeclaration, findProjectRole
+- `stitchkit/geo` — `MaxMindGeoIpPaths` is now a mutually exclusive union of `{ city, asn? }` and `{ country, asn? }` ([guide](docs/guide/geo.md#maxmind), [ADR 0370](docs/decisions/0370-geoip-supports-country-databases-as-an-exclusive-source.md)).
+  - Supporting standalone `GeoLite2-Country` / `GeoIP2-Country` databases widens `paths.city` to `string | undefined` on values typed as `MaxMindGeoIpPaths` and rejects simultaneous `city` and `country` in both TypeScript and runtime.
+  ```ts
+  // before — paths.city was always string
+  const primary = paths.city;
+  // after — narrow city or country
+  const primary = paths.city ?? paths.country;
+  ```
+  **Affects:** `stitchkit/geo` MaxMindGeoIpPaths, createMaxMindGeoIpLoader
+
+### Added
+
+- `stitchkit/geo` — `createMaxMindGeoIpLoader` supports standalone `GeoLite2-Country` and `GeoIP2-Country` databases via `paths: { country, asn? }` ([guide](docs/guide/geo.md#maxmind), [ADR 0370](docs/decisions/0370-geoip-supports-country-databases-as-an-exclusive-source.md)).
+  - Enforces strict `Country` metadata verification, runtime path validation, nanosecond revision checks, and idempotent `close()` buffer release.
+- `stitchkit/telegram/grammy` exports `platformSignal` and its result type `PlatformSignal`. Transformers can [combine caller cancellation with shutdown](docs/guide/telegram.md#cancelling-a-grammy-call) through `AbortSignal.any` and release the listener when the call settles.
 
 ### Fixed
 
+- `stitchkit/geo` — `createMaxMindGeoIpLoader` normalizes IPv4-mapped IPv6 addresses, skips IPv4-only MMDBs for non-mapped IPv6, and `GeoIpResolver.reload()` clears stale `refused` state on rollback ([guide](docs/guide/geo.md#lookups), [ADR 0370](docs/decisions/0370-geoip-supports-country-databases-as-an-exclusive-source.md)).
+  - Trims and unwraps `::ffff:...` literals to canonical IPv4 before MaxMind lookup, avoids `mmdb-lib` IPv6→IPv4 prefix collisions on IPv4-only databases, and resets cached refusals when disk rolls back or becomes unavailable.
+  **Affects:** `stitchkit/geo` createMaxMindGeoIpLoader, createGeoIpResolver, GeoIpResolver
+- `stitchkit/observability` keeps nested failures in `AggregateError.errors` and marks a cyclic cause at its first back edge. The [terminal journal](docs/guide/observability.md) shows each failure with its own stack.
+  **Affects:** `stitchkit/observability` createJsonLogger, createBoundedLogger, redact, sanitizePayload
 - `stitchkit/spend` — `mergeSpendReceipt` closes a `pending` attempt when an `orphaned` sweep arrives even if a `pending` receipt of any rank already exists, and never reopens an `orphaned` attempt back to `pending`.
   - Outcomes now advance strictly along `pending` < `orphaned` < real close (`succeeded`, `failed`, `aborted`, `refused`), while keeping higher-ranked facts and factual costs intact, giving rank-1 real closes precedence over `pending`/`orphaned` regardless of `at`, and dropping `failureCode: 'orphaned'` once a real close supersedes an orphan sweep.
   **Affects:** `stitchkit/spend` mergeSpendReceipt

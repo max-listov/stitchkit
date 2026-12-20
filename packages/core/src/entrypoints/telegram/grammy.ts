@@ -1,5 +1,9 @@
 export { telegramBudgetTransformer } from '../../telegram/budget-transformer';
-export { grammySignal } from '../../telegram/grammy-signal';
+export {
+  grammySignal,
+  type PlatformSignal,
+  platformSignal,
+} from '../../telegram/grammy-signal';
 export {
   type TelegramAnswerWidgetQueryParams,
   type TelegramEditMessageWidgetDataParams,

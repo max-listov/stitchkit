@@ -116,6 +116,26 @@ function secretMasker(
 /** Written by the error branch itself; an own field of these names is not repeated. */
 const ERROR_CORE = new Set(['_type', 'name', 'message', 'stack', 'cause']);
 
+function errorProperty(input: Error, name: keyof Error): unknown {
+  try {
+    return Reflect.get(input, name);
+  } catch {
+    return '[unreadable]';
+  }
+}
+
+/** Include non-enumerable aggregate members in the same masked, bounded walk. */
+function errorKeys(input: Error): string[] {
+  const keys = Object.keys(input);
+  if (
+    input instanceof AggregateError &&
+    Object.hasOwn(input, 'errors') &&
+    !keys.includes('errors')
+  )
+    keys.push('errors');
+  return keys;
+}
+
 /**
  * What an error says about itself — Telegram's `error_code` and `parameters`,
  * a provider's status, the error it wraps — as opposed to the objects it holds
@@ -269,42 +289,44 @@ export function redact(value: unknown, options: SanitizeOptions = {}): JsonValue
     }
     if (input instanceof URL) return safeString(input.href);
     if (input instanceof Error) {
-      const property = (name: 'name' | 'message' | 'stack' | 'cause'): unknown => {
-        try {
-          return Reflect.get(input, name);
-        } catch {
-          return '[unreadable]';
-        }
-      };
       if (ancestors.has(input)) return '[circular]';
       ancestors.add(input);
-      const stack = property('stack');
-      const cause = property('cause');
-      const own: { [key: string]: JsonValue } = {};
-      for (const key of Object.keys(input)) {
-        if (isUnsafeKey(key) || ERROR_CORE.has(key)) continue;
-        const childPath = [...path, key];
-        try {
-          const field: unknown = Reflect.get(input, key);
-          own[key] =
-            isSensitive(key) || isSensitivePath(childPath)
+      try {
+        const stack = errorProperty(input, 'stack');
+        const cause = errorProperty(input, 'cause');
+        const result: { [key: string]: JsonValue } = {
+          _type: 'error',
+          name: safeString(String(errorProperty(input, 'name')), 'name'),
+          message: safeString(String(errorProperty(input, 'message')), 'message'),
+          ...(stack !== undefined && { stack: safeString(String(stack), 'stack') }),
+        };
+        if (cause !== undefined) {
+          const childPath = [...path, 'cause'];
+          result.cause =
+            isSensitive('cause') || isSensitivePath(childPath)
               ? SECRET_MASK
-              : isErrorFact(field)
-                ? walk(field, depth + 1, childPath)
-                : `[${kindOf(field)}]`;
-        } catch {
-          own[key] = '[unreadable]';
+              : walk(cause, depth + 1, childPath);
         }
+        for (const key of errorKeys(input)) {
+          if (isUnsafeKey(key) || ERROR_CORE.has(key)) continue;
+          const childPath = [...path, key];
+          if (isSensitive(key) || isSensitivePath(childPath)) {
+            result[key] = SECRET_MASK;
+            continue;
+          }
+          try {
+            const field: unknown = Reflect.get(input, key);
+            result[key] = isErrorFact(field)
+              ? walk(field, depth + 1, childPath)
+              : `[${kindOf(field)}]`;
+          } catch {
+            result[key] = '[unreadable]';
+          }
+        }
+        return result;
+      } finally {
+        ancestors.delete(input);
       }
-      ancestors.delete(input);
-      return {
-        _type: 'error',
-        name: safeString(String(property('name')), 'name'),
-        message: safeString(String(property('message')), 'message'),
-        ...(stack !== undefined && { stack: safeString(String(stack), 'stack') }),
-        ...(cause !== undefined && { cause: walk(cause, depth + 1, [...path, 'cause']) }),
-        ...own,
-      };
     }
 
     if (Array.isArray(input)) {

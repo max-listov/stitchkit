@@ -1,5 +1,63 @@
 # Upgrading stitchkit
 
+## Unreleased migration: geoip-country-paths
+
+**Who must act:** custom `GeoIpReaderLoader<MaxMindGeoIpPaths>` implementations (including test loaders) that read `paths.city` directly or extend `MaxMindGeoIpPaths` as an interface. Existing callers passing `{ city }` or `{ city, asn }` to `createGeoIpResolver` need no change.
+
+`MaxMindGeoIpPaths` is now a mutually exclusive union of `{ city, asn? }` and `{ country, asn? }` so `stitchkit/geo` supports standalone `GeoLite2-Country` / `GeoIP2-Country` databases alongside City ([ADR 0370](../decisions/0370-geoip-supports-country-databases-as-an-exclusive-source.md)):
+
+1. Narrow `paths.city` or handle both branches wherever a loader reads `MaxMindGeoIpPaths`:
+
+   ```ts
+   // Before
+   const loader: GeoIpReaderLoader<MaxMindGeoIpPaths> = {
+     revision: (paths) => paths.city,
+     open: (paths) => openReader(paths.city),
+   };
+
+   // After
+   const loader: GeoIpReaderLoader<MaxMindGeoIpPaths> = {
+     revision: (paths) => paths.city ?? paths.country,
+     open: (paths) => openReader(paths.city ?? paths.country),
+   };
+   ```
+
+2. Replace `interface Custom extends MaxMindGeoIpPaths` with an intersection type (`type Custom = MaxMindGeoIpPaths & { ... }`).
+
+## Unreleased migration: declaration-v1-window-closed
+
+**Who must act:** programs importing `ProjectDeclarationVersion1` or branching on `schemaVersion === 1` after `parseProjectDeclaration`, and any repository still carrying a version 1 `project.json`. Projects already on declaration version 2 that do not reference `ProjectDeclarationVersion1` need no change.
+
+The one-release version 1 compatibility window introduced in `0.146.0` is now closed ([ADR 0369](../decisions/0369-the-declaration-states-secrecy-and-any-number-in-version-2.md)): `ProjectDeclarationVersion1` is removed, `parseProjectDeclaration` and `findProjectRole` accept and return `ProjectDeclaration` (version 2) only, and a version 1 declaration is refused with `schema version 1 is not supported` before any field is read.
+
+1. Remove `ProjectDeclarationVersion1` imports and any `inCurrentVersion` / `schemaVersion === 1` narrowing wrapper:
+
+   ```ts
+   // Before
+   import {
+     PROJECT_DECLARATION_SCHEMA_VERSION,
+     type ProjectDeclaration,
+     type ProjectDeclarationVersion1,
+     parseProjectDeclaration,
+   } from 'stitchkit/declaration';
+
+   export const appDeclaration = inCurrentVersion(parseProjectDeclaration(source));
+
+   function inCurrentVersion(
+     declaration: ProjectDeclaration | ProjectDeclarationVersion1,
+   ): ProjectDeclaration {
+     if (declaration.schemaVersion === PROJECT_DECLARATION_SCHEMA_VERSION) return declaration;
+     throw new Error(`project.json is declaration version ${declaration.schemaVersion}`);
+   }
+
+   // After
+   import { parseProjectDeclaration } from 'stitchkit/declaration';
+
+   export const appDeclaration = parseProjectDeclaration(source);
+   ```
+
+2. Ensure every `project.json` read by your application or tooling is at `"schemaVersion": 2` (run `bun run gen:declaration` in starter-based apps if any file is still on version 1).
+
 ## Released migration: 0.147.0
 
 ### role-runs-in-the-modes-it-names

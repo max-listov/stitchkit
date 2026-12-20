@@ -4,7 +4,7 @@ description: One machine-readable statement a repository makes about itself — 
 type: architecture
 status: active
 created: 2026-08-25
-updated: 2026-12-16
+updated: 2026-12-20
 ---
 
 # Project declaration
@@ -37,11 +37,9 @@ A reader that does not recognise the version refuses the repository instead of
 interpreting it partially — a half-understood declaration is the one failure
 mode that produces a running, wrong deployment rather than an error.
 
-This build writes version 2. For one release it also reads version 1, returned
-with `schemaVersion: 1` and without `secret`, so a deployment can still read the
-projects that have not moved and the releases they wrote before they did. A
-reader checks `schemaVersion` before it reads `secret`; a missing answer is not
-"not secret" ([ADR 0369](../decisions/0369-the-declaration-states-secrecy-and-any-number-in-version-2.md)).
+This build reads and writes version 2 only: every variable declares `secret`,
+and a version 1 declaration is refused with its version number before any field
+is read ([ADR 0369](../decisions/0369-the-declaration-states-secrecy-and-any-number-in-version-2.md)).
 
 ## Why declare yourself
 

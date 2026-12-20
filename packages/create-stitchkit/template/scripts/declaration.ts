@@ -26,10 +26,7 @@ import source from '../project.json' with { type: 'json' };
  */
 const root = resolve(import.meta.dir, '..');
 
-/**
- * The declaration on disk, read in either version: `@app/config` refuses an
- * older one, and this module is what rewrites it.
- */
+/** The declaration on disk, read in the schema version this StitchKit accepts. */
 const current = parseProjectDeclaration(source);
 
 interface SupervisionPolicy {

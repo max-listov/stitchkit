@@ -1,6 +1,8 @@
 import { realpath, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { errnoOf } from '../internal/errno';
+import { normalizeIpLiteral } from '../internal/request';
+import { isRecord } from '../internal/typed';
 import { GeoIpFileRefusal } from './refusal';
 import type {
   GeoIpDatabase,
@@ -16,39 +18,88 @@ interface StructuralMaxMindReader {
   readonly metadata?: unknown;
 }
 
-/** The two facts of a MaxMind reader's metadata this adapter checks. */
-const MaxMindMetadataSchema = z.object({ databaseType: z.string(), buildEpoch: z.date() });
+/** The metadata facts of a MaxMind reader this adapter validates and guards on. */
+const MaxMindMetadataSchema = z.object({
+  databaseType: z.string().trim().min(1),
+  buildEpoch: z.date(),
+  ipVersion: z.union([z.literal(4), z.literal(6)]).optional(),
+});
+
+type MaxMindPrimaryKey = 'city' | 'country';
+type MaxMindDatabaseKey = MaxMindPrimaryKey | 'asn';
+
+interface ResolvedMaxMindPaths {
+  readonly primary: { readonly key: MaxMindPrimaryKey; readonly path: string };
+  readonly asn?: string;
+}
+
+interface VerifiedMaxMindDatabase {
+  readonly database: GeoIpDatabase;
+  readonly ipVersion?: 4 | 6;
+}
 
 /**
  * What each path must hold, by the type its file declares: a City database
- * (`GeoLite2-City`, `GeoIP2-City`) and an ASN one (`GeoLite2-ASN`). Two swapped
- * paths, or a Country database where the City one belongs, are refused.
+ * (`GeoLite2-City`, `GeoIP2-City`), a Country database (`GeoLite2-Country`,
+ * `GeoIP2-Country`), or an ASN database (`GeoLite2-ASN`). Swapped paths or a
+ * wrong database type are refused.
  */
 const DATABASE_TYPE: Readonly<
-  Record<keyof MaxMindGeoIpPaths, { readonly name: RegExp; readonly label: string }>
+  Record<MaxMindDatabaseKey, { readonly name: RegExp; readonly label: string }>
 > = {
   city: { name: /(?:^|-)City(?:-|$)/, label: 'a City database' },
+  country: { name: /(?:^|-)Country(?:-|$)/, label: 'a Country database' },
   asn: { name: /(?:^|-)ASN(?:-|$)/, label: 'an ASN database' },
 };
 
+function assertDatabasePath(key: MaxMindDatabaseKey, value: unknown): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new TypeError(`GeoIP ${key} database path must be a non-empty string`);
+  }
+  return value;
+}
+
+/** Validate runtime path shape: exactly one of `city` or `country`, plus optional `asn`. */
+function resolveMaxMindPaths(paths: MaxMindGeoIpPaths): ResolvedMaxMindPaths {
+  if (!isRecord(paths)) {
+    throw new TypeError('GeoIP paths must be an object specifying either city or country');
+  }
+  const hasCity = paths.city !== undefined;
+  const hasCountry = paths.country !== undefined;
+  if (hasCity && hasCountry) {
+    throw new TypeError('GeoIP paths must specify either city or country, not both');
+  }
+  if (!hasCity && !hasCountry) {
+    throw new TypeError('GeoIP paths must specify either city or country');
+  }
+  const primary: ResolvedMaxMindPaths['primary'] = hasCity
+    ? { key: 'city', path: assertDatabasePath('city', paths.city) }
+    : { key: 'country', path: assertDatabasePath('country', paths.country) };
+  const asn = paths.asn === undefined ? undefined : assertDatabasePath('asn', paths.asn);
+  return asn === undefined ? { primary } : { primary, asn };
+}
+
 /** The database one opened file is, refused when its metadata is unreadable or of the wrong type. */
 function databaseOf(
-  key: keyof MaxMindGeoIpPaths,
+  key: MaxMindDatabaseKey,
   path: string,
   reader: StructuralMaxMindReader,
-): GeoIpDatabase {
+): VerifiedMaxMindDatabase {
   const metadata = MaxMindMetadataSchema.safeParse(reader.metadata);
   if (!metadata.success) {
     throw new GeoIpFileRefusal(`GeoIP ${key} database ${path} has no readable metadata`);
   }
-  const { databaseType, buildEpoch } = metadata.data;
+  const { databaseType, buildEpoch, ipVersion } = metadata.data;
   const expected = DATABASE_TYPE[key];
   if (!expected.name.test(databaseType)) {
     throw new GeoIpFileRefusal(
       `GeoIP ${key} database ${path} is ${databaseType}, not ${expected.label}`,
     );
   }
-  return Object.freeze({ path, type: databaseType, builtAt: buildEpoch.getTime() });
+  return {
+    database: Object.freeze({ path, type: databaseType, builtAt: buildEpoch.getTime() }),
+    ...(ipVersion === undefined ? {} : { ipVersion }),
+  };
 }
 
 interface StructuralMaxMindPeer {
@@ -63,38 +114,54 @@ interface StructuralMaxMindPeer {
 // the shim is then hoisted into a shared chunk imported by browser entries.
 const MAXMIND_PEER = 'maxmind';
 
+function closeReadersSettled(
+  readers: readonly (StructuralMaxMindReader | undefined)[],
+): Promise<PromiseSettledResult<void>[]> {
+  return Promise.allSettled(
+    readers.map((reader) => Promise.resolve().then(() => reader?.close?.())),
+  );
+}
+
 /** The files' identity; a file that cannot be read is named in the refusal, path and code. */
-async function revisionOf(paths: MaxMindGeoIpPaths): Promise<string> {
+async function revisionOfResolved(resolvedPaths: ResolvedMaxMindPaths): Promise<string> {
+  const targets: { readonly key: MaxMindDatabaseKey; readonly path: string }[] = [
+    resolvedPaths.primary,
+  ];
+  if (resolvedPaths.asn !== undefined) {
+    targets.push({ key: 'asn', path: resolvedPaths.asn });
+  }
   const entries = await Promise.all(
-    [paths.city, paths.asn]
-      .filter((path): path is string => path !== undefined)
-      .map(async (path) => {
-        try {
-          const [resolved, metadata] = await Promise.all([realpath(path), stat(path)]);
-          return [
-            resolved,
-            metadata.dev,
-            metadata.ino,
-            metadata.size,
-            Math.trunc(metadata.mtimeMs),
-          ].join(':');
-        } catch (error) {
-          const code = errnoOf(error);
-          throw new Error(
-            `GeoIP database is unavailable: ${path}${code ? ` (${code})` : ''}`,
-            {
-              cause: error,
-            },
-          );
-        }
-      }),
+    targets.map(async ({ key, path }) => {
+      try {
+        const resolved = await realpath(path);
+        const metadata = await stat(resolved, { bigint: true });
+        return [
+          key,
+          resolved,
+          metadata.dev,
+          metadata.ino,
+          metadata.size,
+          metadata.mtimeNs,
+        ].join(':');
+      } catch (error) {
+        const code = errnoOf(error);
+        throw new Error(`GeoIP database is unavailable: ${path}${code ? ` (${code})` : ''}`, {
+          cause: error,
+        });
+      }
+    }),
   );
   return entries.join('|');
 }
 
+async function revisionOf(paths: MaxMindGeoIpPaths): Promise<string> {
+  return revisionOfResolved(resolveMaxMindPaths(paths));
+}
+
 /**
- * Lazy optional-peer adapter. It opens City and optional ASN as one stable generation and
- * refuses a file whose declared type does not match its path; it reports each file's build date.
+ * Lazy optional-peer adapter. It opens either City or Country with an optional ASN database as
+ * one stable generation, refuses a file whose declared type does not match its path, and reports
+ * each file's build date.
  */
 export function createMaxMindGeoIpLoader(
   options: MaxMindGeoIpLoaderOptions = {},
@@ -103,7 +170,8 @@ export function createMaxMindGeoIpLoader(
   return {
     revision: revisionOf,
     async open(paths, expectedRevision) {
-      const before = await revisionOf(paths);
+      const resolvedPaths = resolveMaxMindPaths(paths);
+      const before = await revisionOfResolved(resolvedPaths);
       if (before !== expectedRevision) {
         throw new Error('GeoIP database changed before opening a generation');
       }
@@ -113,34 +181,70 @@ export function createMaxMindGeoIpLoader(
       if (!peer || typeof peer.open !== 'function') {
         throw new Error('The optional maxmind peer does not expose open()');
       }
-      const city = await peer.open(paths.city, { watchForUpdates: false });
-      let asn: StructuralMaxMindReader | undefined;
+      const primaryReader = await peer.open(resolvedPaths.primary.path, {
+        watchForUpdates: false,
+      });
+      let asnReader: StructuralMaxMindReader | undefined;
       try {
-        const databases: Partial<Record<keyof MaxMindGeoIpPaths, GeoIpDatabase>> = {
-          city: databaseOf('city', paths.city, city),
+        const verifiedPrimary = databaseOf(
+          resolvedPaths.primary.key,
+          resolvedPaths.primary.path,
+          primaryReader,
+        );
+        const databases: Partial<Record<MaxMindDatabaseKey, GeoIpDatabase>> = {
+          [resolvedPaths.primary.key]: verifiedPrimary.database,
         };
-        if (paths.asn) {
-          asn = await peer.open(paths.asn, { watchForUpdates: false });
-          databases.asn = databaseOf('asn', paths.asn, asn);
+        let asnIpVersion: 4 | 6 | undefined;
+        if (resolvedPaths.asn !== undefined) {
+          asnReader = await peer.open(resolvedPaths.asn, { watchForUpdates: false });
+          const verifiedAsn = databaseOf('asn', resolvedPaths.asn, asnReader);
+          databases.asn = verifiedAsn.database;
+          asnIpVersion = verifiedAsn.ipVersion;
         }
-        const after = await revisionOf(paths);
-        if (after !== before)
+        const after = await revisionOfResolved(resolvedPaths);
+        if (after !== before) {
           throw new Error('GeoIP database changed while opening a generation');
+        }
+        const primaryIpVersion = verifiedPrimary.ipVersion;
+        let activePrimary: StructuralMaxMindReader | undefined = primaryReader;
+        let activeAsn: StructuralMaxMindReader | undefined = asnReader;
+        let closePromise: Promise<void> | undefined;
         return {
           databases: Object.freeze(databases),
           lookup(ip) {
-            const cityRecord = city.get(ip);
-            const asnRecord = asn?.get(ip);
-            if (!asnRecord || typeof asnRecord !== 'object') return cityRecord;
-            if (!cityRecord || typeof cityRecord !== 'object') return asnRecord;
-            return { ...cityRecord, ...asnRecord };
+            if (closePromise !== undefined || !activePrimary) {
+              throw new Error('GeoIP reader is closed');
+            }
+            const address = normalizeIpLiteral(ip);
+            const isIpv6 = address.includes(':');
+            // `mmdb-lib` walks an IPv4-only tree by the first 32 bits of an IPv6 literal,
+            // colliding `2000::/3` with public `32.0.0.0/3` IPv4 ranges; skip IPv4-only readers.
+            const geoRecord =
+              isIpv6 && primaryIpVersion === 4 ? null : activePrimary.get(address);
+            const asnRecord = isIpv6 && asnIpVersion === 4 ? null : activeAsn?.get(address);
+            if (!asnRecord || typeof asnRecord !== 'object') return geoRecord;
+            if (!geoRecord || typeof geoRecord !== 'object') return asnRecord;
+            return { ...geoRecord, ...asnRecord };
           },
-          async close() {
-            await Promise.all([city.close?.(), asn?.close?.()]);
+          close() {
+            if (closePromise !== undefined) return closePromise;
+            const primaryToClose = activePrimary;
+            const asnToClose = activeAsn;
+            activePrimary = undefined;
+            activeAsn = undefined;
+            closePromise = closeReadersSettled([primaryToClose, asnToClose]).then(
+              (results) => {
+                const rejected = results.find(
+                  (result): result is PromiseRejectedResult => result.status === 'rejected',
+                );
+                if (rejected) throw rejected.reason;
+              },
+            );
+            return closePromise;
           },
         } satisfies GeoIpReader;
       } catch (error) {
-        await Promise.allSettled([city.close?.(), asn?.close?.()]);
+        await closeReadersSettled([primaryReader, asnReader]);
         throw error;
       }
     },

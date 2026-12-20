@@ -14,7 +14,7 @@ import {
   type ProjectRole,
   ProjectRoleSchema,
 } from './declaration';
-import { ProjectEnvVariableSchema, ProjectEnvVariableVersion1Schema } from './variable';
+import { ProjectEnvVariableSchema } from './variable';
 
 const SemanticVersionSchema = z
   .string()
@@ -140,49 +140,27 @@ export const ProjectDeclarationSchema = z
   .strict()
   .superRefine(checkDeclaration);
 
-/**
- * Version 1, read for one release so a deployment can still read the projects
- * that have not moved, and a release written before they did. Its variables
- * say nothing about secrecy: a reader treats that as unknown, never as "not
- * secret".
- */
-const ProjectDeclarationVersion1Schema = z
-  .object({
-    schemaVersion: z.literal(1),
-    ...declarationFields,
-    env: z.object({ variables: z.array(ProjectEnvVariableVersion1Schema) }).strict(),
-  })
-  .strict()
-  .superRefine(checkDeclaration);
-
 export type ProjectDeclaration = z.infer<typeof ProjectDeclarationSchema>;
-/** A version 1 declaration, as `parseProjectDeclaration` reads it for one release. */
-export type ProjectDeclarationVersion1 = z.infer<typeof ProjectDeclarationVersion1Schema>;
 
 /** The declared version, or `undefined` when the source does not carry one. */
 const VersionProbeSchema = z.object({ schemaVersion: z.unknown() }).loose();
 
 /**
  * Parse a declaration, refusing an unknown schema version **before** any field
- * is read. Version 2 is the one written; version 1 is read for one release and
- * comes back as itself, with `schemaVersion: 1`, so a reader tells the two
- * apart instead of reading a missing `secret` as `false`.
+ * is read.
  *
- * Order matters. The object is strict, so a newer declaration would otherwise
- * report as a list of unrecognised keys — which reads like a broken file rather
- * than a version this build is too old to serve. The version check is
+ * Order matters. The object is strict, so a newer or retired declaration would
+ * otherwise report as a list of unrecognised keys — which reads like a broken
+ * file rather than a version this build cannot serve. The version check is
  * fail-closed: an unrecognised version is refused, never assumed compatible.
  */
-export function parseProjectDeclaration(
-  source: unknown,
-): ProjectDeclaration | ProjectDeclarationVersion1 {
+export function parseProjectDeclaration(source: unknown): ProjectDeclaration {
   const probe = VersionProbeSchema.safeParse(source);
   const declared = probe.success ? probe.data.schemaVersion : undefined;
-  if (declared === 1) return ProjectDeclarationVersion1Schema.parse(source);
   if (declared !== undefined && declared !== PROJECT_DECLARATION_SCHEMA_VERSION) {
     throw new Error(
       `Project declaration schema version ${JSON.stringify(declared)} is not supported — ` +
-        `this build understands versions 1 and ${PROJECT_DECLARATION_SCHEMA_VERSION}.`,
+        `this build understands version ${PROJECT_DECLARATION_SCHEMA_VERSION}.`,
     );
   }
   return ProjectDeclarationSchema.parse(source);
@@ -190,7 +168,7 @@ export function parseProjectDeclaration(
 
 /** The role with this name, or `undefined`. */
 export function findProjectRole(
-  declaration: ProjectDeclaration | ProjectDeclarationVersion1,
+  declaration: ProjectDeclaration,
   name: string,
 ): ProjectRole | undefined {
   return declaration.roles.find((role) => role.name === name);

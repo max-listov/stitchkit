@@ -502,6 +502,7 @@
     "consumer-lane": "bun ../../scripts/test-leak-gate.ts -- bun scripts/consumer-lane/run.mjs",
     "bench:mcp-preparation": "bun scripts/benchmark-mcp-preparation.ts",
     "bench:durable-store": "bun scripts/bench-durable-store.ts",
+    "bench:geo": "bun scripts/bench-geo.ts",
     "build:entrypoints": "bun scripts/generate-native-assets.ts && bun scripts/build-entrypoints.mjs"
   },
   "peerDependencies": {
@@ -611,6 +612,7 @@
     "google-auth-library": "^11.4.0",
     "grammy": "^1.48.0",
     "jose": "^6.3.1",
+    "maxmind": "^5.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-query-kit": "^3.4.1",

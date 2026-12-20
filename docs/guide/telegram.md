@@ -14,6 +14,7 @@ way: [ADR 0201](../decisions/0201-a-telegram-bot-is-assembled-from-primitives.md
 | text for Telegram's HTML: Markdown converted, markup cleaned, cut to the limit, checked | `stitchkit/telegram/html` — [below](#message-markup) |
 | widgets: send, change their data, answer their queries, under the token's budget | `telegramWidgetApi` from `stitchkit/telegram/grammy` — [below](#widgets) |
 | cancel a grammY call with a platform `AbortSignal` | `grammySignal` from `stitchkit/telegram/grammy` — [below](#cancelling-a-grammy-call) |
+| combine a transformer's caller signal with shutdown | `platformSignal` from `stitchkit/telegram/grammy` — [below](#cancelling-a-grammy-call) |
 | the process journal | `createJsonLogger` from `stitchkit/observability` |
 | the operator's chat: product events, apart from the journal | `createTelegramOperatorChannel` |
 | a broadcast that survives crashes, deploys and Ctrl-C | `runTelegramBroadcast` |
@@ -480,6 +481,27 @@ says so, and the bot neither imports `abort-controller` nor links a polyfill con
   `undefined` out, and the call runs without one.
 - **grammY does not carry the reason.** Its own controller aborts without one; the caller still
   holds its signal and its `reason`.
+
+A transformer can combine its caller's signal with a shutdown signal. `platformSignal`
+preserves a native signal and its reason. For the `abort-controller` polyfill declared by
+grammY it follows cancellation through a listener and supplies an `AbortError` if there
+is no reason. Release the listener after the work settles, including on failure.
+
+```ts
+import { grammySignal, platformSignal } from 'stitchkit/telegram/grammy'
+
+bot.api.config.use(async (next, method, payload, request) => {
+  const caller = platformSignal(request)
+  try {
+    const signal = caller.signal
+      ? AbortSignal.any([shutdown.signal, caller.signal])
+      : shutdown.signal
+    return await next(method, payload, grammySignal(signal))
+  } finally {
+    caller.release()
+  }
+})
+```
 
 ## Widgets
 

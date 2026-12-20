@@ -35,8 +35,8 @@ function sparse<Value extends object>(value: Value): Value {
 }
 
 /**
- * Map a City + ASN record to the complete sparse snapshot without exposing
- * optional-peer types. Each field is validated by the schema on its own, so a
+ * Map a City, Country and optional ASN record to the complete sparse snapshot without
+ * exposing optional-peer types. Each field is validated by the schema on its own, so a
  * malformed value drops that field and keeps the rest.
  */
 export function mapGeoIpRecord(value: unknown): GeoAttribution | null {

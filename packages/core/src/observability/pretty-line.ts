@@ -47,7 +47,15 @@ function errorLines(name: string, error: Record<string, unknown>, indent: string
     }
   }
   for (const [field, value] of Object.entries(error)) {
-    if (!ERROR_CORE.has(field)) lines.push(...fieldLines(field, value, `${indent}  `));
+    if (ERROR_CORE.has(field)) continue;
+    if (field === 'errors' && Array.isArray(value) && value.length > 0) {
+      lines.push(`${indent}  ${key(field)}:`);
+      for (const [index, item] of value.entries()) {
+        lines.push(...fieldLines(`[${index}]`, item, `${indent}    `));
+      }
+    } else {
+      lines.push(...fieldLines(field, value, `${indent}  `));
+    }
   }
   if (error.cause !== undefined)
     lines.push(...fieldLines('cause', error.cause, `${indent}  `));

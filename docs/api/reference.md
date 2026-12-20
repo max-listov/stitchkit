@@ -2842,7 +2842,7 @@ injected grammY bot. → ADR 0143, ADR 0201, ADR 0274 — [guide](../guide/teleg
 ## `stitchkit/telegram/grammy`
 
 The token's outbound budget as one grammY client transformer, the widget
-methods over the same client, and the bridge from a platform `AbortSignal` to a grammY call. Server-only, Bun or Node; `grammy` appears in the
+methods over the same client, and the signal bridge in both directions. Server-only, Bun or Node. `grammy` appears in the
 declarations and is never imported at run time — the bot brings it. → ADR 0274 —
 [guide](../guide/telegram.md#one-token-one-outbound-budget), [widgets](../guide/telegram.md#widgets), [signals](../guide/telegram.md#cancelling-a-grammy-call)
 
@@ -2854,6 +2854,7 @@ declarations and is never imported at run time — the bot brings it. → ADR 02
 | `TelegramSendSharedWidgetParams` / `TelegramEditSharedWidgetDataParams` | _type_ | `sendSharedWidget` sends an existing shared widget by `widget_id` again, costs one message, and its message must carry that id; `editSharedWidgetData` changes `public_data` (`''` removes it) of every message with the widget, with an optional `cache_time` of 5–3600 s, and costs no message |
 | `TelegramWidgetCallOptions` | _type_ | `signal` for one call: aborted before the request leaves, the call is not dispatched |
 | `grammySignal` | function | `api.sendMessage(chat, text, undefined, grammySignal(signal))`: a platform `AbortSignal` as the `abort-controller` signal grammY declares, the one cast of that boundary; aborted in flight the call fails as grammY's `HttpError`, already aborted it throws `TelegramNotDispatchedError` and nothing is sent; `undefined` in is `undefined` out |
+| `platformSignal` / `PlatformSignal` | function / _type_ | `platformSignal(request)` exposes a transformer's signal as a native `AbortSignal` for composition. Native signals and `undefined` pass through. Call `release()` in `finally` to detach from a polyfill. |
 
 ---
 
@@ -3220,9 +3221,9 @@ adapter is used.
 | Export | Kind | Summary |
 |--------|------|---------|
 | `createGeoIpResolver` / `GeoIpResolver` / `GeoIpResolverOptions` / `GeoIpSnapshot` | function / _type_ | public-IP lookup over one stable reader generation; unavailable start, last-known-good degraded reload and cleanup are explicit states; re-reads changed files every 60 s (`reload`) and refuses files built over 8 days ago or in the future (`freshness`) unless told otherwise; a refused file is not reopened until it changes; `required: true` makes `start()` reject without databases; the snapshot names the serving files and `reloadErrorSince` — [guide](../guide/geo.md#freshness-and-reloads) |
-| `createMaxMindGeoIpLoader` / `MaxMindGeoIpLoaderOptions` / `MaxMindGeoIpPaths` | function / _type_ | lazy optional-peer City+ASN loader with stable before/after file revision checks; refuses a file whose declared type is not its path's (City, ASN) and reports each file's build date |
+| `createMaxMindGeoIpLoader` / `MaxMindGeoIpLoaderOptions` / `MaxMindGeoIpPaths` | function / _type_ | lazy optional-peer loader accepting mutually exclusive `city` or `country` plus optional `asn`, with stable before/after file revision checks; refuses wrong or blank declared types (`City`, `Country`, `ASN`), reports each file's build date, and drops reader references on `close()` |
 | `GeoIpReader` / `GeoIpReaderLoader` / `GeoIpDatabase` | _type_ | peer-neutral reader/generation seam for adapters and tests; `GeoIpDatabase` is one file of a generation: `path`, declared `type`, vendor `builtAt` |
-| `GeoAttribution` / `mapGeoIpRecord` | _type_ / function | strict readonly sparse City + ASN snapshot: continent, located and registered country as separate facts, GeoNames IDs, first region/city/postal, coordinates/timezone, `accuracyRadiusKm`, autonomous system and all source languages in five `localizedNames` groups; each malformed field is omitted on its own; custom resolver mappers remain app-owned — [guide](../guide/geo.md#lookups) |
+| `GeoAttribution` / `mapGeoIpRecord` | _type_ / function | strict readonly sparse City, Country and ASN snapshot: continent, located and registered country as separate facts, GeoNames IDs, first region/city/postal, coordinates/timezone, `accuracyRadiusKm`, autonomous system and all source languages in five `localizedNames` groups; Country databases omit city and coordinate fields; each malformed field is omitted on its own; custom resolver mappers remain app-owned — [guide](../guide/geo.md#lookups) |
 
 ## `stitchkit/geo/contract`
 
@@ -3320,10 +3321,9 @@ is how a partially understood declaration becomes a running, wrong deployment.
 | Export | Kind | Summary |
 |--------|------|---------|
 | `ProjectDeclarationSchema` / `ProjectDeclaration` | schema / _type_ | the declaration, version 2: `schemaVersion`, `kind`, `identity`, optional `starter: { version }`, `roles`, `build`, `requires`, `release`, `env` |
-| `ProjectDeclarationVersion1` | _type_ | a version 1 declaration as `parseProjectDeclaration` reads it for one release: its variables carry no `secret` and no `number` shape |
-| `parseProjectDeclaration` | function | parse a declaration, refusing an unrecognised `schemaVersion` **before** any field is read; returns `ProjectDeclaration`, or for one release a `ProjectDeclarationVersion1` with `schemaVersion: 1`, which a reader tells apart by that field |
+| `parseProjectDeclaration` | function | parse a declaration, refusing an unrecognised `schemaVersion` **before** any field is read; returns `ProjectDeclaration` (version 2 only) |
 | `declareEnvVariables` | function | describe an environment definition (`defineEnv(...)` from `stitchkit/env`) as `env.variables` entries in declaration order — name, shape, `required`, `secret` exactly for the names in its `secretNames()`, enum members; refuses by name a variable the declaration has no shape for (a union, an array, a lower-case name). It reads the definition by its structure (`shape`, `secretNames()`), so neither entrypoint imports the other |
-| `PROJECT_DECLARATION_SCHEMA_VERSION` | constant | the declaration format this build writes (`2`) — the number a reader refuses on; version 1 is still read for one release |
+| `PROJECT_DECLARATION_SCHEMA_VERSION` | constant | the declaration format this build reads and writes (`2`) — the number a reader refuses on |
 | `namesAMachine` | function | why a string names a particular machine, or `undefined` — the one predicate every free string is checked against |
 | `findProjectRole` | function | the role with a given name, or `undefined` |
 | `ProjectIdentitySchema` / `ProjectIdentity` | schema / _type_ | `slug`, `name` and a per-locale `description` (version lives solely in the root `package.json`) |
