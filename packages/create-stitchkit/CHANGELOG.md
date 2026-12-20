@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-20
+
 Generate projects on StitchKit 0.148.0 and StitchDevKit 0.322.0 with watch-safe devkit prisma generate.
 
 ### Changed
