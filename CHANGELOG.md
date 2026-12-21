@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.148.2] - 2026-12-21
+
 Device relay adds a typed non-retryable UNSUPPORTED error code for unsupported streams and operations.
 
 ### Added
