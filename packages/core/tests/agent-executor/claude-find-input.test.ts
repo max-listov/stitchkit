@@ -491,4 +491,109 @@ describe('Claude findInput full user history', () => {
         await session.close();
       }
     }));
+
+  test('reconciles mid-turn folded queued_command attachment source_uuid and coalesced user mergedSendUuids across claude-sdk and claude-cli while failing closed on malformed fields', () =>
+    inScratch('claude-find-steered', async (root) => {
+      const cwd = '/probe';
+      const sessionId = 'steered-session';
+      const initUuid = '11111111-1111-4111-8111-111111111111';
+      const foldedSteerUuid = '22222222-2222-4222-8222-222222222222';
+      const foldedAttachmentUuid = '33333333-3333-4333-8333-333333333333';
+      const reminderAttachmentUuid = '44444444-4444-4444-8444-444444444444';
+      const coalescedFirstUuid = '55555555-5555-4555-8555-555555555555';
+      const coalescedSecondUuid = '66666666-6666-4666-8666-666666666666';
+
+      writeTranscript(root, cwd, sessionId, [
+        JSON.stringify({
+          type: 'user',
+          uuid: initUuid,
+          message: { role: 'user', content: 'init' },
+        }),
+        JSON.stringify({
+          type: 'attachment',
+          uuid: foldedAttachmentUuid,
+          attachment: {
+            type: 'queued_command',
+            prompt: 'folded steer',
+            source_uuid: foldedSteerUuid,
+            commandMode: 'prompt',
+          },
+        }),
+        JSON.stringify({
+          type: 'attachment',
+          uuid: reminderAttachmentUuid,
+          attachment: {
+            type: 'total_tokens_reminder',
+            text: '<total_tokens>1000</total_tokens>',
+          },
+        }),
+        JSON.stringify({
+          type: 'attachment',
+          uuid: '77777777-7777-4777-8777-777777777777',
+          attachment: {
+            type: 'queued_command',
+            prompt: 'local slash command without source_uuid',
+          },
+        }),
+        JSON.stringify({
+          type: 'user',
+          uuid: coalescedSecondUuid,
+          mergedSendUuids: [coalescedFirstUuid],
+          message: { role: 'user', content: 'steer 1\nsteer 2' },
+        }),
+      ]);
+
+      const cli = createClaudeCliDriver({ ambient: ambientIn(root) });
+      const sdk = createClaudeSdkDriver({ query: unusedSdkQuery, sdkVersion: '0.3.353' });
+      for (const driver of [cli, sdk]) {
+        const engine =
+          driver.engine === 'claude-cli' ? ('claude-cli' as const) : ('claude-sdk' as const);
+        const profile = { profileId: 'p', engine, home: root };
+        const find = (clientId: string) =>
+          driver.findInput?.({ profile, cwd, nativeThreadId: sessionId, clientId });
+
+        expect(await find(initUuid)).toBe(true);
+        expect(await find(foldedSteerUuid)).toBe(true);
+        expect(await find(coalescedFirstUuid)).toBe(true);
+        expect(await find(coalescedSecondUuid)).toBe(true);
+        // Negative controls: wrapper attachment UUIDs and non-queued_command reminders never match.
+        expect(await find(foldedAttachmentUuid)).toBe(false);
+        expect(await find(reminderAttachmentUuid)).toBe(false);
+        expect(await find('99999999-9999-4999-8999-999999999999')).toBe(false);
+      }
+
+      // Fail-closed negative controls: malformed mergedSendUuids or non-string source_uuid refuse absence.
+      writeTranscript(root, cwd, 'bad-merged', [
+        JSON.stringify({
+          type: 'user',
+          uuid: initUuid,
+          mergedSendUuids: [123],
+          message: { role: 'user', content: 'x' },
+        }),
+      ]);
+      await expect(
+        sdk.findInput?.({
+          profile: { profileId: 'p', engine: 'claude-sdk', home: root },
+          cwd,
+          nativeThreadId: 'bad-merged',
+          clientId: '99999999-9999-4999-8999-999999999999',
+        }),
+      ).rejects.toThrow(/could not prove absence/i);
+
+      writeTranscript(root, cwd, 'bad-source-uuid', [
+        JSON.stringify({
+          type: 'attachment',
+          uuid: foldedAttachmentUuid,
+          attachment: { type: 'queued_command', source_uuid: 42 },
+        }),
+      ]);
+      await expect(
+        sdk.findInput?.({
+          profile: { profileId: 'p', engine: 'claude-sdk', home: root },
+          cwd,
+          nativeThreadId: 'bad-source-uuid',
+          clientId: '99999999-9999-4999-8999-999999999999',
+        }),
+      ).rejects.toThrow(/could not prove absence/i);
+    }));
 });

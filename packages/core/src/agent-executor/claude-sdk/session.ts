@@ -27,15 +27,10 @@ import {
 } from './query-loop';
 import { createSdkQueryManager } from './query-manager';
 import { hasDelegationVerification, validateClaudeSdkOpenInput } from './query-options';
+import { createSdkSteerTurn, isClaudeSdkUuid } from './steer';
 
 /** How many times a turn re-launches a query that exited while the turn was being bound to it. */
 const MAX_QUERY_RELAUNCHES = 3;
-
-type Uuid = `${string}-${string}-${string}-${string}-${string}`;
-/** The SDK keys a user message by a UUID; a client id of another form is refused, not coerced. */
-function isUuid(value: string): value is Uuid {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-}
 
 /** How long `close()` waits for spawned Claude Code processes: the SDK's grace, then the group stop. */
 const ENGINE_EXIT_WAIT_MS = 10_000;
@@ -74,12 +69,12 @@ function createSdkStartTurn(input: {
       input.liveness.ensureAlive();
       if (input.getTurn() !== undefined || input.isStarting())
         throw new Error('A turn is already running in this Claude session');
-      if (!isUuid(turnInput.clientId))
+      if (!isClaudeSdkUuid(turnInput.clientId))
         throw new TypeError('The Agent SDK driver needs a UUID client id');
     },
     async dispatch(turnInput, parts) {
       const clientId = turnInput.clientId;
-      if (!isUuid(clientId))
+      if (!isClaudeSdkUuid(clientId))
         throw new TypeError('The Agent SDK driver needs a UUID client id');
       input.setStarting(true);
       let active: RunningQueryHandle;
@@ -101,7 +96,7 @@ function createSdkStartTurn(input: {
       if (input.getTurn() !== undefined)
         throw new Error('A turn is already running in this Claude session');
       const turn: SdkTurnSlot = {
-        state: newClaudeTurnState(turnInput.turnId),
+        state: newClaudeTurnState(turnInput.turnId, clientId),
         channel: createTurnDeltaChannel(),
         pending: new Map(),
         settled: false,
@@ -288,6 +283,15 @@ export async function openClaudeSdkSession(
     isRunning: (handle) => running === handle,
   });
 
+  const steerTurn = createSdkSteerTurn({
+    imageOptions: config,
+    sessionId,
+    signal: linked.signal,
+    liveness,
+    getTurn: () => current,
+    getRunning: () => running,
+  });
+
   const controls = createClaudeSdkControls({
     signal: linked.signal,
     isClosed,
@@ -316,6 +320,7 @@ export async function openClaudeSdkSession(
       return providerPid;
     },
     startTurn,
+    steerTurn,
     ...controls,
     async close() {
       liveness.markClosing();

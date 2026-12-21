@@ -1,38 +1,16 @@
-import { z } from 'zod';
 import { nonEmptyString, safeJsonValue } from '../session-primitives';
-import type { ExecutorDelta, ExecutorModelUsage } from '../vocabulary';
+import type { ExecutorDelta } from '../vocabulary';
 import type { ClaudeRuntimeEvent } from './events';
 import { isClaudeRuntimeSystemSubtype, parseClaudeRuntimeEvent } from './events-wire';
 import {
   type ClaudeAssistantErrorFallback,
   extractAssistantErrorFallback,
   isSyntheticAssistantError,
-  parseHttpStatus,
-  resolveClaudeFailureKind,
-  resolveClaudeFailureMessage,
 } from './failure';
 import { type ClaudeRecord, ClaudeRecordSchema, ClaudeUnknownRecordSchema } from './protocol';
+import { type ClaudeAccumulatedUsage, classifyClaudeResult } from './result';
 
-const MAX_MODEL_USAGE_ENTRIES = 64;
 const MAX_MODEL_KEY_CHARS = 256;
-const MAX_PROVIDER_CHARS = 128;
-
-const ClaudeWireModelUsageSchema = z.looseObject({
-  inputTokens: z.int().nonnegative(),
-  outputTokens: z.int().nonnegative(),
-  cacheReadInputTokens: z.int().nonnegative().nullish(),
-  cacheCreationInputTokens: z.int().nonnegative().nullish(),
-  thinkingTokens: z.int().nonnegative().nullish(),
-  cacheCreationEphemeral5mInputTokens: z.int().nonnegative().nullish(),
-  cacheCreationEphemeral1hInputTokens: z.int().nonnegative().nullish(),
-  webSearchRequests: z.int().nonnegative().nullish(),
-  costUSD: z.number().nonnegative().nullish(),
-  contextWindow: z.int().nonnegative().nullish(),
-  maxOutputTokens: z.int().nonnegative().nullish(),
-  canonicalModel: z.string().nullish(),
-  provider: z.string().nullish(),
-  costBasis: z.string().nullish(),
-});
 
 /** What one turn has seen so far: which tool each call named, and whether it was asked to stop. */
 export interface ClaudeTurnState {
@@ -42,10 +20,26 @@ export interface ClaudeTurnState {
   compactCount: number;
   primaryModel?: string;
   assistantError?: ClaudeAssistantErrorFallback;
+  /** Initial user message UUID submitted by `startTurn`, when known. */
+  initialClientId?: string;
+  /** Mid-turn steer UUIDs sent on this turn whose `result` has not yet completed. */
+  readonly pendingSteers: Set<string>;
+  /** Steer UUIDs explicitly observed in `command_lifecycle` (`queued` / `started`). */
+  readonly lifecyclePendingSteers: Set<string>;
+  /** Usage accumulated across intermediate `result` records of a steered turn. */
+  accumulatedUsage?: ClaudeAccumulatedUsage;
 }
 
-export function newClaudeTurnState(turnId: string): ClaudeTurnState {
-  return { turnId, toolNames: new Map(), interruptRequested: false, compactCount: 0 };
+export function newClaudeTurnState(turnId: string, initialClientId?: string): ClaudeTurnState {
+  return {
+    turnId,
+    toolNames: new Map(),
+    interruptRequested: false,
+    compactCount: 0,
+    ...(initialClientId !== undefined && { initialClientId }),
+    pendingSteers: new Set(),
+    lifecyclePendingSteers: new Set(),
+  };
 }
 
 /**
@@ -66,6 +60,8 @@ export type ClaudeVerdict =
       suppressSessionRule: boolean;
     }
   | { kind: 'end'; deltas: ExecutorDelta[]; outcome: 'completed' | 'interrupted' | 'failed' }
+  | { kind: 'continue' }
+  | { kind: 'steer-started-after-interrupt'; commandUuid: string }
   | { kind: 'limits'; info: Record<string, unknown> }
   | { kind: 'event'; event: ClaudeRuntimeEvent }
   | { kind: 'session'; sessionId: string; model?: string }
@@ -114,122 +110,6 @@ function unhandled(
       message: `Claude record ${type}${subtype === undefined ? '' : `/${subtype}`} is not known to this driver`,
     },
   };
-}
-
-/**
- * How a turn ended. Asked to stop, a turn that the CLI then reports as an
- * error — `error_during_execution`, an aborted stream — was interrupted, not
- * failed; and a turn asked to stop never reads as `completed` because a late
- * record said so.
- */
-function outcomeOf(
-  record: Extract<ClaudeRecord, { type: 'result' }>,
-  state: ClaudeTurnState,
-): 'completed' | 'interrupted' | 'failed' {
-  if (state.interruptRequested) return 'interrupted';
-  return record.is_error ? 'failed' : 'completed';
-}
-
-function normalizeCostBasis(
-  value: string | null | undefined,
-): ExecutorModelUsage['costBasis'] {
-  return value === 'list' || value === 'managed' || value === 'unknown' ? value : undefined;
-}
-
-function extractClaudeModelUsage(
-  rawMap: Readonly<Record<string, unknown>> | null | undefined,
-): Record<string, ExecutorModelUsage> | undefined {
-  if (rawMap === null || rawMap === undefined) return undefined;
-  const entries = new Map<string, ExecutorModelUsage>();
-  for (const key of Object.keys(rawMap).sort((a, b) => a.localeCompare(b))) {
-    if (entries.size >= MAX_MODEL_USAGE_ENTRIES) break;
-    const trimmedKey = nonEmptyString(key)?.trim();
-    if (trimmedKey === undefined) continue;
-    const normalizedKey = trimmedKey.slice(0, MAX_MODEL_KEY_CHARS);
-    if (normalizedKey === '__proto__' || entries.has(normalizedKey)) continue;
-    const parsed = ClaudeWireModelUsageSchema.safeParse(rawMap[key]);
-    if (!parsed.success) continue;
-    const row = parsed.data;
-    const canonicalModel = nonEmptyString(row.canonicalModel)
-      ?.trim()
-      .slice(0, MAX_MODEL_KEY_CHARS);
-    const provider = nonEmptyString(row.provider)?.trim().slice(0, MAX_PROVIDER_CHARS);
-    const costBasis = normalizeCostBasis(row.costBasis);
-    entries.set(normalizedKey, {
-      inputTokens: row.inputTokens,
-      outputTokens: row.outputTokens,
-      ...(row.cacheReadInputTokens != null && {
-        cacheReadInputTokens: row.cacheReadInputTokens,
-      }),
-      ...(row.cacheCreationInputTokens != null && {
-        cacheCreationInputTokens: row.cacheCreationInputTokens,
-      }),
-      ...(row.thinkingTokens != null && { thinkingTokens: row.thinkingTokens }),
-      ...(row.cacheCreationEphemeral5mInputTokens != null && {
-        cacheCreationEphemeral5mInputTokens: row.cacheCreationEphemeral5mInputTokens,
-      }),
-      ...(row.cacheCreationEphemeral1hInputTokens != null && {
-        cacheCreationEphemeral1hInputTokens: row.cacheCreationEphemeral1hInputTokens,
-      }),
-      ...(row.webSearchRequests != null && { webSearchRequests: row.webSearchRequests }),
-      ...(row.costUSD != null && Number.isFinite(row.costUSD) && { costUsd: row.costUSD }),
-      ...(row.contextWindow != null && { contextWindow: row.contextWindow }),
-      ...(row.maxOutputTokens != null && { maxOutputTokens: row.maxOutputTokens }),
-      ...(canonicalModel !== undefined && { canonicalModel }),
-      ...(provider !== undefined && { provider }),
-      ...(costBasis !== undefined && { costBasis }),
-    });
-  }
-  return entries.size > 0 ? Object.fromEntries(entries) : undefined;
-}
-
-function classifyClaudeResult(
-  record: Extract<ClaudeRecord, { type: 'result' }>,
-  state: ClaudeTurnState,
-): Extract<ClaudeVerdict, { kind: 'end' }> {
-  const outcome = outcomeOf(record, state);
-  const usage = record.usage;
-  const thinkingTokens = usage?.output_tokens_details?.thinking_tokens;
-  const modelUsage = extractClaudeModelUsage(record.modelUsage);
-  const deltas: ExecutorDelta[] = [
-    {
-      type: 'usage',
-      turnId: state.turnId,
-      itemId: 'usage',
-      raw: raw('result', record.subtype),
-      ...(usage?.input_tokens != null && { inputTokens: usage.input_tokens }),
-      ...(usage?.output_tokens != null && { outputTokens: usage.output_tokens }),
-      ...(usage?.cache_read_input_tokens != null && {
-        cachedInputTokens: usage.cache_read_input_tokens,
-      }),
-      ...(usage?.cache_creation_input_tokens != null && {
-        cacheCreationInputTokens: usage.cache_creation_input_tokens,
-      }),
-      ...(thinkingTokens != null && { thinkingTokens }),
-      ...(record.total_cost_usd !== undefined && { costUsd: record.total_cost_usd }),
-      ...(modelUsage !== undefined && { modelUsage }),
-    },
-  ];
-  if (outcome === 'failed') {
-    const resultStatus =
-      parseHttpStatus(record.api_error_status) ?? parseHttpStatus(record.apiErrorStatus);
-    deltas.push({
-      type: 'error',
-      turnId: state.turnId,
-      itemId: 'failure',
-      raw: raw('result', record.subtype),
-      kind: resolveClaudeFailureKind(resultStatus, state.assistantError),
-      message: resolveClaudeFailureMessage(record, state.assistantError),
-    });
-  }
-  deltas.push({
-    type: 'turn-end',
-    turnId: state.turnId,
-    itemId: 'end',
-    raw: raw('result', record.subtype),
-    outcome,
-  });
-  return { kind: 'end', deltas, outcome };
 }
 
 function classifyClaudeAssistant(
@@ -420,8 +300,23 @@ export function classifyClaudeRecord(value: unknown, state: ClaudeTurnState): Cl
     }
     case 'control_response':
       return { kind: 'ignore', reason: 'the answer to a request the executor sent' };
-    case 'command_lifecycle':
+    case 'command_lifecycle': {
+      const cmdUuid = nonEmptyString(record.command_uuid);
+      if (cmdUuid !== undefined && state.pendingSteers.has(cmdUuid)) {
+        if (record.state === 'queued') {
+          state.lifecyclePendingSteers.add(cmdUuid);
+        } else if (record.state === 'started') {
+          state.lifecyclePendingSteers.add(cmdUuid);
+          if (state.interruptRequested) {
+            return { kind: 'steer-started-after-interrupt', commandUuid: cmdUuid };
+          }
+        } else if (record.state === 'completed' || record.state === 'cancelled') {
+          state.lifecyclePendingSteers.delete(cmdUuid);
+          state.pendingSteers.delete(cmdUuid);
+        }
+      }
       return { kind: 'ignore', reason: `the input's own lifecycle (${record.state})` };
+    }
     case 'tool_progress': {
       const event = parseClaudeRuntimeEvent(record);
       return event !== undefined

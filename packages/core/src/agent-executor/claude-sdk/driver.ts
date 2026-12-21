@@ -30,6 +30,7 @@ import {
 import type { ClaudeSdkPermissionRequestMeta } from './query-loop';
 import { validateClaudeSdkConfig } from './query-options';
 import { openClaudeSdkSession } from './session';
+import type { ClaudeSdkSteerTurnInput, ClaudeSdkSteerTurnResult } from './steer';
 import type { ClaudeSdkTurnUsage } from './turn-usage';
 
 /** What the leaf uses of a running query; the SDK's `Query` fits as it is. */
@@ -222,10 +223,17 @@ export interface ClaudeSdkDriverConfig {
   ambient?: Readonly<Record<string, string | undefined>> | undefined;
 }
 
-/** A Claude SDK session adding live controls, metadata reads, rewind, and observed `providerPid`. */
+/** A Claude SDK session adding mid-turn steering, live controls, metadata reads, rewind, and observed `providerPid`. */
 export interface ClaudeSdkSession extends AgentEngineSession {
   /** PID of the active spawned Claude Code child when observed via a spawner, else `undefined`. */
   readonly providerPid: number | undefined;
+  /**
+   * Steer the currently running turn by pushing an `SDKUserMessage` onto the open prompt stream
+   * without closing or interrupting the session. Rejects if no turn is active, the session is
+   * closed, the turn was interrupted or ended during attachment resolution, or `clientId` is not
+   * a valid UUID.
+   */
+  steerTurn(input: ClaudeSdkSteerTurnInput): Promise<ClaudeSdkSteerTurnResult>;
   /** Change the model for subsequent turns (or pass `undefined` for default). */
   setModel(model?: string): Promise<void>;
   /** Change the permission mode for subsequent turns, returning the SDK's effective mode response when reported. */
@@ -324,7 +332,7 @@ export function createClaudeSdkDriver(config: ClaudeSdkDriverConfig): ClaudeSdkD
     interruptOnDeny: true,
     updatedToolInput: true,
     structuredInput: false,
-    steer: false,
+    steer: true,
     fork: config.forkSession !== undefined,
     revert: false,
     compact: false,

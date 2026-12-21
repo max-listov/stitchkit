@@ -45,6 +45,12 @@ export type {
 } from '../../agent-executor/claude-sdk/probe';
 export type { ClaudeSdkPermissionRequestMeta } from '../../agent-executor/claude-sdk/query-loop';
 export {
+  type ClaudeSdkSteerPriority,
+  ClaudeSdkSteerPrioritySchema,
+  type ClaudeSdkSteerTurnInput,
+  type ClaudeSdkSteerTurnResult,
+} from '../../agent-executor/claude-sdk/steer';
+export {
   type ClaudeSdkTokenPair,
   ClaudeSdkTokenPairSchema,
   type ClaudeSdkTurnUsage,

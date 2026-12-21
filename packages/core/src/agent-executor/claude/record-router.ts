@@ -1,4 +1,5 @@
 import {
+  drainEngineRequests,
   type EngineRequestTurn,
   endEngineTurn,
   type PendingEngineRequest,
@@ -31,6 +32,8 @@ export interface ClaudeRecordRoute<A, D, T extends ClaudeRoutedTurn<A, D>> {
   clearTurn(turn: T | undefined): void;
   /** The engine ended the turn; called before its stream closes. */
   onEnd?(turn: T | undefined, end: Extract<ClaudeVerdict, { kind: 'end' }>): void;
+  /** A queued steer started after the active turn was already interrupted; re-issue interrupt. */
+  onInterruptQueuedSteer?(turn: T | undefined, commandUuid: string): void;
   /** A permission the engine asks in-band. A transport that asks another way leaves it out. */
   onRequest?(turn: T | undefined, request: Extract<ClaudeVerdict, { kind: 'request' }>): void;
   /** A control request the driver does not know and the engine waits on. */
@@ -73,6 +76,13 @@ export function routeClaudeRecord<A, D, T extends ClaudeRoutedTurn<A, D>>(
     case 'unhandled':
       offerTurnDelta(turn?.channel, verdict.delta);
       if (verdict.refuse !== undefined) route.onRefuse?.(verdict.refuse);
+      return;
+    case 'continue':
+      // Intermediate result of a steered turn: drain stale held requests without closing the turn.
+      drainEngineRequests(turn, route.ended);
+      return;
+    case 'steer-started-after-interrupt':
+      route.onInterruptQueuedSteer?.(turn, verdict.commandUuid);
       return;
     case 'end':
       route.onEnd?.(turn, verdict);

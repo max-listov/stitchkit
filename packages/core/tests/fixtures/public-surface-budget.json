@@ -5,7 +5,7 @@
     "stitchkit/agent-executor": 122,
     "stitchkit/agent-executor/acp": 55,
     "stitchkit/agent-executor/claude": 8,
-    "stitchkit/agent-executor/claude-sdk": 40,
+    "stitchkit/agent-executor/claude-sdk": 44,
     "stitchkit/agent-executor/codex": 134,
     "stitchkit/agent-executor/testing": 45,
     "stitchkit/agent-executor/testing/claude-sdk": 7,
@@ -1822,6 +1822,16 @@
         "verifyManifestSignature"
       ],
       "reason": "Export generic Ed25519 canonical-JSON release manifest signing and fail-closed keyId verification on the existing peer-free evolving stitchkit/service-host entrypoint alongside ArtifactManifestSchema, unified onto one core with stitchkit/cli (ADR 0357)."
+    },
+    {
+      "entrypoint": "stitchkit/agent-executor/claude-sdk",
+      "names": [
+        "ClaudeSdkSteerPriority",
+        "ClaudeSdkSteerPrioritySchema",
+        "ClaudeSdkSteerTurnInput",
+        "ClaudeSdkSteerTurnResult"
+      ],
+      "reason": "Typed mid-turn steering input, result, and priority schema extend ClaudeSdkSession on the existing stitchkit/agent-executor/claude-sdk leaf without adding a new entrypoint (I3, I7, I8)."
     }
   ]
 }

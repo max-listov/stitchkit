@@ -86,20 +86,49 @@ function classifyTranscriptLine(bytes: Uint8Array, uuid: string): LineVerdict {
     return 'invalid';
   }
   if (typeof record !== 'object' || record === null || Array.isArray(record)) return 'invalid';
-  if (Reflect.get(record, 'type') !== 'user') return 'other';
-  const recordUuid = Reflect.get(record, 'uuid');
-  if (typeof recordUuid !== 'string') return 'invalid';
-  return recordUuid === uuid ? 'match' : 'other';
+  const type = Reflect.get(record, 'type');
+  if (type === 'user') {
+    const recordUuid = Reflect.get(record, 'uuid');
+    if (typeof recordUuid !== 'string') return 'invalid';
+    if (recordUuid === uuid) return 'match';
+    const merged: unknown = Reflect.get(record, 'mergedSendUuids');
+    if (merged !== undefined) {
+      if (!Array.isArray(merged) || !merged.every((entry) => typeof entry === 'string')) {
+        return 'invalid';
+      }
+      if (merged.includes(uuid)) return 'match';
+    }
+    return 'other';
+  }
+  if (type === 'attachment') {
+    const attachment: unknown = Reflect.get(record, 'attachment');
+    if (
+      typeof attachment === 'object' &&
+      attachment !== null &&
+      !Array.isArray(attachment) &&
+      Reflect.get(attachment, 'type') === 'queued_command'
+    ) {
+      const sourceUuid: unknown = Reflect.get(attachment, 'source_uuid');
+      if (sourceUuid === undefined) return 'other';
+      if (typeof sourceUuid !== 'string') return 'invalid';
+      return sourceUuid === uuid ? 'match' : 'other';
+    }
+  }
+  return 'other';
 }
 
 /**
- * Whether the transcript holds a `user` record with this `uuid` — the id the
+ * Whether the transcript holds a user input persisted under `uuid` — the id the
  * executor gave the input. Streams the whole file with bounded memory:
- * - Found (`true`): a top-level `type: 'user'` record carries `uuid`.
+ * - Found (`true`): a top-level `type: 'user'` record carries `uuid` directly or in
+ *   `mergedSendUuids` (coalesced queued steers), or a `type: 'attachment'` record with
+ *   `attachment.type === 'queued_command'` carries `attachment.source_uuid === uuid`
+ *   (mid-turn folded steer).
  * - Not found (`false`): either the transcript does not exist (`ENOENT`) or every
- *   record in the complete file was decoded without finding a matching `user` record.
+ *   record in the complete file was decoded without finding a matching user input.
  * - Unknown (throws): I/O failure, malformed/non-UTF-8 record, `user` record without a
- *   string `uuid`, or a record over the 16 MiB cap prevented proving absence.
+ *   string `uuid` (or malformed `mergedSendUuids` / `queued_command.source_uuid`), or a
+ *   record over the 16 MiB cap prevented proving absence.
  */
 export async function claudeTranscriptHasUuid(path: string, uuid: string): Promise<boolean> {
   let handle: Awaited<ReturnType<typeof open>>;

@@ -303,6 +303,15 @@ export function runSdkQueryLoop(input: {
             if (input.onEvent !== undefined)
               invokeObserver(input.onObserverError, 'onEvent', () => input.onEvent?.(event));
           },
+          onInterruptQueuedSteer() {
+            // A queued steer started after `turn.interrupt()` was already requested: cancel it too
+            // so the query returns to idle instead of running post-interrupt work.
+            try {
+              void Promise.resolve(input.handle.query.interrupt()).catch(() => undefined);
+            } catch {
+              // Best-effort cancellation of a post-interrupt queued steer.
+            }
+          },
           onEnd(turn, end) {
             const usageDelta = end.deltas.find((delta) => delta.type === 'usage');
             const primaryModel = turn?.state.primaryModel ?? sessionModel;

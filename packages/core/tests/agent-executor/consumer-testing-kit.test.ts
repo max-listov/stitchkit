@@ -374,6 +374,11 @@ describe('agent-executor consumer testing kit', () => {
     await expect(Promise.resolve().then(() => claudeSess.supportedModels())).rejects.toThrow(
       /ClaudeSdkSession\.supportedModels/,
     );
+    await expect(
+      Promise.resolve().then(() =>
+        claudeSess.steerTurn({ input: [{ type: 'text', text: 'hi' }] }),
+      ),
+    ).rejects.toThrow(/StubClaudeSdkSession\.steerTurn/);
 
     const acpSess = createStubAcpSession({
       providerPid: undefined,
@@ -711,6 +716,7 @@ describe('agent-executor consumer testing kit', () => {
         ClaudeSdkDriverConfig,
         ClaudeSdkOpenInput,
         ClaudeSdkQuery,
+        ClaudeSdkSteerTurnInput,
       } from './entrypoints/agent-executor/claude-sdk';
       import type {
         CodexDriverConfig,
@@ -780,6 +786,12 @@ describe('agent-executor consumer testing kit', () => {
         cwd: '/tmp',
         nativeThreadId: undefined,
         resumeSessionAt: undefined,
+      };
+      export const claudeSdkSteer: ClaudeSdkSteerTurnInput = {
+        input: [{ type: 'text', text: 'steer' }],
+        clientId: undefined,
+        expectedTurnId: undefined,
+        priority: undefined,
       };
       export const claudeCliCfg: ClaudeCliDriverConfig = {
         executable: undefined,

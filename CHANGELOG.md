@@ -15,6 +15,14 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Claude SDK agent executor adds mid-turn turn steering with image attachments and transcript reconciliation.
+
+### Added
+
+- `stitchkit/agent-executor/claude-sdk` — `ClaudeSdkSession.steerTurn()` steers an active turn over the open `SDKUserMessage` stream without interrupting the session, and `createClaudeSdkDriver` advertises `capabilities.steer: true` ([API reference](docs/api/reference.md#stitchkitagent-executorclaude-sdk)).
+  - Accepts `ClaudeSdkSteerTurnInput` (`input` text and `resolveFile` image parts, optional UUID `clientId`, optional `expectedTurnId` guard, and `priority: 'next' | 'now'` defaulting to `'next'` for soft mid-turn folding) and returns `ClaudeSdkSteerTurnResult` (`{ turnId, clientId }`); exports `ClaudeSdkSteerPriority` and `ClaudeSdkSteerPrioritySchema`.
+  - Keeps the active turn stream open across multi-`result` steered continuations (tracking `result.user_message_uuids` and `command_lifecycle`, summing per-result token usage, and cancelling queued steers if `turn.interrupt()` is called) while `claudeTranscriptHasUuid` / `findTranscriptInput` reconcile standard `user` UUIDs, coalesced `user.mergedSendUuids`, and mid-turn folded `attachment[queued_command].source_uuid` entries.
+
 ## [0.148.0] - 2026-12-20
 
 GeoIP supports Country databases, declaration v1 reading closes, logs keep aggregate causes, grammY exposes cancellation signals, and spend closes orphans.

@@ -10,6 +10,7 @@ export function createStubClaudeSdkSession(
     nativeThreadId: overrides?.nativeThreadId ?? 'stub-session-1',
     providerPid: pickOptional(overrides, 'providerPid', overrides?.providerPid, undefined),
     startTurn: overrides?.startTurn ?? unexpected(stubName, 'startTurn'),
+    steerTurn: overrides?.steerTurn ?? unexpected(stubName, 'steerTurn'),
     setModel: overrides?.setModel ?? unexpected(stubName, 'setModel'),
     setPermissionMode:
       overrides?.setPermissionMode ?? unexpected(stubName, 'setPermissionMode'),

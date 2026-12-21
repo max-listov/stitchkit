@@ -28,7 +28,7 @@ const SetPermissionModeResponseSchema = z.looseObject({
 
 type LiveMethods = Omit<
   ClaudeSdkSession,
-  'nativeThreadId' | 'providerPid' | 'startTurn' | 'close'
+  'nativeThreadId' | 'providerPid' | 'startTurn' | 'steerTurn' | 'close'
 >;
 
 /** Session state needed by live-control operations on an active Claude SDK query. */

@@ -301,11 +301,14 @@ describe('the executor contract schemas', () => {
       );
     }
     expect(cli.capabilities.runtimePolicyEnforcement).toBe('native');
+    expect(cli.capabilities.steer).toBe(false);
     expect(cli.capabilities.images).toBe(false);
     expect(cliWithFiles.capabilities.images).toBe(true);
     expect(sdk.capabilities.runtimePolicyEnforcement).toBe('native');
+    expect(sdk.capabilities.steer).toBe(true);
     expect(sdk.capabilities.fork).toBe(false);
     expect(sdk.capabilities.images).toBe(false);
+    expect(sdkFull.capabilities.steer).toBe(true);
     expect(sdkFull.capabilities.fork).toBe(true);
     expect(sdkFull.capabilities.images).toBe(true);
     expect(codex.capabilities.runtimePolicyEnforcement).toBe('native');

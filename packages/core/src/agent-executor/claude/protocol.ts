@@ -118,6 +118,9 @@ export const ClaudeRecordSchema = z.discriminatedUnion('type', [
     usage: Usage.nullish(),
     // Parsed leniently so partial or future per-model rows never drop turn-end.
     modelUsage: z.record(z.string(), z.unknown()).nullish(),
+    user_message_uuid: z.string().nullish(),
+    // Parsed leniently so malformed or non-array UUID entries never drop turn-end.
+    user_message_uuids: z.unknown().optional(),
   }),
   z.looseObject({ type: z.literal('rate_limit_event'), rate_limit_info: z.looseObject({}) }),
   z.looseObject({
