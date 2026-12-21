@@ -59,6 +59,7 @@ export const DeviceRelayErrorCodeSchema = z.enum([
   'FORBIDDEN',
   'IDENTITY_MISMATCH',
   'OPERATION_NOT_ALLOWED',
+  'UNSUPPORTED',
   'INVALID_REQUEST',
   'PAYLOAD_TOO_LARGE',
   'DEVICE_OFFLINE',

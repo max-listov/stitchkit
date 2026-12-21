@@ -1412,15 +1412,22 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       maxConcurrentStreams: 1,
       allowStreamTopics: [
         'forbidden',
+        'unsupported',
         'sync-boom',
         'async-boom',
         'bad-iter',
         'post-ack-err',
+        'post-ack-unsupported',
         'ok',
       ],
       openStream: async ({ topic }) => {
         if (topic === 'forbidden') {
           throw new DeviceRelayError('FORBIDDEN', 'denied');
+        }
+        if (topic === 'unsupported') {
+          throw new DeviceRelayError('UNSUPPORTED', 'structured stream unsupported', {
+            retryable: false,
+          });
         }
         if (topic === 'sync-boom') {
           throw new Error('boom');
@@ -1443,6 +1450,19 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
                 async next() {
                   throw new DeviceRelayError('TRANSPORT_ERROR', 'mid-stream fail', {
                     retryable: true,
+                  });
+                },
+              };
+            },
+          };
+        }
+        if (topic === 'post-ack-unsupported') {
+          return {
+            [Symbol.asyncIterator]() {
+              return {
+                async next() {
+                  throw new DeviceRelayError('UNSUPPORTED', 'mid-stream unsupported', {
+                    retryable: false,
                   });
                 },
               };
@@ -1473,6 +1493,33 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
         { code: 'FORBIDDEN', message: 'denied', retryable: false },
       );
       expect(performance.now() - t1).toBeLessThan(500);
+
+      // 1b. Throwing DeviceRelayError('UNSUPPORTED', ..., { retryable: false }) emits stream-open-ack error without stream-event
+      const t1b = performance.now();
+      await expectRejectsMatch(
+        hub.openRelayStream({
+          accountId: 'alice',
+          deviceId: 'mac-open-err',
+          topic: 'unsupported',
+          openTimeoutMs: 5_000,
+        }),
+        { code: 'UNSUPPORTED', message: 'structured stream unsupported', retryable: false },
+      );
+      expect(performance.now() - t1b).toBeLessThan(500);
+      expect(
+        pair.clientEmitted.some(
+          (entry) =>
+            entry.event === 'stitchkit.relay.stream-open-ack' &&
+            typeof entry.payload === 'object' &&
+            entry.payload !== null &&
+            'outcome' in entry.payload &&
+            entry.payload.outcome === 'error' &&
+            'code' in entry.payload &&
+            entry.payload.code === 'UNSUPPORTED' &&
+            'retryable' in entry.payload &&
+            entry.payload.retryable === false,
+        ),
+      ).toBe(true);
 
       // 2. Throwing plain Error('boom') rejects immediately as STREAM_UNAVAILABLE without 5s hang
       const t2 = performance.now();
@@ -1544,6 +1591,36 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
         })(),
         { code: 'TRANSPORT_ERROR', message: 'mid-stream fail', retryable: true },
       );
+
+      // 6b. Post-ack UNSUPPORTED delivers stream-event(error) with retryable: false
+      const postAckUnsupportedStream = await hub.openRelayStream({
+        accountId: 'alice',
+        deviceId: 'mac-open-err',
+        topic: 'post-ack-unsupported',
+        openTimeoutMs: 5_000,
+      });
+      await expectRejectsMatch(
+        (async () => {
+          for await (const _frame of postAckUnsupportedStream) {
+            // drain
+          }
+        })(),
+        { code: 'UNSUPPORTED', message: 'mid-stream unsupported', retryable: false },
+      );
+      expect(
+        pair.clientEmitted.some(
+          (entry) =>
+            entry.event === 'stitchkit.relay.stream-event' &&
+            typeof entry.payload === 'object' &&
+            entry.payload !== null &&
+            'kind' in entry.payload &&
+            entry.payload.kind === 'error' &&
+            'code' in entry.payload &&
+            entry.payload.code === 'UNSUPPORTED' &&
+            'retryable' in entry.payload &&
+            entry.payload.retryable === false,
+        ),
+      ).toBe(true);
     } finally {
       agent.close();
       await hub.close();
@@ -1582,6 +1659,17 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
           });
           return;
         }
+        if (open.topic === 'raw-pre-unsupported') {
+          rawPair.sendRawToHub('stitchkit.relay.stream-event', {
+            schemaVersion: 1,
+            streamId: open.streamId,
+            kind: 'error',
+            code: 'UNSUPPORTED',
+            message: 'raw pre-ack unsupported',
+            retryable: false,
+          });
+          return;
+        }
         if (open.topic === 'raw-pre-end') {
           rawPair.sendRawToHub('stitchkit.relay.stream-event', {
             schemaVersion: 1,
@@ -1615,6 +1703,18 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
         { code: 'FORBIDDEN', message: 'raw pre-ack deny', retryable: false },
       );
       expect(performance.now() - tErr).toBeLessThan(500);
+
+      const tUnsupported = performance.now();
+      await expectRejectsMatch(
+        rawHub.openRelayStream({
+          accountId: 'alice',
+          deviceId: 'mac-raw-preack',
+          topic: 'raw-pre-unsupported',
+          openTimeoutMs: 5_000,
+        }),
+        { code: 'UNSUPPORTED', message: 'raw pre-ack unsupported', retryable: false },
+      );
+      expect(performance.now() - tUnsupported).toBeLessThan(500);
 
       const tEnd = performance.now();
       await expectRejectsMatch(

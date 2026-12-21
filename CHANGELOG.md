@@ -15,6 +15,13 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Device relay adds a typed non-retryable UNSUPPORTED error code for unsupported streams and operations.
+
+### Added
+
+- `stitchkit/device-relay` — `DeviceRelayErrorCodeSchema` and `DeviceRelayError` now include the non-retryable `'UNSUPPORTED'` code ([guide](docs/guide/realtime.md#user-device-relay-stitchkitdevice-relay), [API reference](docs/api/reference.md#stitchkitdevice-relay)).
+  - Preserved across `DeviceRelayStreamOpenAckSchema`, `DeviceRelayStreamEventSchema`, `DeviceRelayRpcResponseSchema`, and handshake/heartbeat error frames with `isDeviceRelayRetryableCode('UNSUPPORTED') === false`.
+
 ## [0.148.1] - 2026-12-21
 
 Claude SDK agent executor adds mid-turn turn steering with image attachments and transcript reconciliation.

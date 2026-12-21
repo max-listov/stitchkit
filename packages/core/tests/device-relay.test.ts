@@ -7,7 +7,13 @@ import {
   createMemoryRelayBroker,
   DEVICE_RELAY_ORIGIN,
   DeviceRelayError,
+  DeviceRelayErrorCodeSchema,
+  DeviceRelayHeartbeatAckSchema,
+  DeviceRelayHelloAckSchema,
+  DeviceRelayRpcResponseSchema,
   type DeviceRelayState,
+  DeviceRelayStreamEventSchema,
+  DeviceRelayStreamOpenAckSchema,
   deviceRelayRealtimeContract,
   isDeviceRelayRetryableCode,
   isRetryableDeviceRelayError,
@@ -737,6 +743,217 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       expect(transitions).toEqual(['online', 'offline']);
       expect((await broker.lookupDevice('mac-alice'))?.status).toBe('offline');
       expect((await broker.lookupDevice('mac-alice'))?.offlineReason).toBe('lease-expired');
+    } finally {
+      agent.close();
+      transport.disconnect();
+      await harness.stop();
+    }
+  }, 15_000);
+
+  test('(j) delivers non-retryable UNSUPPORTED across wire schemas, stream-open-ack, stream-event, shared fan-out, and unary RPC', async () => {
+    expect(DeviceRelayErrorCodeSchema.safeParse('UNSUPPORTED')).toEqual({
+      success: true,
+      data: 'UNSUPPORTED',
+    });
+    expect(DeviceRelayErrorCodeSchema.safeParse('NOT_A_REAL_CODE').success).toBe(false);
+    expect(isDeviceRelayRetryableCode('UNSUPPORTED')).toBe(false);
+
+    const defaultUnsupported = new DeviceRelayError('UNSUPPORTED', 'Stream is not supported');
+    expect(defaultUnsupported).toMatchObject({
+      code: 'UNSUPPORTED',
+      message: 'Stream is not supported',
+      retryable: false,
+      delivery: 'not-sent',
+    });
+    expect(isRetryableDeviceRelayError(defaultUnsupported)).toBe(false);
+
+    const explicitUnsupported = new DeviceRelayError(
+      'UNSUPPORTED',
+      'Structured stream is unsupported',
+      { retryable: false },
+    );
+    expect(
+      DeviceRelayStreamOpenAckSchema.safeParse({
+        schemaVersion: 1,
+        streamId: 'stream-1',
+        outcome: 'error',
+        code: explicitUnsupported.code,
+        message: explicitUnsupported.message,
+        retryable: explicitUnsupported.retryable,
+      }).success,
+    ).toBe(true);
+    expect(
+      DeviceRelayStreamEventSchema.safeParse({
+        schemaVersion: 1,
+        streamId: 'stream-1',
+        kind: 'error',
+        code: explicitUnsupported.code,
+        message: explicitUnsupported.message,
+        retryable: explicitUnsupported.retryable,
+      }).success,
+    ).toBe(true);
+    expect(
+      DeviceRelayRpcResponseSchema.safeParse({
+        schemaVersion: 1,
+        requestId: 'req-1',
+        outcome: 'error',
+        code: explicitUnsupported.code,
+        message: explicitUnsupported.message,
+        retryable: explicitUnsupported.retryable,
+      }).success,
+    ).toBe(true);
+    expect(
+      DeviceRelayHelloAckSchema.safeParse({
+        schemaVersion: 1,
+        outcome: 'error',
+        code: explicitUnsupported.code,
+        message: explicitUnsupported.message,
+        retryable: explicitUnsupported.retryable,
+      }).success,
+    ).toBe(true);
+    expect(
+      DeviceRelayHeartbeatAckSchema.safeParse({
+        schemaVersion: 1,
+        outcome: 'error',
+        code: explicitUnsupported.code,
+        message: explicitUnsupported.message,
+        retryable: explicitUnsupported.retryable,
+      }).success,
+    ).toBe(true);
+
+    const harness = await startSocketRelayHarness({ leaseTtlMs: 5_000 });
+    const transport = createSocketIOClient({
+      url: `http://localhost:${harness.port}`,
+      auth: { token: 'alice-mac-token' },
+      transports: ['websocket'],
+    });
+    const agent = createDeviceRelayAgent({
+      transport,
+      deviceId: 'mac-alice',
+      capabilities: ['rpc', 'streams'],
+      allowRpc: [{ pathPrefix: '/control/' }],
+      allowStreamTopics: ['watch-unsupported', 'watch-midstream-unsupported'],
+      fetch: async () => {
+        throw new DeviceRelayError('UNSUPPORTED', 'RPC operation unsupported on this device', {
+          retryable: false,
+        });
+      },
+      openStream: async ({ topic }) => {
+        if (topic === 'watch-unsupported') {
+          throw new DeviceRelayError(
+            'UNSUPPORTED',
+            'Structured stream unsupported for this session',
+            { retryable: false },
+          );
+        }
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield { cursor: '1', payload: { ready: true } };
+            throw new DeviceRelayError(
+              'UNSUPPORTED',
+              'Session switched to unsupported stream mode',
+              { retryable: false },
+            );
+          },
+        };
+      },
+    });
+
+    try {
+      transport.connect();
+      await eventually(() => agent.getState().status === 'online', 5_000);
+
+      // 1. Pre-ack stream open refusal via stream-open-ack delivers UNSUPPORTED with retryable: false.
+      let openErr: unknown;
+      try {
+        await harness.hub.openRelayStream({
+          accountId: 'alice',
+          deviceId: 'mac-alice',
+          topic: 'watch-unsupported',
+        });
+      } catch (error) {
+        openErr = error;
+      }
+      expect(openErr).toBeInstanceOf(DeviceRelayError);
+      expect(openErr).toMatchObject({
+        code: 'UNSUPPORTED',
+        message: 'Structured stream unsupported for this session',
+        retryable: false,
+        deviceId: 'mac-alice',
+      });
+      expect(isRetryableDeviceRelayError(openErr)).toBe(false);
+
+      // 2. Shared fan-out subscribers both receive the same non-retryable UNSUPPORTED refusal.
+      const sharedResults = await Promise.allSettled([
+        harness.hub.openRelayStream({
+          accountId: 'alice',
+          deviceId: 'mac-alice',
+          topic: 'watch-unsupported',
+          share: true,
+        }),
+        harness.hub.openRelayStream({
+          accountId: 'alice',
+          deviceId: 'mac-alice',
+          topic: 'watch-unsupported',
+          share: true,
+        }),
+      ]);
+      for (const settled of sharedResults) {
+        expect(settled.status).toBe('rejected');
+        if (settled.status === 'rejected') {
+          expect(settled.reason).toBeInstanceOf(DeviceRelayError);
+          expect(settled.reason).toMatchObject({
+            code: 'UNSUPPORTED',
+            message: 'Structured stream unsupported for this session',
+            retryable: false,
+            deviceId: 'mac-alice',
+          });
+        }
+      }
+
+      // 3. Post-ack mid-stream error frame delivers UNSUPPORTED after yielding prior data frames.
+      const midStream = await harness.hub.openRelayStream({
+        accountId: 'alice',
+        deviceId: 'mac-alice',
+        topic: 'watch-midstream-unsupported',
+      });
+      const seenFrames: Array<{ cursor?: string; payload: unknown }> = [];
+      let midErr: unknown;
+      try {
+        for await (const frame of midStream) {
+          seenFrames.push(frame);
+        }
+      } catch (error) {
+        midErr = error;
+      }
+      expect(seenFrames).toEqual([{ cursor: '1', payload: { ready: true } }]);
+      expect(midErr).toBeInstanceOf(DeviceRelayError);
+      expect(midErr).toMatchObject({
+        code: 'UNSUPPORTED',
+        message: 'Session switched to unsupported stream mode',
+        retryable: false,
+        deviceId: 'mac-alice',
+      });
+
+      // 4. Unary RPC error reply preserves UNSUPPORTED with retryable: false and delivery: 'delivered'.
+      const relayFetch = harness.hub.createRelayFetch({
+        accountId: 'alice',
+        deviceId: 'mac-alice',
+      });
+      let rpcErr: unknown;
+      try {
+        await relayFetch('/control/native');
+      } catch (error) {
+        rpcErr = error;
+      }
+      expect(rpcErr).toBeInstanceOf(DeviceRelayError);
+      expect(rpcErr).toMatchObject({
+        code: 'UNSUPPORTED',
+        message: 'RPC operation unsupported on this device',
+        retryable: false,
+        delivery: 'delivered',
+        deviceId: 'mac-alice',
+      });
     } finally {
       agent.close();
       transport.disconnect();
