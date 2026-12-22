@@ -169,9 +169,11 @@ struct Live {
         #endif
 
         let asked = Date()
-        guard case .interrupted("the stream was silent for 0.3 s, without a heartbeat") = await failure({
+        let silent = await failure({
             for try await _ in control.watchOne(input: .init(target: target, how: "silent"), silence: 0.3) {}
-        }) else { fatalError("a silent stream") }
+        })
+        guard case .interrupted("the stream was silent for 0.3 s, without a heartbeat") = silent
+        else { fatalError("a silent stream: \(silent)") }
         check(Date().timeIntervalSince(asked) < 3, "silence is measured here, not by the server")
         var ticks = 0
         guard case .undecodable = await failure({ for try await _ in control.ticks() { ticks += 1 } }), ticks == 1

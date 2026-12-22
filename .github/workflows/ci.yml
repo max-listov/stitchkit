@@ -320,9 +320,17 @@ jobs:
       - name: Darwin service host, unix socket, and Seatbelt sandbox tests on APFS
         working-directory: packages/core
         run: bun test --timeout 30000 tests/service-host-macos-darwin.test.ts tests/unix-socket-ownership.test.ts tests/unix-socket-lock.test.ts tests/unix-socket-lock-owner.test.ts tests/unix-client-transport.test.ts tests/unix-socket-birth.test.ts tests/directory-appearance.test.ts tests/host-unix-channel.test.ts tests/cli-local-app.test.ts tests/long-lived-process-sandbox.test.ts
-      - name: Generated Swift client on Darwin Foundation
+      # The image's default is Swift 6.1, the oldest the client supports; a new project has 6.2 or later.
+      - name: Generated Swift client on Darwin Foundation, oldest compiler
         working-directory: packages/core
         run: bun test --timeout 180000 tests/swift-client.test.ts
+      - name: Generated Swift client on Darwin Foundation, current compiler
+        working-directory: packages/core
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          swiftc --version | grep -E 'Swift version (6\.[2-9]|[7-9])'
+          bun test --timeout 180000 tests/swift-client.test.ts
       - name: Product installer with the bash and tools of macOS
         working-directory: packages/core
         run: bun test --timeout 30000 tests/products-install.test.ts tests/products-bun-requirement.test.ts

@@ -76,6 +76,15 @@ const MAIN_ACTOR = [
   'NonisolatedNonsendingByDefault',
 ];
 
+/** Swift 6.1 compiles the client; that default came with 6.2, so an older compiler has nothing to try. */
+async function knowsDefaultIsolation(): Promise<boolean> {
+  const answer = await run(tmpdir(), ['swiftc', '--version']);
+  const [, major, minor] = /Swift version (\d+)\.(\d+)/.exec(answer) ?? [];
+  if (major === undefined) throw new Error(`swiftc names no version: ${answer}`);
+  return Number(major) > 6 || (Number(major) === 6 && Number(minor) >= 2);
+}
+const isolates = available && (await knowsDefaultIsolation());
+
 describe.skipIf(!available)('generated Swift client', () => {
   test('builds requests and keeps absent, null and unknown values apart', async () => {
     await compiled('Check', async (directory) => {
@@ -83,15 +92,19 @@ describe.skipIf(!available)('generated Swift client', () => {
     });
   }, 180_000);
 
-  test('compiles into a module that is on the main actor by default', async () => {
-    await compiled(
-      'Isolated',
-      async (directory) => {
-        expect(await run(directory, ['./program'])).toContain('off the main actor');
-      },
-      MAIN_ACTOR,
-    );
-  }, 180_000);
+  test.skipIf(!isolates)(
+    'compiles into a module that is on the main actor by default',
+    async () => {
+      await compiled(
+        'Isolated',
+        async (directory) => {
+          expect(await run(directory, ['./program'])).toContain('off the main actor');
+        },
+        MAIN_ACTOR,
+      );
+    },
+    180_000,
+  );
 
   test('carries values, refusals, timeouts and streams over URLSession and a Unix socket', async () => {
     await compiled('Live', async (directory) => {

@@ -94,7 +94,7 @@ let pulled = 0;
 function endless() {
   const line = new TextEncoder().encode(`{"type":"data","data":"${'x'.repeat(64 * 1024)}"}\n`);
   pulled = 0;
-  return new Response(
+  return lines(
     new ReadableStream({
       async pull(controller) {
         await Bun.sleep(0);
@@ -106,6 +106,13 @@ function endless() {
   );
 }
 
+/**
+ * Lines as the contract's own server sends them. The type is not decoration: without one Apple's
+ * URLSession holds the head of an answer back until it has 512 bytes to guess the type from.
+ */
+const lines = (body: string | ReadableStream) =>
+  new Response(body, { headers: { 'content-type': 'application/x-ndjson' } });
+
 const json = (body: string, init?: ResponseInit) =>
   new Response(body, { headers: { 'content-type': 'application/json' }, ...init });
 
@@ -115,7 +122,7 @@ async function answer(request: Request): Promise<Response> {
   if (pathname === '/open-streams') return json(String(openStreams.size));
   if (pathname === '/pulled') return json(String(pulled));
   if (pathname === '/control/ticks')
-    return new Response('{"type":"data","data":"tick"}\n{"type":"data","data":"tock"}\n');
+    return lines('{"type":"data","data":"tick"}\n{"type":"data","data":"tock"}\n');
   if (pathname === '/control/bulk') return endless();
   if (pathname === '/control/marks')
     return json('[{"id":1,"name":"n"},{"id":2,"url":"u"},{"id":3,"name":"n","url":"u"}]');
@@ -146,7 +153,7 @@ async function answer(request: Request): Promise<Response> {
   if (pathname === '/control/watch' && request.method === 'POST') {
     const { how } = (await request.clone().json()) as { how: string };
     if (how === 'silent')
-      return new Response(
+      return lines(
         new ReadableStream({
           start(controller) {
             controller.enqueue(
@@ -156,11 +163,9 @@ async function answer(request: Request): Promise<Response> {
         }),
       );
     if (how === 'cut')
-      return new Response(
-        `${JSON.stringify({ type: 'data', data: { event: 'gone', target } })}\n`,
-      );
+      return lines(`${JSON.stringify({ type: 'data', data: { event: 'gone', target } })}\n`);
     if (how === 'newer')
-      return new Response(
+      return lines(
         '{"type":"data","data":{"event":"moved","to":"x"}}\n\n{"type":"data","data":{"event":"gone","target":{"kind":"managed"}}}\n',
       );
     if (how === 'refused')

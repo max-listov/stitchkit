@@ -195,6 +195,10 @@ for try await event in client.jobs.watch() {
 timeouts, status codes and decoding. `StitchURLSessionTransport` is the default.
 It follows redirects itself, and on Linux the delegate of a given session is not
 called.
+A proxy in between has to keep the `Content-Type` of a stream: without one,
+`URLSession` on Apple platforms holds the first bytes back and does not slow the
+server down for a slow reader.
+
 With `unixSocket: true` the file also has HTTP over a Unix socket, for a server
 that opens no port:
 
