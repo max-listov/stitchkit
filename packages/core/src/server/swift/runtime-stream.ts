@@ -225,7 +225,8 @@ extension StitchClient {
             endsAtTerminal: endsAtTerminal
         ) {
             let (target, body) = try request()
-            let outgoing = Self.request(operation.id, operation.method, target, body)
+            let outgoing = Self.request(
+                operation.id, operation.method, target, body, streams: true)
             return try await Self.within(timeout ?? operation.timeout) {
                 try await open(outgoing, repeatable: operation.repeatable)
             }

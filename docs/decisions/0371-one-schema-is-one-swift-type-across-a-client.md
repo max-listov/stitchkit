@@ -41,6 +41,7 @@ The first Swift generator took one contract and refused whatever it could not ma
 - Recursive schemas, tuples, SSE and multipart are refused with the path. None of them is ruled out by this design.
 - A type that only answers use encodes such a `null` as an absent field. Selecting an operation that sends the type gives the field its second optional.
 - `z.unknown()` becomes `StitchJSON`. The contract leaves the value open, and the Swift type says the same.
+- A stream over `URLSession` on Darwin is read through `bytes(for:)`. `suspend()` looks like the way to hold a fast server back, and Apple's own OpenAPI transport uses it, but on macOS 15.8 a suspended task went on delivering in 23 of 24 runs: 146–346 MB for a reader that took five lines. `bytes(for:)` stayed at 5–7 MB there. Blocking the delegate callback also held, but it takes a thread per stream and a session of its own.
 - The `URLSession` path differs between Darwin, where a task has its own delegate, and Linux, where Foundation ignores it. The Darwin lane of CI compiles and runs the same test.
 
 ## Alternatives

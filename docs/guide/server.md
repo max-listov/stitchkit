@@ -177,6 +177,8 @@ changes it for one call. It counts only while the client waits for bytes.
 
 A slow reader slows the server down instead of filling memory. The Foundation of
 Linux cannot pause a transfer, so there a reader 64 MiB behind is `interrupted`.
+On Apple platforms a debug build reads a stream slowly, at a few megabytes a
+second; an optimized one was measured at 164.
 
 ```swift
 for try await event in client.jobs.watch() {
@@ -192,7 +194,8 @@ for try await event in client.jobs.watch() {
 
 `StitchClient(transport:)` takes any `StitchTransport`: one method that sends a
 `StitchRequest` and returns the status, headers and body stream. The client owns
-timeouts, status codes and decoding. `StitchURLSessionTransport` is the default.
+timeouts, status codes and decoding. When `streams` is set, take from the
+connection only what is read: the answer may be faster than its reader. `StitchURLSessionTransport` is the default.
 It follows redirects itself, and on Linux the delegate of a given session is not
 called.
 A proxy in between has to keep the `Content-Type` of a stream: without one,

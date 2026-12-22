@@ -144,15 +144,18 @@ struct Live {
 
     /// What a stream may cost: memory, time and a second reader.
     static func limits(_ control: API.ControlService, _ base: URL, pausing: Bool) async throws {
-        var read = 0
-        for try await _ in control.bulk() {
-            read += 1
-            if read == 5 { break }
-            try await Task.sleep(nanoseconds: 100_000_000)
+        // More than once: a pause that only asks for one is sometimes granted.
+        for _ in 0..<3 {
+            var read = 0
+            for try await _ in control.bulk() {
+                read += 1
+                if read == 5 { break }
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+            let (data, _) = try await URLSession.shared.data(from: base.appendingPathComponent("pulled"))
+            let pulled = Int(String(decoding: data, as: UTF8.self))!
+            check(!pausing || pulled < 32 * 1024 * 1024, "a slow reader made the server send \(pulled) bytes")
         }
-        let (data, _) = try await URLSession.shared.data(from: base.appendingPathComponent("pulled"))
-        let pulled = Int(String(decoding: data, as: UTF8.self))!
-        check(!pausing || pulled < 32 * 1024 * 1024, "a slow reader made the server send \(pulled) bytes")
 
         #if canImport(FoundationNetworking)
         if !pausing {

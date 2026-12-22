@@ -11,16 +11,20 @@ export const runtimeTransport =
     public var target: String
     public var headers: [String: String]
     public var body: Data?
+    /// The answer is a stream that may be faster than its reader: take from the
+    /// connection only what is read.
+    public var streams: Bool
 
     public init(
         operation: String, method: String, target: String, headers: [String: String] = [:],
-        body: Data? = nil
+        body: Data? = nil, streams: Bool = false
     ) {
         self.operation = operation
         self.method = method
         self.target = target
         self.headers = headers
         self.body = body
+        self.streams = streams
     }
 
     /// The input this request carries in its body.
@@ -87,8 +91,11 @@ public struct StitchURLSessionTransport: StitchTransport {
         // The client's own deadline ends the exchange; an open stream may be quiet for long.
         outgoing.timeoutInterval = 7 * 24 * 3600
         for (name, value) in request.headers { outgoing.setValue(value, forHTTPHeaderField: name) }
-        let exchange = StitchURLExchange()
         let authorized = try await authorize(outgoing)
+        #if !canImport(FoundationNetworking)
+        if request.streams { return try await StitchURLStream.open(authorized, on: session) }
+        #endif
+        let exchange = StitchURLExchange()
         #if canImport(FoundationNetworking)
         // This Foundation gives a task no delegate of its own.
         let own = URLSession(configuration: session.configuration, delegate: exchange, delegateQueue: nil)
@@ -161,14 +168,110 @@ final class StitchGate: @unchecked Sendable {
     func leave() { lock.withLock { reading = false } }
 }
 
-/// One \`URLSession\` exchange: the head once, then the body as fast as it is read.
+#if !canImport(FoundationNetworking)
+/// A stream read from the connection only as fast as the application takes it.
+///
+/// \`URLSessionTask.suspend()\` does not do that: on macOS 15 a suspended task goes
+/// on delivering. The bytes of the session itself hold the connection back.
+private final class StitchURLStream: @unchecked Sendable {
+    /// A line is handed on when it ends; of a longer one, this many bytes at a time.
+    private static let most = 16 * 1024
+
+    private let task: URLSessionDataTask
+    private var bytes: URLSession.AsyncBytes.AsyncIterator
+
+    static func open(_ request: URLRequest, on session: URLSession) async throws -> StitchResponse {
+        let route = StitchURLRoute()
+        do {
+            let (bytes, response) = try await session.bytes(for: request, delegate: route)
+            guard let http = response as? HTTPURLResponse else {
+                bytes.task.cancel()
+                throw StitchClientError.interrupted("not an HTTP response")
+            }
+            let stream = StitchURLStream(bytes)
+            return StitchResponse(
+                status: http.statusCode, headers: stitchHeaders(http),
+                body: StitchPull.stream(close: { bytes.task.cancel() }) { try await stream.next() })
+        } catch {
+            throw stitchFailure(error, sent: route.reached)
+        }
+    }
+
+    private init(_ bytes: URLSession.AsyncBytes) {
+        task = bytes.task
+        self.bytes = bytes.makeAsyncIterator()
+    }
+
+    /// \`StitchPull\` lets one reader in at a time.
+    private func next() async throws -> Data? {
+        try await withTaskCancellationHandler {
+            // A local copy: the loop runs once per byte.
+            var bytes = self.bytes
+            defer { self.bytes = bytes }
+            var chunk: [UInt8] = []
+            do {
+                while let byte = try await bytes.next() {
+                    chunk.append(byte)
+                    if byte == 0x0A || chunk.count == Self.most { break }
+                }
+            } catch {
+                throw stitchFailure(error, sent: true)
+            }
+            return chunk.isEmpty ? nil : Data(chunk)
+        } onCancel: {
+            task.cancel()
+        }
+    }
+}
+
+/// Remembers that a server answered with a redirect, so a later failure is not "never reached".
+private final class StitchURLRoute: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var redirected = false
+
+    var reached: Bool { lock.withLock { redirected } }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        lock.withLock { redirected = true }
+        completionHandler(request)
+    }
+}
+#endif
+
+/// Names in lower case.
+private func stitchHeaders(_ response: HTTPURLResponse) -> [String: String] {
+    var headers: [String: String] = [:]
+    for (name, value) in response.allHeaderFields { headers["\(name)".lowercased()] = "\(value)" }
+    return headers
+}
+
+/// \`sent\`: whether a part of the call has reached a server.
+private func stitchFailure(_ error: any Error, sent: Bool) -> any Error {
+    guard let failure = error as? URLError else { return error }
+    switch failure.code {
+    case .cancelled:
+        return CancellationError()
+    case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet,
+        .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+        .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot,
+        .appTransportSecurityRequiresSecureConnection:
+        return sent
+            ? StitchClientError.interrupted(failure.localizedDescription)
+            : StitchClientError.unreachable(failure.localizedDescription)
+    default:
+        return StitchClientError.interrupted(failure.localizedDescription)
+    }
+}
+
+/// One \`URLSession\` exchange: the head once, then the body as it arrives.
 private final class StitchURLExchange: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     #if canImport(FoundationNetworking)
     /// This Foundation cannot pause a transfer, so a reader this far behind ends it.
     private static let limit = 64 * 1024 * 1024
     #endif
-    /// Unread bytes at which the task pauses, and at which it goes on.
-    private static let (high, low) = (1024 * 1024, 256 * 1024)
 
     private let lock = NSLock()
     private var task: URLSessionDataTask?
@@ -176,7 +279,6 @@ private final class StitchURLExchange: NSObject, URLSessionDataDelegate, @unchec
     private var reader: CheckedContinuation<Data?, any Error>?
     private var unread: [Data] = []
     private var unreadBytes = 0
-    private var paused = false
     /// Whether a part of the call has reached a server.
     private var sent = false
     private var end: Result<Void, any Error>?
@@ -212,11 +314,6 @@ private final class StitchURLExchange: NSObject, URLSessionDataDelegate, @unchec
                     }
                     let chunk = unread.removeFirst()
                     unreadBytes -= chunk.count
-                    if paused, unreadBytes <= Self.low {
-                        // Under the lock, so it cannot overtake the pause it undoes.
-                        paused = false
-                        task?.resume()
-                    }
                     return .success(chunk)
                 }
                 if let ready { continuation.resume(with: ready) }
@@ -247,11 +344,7 @@ private final class StitchURLExchange: NSObject, URLSessionDataDelegate, @unchec
             waiting?.resume(throwing: StitchClientError.interrupted("not an HTTP response"))
             return completionHandler(.cancel)
         }
-        var headers: [String: String] = [:]
-        for (name, value) in http.allHeaderFields {
-            headers["\(name)".lowercased()] = "\(value)"
-        }
-        waiting?.resume(returning: (http.statusCode, headers))
+        waiting?.resume(returning: (http.statusCode, stitchHeaders(http)))
         completionHandler(.allow)
     }
 
@@ -270,11 +363,6 @@ private final class StitchURLExchange: NSObject, URLSessionDataDelegate, @unchec
                 end = .failure(StitchClientError.interrupted("the reader is too far behind"))
                 dataTask.cancel()
             }
-            #else
-            if !paused, unreadBytes >= Self.high {
-                paused = true
-                dataTask.suspend()
-            }
             #endif
             return nil
         }
@@ -283,7 +371,7 @@ private final class StitchURLExchange: NSObject, URLSessionDataDelegate, @unchec
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         let (head, reader, result) = lock.withLock {
-            let result = end ?? error.map { .failure(Self.failure($0, sent: sent)) } ?? .success(())
+            let result = end ?? error.map { .failure(stitchFailure($0, sent: sent)) } ?? .success(())
             end = result
             defer {
                 self.head = nil
@@ -298,23 +386,6 @@ private final class StitchURLExchange: NSObject, URLSessionDataDelegate, @unchec
             })
         }
         reader?.resume(with: result.map { nil })
-    }
-
-    private static func failure(_ error: any Error, sent: Bool) -> any Error {
-        guard let failure = error as? URLError else { return error }
-        switch failure.code {
-        case .cancelled:
-            return CancellationError()
-        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet,
-            .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
-            .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot,
-            .appTransportSecurityRequiresSecureConnection:
-            return sent
-                ? StitchClientError.interrupted(failure.localizedDescription)
-                : StitchClientError.unreachable(failure.localizedDescription)
-        default:
-            return StitchClientError.interrupted(failure.localizedDescription)
-        }
     }
 }
 `);

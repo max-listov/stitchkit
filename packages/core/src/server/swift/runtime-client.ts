@@ -81,11 +81,14 @@ extension StitchClient {
         }
     }
 
-    static func request(_ id: String, _ method: String, _ target: String, _ body: Data?) -> StitchRequest {
+    static func request(
+        _ id: String, _ method: String, _ target: String, _ body: Data?, streams: Bool = false
+    ) -> StitchRequest {
         var headers = ["Accept": "application/json"]
         if body != nil { headers["Content-Type"] = "application/json" }
         return StitchRequest(
-            operation: id, method: method, target: target, headers: headers, body: body)
+            operation: id, method: method, target: target, headers: headers, body: body,
+            streams: streams)
     }
 
     /// \`promise\` is what the contract guarantees about an output that is itself a literal.
