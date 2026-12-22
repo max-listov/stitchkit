@@ -58,6 +58,7 @@ function fakeStorage(
         return {
           currentFileBytes,
           retainedFiles: 1,
+          totalBytes: currentFileBytes,
           rotations: 0,
           partialTails: 0,
           rotated: false,
@@ -66,6 +67,7 @@ function fakeStorage(
       snapshot: () => ({
         currentFileBytes,
         retainedFiles: 1,
+        totalBytes: currentFileBytes,
         rotations: 0,
         partialTails: 0,
       }),

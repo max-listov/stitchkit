@@ -13,7 +13,6 @@ import {
   type DiagnosticJournal,
   DiagnosticJournalCloseResultSchema,
   type DiagnosticJournalFailure,
-  type DiagnosticJournalFailurePhase,
   type DiagnosticJournalLimits,
   DiagnosticJournalLimitsSchema,
   type DiagnosticJournalRefusalReason,
@@ -21,6 +20,7 @@ import {
   type DiagnosticJournalStatus,
   DiagnosticJournalStatusSchema,
   type DiagnosticJournalSubmitResult,
+  type DiagnosticJournalTerminalPhase,
   type DiagnosticJournalWaitOptions,
   DiagnosticJournalWaitResultSchema,
 } from './diagnostic-journal-contract';
@@ -85,7 +85,8 @@ function waitForProgress(
   });
 }
 
-function reportJournalFailure(
+/** Hand a failure to the operator's callback; what the callback throws stays with it. */
+export function reportJournalFailure(
   onFailure: ((failure: DiagnosticJournalFailure) => void | Promise<void>) | undefined,
   failure: DiagnosticJournalFailure,
 ): void {
@@ -111,7 +112,7 @@ interface JournalCounters {
   lastWrittenSequence: number;
   lastSettledSequence: number;
   lastFailure:
-    | { readonly phase: DiagnosticJournalFailurePhase; readonly sequence?: number }
+    | { readonly phase: DiagnosticJournalTerminalPhase; readonly sequence?: number }
     | undefined;
   physicalClosed: boolean;
 }
@@ -163,6 +164,8 @@ function buildDiagnosticJournalStatus(
     partialTails: file.partialTails,
     currentFileBytes: file.currentFileBytes,
     retainedFiles: file.retainedFiles,
+    totalBytes: file.totalBytes,
+    ...(file.compression && { compression: file.compression }),
     ...(file.recovery && { recovery: file.recovery }),
     ...(counters.lastAcceptedSequence > 0 && {
       lastAcceptedSequence: counters.lastAcceptedSequence,
@@ -200,7 +203,7 @@ export function createDiagnosticJournalManager<SCHEMA extends z.ZodType>(
 
   const markFailure = (
     error: unknown,
-    fallbackPhase: DiagnosticJournalFailurePhase,
+    fallbackPhase: DiagnosticJournalTerminalPhase,
     sequence?: number,
   ): void => {
     const phase = error instanceof DiagnosticJournalStorageError ? error.phase : fallbackPhase;

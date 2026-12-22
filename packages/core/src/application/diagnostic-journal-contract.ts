@@ -47,6 +47,11 @@ export type DiagnosticJournalStartupRefusalPolicy = z.infer<
   typeof DiagnosticJournalStartupRefusalPolicySchema
 >;
 
+/** How closed generations are kept: as they were written, or as gzip. */
+export const DiagnosticJournalCompressionSchema = z.enum(['none', 'gzip']);
+/** The inferred value of {@link DiagnosticJournalCompressionSchema}. */
+export type DiagnosticJournalCompression = z.infer<typeof DiagnosticJournalCompressionSchema>;
+
 export const DiagnosticJournalStateSchema = z.enum(['open', 'draining', 'closed', 'failed']);
 export type DiagnosticJournalState = z.infer<typeof DiagnosticJournalStateSchema>;
 
@@ -74,10 +79,22 @@ const DiagnosticJournalRefusalCountersSchema = z
   .strict()
   .readonly();
 
-export const DiagnosticJournalFailurePhaseSchema = z.enum(['write', 'rotation', 'close']);
+/**
+ * Where a failure happened. `compression` is the one that does not end the journal: the generation
+ * stays as it was and the journal goes on.
+ */
+export const DiagnosticJournalFailurePhaseSchema = z.enum([
+  'write',
+  'rotation',
+  'close',
+  'compression',
+]);
 export type DiagnosticJournalFailurePhase = z.infer<
   typeof DiagnosticJournalFailurePhaseSchema
 >;
+const TerminalPhaseSchema = DiagnosticJournalFailurePhaseSchema.exclude(['compression']);
+/** A phase whose failure ends the journal. */
+export type DiagnosticJournalTerminalPhase = z.infer<typeof TerminalPhaseSchema>;
 
 export const DiagnosticJournalStatusSchema = z
   .object({
@@ -106,14 +123,35 @@ export const DiagnosticJournalStatusSchema = z
     partialTails: z.number().int().nonnegative(),
     currentFileBytes: z.number().int().nonnegative(),
     retainedFiles: z.number().int().nonnegative(),
+    /**
+     * Bytes of the active file and its generations on the disk, compressed ones as they are.
+     * Quarantined files and an archive still being written are not in it.
+     */
+    totalBytes: z.number().int().nonnegative(),
+    /** Present when closed generations are compressed. */
+    compression: z
+      .object({
+        format: DiagnosticJournalCompressionSchema.exclude(['none']),
+        /** Closed generations that are still plain. */
+        pendingFiles: z.number().int().nonnegative(),
+        compressedFiles: z.number().int().nonnegative(),
+        /** Attempts of this run that failed; the generation stayed plain. */
+        failures: z.number().int().nonnegative(),
+        /** The system error code of the last failure, such as `ENOSPC`, when it had one. */
+        lastFailureCode: z.string().optional(),
+      })
+      .strict()
+      .readonly()
+      .optional(),
     /** Present when startup observed damaged evidence; reconstructed on every open. */
     recovery: DiagnosticJournalRecoveryStatusSchema.optional(),
     lastAcceptedSequence: z.number().int().positive().optional(),
     lastWrittenSequence: z.number().int().positive().optional(),
     lastSettledSequence: z.number().int().positive().optional(),
+    /** The failure that ended the journal; one of compression is under `compression`. */
     lastFailure: z
       .object({
-        phase: DiagnosticJournalFailurePhaseSchema,
+        phase: TerminalPhaseSchema,
         sequence: z.number().int().positive().optional(),
       })
       .strict()
@@ -222,6 +260,15 @@ export interface DiagnosticJournalConfig<SCHEMA extends z.ZodType> {
    * that is a source of truth rather than diagnostics, whose damage must stop the process.
    */
   readonly onStartupRefusal?: DiagnosticJournalStartupRefusalPolicy;
+  /**
+   * How closed generations are kept. Default `none`. With `gzip` a generation is compressed in the
+   * background once the journal has moved on to a new file, and becomes `<path>.<n>.gz`; the active
+   * file stays plain JSONL. It needs `maxFiles` of at least 2. Generations of both kinds are read,
+   * rotated and removed alike, so it can be turned on and off over an existing directory. A failure
+   * leaves the plain generation in place, is reported with the phase `compression` and tried again
+   * after the next rotation.
+   */
+  readonly compression?: DiagnosticJournalCompression;
   /** Diagnostics are isolated and are never written back into this journal. */
   readonly onFailure?: (failure: DiagnosticJournalFailure) => void | Promise<void>;
 }

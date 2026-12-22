@@ -8,6 +8,9 @@ import {
 import { readDiagnosticJournal } from './diagnostic-journal-reader';
 import { readDiagnosticJournalTails } from './diagnostic-journal-tail';
 
+/** Archives are unpacked on other threads, so a few at once shorten a start with many of them. */
+const FILES_AT_ONCE = 4;
+
 interface RecoveryInspection {
   readonly paths: readonly string[];
   readonly maxLineBytes: number;
@@ -38,30 +41,24 @@ export async function inspectDiagnosticJournalRecovery(
   let skippedBytes = 0;
   let firstAnomaly: DiagnosticJournalAnomaly | undefined;
   let lastAnomaly: DiagnosticJournalAnomaly | undefined;
-  for (const file of inspection.paths) {
-    // Per-file counters are committed only once the file was read to its end.
-    let fileAnomalies = 0;
-    let fileSkipped = 0;
-    let fileFirst: DiagnosticJournalAnomaly | undefined;
-    let fileLast: DiagnosticJournalAnomaly | undefined;
-    try {
-      for await (const result of readFile(file, inspection.maxLineBytes, inspection.scan)) {
-        if (result.type !== 'anomaly') continue;
-        fileAnomalies += 1;
-        fileSkipped += result.anomaly.skippedBytes;
-        fileFirst ??= result.anomaly;
-        fileLast = result.anomaly;
+  const { paths } = inspection;
+  for (let from = 0; from < paths.length; from += FILES_AT_ONCE) {
+    const read = await Promise.all(
+      paths.slice(from, from + FILES_AT_ONCE).map((file) => inspectFile(file, inspection)),
+    );
+    // Results are taken in the order of the files, whichever was read first.
+    for (const { file, found, failure } of read) {
+      if (failure) {
+        if (!inspection.onUnreadable) throw failure.error;
+        await inspection.onUnreadable(file, failure.error);
+        continue;
       }
-    } catch (error) {
-      if (!inspection.onUnreadable) throw error;
-      await inspection.onUnreadable(file, error);
-      continue;
+      filesChecked += 1;
+      anomalies += found.anomalies;
+      skippedBytes += found.skippedBytes;
+      firstAnomaly ??= found.first;
+      lastAnomaly = found.last ?? lastAnomaly;
     }
-    filesChecked += 1;
-    anomalies += fileAnomalies;
-    skippedBytes += fileSkipped;
-    firstAnomaly ??= fileFirst;
-    lastAnomaly = fileLast ?? lastAnomaly;
   }
   return DiagnosticJournalRecoveryStatusSchema.parse({
     filesChecked,
@@ -70,4 +67,31 @@ export async function inspectDiagnosticJournalRecovery(
     ...(firstAnomaly && { firstAnomaly }),
     ...(lastAnomaly && { lastAnomaly }),
   });
+}
+
+interface FileFindings {
+  anomalies: number;
+  skippedBytes: number;
+  first?: DiagnosticJournalAnomaly;
+  last?: DiagnosticJournalAnomaly;
+}
+
+/** What one file holds; its findings count only when it was read to its end. */
+async function inspectFile(
+  file: string,
+  { maxLineBytes, scan }: RecoveryInspection,
+): Promise<{ file: string; found: FileFindings; failure?: { readonly error: unknown } }> {
+  const found: FileFindings = { anomalies: 0, skippedBytes: 0 };
+  try {
+    for await (const result of readFile(file, maxLineBytes, scan)) {
+      if (result.type !== 'anomaly') continue;
+      found.anomalies += 1;
+      found.skippedBytes += result.anomaly.skippedBytes;
+      found.first ??= result.anomaly;
+      found.last = result.anomaly;
+    }
+    return { file, found };
+  } catch (error) {
+    return { file, found, failure: { error } };
+  }
 }

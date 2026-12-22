@@ -1,17 +1,23 @@
-import { constants } from 'node:fs';
-import { lstat, open, realpath, rename, unlink } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, resolve } from 'node:path';
-import { errnoOf } from '../internal/errno';
+import { createMutationQueue } from '../internal/mutation-queue';
+import { ActiveJournalFile } from './diagnostic-journal-active-file';
+import {
+  createJournalCompressor,
+  type JournalCompressor,
+} from './diagnostic-journal-compressor';
 import type {
-  DiagnosticJournalFailurePhase,
+  DiagnosticJournalCompression,
   DiagnosticJournalLockPolicy,
   DiagnosticJournalStartupRefusalPolicy,
   DiagnosticJournalStartupScan,
+  DiagnosticJournalStatus,
+  DiagnosticJournalTerminalPhase,
 } from './diagnostic-journal-contract';
 import {
-  generation,
+  GenerationSlots,
   listDiagnosticJournalGenerations,
-  retainedDiagnosticJournalGenerations,
+  removeIfPresent,
 } from './diagnostic-journal-generations';
 import { acquireDiagnosticJournalLock } from './diagnostic-journal-lock';
 import {
@@ -25,6 +31,8 @@ import { inspectDiagnosticJournalRecovery } from './diagnostic-journal-recovery'
 export interface DiagnosticJournalStorageSnapshot {
   readonly currentFileBytes: number;
   readonly retainedFiles: number;
+  readonly totalBytes: number;
+  readonly compression?: NonNullable<DiagnosticJournalStatus['compression']>;
   readonly rotations: number;
   readonly partialTails: number;
   readonly recovery?: DiagnosticJournalRecoveryStatus;
@@ -45,7 +53,7 @@ export interface DiagnosticJournalStorage {
 
 export class DiagnosticJournalStorageError extends Error {
   constructor(
-    public readonly phase: DiagnosticJournalFailurePhase,
+    public readonly phase: DiagnosticJournalTerminalPhase,
     message: string,
     options?: ErrorOptions,
   ) {
@@ -62,39 +70,11 @@ interface RotatingStorageConfig {
   readonly lock: DiagnosticJournalLockPolicy;
   readonly scan: DiagnosticJournalStartupScan;
   readonly onStartupRefusal: DiagnosticJournalStartupRefusalPolicy;
+  readonly compression: DiagnosticJournalCompression;
+  readonly onCompressionFailure: (error: unknown) => void;
   /** The process epoch; it names the files this open moves aside. */
   readonly epoch: string;
   readonly machineIdentity?: string;
-}
-
-function isMissing(error: unknown): boolean {
-  return errnoOf(error) === 'ENOENT';
-}
-
-async function removeIfPresent(path: string): Promise<void> {
-  try {
-    const info = await lstat(path);
-    if (info.isSymbolicLink() || !info.isFile()) {
-      throw new Error('Diagnostic journal generations must be regular files');
-    }
-    await unlink(path);
-  } catch (error) {
-    if (!isMissing(error)) throw error;
-  }
-}
-
-async function moveIfPresent(from: string, to: string): Promise<boolean> {
-  try {
-    const info = await lstat(from);
-    if (info.isSymbolicLink() || !info.isFile()) {
-      throw new Error('Diagnostic journal generations must be regular files');
-    }
-    await rename(from, to);
-    return true;
-  } catch (error) {
-    if (isMissing(error)) return false;
-    throw error;
-  }
 }
 
 /** One exclusive local writer. The lock is deliberately not a cross-crash lease. */
@@ -114,48 +94,28 @@ export async function createRotatingDiagnosticJournalStorage(
     config.lock,
     config.machineIdentity,
   );
-  let handle: Awaited<ReturnType<typeof open>> | undefined;
-  let currentFileBytes = 0;
-  let retainedFiles = 1;
+  const active = new ActiveJournalFile(journalPath, config.mode);
   let rotations = 0;
   let partialTails = 0;
   let recovery: DiagnosticJournalRecoveryStatus | undefined;
   let closed = false;
 
-  const openCurrent = async (): Promise<void> => {
-    handle = await open(
-      journalPath,
-      constants.O_APPEND | constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW,
-      config.mode,
-    );
-    const info = await handle.stat();
-    if (!info.isFile()) {
-      await handle.close();
-      handle = undefined;
-      throw new Error('Diagnostic journal path must be a regular file');
-    }
-    currentFileBytes = Number(info.size);
-  };
+  /** Names of generations are changed by a rotation and by the compressor, never at once. */
+  const naming = createMutationQueue();
+  let slots = new GenerationSlots(journalPath, config.maxFiles);
+  let compressor: JournalCompressor | undefined;
 
   const rotate = async (): Promise<void> => {
     try {
-      await handle?.close();
-      handle = undefined;
-      if (config.maxFiles === 1) {
-        await removeIfPresent(journalPath);
-      } else {
-        await removeIfPresent(generation(journalPath, config.maxFiles - 1));
-        for (let index = config.maxFiles - 2; index >= 1; index -= 1) {
-          await moveIfPresent(
-            generation(journalPath, index),
-            generation(journalPath, index + 1),
-          );
-        }
-        await moveIfPresent(journalPath, generation(journalPath, 1));
-      }
-      retainedFiles = Math.min(config.maxFiles, retainedFiles + 1);
+      await active.close();
+      if (config.maxFiles === 1) await removeIfPresent(journalPath);
+      else
+        await naming(async () => {
+          await slots.shift(active.bytes);
+          compressor?.shifted();
+        });
       rotations += 1;
-      await openCurrent();
+      await active.open();
     } catch (error) {
       throw new DiagnosticJournalStorageError(
         'rotation',
@@ -163,67 +123,53 @@ export async function createRotatingDiagnosticJournalStorage(
         { cause: error },
       );
     }
+    compressor?.start();
   };
 
   const refuse = createStartupRefusalHandler(config.onStartupRefusal, config.epoch);
   try {
-    const prefix = `${basename(journalPath)}.`;
     const listing = await listDiagnosticJournalGenerations(
-      parent,
-      prefix,
+      journalPath,
       config.maxFiles,
       refuse,
     );
+    slots = listing.slots;
     const quarantined: DiagnosticJournalQuarantinedFile[] = [...listing.quarantined];
-    retainedFiles = Math.min(config.maxFiles, listing.existing + 1);
-    await openCurrent();
-    if (currentFileBytes > 0) {
-      const tail = new Uint8Array(1);
-      const read = await handle?.read(tail, 0, 1, currentFileBytes - 1);
-      if (read?.bytesRead === 1 && tail[0] !== 10) {
-        partialTails += 1;
-        if (config.maxFiles === 1) {
-          // No slot to rotate the torn file into: it is refused, never truncated.
-          const recovery =
-            config.onStartupRefusal === 'fail'
-              ? await inspectDiagnosticJournalRecovery({
-                  paths: [journalPath],
-                  maxLineBytes: config.maxFileBytes,
-                  scan: config.scan,
-                })
-              : undefined;
-          await handle?.close();
-          handle = undefined;
-          quarantined.push(
-            await refuse({
-              file: journalPath,
-              reason: 'torn-without-retention-slot',
-              ...(recovery && { recovery }),
-            }),
-          );
-          await openCurrent();
-        } else {
-          await rotate();
-        }
+    await active.open();
+    if (await active.isTorn()) {
+      partialTails += 1;
+      if (config.maxFiles === 1) {
+        // No slot to rotate the torn file into: it is refused, never truncated.
+        const recovery =
+          config.onStartupRefusal === 'fail'
+            ? await inspectDiagnosticJournalRecovery({
+                paths: [journalPath],
+                maxLineBytes: config.maxFileBytes,
+                scan: config.scan,
+              })
+            : undefined;
+        await active.close();
+        quarantined.push(
+          await refuse({
+            file: journalPath,
+            reason: 'torn-without-retention-slot',
+            ...(recovery && { recovery }),
+          }),
+        );
+        await active.open();
+      } else {
+        await rotate();
       }
     }
     // Refuse destructive single-file recovery before applying ordinary retention.
-    for (const path of listing.expired) await removeIfPresent(path);
-    const retained = await retainedDiagnosticJournalGenerations(
-      parent,
-      prefix,
-      config.maxFiles,
-    );
+    for (const path of [...listing.expired, ...listing.unfinished])
+      await removeIfPresent(path);
     const inspected = await inspectDiagnosticJournalRecovery({
-      paths: [...retained, journalPath],
+      paths: [...slots.paths(), journalPath],
       maxLineBytes: config.maxFileBytes,
       scan: config.scan,
       onUnreadable: async (file, error) => {
-        const active = file === journalPath;
-        if (active) {
-          await handle?.close();
-          handle = undefined;
-        }
+        if (file === journalPath) await active.close();
         quarantined.push(
           await refuse({
             file,
@@ -232,8 +178,8 @@ export async function createRotatingDiagnosticJournalStorage(
             cause: error,
           }),
         );
-        if (active) await openCurrent();
-        else retainedFiles -= 1;
+        if (file === journalPath) await active.open();
+        else slots.forget(file);
       },
     });
     const listed = listQuarantinedFiles(quarantined, listing.quarantinedEarlier);
@@ -241,14 +187,29 @@ export async function createRotatingDiagnosticJournalStorage(
       recovery = { ...inspected, ...listed };
     }
   } catch (error) {
-    await handle?.close().catch(() => undefined);
+    await active.close().catch(() => undefined);
     await lock.release().catch(() => undefined);
     throw error;
   }
 
+  if (config.compression !== 'none') {
+    compressor = createJournalCompressor({
+      format: config.compression,
+      path: journalPath,
+      epoch: config.epoch,
+      mode: config.mode,
+      slots,
+      naming,
+      onFailure: config.onCompressionFailure,
+    });
+    compressor.start();
+  }
+
   const snapshot = (): DiagnosticJournalStorageSnapshot => ({
-    currentFileBytes,
-    retainedFiles,
+    currentFileBytes: active.bytes,
+    retainedFiles: slots.files + 1,
+    totalBytes: active.bytes + slots.bytes,
+    ...(compressor && { compression: compressor.status() }),
     rotations,
     partialTails,
     ...(recovery && { recovery }),
@@ -257,20 +218,19 @@ export async function createRotatingDiagnosticJournalStorage(
   return {
     reclaimedStale,
     async append(bytes) {
-      if (closed || !handle) {
+      if (closed || !active.isOpen) {
         throw new DiagnosticJournalStorageError(
           'write',
           'Diagnostic journal storage is closed',
         );
       }
       let rotated = false;
-      if (currentFileBytes > 0 && currentFileBytes + bytes.byteLength > config.maxFileBytes) {
+      if (active.bytes > 0 && active.bytes + bytes.byteLength > config.maxFileBytes) {
         await rotate();
         rotated = true;
       }
       try {
-        await handle.writeFile(bytes);
-        currentFileBytes += bytes.byteLength;
+        await active.append(bytes);
         return { ...snapshot(), rotated };
       } catch (error) {
         throw new DiagnosticJournalStorageError('write', 'Diagnostic journal write failed', {
@@ -282,19 +242,20 @@ export async function createRotatingDiagnosticJournalStorage(
     async close() {
       if (closed) return;
       closed = true;
-      await closeBoth(handle, lock);
+      await compressor?.stop();
+      await closeBoth(active, lock);
     },
   };
 }
 
 /** Closes the file and releases the lock, both attempted; the first failure is the cause. */
 async function closeBoth(
-  handle: { close(): Promise<void> } | undefined,
+  file: { close(): Promise<void> },
   lock: { release(): Promise<void> },
 ): Promise<void> {
   let failure: unknown;
   try {
-    await handle?.close();
+    await file.close();
   } catch (error) {
     failure = error;
   }

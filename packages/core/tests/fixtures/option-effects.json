@@ -457,6 +457,9 @@
     },
     "onStartupRefusal": {
       "test": "retained names that are not regular files are quarantined, or refused under fail"
+    },
+    "compression": {
+      "test": "closed generations are compressed, stay within maxFiles and read back frame for frame"
     }
   },
   "DiagnosticJournalReaderConfig": {

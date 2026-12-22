@@ -18,6 +18,7 @@
  * → ADR 0156.
  */
 export { createDiagnosticJournal } from '../../application/diagnostic-journal';
+export { listDiagnosticJournalFiles } from '../../application/diagnostic-journal-generations';
 export {
   type DiagnosticJournalReaderConfig,
   readDiagnosticJournal,

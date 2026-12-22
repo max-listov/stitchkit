@@ -122,6 +122,7 @@ function memoryStorage(
         return {
           currentFileBytes,
           retainedFiles: 1 + rotations,
+          totalBytes: currentFileBytes,
           rotations,
           partialTails: 0,
           rotated,
@@ -130,6 +131,7 @@ function memoryStorage(
       snapshot: () => ({
         currentFileBytes,
         retainedFiles: 1 + rotations,
+        totalBytes: currentFileBytes,
         rotations,
         partialTails: 0,
       }),
@@ -778,6 +780,8 @@ describe('single-pass UTF-8 sizing, eager epoch validation, coalescing, and fail
         lock: 'refuse',
         scan: 'tails',
         onStartupRefusal: 'quarantine',
+        compression: 'none',
+        onCompressionFailure: () => undefined,
         epoch: EPOCH,
       });
       let appendCalls = 0;

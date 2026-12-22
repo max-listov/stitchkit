@@ -21,10 +21,15 @@ export const DiagnosticJournalAnomalySchema = LocationSchema.extend({
     'invalid-frame',
     'invalid-event',
     'oversized-line',
+    /** A compressed generation that cannot be unpacked past this place. */
+    'damaged-archive',
   ]),
   position: z.enum(['tail', 'interior']),
   terminated: z.boolean(),
-  /** Bytes omitted from the frame stream, including LF when present. */
+  /**
+   * Bytes omitted from the frame stream, including LF when present. For `damaged-archive`, only
+   * what was unpacked of its unfinished line: how much more there was cannot be known.
+   */
   skippedBytes: ByteCountSchema,
 })
   .strict()

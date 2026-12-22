@@ -69,6 +69,8 @@ export {
   type DiagnosticJournal,
   type DiagnosticJournalCloseResult,
   DiagnosticJournalCloseResultSchema,
+  type DiagnosticJournalCompression,
+  DiagnosticJournalCompressionSchema,
   type DiagnosticJournalConfig,
   type DiagnosticJournalFailure,
   type DiagnosticJournalFailurePhase,

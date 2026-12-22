@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import {
   type DiagnosticJournal,
+  DiagnosticJournalCompressionSchema,
   type DiagnosticJournalConfig,
   DiagnosticJournalLimitsSchema,
   DiagnosticJournalLockPolicySchema,
@@ -9,7 +10,10 @@ import {
   DiagnosticJournalStartupScanSchema,
   parseDiagnosticJournalMode,
 } from './diagnostic-journal-contract';
-import { createDiagnosticJournalManager } from './diagnostic-journal-manager';
+import {
+  createDiagnosticJournalManager,
+  reportJournalFailure,
+} from './diagnostic-journal-manager';
 import { createRotatingDiagnosticJournalStorage } from './diagnostic-journal-storage';
 
 /**
@@ -29,6 +33,11 @@ export async function createDiagnosticJournal<SCHEMA extends z.ZodType>(
 ): Promise<DiagnosticJournal<z.input<SCHEMA>>> {
   const limits = DiagnosticJournalLimitsSchema.parse(config.limits);
   const lock = DiagnosticJournalLockPolicySchema.parse(config.lock ?? 'refuse');
+  const compression = DiagnosticJournalCompressionSchema.parse(config.compression ?? 'none');
+  if (compression !== 'none' && limits.maxFiles < 2)
+    throw new TypeError(
+      'Diagnostic journal compression needs maxFiles of at least 2: only closed generations are compressed',
+    );
   const epoch = randomUUID();
   const storage = await createRotatingDiagnosticJournalStorage({
     path: config.path,
@@ -40,6 +49,9 @@ export async function createDiagnosticJournal<SCHEMA extends z.ZodType>(
     onStartupRefusal: DiagnosticJournalStartupRefusalPolicySchema.parse(
       config.onStartupRefusal ?? 'quarantine',
     ),
+    compression,
+    onCompressionFailure: (error) =>
+      reportJournalFailure(config.onFailure, { phase: 'compression', error }),
     epoch,
     ...(config.machineIdentity !== undefined && { machineIdentity: config.machineIdentity }),
   });

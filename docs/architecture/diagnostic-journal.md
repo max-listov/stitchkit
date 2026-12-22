@@ -4,7 +4,7 @@ description: Current schema, admission, ordering, file ownership, rotation, boun
 type: architecture
 status: active
 created: 2026-08-30
-updated: 2026-10-05 20:52 +07:00
+updated: 2026-12-22
 ---
 
 # Bounded diagnostic journal architecture
@@ -88,6 +88,31 @@ The `.lock` is exclusive ownership, not a crash lease. Abrupt death can leave it
 default policy refuses it; `reclaim-stale` requires machine/process liveness evidence, as described
 in the guide. Inspection and recovery failures close the file and release an acquired lock.
 
+## Compressed generations
+
+`compression: 'gzip'` turns a closed generation `<path>.<n>` into `<path>.<n>.gz`. Every owner of
+generation names knows both forms: the startup listing and scan, the shift, retention,
+`retainedFiles`, quarantine and the reader. → [ADR 0374](../decisions/0374-a-closed-journal-generation-is-one-file-in-either-form.md).
+
+One generation is compressed at a time, newest first, off the writer's path. The compressor and
+rotation meet in one queue that holds only a rename, an unlink or an open. A rotation moves the number
+of the generation being packed; one that retention removed is dropped.
+
+| Step | On the disk | A process that dies here |
+| --- | --- | --- |
+| pack into `<path>.compressing-<epoch>`, `fsync` it | original | the next start removes the unfinished file |
+| rename it to `<path>.<n>.gz`, `fsync` the directory | original and archive | the next start keeps the original and removes the archive |
+| unlink the original | archive | nothing to do |
+
+The disk bound therefore grows by one archive while one is made. `totalBytes` counts the active file
+and the generations as they are on the disk, without quarantined files and the unfinished archive.
+A failed attempt is a `compression` failure: counted in the status, given to `onFailure`, tried again
+after the next rotation, and never terminal. `close()` aborts the attempt.
+
+An archive that ends before its end yields the frames before the damage, then a `damaged-archive`
+anomaly. It is not `unreadable`, so it stays in place and in retention. A failed read of the file
+itself still throws.
+
 ## Startup refusals and quarantine
 
 Three conditions mean opening cannot keep a file in place: a torn active file with `maxFiles: 1`
@@ -146,7 +171,8 @@ row anomalies. This is a reader of operator-owned files, not a lock against a co
 One 64 KiB chunk and at most `maxLineBytes` of a line body are retained. An oversized row drops
 its buffer, counts bytes through LF/EOF, emits an anomaly, and continues with the next row.
 Valid frames are validated once through the caller's event schema, preserving its output type.
-Anomalies identify NUL, invalid UTF-8/JSON/frame/event, oversized rows and unterminated tails.
+Anomalies identify NUL, invalid UTF-8/JSON/frame/event, oversized rows, unterminated tails and
+archives that do not unpack to their end; offsets in an archive are those of the unpacked file.
 They include zero-based byte offset, one-based line, tail/interior position, termination and
 skipped bytes including LF. A valid frame without LF emits a warning with zero skipped bytes
 and then its frame. Cancellation, early iterator return and failures close the open handle.

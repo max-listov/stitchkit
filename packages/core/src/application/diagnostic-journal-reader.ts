@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
-import { openJournalFile } from './diagnostic-journal-open';
+import { DamagedArchiveError, journalBlocks } from './diagnostic-journal-archive';
 import {
   createDiagnosticJournalReadResultSchema,
   type DiagnosticJournalAnomaly,
@@ -12,7 +12,10 @@ import {
  * match, and a per-line byte limit.
  */
 export interface DiagnosticJournalReaderConfig<SCHEMA extends z.ZodType> {
-  /** Explicit operator-owned files, read in this order; missing files are I/O errors. */
+  /**
+   * Explicit operator-owned files, read in this order; missing files are I/O errors. A name that
+   * ends with `.gz` is a compressed generation. {@link listDiagnosticJournalFiles} names them all.
+   */
   readonly paths: readonly string[];
   readonly eventSchema: SCHEMA;
   /** Maximum JSONL body bytes retained in memory, excluding its LF. */
@@ -82,6 +85,25 @@ export function decodeLine<SCHEMA extends z.ZodType>(
   return location.terminated ? [parsed.data] : [anomaly('unterminated-line', 0), parsed.data];
 }
 
+/** The finding for an archive whose bytes end before its end; what came before was read. */
+export function damagedArchive<SCHEMA extends z.ZodType>(
+  schema: ReturnType<typeof createDiagnosticJournalReadResultSchema<SCHEMA>>,
+  { file, offset, line, bytes }: LineLocation,
+): DiagnosticJournalReadResult<SCHEMA> {
+  return schema.parse({
+    type: 'anomaly',
+    anomaly: {
+      file,
+      offset,
+      line,
+      reason: 'damaged-archive',
+      position: 'tail',
+      terminated: false,
+      skippedBytes: bytes,
+    },
+  });
+}
+
 /**
  * One finite file snapshot at a time. Corrupt rows are data; filesystem failures throw.
  */
@@ -99,78 +121,63 @@ export async function* readDiagnosticJournal<SCHEMA extends z.ZodType>(
   const schema = createDiagnosticJournalReadResultSchema(config.eventSchema);
   for (const file of config.paths) {
     config.signal?.throwIfAborted();
-    const { handle, size } = await openJournalFile(file);
+    let offset = 0;
+    let lineOffset = 0;
+    let line = 1;
+    let lineBytes = 0;
+    let oversized = false;
+    let parts: Buffer[] = [];
+    const lineAt = (
+      terminated: boolean,
+      position: LineLocation['position'],
+    ): LineLocation => ({
+      file,
+      offset: lineOffset,
+      line,
+      bytes: lineBytes + (terminated ? 1 : 0),
+      terminated,
+      position,
+    });
     try {
-      const chunk = Buffer.alloc(64 * 1024);
-      let offset = 0;
-      let lineOffset = 0;
-      let line = 1;
-      let lineBytes = 0;
-      let oversized = false;
-      let parts: Buffer[] = [];
-      while (offset < size) {
-        config.signal?.throwIfAborted();
-        const { bytesRead } = await handle.read(
-          chunk,
-          0,
-          Math.min(chunk.length, size - offset),
-          offset,
-        );
-        if (bytesRead === 0)
-          throw new Error(`Diagnostic journal file was truncated during read: ${file}`);
-        let start = 0;
-        while (start < bytesRead) {
+      for await (const { bytes, last } of journalBlocks(file)) {
+        for (let start = 0; start < bytes.length; ) {
           config.signal?.throwIfAborted();
-          const found = chunk.indexOf(10, start);
-          const terminated = found >= start && found < bytesRead;
-          const end = terminated ? found : bytesRead;
+          const found = bytes.indexOf(10, start);
+          const terminated = found !== -1;
+          const end = terminated ? found : bytes.length;
           lineBytes += end - start;
           if (lineBytes > maxLineBytes) {
             oversized = true;
             parts = [];
           } else if (!oversized && end > start) {
-            parts.push(Buffer.from(chunk.subarray(start, end)));
+            parts.push(Buffer.from(bytes.subarray(start, end)));
           }
           start = end + (terminated ? 1 : 0);
-          if (terminated) {
-            const nextOffset = offset + start;
-            yield* decodeLine(
-              schema,
-              {
-                file,
-                offset: lineOffset,
-                line,
-                bytes: lineBytes + 1,
-                terminated: true,
-                position: nextOffset === size ? 'tail' : 'interior',
-              },
-              oversized ? undefined : Buffer.concat(parts, lineBytes),
-            );
-            lineOffset = nextOffset;
-            line += 1;
-            lineBytes = 0;
-            oversized = false;
-            parts = [];
-          }
+          if (!terminated) continue;
+          yield* decodeLine(
+            schema,
+            lineAt(true, last && start === bytes.length ? 'tail' : 'interior'),
+            oversized ? undefined : Buffer.concat(parts, lineBytes),
+          );
+          lineOffset = offset + start;
+          line += 1;
+          lineBytes = 0;
+          oversized = false;
+          parts = [];
         }
-        offset += bytesRead;
+        offset += bytes.length;
+        config.signal?.throwIfAborted();
       }
-      if (lineBytes > 0) {
-        yield* decodeLine(
-          schema,
-          {
-            file,
-            offset: lineOffset,
-            line,
-            bytes: lineBytes,
-            terminated: false,
-            position: 'tail',
-          },
-          oversized ? undefined : Buffer.concat(parts, lineBytes),
-        );
-      }
-    } finally {
-      await handle.close();
+    } catch (error) {
+      if (!(error instanceof DamagedArchiveError)) throw error;
+      yield damagedArchive(schema, lineAt(false, 'tail'));
+      continue;
     }
+    if (lineBytes > 0)
+      yield* decodeLine(
+        schema,
+        lineAt(false, 'tail'),
+        oversized ? undefined : Buffer.concat(parts, lineBytes),
+      );
   }
 }

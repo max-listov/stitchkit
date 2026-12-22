@@ -660,11 +660,11 @@ waiter; the writer retains physical capacity until settlement. There is no uploa
 Use a durable application store or deployment-owned log collector when durable restart recovery, replay or
 aggregation is required. → [ADR 0134](../decisions/0134-diagnostic-journal-is-bounded-local-evidence.md).
 
-For finite inspection, use the shared reader with an explicit oldest-to-newest list of existing
-files. Keep anomaly reporting outside the journal being inspected:
+For finite inspection, use the shared reader with an explicit oldest-to-newest list of files;
+`listDiagnosticJournalFiles(path)` names the ones that exist. Keep anomaly reporting outside the journal being inspected:
 
 ```ts
-import { readDiagnosticJournal } from 'stitchkit/application/diagnostic-journal'
+import { listDiagnosticJournalFiles, readDiagnosticJournal } from 'stitchkit/application/diagnostic-journal'
 import { z } from 'zod'
 
 const eventSchema = z.object({
@@ -673,7 +673,7 @@ const eventSchema = z.object({
 }).strict()
 
 for await (const row of readDiagnosticJournal({
-  paths: ['/var/lib/example/diagnostic.jsonl.1', '/var/lib/example/diagnostic.jsonl'],
+  paths: await listDiagnosticJournalFiles('/var/lib/example/diagnostic.jsonl'),
   eventSchema,
   maxLineBytes: 4 * 1024,
 })) {
@@ -689,6 +689,38 @@ A valid frame lacking its final LF yields a warning with `skippedBytes: 0` and i
 Each file's size is captured at open; concurrent appends are excluded. Missing files, permissions,
 symlinks, non-regular files and mid-read truncation throw rather than masquerading as bad data.
 The caller owns file selection and coordination with an active rotator.
+
+#### Compressed generations
+
+`compression: 'gzip'` keeps closed generations as `<path>.<n>.gz`; the active file stays plain JSONL.
+Measured on a request audit, a 67 MB generation took 8 MB, so the same history fits a much smaller
+budget:
+
+```ts
+const journal = await createDiagnosticJournal({
+  ...config,
+  limits: { ...config.limits, maxFileBytes: 32 * 1024 * 1024, maxFiles: 16 },
+  compression: 'gzip',
+})
+
+const { totalBytes, compression } = journal.getStatus()
+if (totalBytes > budgetBytes) internalLogger.warn({ totalBytes })
+if (compression?.failures) internalLogger.warn(compression)
+```
+
+A generation is compressed after the rotation that closed it, beside the writer: records are accepted
+and files rotate meanwhile. The original goes once its archive is on the disk under its own name, so a
+process killed at any point leaves each generation once. While one is compressed it stands on the disk
+twice, so leave room for one more file. `close()` stops the work and the next start takes it up.
+
+A failure does not end the journal. The generation stays plain, `onFailure` gets the phase
+`compression`, the status counts it with `lastFailureCode`, and the next rotation tries again.
+
+Plain and compressed generations are read, moved and removed alike, so you can turn the option on over
+an existing directory and off again. An archive that does not unpack gives its whole frames, then one
+anomaly with the reason `damaged-archive`; the start goes on. Checking the end of an archive means
+unpacking it, so a start reads every compressed generation once: about a third of a second for 64 MB.
+→ [ADR 0374](../decisions/0374-a-closed-journal-generation-is-one-file-in-either-form.md).
 
 Writer startup inspects retained and active files under its lock. On damage,
 `journal.getStatus().recovery` contains counts and first/last anomaly locations, reconstructed

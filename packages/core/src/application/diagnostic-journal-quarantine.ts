@@ -62,12 +62,13 @@ export function createStartupRefusalHandler(
 
 /**
  * The journal file a directory entry was quarantined from, as a name in the same directory, or
- * `undefined` when `name` is not `<journal>.quarantined-*` or `<journal>.<n>.quarantined-*`.
+ * `undefined` when `name` is not `<journal>.quarantined-*` or `<journal>.<n>.quarantined-*`,
+ * compressed generations included.
  * `prefix` is the journal's base name followed by a dot.
  */
 export function quarantinedOrigin(name: string, prefix: string): string | undefined {
   if (!name.startsWith(prefix)) return undefined;
-  const match = /^(?:(\d+)\.)?quarantined-[\s\S]+$/.exec(name.slice(prefix.length));
+  const match = /^(?:(\d+(?:\.gz)?)\.)?quarantined-[\s\S]+$/.exec(name.slice(prefix.length));
   if (!match) return undefined;
   const index = match[1];
   return index === undefined ? prefix.slice(0, -1) : `${prefix}${index}`;
