@@ -604,5 +604,9 @@
     "IssuedVisitLease": ["issueVisitLease"],
     "PresenceRegistry": ["createPresenceRegistry"],
     "TrackingTelemetryHealth": ["trackingTelemetryHealth"]
+  },
+  "stitchkit/products/install": {
+    "ProductInstaller": ["createProductInstaller"],
+    "ProductMachine": ["createLocalProductMachine"]
   }
 }

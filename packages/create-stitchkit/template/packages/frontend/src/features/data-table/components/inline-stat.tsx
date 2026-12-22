@@ -46,7 +46,7 @@ export function InlineStat({
 interface DualStatItem {
   value: string;
   suffix: string;
-  /** Цвет точки (на мобильных показывается вместо suffix) */
+  /** Dot color (shown instead of suffix on mobile) */
   dotColor?: string;
 }
 
@@ -89,7 +89,7 @@ export function DualInlineStat({
                 <span className='text-base lg:text-lg font-semibold tracking-tight'>
                   {item.value}
                 </span>
-                {/* На мобильных — точка, на десктопе — текст */}
+                {/* On mobile a dot, on desktop the text */}
                 {item.dotColor ? (
                   <>
                     <span className={cn('w-1.5 h-1.5 rounded-full lg:hidden', item.dotColor)} />

@@ -118,7 +118,7 @@
     cursor: not-allowed;
   }
 
-  /* Selection — инвертированные цвета под тему */
+  /* Selection — colors inverted to match the theme */
   ::selection {
     @apply bg-foreground text-background;
   }

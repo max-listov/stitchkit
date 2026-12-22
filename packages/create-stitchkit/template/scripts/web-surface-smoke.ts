@@ -33,7 +33,7 @@ export async function assertPublicWebSurface(webOrigin: string): Promise<void> {
   if (sitemap.status !== 200) {
     throw new Error(`GET ${SITEMAP_PATH} returned ${sitemap.status}`);
   }
-  if (!(await sitemap.text()).includes('/ru/ui/themes')) {
+  if (!(await sitemap.text()).includes('/de/ui/themes')) {
     throw new Error(`GET ${SITEMAP_PATH} omitted the localized theme-system URL`);
   }
 }
@@ -54,7 +54,7 @@ export async function assertServiceSurfacesClosed(
       '/starter',
       '/en/ui',
       '/en/ui/components',
-      '/ru/ui/themes',
+      '/de/ui/themes',
       '/en/admin',
       '/en/admin/people',
       '/openapi.json',

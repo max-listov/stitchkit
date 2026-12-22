@@ -6,6 +6,7 @@ import { createManagedFileBoundary } from '../../files/boundary';
 import { writeFileAtomic } from '../../internal/atomic-file';
 import { AtomicFilePublicationError, syncDirectory } from '../../internal/atomic-publication';
 import { errnoOf } from '../../internal/errno';
+import { compareCliVersions } from '../../internal/version-order';
 import { type ExclusiveLock, withExclusiveLock } from '../../internal/with-exclusive-lock';
 import {
   assertCliPublishable,
@@ -39,7 +40,6 @@ import {
   verifyPublicationVersion,
 } from './publication-storage';
 import { signCliManifest, verifyCliManifest } from './signature';
-import { compareCliVersions } from './update';
 
 export type { CliPublicationOptions, CliPublicationPhase } from './publication-contract';
 

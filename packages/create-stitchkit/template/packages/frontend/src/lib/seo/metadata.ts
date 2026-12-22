@@ -68,8 +68,8 @@ function buildPageMetadata(origin: string, pageId: SeoPageId, locale: AppLocale)
       title,
       description: page.description,
       url: siteUrl(origin, canonicalPath),
-      locale: locale === 'ru' ? 'ru_RU' : 'en_US',
-      alternateLocale: locale === 'ru' ? ['en_US'] : ['ru_RU'],
+      locale: locale === 'de' ? 'de_DE' : 'en_US',
+      alternateLocale: locale === 'de' ? ['en_US'] : ['de_DE'],
       images: [{ url: image, width: 1200, height: 630, alt: `${title} — ${page.eyebrow}` }],
     },
     twitter: {

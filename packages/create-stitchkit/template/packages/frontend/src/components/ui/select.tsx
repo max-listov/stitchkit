@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * Select - Dropdown компонент
+ * Select - Dropdown component
  *
- * Составные части: Select, SelectTrigger, SelectContent, SelectItem, SelectGroup, SelectLabel, SelectSeparator
- * Варианты trigger: default, outline
- * Размеры: sm, md
+ * Parts: Select, SelectTrigger, SelectContent, SelectItem, SelectGroup, SelectLabel, SelectSeparator
+ * Trigger variants: default, outline
+ * Sizes: sm, md
  *
  * Powered by Radix UI Select & CVA
  */

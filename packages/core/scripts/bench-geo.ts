@@ -143,12 +143,12 @@ function generateSyntheticEntries(count: number): {
       continent: {
         code: 'EU',
         geoname_id: 6255148,
-        names: { en: 'Europe', de: 'Europa', fr: 'Europe', ru: 'Европа' },
+        names: { en: 'Europe', de: 'Europa', fr: 'Europe', cs: 'Evropa' },
       },
       country: {
         iso_code: code,
         geoname_id: 2_000_000 + i,
-        names: { en: `Country-${i}`, de: `Land-${i}`, fr: `Pays-${i}`, ru: `Страна-${i}` },
+        names: { en: `Country-${i}`, de: `Land-${i}`, fr: `Pays-${i}`, cs: `Země-${i}` },
       },
       registered_country: {
         iso_code: code,
@@ -166,7 +166,7 @@ function generateSyntheticEntries(count: number): {
         ],
         city: {
           geoname_id: 4_000_000 + i,
-          names: { en: `City-${i}`, de: `Stadt-${i}`, fr: `Ville-${i}`, ru: `Город-${i}` },
+          names: { en: `City-${i}`, de: `Stadt-${i}`, fr: `Ville-${i}`, cs: `Město-${i}` },
         },
         postal: { code: String(10_000 + (i % 89_999)) },
         location: {

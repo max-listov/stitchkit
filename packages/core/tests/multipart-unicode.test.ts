@@ -4,7 +4,7 @@ import { defineContract } from '../src/entrypoints/contract';
 import { createHandler, defineMultipartStream, implement } from '../src/entrypoints/server';
 import { parseMultipart } from '../src/server/multipart';
 
-const filename = 'Снимок — 1.png';
+const filename = 'Šñíüéø — 1.png';
 const boundary = 'unicode-proof';
 
 function request(headers: string, bytes?: Uint8Array, chunkSize = 1): Request {

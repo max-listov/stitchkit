@@ -97,8 +97,8 @@ async function runHermesVmProof() {
     if (pong?.pong !== true) {
       throw new Error(`Unexpected ping response: ${JSON.stringify(pong)}`);
     }
-    const echo = await api.echo({ text: 'Привет 🚀' });
-    if (echo?.echoed !== 'Привет 🚀') {
+    const echo = await api.echo({ text: 'Žéñïçø 🚀' });
+    if (echo?.echoed !== 'Žéñïçø 🚀') {
       throw new Error(`Unexpected echo response: ${JSON.stringify(echo)}`);
     }
     if (globalThis.handlerSurface.length === 0 || globalThis.httpBridgeSurface.length === 0) {

@@ -6,40 +6,226 @@ result on `createServer()`.
 
 ## Swift clients
 
-Select the JSON operations a native client uses. Generate the file in a build
-step and compare it with the checked-in source in CI. The input is the same
-contract passed to `implement` and the same [snapshot declaration](realtime.md#one-way-snapshots)
+`generateSwiftSDK` turns contracts into the files of a Swift client: its calls, a
+`Codable` type for every schema, and nothing to install. Generate them into a
+directory of their own and compare it with the checked-in files in CI. The input is the same contracts
+passed to `implement` and the same [snapshot declaration](realtime.md#one-way-snapshots)
 used by the socket owner.
 
 ```ts
+import { readdir, rm } from 'node:fs/promises'
 import { generateSwiftSDK } from 'stitchkit/server'
-import { catalog, state } from './contracts'
+import * as contracts from './contracts'
 
+const { catalog, jobs, sessionAddress, state } = contracts
 const selection = {
-  operations: ['read', 'update'],
-  projections: { read: ['title'] },
+  services: {
+    catalog: { contract: catalog, operations: ['read'], projections: { read: ['title'] } },
+    jobs: { contract: jobs },
+  },
+  types: { SessionAddress: sessionAddress },
+  schemas: contracts,
   events: { state },
 }
-const file = 'Client.swift'
+const directory = 'Sources/Generated'
+const present = await readdir(directory).catch(() => [])
 if (process.argv.includes('--check')) {
-  generateSwiftSDK(catalog, { ...selection, check: await Bun.file(file).text() })
+  const check = Object.fromEntries(
+    await Promise.all(present.map(async (name) => [name, await Bun.file(`${directory}/${name}`).text()])),
+  )
+  generateSwiftSDK({ ...selection, check })
 } else {
-  await Bun.write(file, generateSwiftSDK(catalog, selection))
+  const files = generateSwiftSDK(selection)
+  for (const name of present) if (!files[name]) await rm(`${directory}/${name}`)
+  for (const [name, source] of Object.entries(files)) await Bun.write(`${directory}/${name}`, source)
 }
 ```
 
-In Swift instantiate `StitchClient(baseURL:authorize:transport:)`. Supply an
-async request decorator for authorization headers and an async transport such
-as `{ try await URLSession.shared.data(for: $0) }`. Use a base HTTP(S) URL
-without a query or credentials. The client escapes path segments and query
-values. GET and DELETE use query fields, including repeated scalar values.
-Other supported methods use a JSON body. Non-success HTTP responses throw
-`StitchClientError.http` with the status. Keep secrets in headers.
+The directory belongs to the generator: the script deletes what is no longer
+generated, and the check names every file that is missing, differs or is left over.
 
-The generated `stateRequest()` supplies the authorized WebSocket request.
-Use `watchState(session:next:)` inside an application task. Cancel and await
-that task before changing sessions. Socket closure, failed decoding or
-cancellation ends the subscription. The application owns reconnect and login.
+| Option | What it does |
+|---|---|
+| `services` | Contracts by the property they get on the client. Without `operations`, everything the contract serves over HTTP. `projections` keeps the named top-level fields of a response |
+| `types` | Swift names for schemas, wherever they are used |
+| `schemas` | The module your schemas are exported from. Types inside others take the name of their export |
+| `namespace` | The enum the contract's types are nested in, `API` by default |
+| `access` | `internal` by default, for files compiled into the application. `public` for a library of its own |
+| `hashable` | `false` leaves `Hashable` out of structs and unions, for a faster release build |
+| `events` | One-way snapshot routes |
+| `unixSocket` | Adds `StitchUnixSocketTransport` |
+| `check` | Fails when the given files are not what would be generated |
+
+### Calls
+
+```swift
+let client = StitchClient(baseURL: URL(string: "https://example.com")!) { request in
+    var request = request
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    return request
+}
+let item = try await client.catalog.read(params: .init(id: "42"))
+let job = try await client.jobs.start(input: .init(name: "backup"), timeout: 5)
+```
+
+An operation key becomes a method: `session.sleep-idle` is `sessionSleepIdle`.
+A call waits as long as the operation's contract `timeout`, 30 seconds without
+one, unless the call passes its own; `.infinity` waits forever. Cancelling the
+task ends the exchange and throws `CancellationError`. A timeout works by
+cancelling, so an `authorize` that ignores cancellation delays it.
+
+When the network fails before any answer, the client sends a repeatable
+operation up to two more times within the same timeout. Repeatable is what the
+TypeScript client repeats: an operation marked `idempotent`, or one that only
+reads. `StitchClient(transport:retries:)` changes the number.
+
+An input asks only for what the caller decides. Optional fields default to
+absent. A required nullable field has no default, so `null` is said out loud.
+Where a field is both optional and nullable, `nil` leaves it out and
+`.some(nil)` sends `null`. In a type that only answers use, such a field is one
+plain optional: absent and `null` both read as `nil`. Strings and numbers with a single accepted value are
+written by the initializer. A boolean one, such as `confirm: z.literal(true)`,
+is asked for: it states something the caller has to mean.
+
+### Types
+
+One schema is one Swift type across every selected contract. Schemas are
+compared by what Swift sees, so two copies that differ in a length limit are the
+same type. A type is named, in this order, after:
+
+1. its name in `types`, or the schema's own `.meta({ id })`;
+2. the operation it belongs to: `JobsStartInput`, `JobsStartOutput`,
+   `JobsWatchItem`. These names always exist. When two operations answer with
+   one type, one of the names is a `typealias`;
+3. its export in `schemas`, without a trailing `Schema`: `PlanLimitsSchema` is
+   `PlanLimits`. An export with one field is passed over, and so are two exports
+   of one shape;
+4. the field it stands under, when it is used in several places. If different
+   shapes share that word, the most used one gets it;
+5. the place it stands in: `JobsStartOutputOwner`.
+
+The last three depend on what is selected and exported. Name the types your
+application writes down in `types`, and nothing will rename them.
+
+| Contract | Swift |
+|---|---|
+| Object | `struct` with a memberwise `init` |
+| String enum | `enum` with `allCases` and `unrecognized(String)` |
+| Union | `enum` with a payload per variant and `unrecognized(StitchJSON)` |
+| `z.record(…)`, `z.looseObject({})` | `[String: Value]` |
+| `z.unknown()`, `z.json()` | `StitchJSON` |
+| Integer, other number | `Int64`, `Double` |
+
+A union has to be decidable from the JSON: by a literal or enum field, by a
+required field only one variant has, or by the JSON type. Prefer a literal: a
+newer server may add a field to one variant that marks another, and such a value
+arrives as `unrecognized`. A field or case Swift cannot spell gets a trailing
+underscore, `self_` or `none_`.
+
+A `date-time` stays a string, as it was sent. `Date(stitch: job.startedAt)`
+reads it.
+
+The client keeps reading a newer server. It skips fields it does not know and
+keeps unknown enum values and union variants in `unrecognized`. They encode back
+as they arrived. A literal is a promise, not a list: an answer with another value
+in its place is `undecodable`, inside lists and dictionaries as well.
+
+Tuples, recursive schemas other than `z.json()`, objects that mix declared fields with a typed rest,
+queries that are not one object, multipart, raw and SSE responses are refused. The error names the field, as in
+`jobs.start.input.steps[].range`. Constraints such as string patterns stay with
+the server.
+
+### Errors
+
+| `StitchClientError` | What happened |
+|---|---|
+| `server(StitchServerError)` | The server refused: `status`, `code`, `message`, `retryable`, `hint`, `details`, `requestId` |
+| `http(status:)` | A refusal without the contract's error body, from a proxy for example |
+| `unreachable` | No connection was made and nothing of the call was sent |
+| `interrupted` | The connection ended before the whole answer. The server may have acted |
+| `timedOut(after:)` | No answer in time |
+| `undecodable(operation:path:reason:)` | The answer does not match the contract. `path` is like `sessions[3].name` |
+| `invalidRequest` | The call was not sent |
+
+A code is a value, not a string to spell. Those the contract declares in
+`refuses` and those of the framework have names, and a code this file does not
+know still arrives:
+
+```swift
+do {
+    _ = try await client.jobs.start(input: .init(name: "backup"))
+} catch StitchClientError.server(let refusal) where refusal.code == .quotaExceeded {
+    show(refusal.message)
+}
+```
+
+### Streams
+
+A contract `stream` in NDJSON is an `AsyncThrowingStream`. The request goes out
+when the first item is asked for. Heartbeats are skipped, and an error frame
+throws the same `StitchClientError.server`, with a nil `status`. Cancelling the
+task closes the connection. So does leaving the loop, once nothing else holds
+the stream. As with any `AsyncThrowingStream`, the loop of a cancelled task may
+end without an error. A stream has one reader: a second one gets
+`invalidRequest`, and cancelling it ends the stream for both. Open a stream per
+reader.
+
+An open stream that sends nothing, not even a heartbeat, for 30 seconds is
+`interrupted`: otherwise a laptop that slept would wait for a server that is
+long gone. The limit is three heartbeats when those are longer. `silence:`
+changes it for one call. It counts only while the client waits for bytes.
+
+A slow reader slows the server down instead of filling memory. The Foundation of
+Linux cannot pause a transfer, so there a reader 64 MiB behind is `interrupted`.
+
+```swift
+for try await event in client.jobs.watch() {
+    switch event {
+    case .progress(let progress): show(progress)
+    case .done: break
+    case .unrecognized: continue
+    }
+}
+```
+
+### Transport
+
+`StitchClient(transport:)` takes any `StitchTransport`: one method that sends a
+`StitchRequest` and returns the status, headers and body stream. The client owns
+timeouts, status codes and decoding. `StitchURLSessionTransport` is the default.
+It follows redirects itself, and on Linux the delegate of a given session is not
+called.
+With `unixSocket: true` the file also has HTTP over a Unix socket, for a server
+that opens no port:
+
+```swift
+let client = StitchClient(transport: StitchUnixSocketTransport(path: "/run/app.sock"))
+```
+
+### Previews and tests
+
+Every operation is also a value: `API.JobsService.start` knows its method, path
+and timeout. `StitchStubTransport` answers by it, with the contract's own types:
+
+```swift
+let client = StitchClient(transport: StitchStubTransport()
+    .on(API.JobsService.list) { _ in .init(jobs: []) }
+    .on(API.JobsService.start) { _ in throw StitchServerError(status: 429, code: .quotaExceeded) }
+    .on(API.JobsService.watch) { _ in [.done(.init())] })
+```
+
+A stream may also answer with an `AsyncThrowingStream`, which can stay open or
+throw a `StitchServerError`. The rest of the client is the real one. An operation without an answer is
+`invalidRequest`.
+
+### Snapshots
+
+`StitchSnapshotClient(transport:)` watches the routes in `events` through a
+`StitchURLSessionTransport`, and is generated only with them. `stateRequest()`
+supplies the authorized WebSocket request. Use `watchState(next:)` inside an
+application task. Cancel and await that task before changing sessions. Socket
+closure, failed decoding or cancellation ends the subscription. The application
+owns reconnect and login.
 
 When a receive fails, the client reads the HTTP status and WebSocket close
 code from the task before cleanup. It omits response bodies, close reasons
@@ -47,47 +233,36 @@ and transport error details. No session delegate is required.
 
 | What happened | What the caller receives |
 |---|---|
-| Upgrade refused | `StitchClientError.snapshotEnded(httpStatus: 403, closeCode: nil)` for a 403 |
-| Peer closed the socket | `snapshotEnded` with the close code reported by Foundation and the HTTP status when available (usually 101) |
-| Transport ended without a code | `snapshotEnded` with a nil close code |
-| Invalid JSON, incompatible data or a binary message | `StitchClientError.invalidFrame` |
+| Upgrade refused | `StitchSnapshotEnded(httpStatus: 403, closeCode: nil)` for a 403 |
+| Peer closed the socket | `StitchSnapshotEnded` with the close code reported by Foundation and the HTTP status when available (usually 101) |
+| Transport ended without a code | `StitchSnapshotEnded` with a nil close code |
+| Invalid JSON, incompatible data or a binary message | `StitchClientError.undecodable` |
 | Application cancelled a pending receive | `CancellationError` |
 | Application authorization or `next` threw | The application's error |
 
 Use the status and code to apply your own session policy. An absent value
 means Foundation supplied no value. A transport can also supply a generic
-close code. For example, Swift 6.4.3 on Linux reported 1003 for several
-application-defined codes in the loopback check. Verify the codes on each
-target platform before using them to decide whether to sign in again.
+close code. For example, Swift 6.4 on Linux reports 1003 for several
+application-defined codes. Verify the codes on each target platform before
+using them to decide whether to sign in again.
 
-Use fixed objects with Swift-compatible field names, strings, string enums,
-integers, numbers, booleans, arrays and nullable fields. An omitted optional
-field remains distinct from explicit null. A projection selects top-level
-response fields. Removing one fails generation. Schema constraints such as
-string patterns still belong to validation on the service. Unsupported unions,
-wildcards, binary bodies, streaming HTTP and conflicting names fail generation.
+### Checking the generated client
 
-To compile the [example](../../packages/core/tests/fixtures/swift-sdk/example.ts)
-and run its [offline checks](../../packages/core/tests/fixtures/swift-sdk/Check.swift)
-on a Mac with Swift 6, run from the repository root after installing dependencies.
+The files need Swift 6.1 and compile with `-swift-version 6 -warnings-as-errors`,
+also in a module that is on the main actor by default. Decoding never runs there.
 
-```sh
-out=$(mktemp -d)
-fixture=packages/core/tests/fixtures/swift-sdk
-bun "$fixture/example.ts" > "$out/Client.swift"
-swiftc -swift-version 6 -warnings-as-errors -parse-as-library "$out/Client.swift" "$fixture/Check.swift" -o "$out/check"
-"$out/check"
-```
+Build time follows the number of operations: select the ones the application
+uses. A release build of 104 operations took 50 seconds as `internal` and 103 as
+`public` on one Linux machine, because the compiler drops what is not used, and
+37 without `Hashable`.
 
-To exercise the generated client against a loopback WebSocket, use the same
-output directory. The [server](../../packages/core/tests/fixtures/swift-sdk/loopback.ts)
-passes its address to the [client](../../packages/core/tests/fixtures/swift-sdk/Watch.swift)
-and checks the connection count and cleanup. On Darwin this also checks
-application close codes 4003, 4401 and 4403 exactly.
+[One test](../../packages/core/tests/swift-client.test.ts) compiles it and runs
+it against a real server over TCP, a Unix socket and WebSocket. It needs
+`swiftc`, or an image that has it:
 
 ```sh
-swiftc -swift-version 6 -warnings-as-errors -parse-as-library "$out/Client.swift" "$fixture/Watch.swift" -o "$out/watch"
-bun "$fixture/loopback.ts" | "$out/watch"
+cd packages/core
+STITCHKIT_SWIFT_IMAGE=swift:6.4 bun test tests/swift-client.test.ts
 ```
 
 ## `implement`
@@ -2098,6 +2273,11 @@ createServer({ services: [users, orders], rawRoutes: [openApiRoute('/openapi.jso
 ```
 
 Only HTTP-exposed methods appear (an MCP/agent-only tool is skipped).
+
+A schema with `.meta({ id: 'User' })` stands once in `components.schemas`, and
+operations refer to it. So does a recursive schema. When the request side
+differs, because of a default for example, it is `UserInput`. Other schemas are
+inlined.
 
 OpenAPI 3.1 has no standard multi-segment path parameter. For a contract path
 ending in a named wildcard such as `/*filePath`, StitchKit keeps the literal

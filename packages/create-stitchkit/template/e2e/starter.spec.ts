@@ -20,11 +20,11 @@ test('renders the hydrated starter application and catalogue', async ({ page }) 
 test('switches the locale and refuses one it does not support', async ({ page }) => {
   await page.goto('/en');
   await page.getByRole('button', { name: 'Change language' }).click();
-  await page.getByRole('menuitem', { name: 'Русский' }).click();
-  await expect(page).toHaveURL(/\/ru$/);
-  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await page.getByRole('menuitem', { name: 'Deutsch' }).click();
+  await expect(page).toHaveURL(/\/de$/);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await expect(page.getByRole('heading', { level: 1 })).toContainText(
-    'Стройте продукт, а не инфраструктурную рутину',
+    'Baue das Produkt, nicht die Infrastruktur',
   );
 
   await page.getByRole('button', { name: 'Change language' }).click();
@@ -35,7 +35,7 @@ test('switches the locale and refuses one it does not support', async ({ page })
     'Build the product, not the plumbing',
   );
 
-  const unsupported = await page.goto('/de');
+  const unsupported = await page.goto('/fr');
   expect(unsupported?.status()).toBe(404);
 });
 
@@ -201,7 +201,7 @@ test('keeps the starter header clear of the hero heading on short desktop viewpo
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 640 });
-  await page.goto('/ru');
+  await page.goto('/de');
   const languageButton = page.getByRole('button', { name: 'Change language' });
   await expect(languageButton).toBeVisible();
 
@@ -224,7 +224,7 @@ test('keeps the starter header clear of the hero heading on short desktop viewpo
 
 test('keeps long localized navigation labels inside the mobile drawer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/ru/ui/components');
+  await page.goto('/de/ui/components');
   await page.getByRole('button', { name: 'Open navigation' }).click();
 
   const drawer = page.getByRole('dialog');

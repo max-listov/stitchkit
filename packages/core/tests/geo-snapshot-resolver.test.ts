@@ -67,9 +67,9 @@ test('fake-peer City and ASN generation delivers full and sparse snapshots throu
     });
     asn = null;
     expect(await resolver.resolve('8.8.8.8')).toBeNull();
-    city = { city: { names: { ru: 'Речной город' } } };
+    city = { city: { names: { de: 'Flussstadt' } } };
     expect(await resolver.resolve('8.8.8.8')).toStrictEqual({
-      localizedNames: { city: { ru: 'Речной город' } },
+      localizedNames: { city: { de: 'Flussstadt' } },
     });
     expect(resolver.snapshot().revision).toBe(generation);
     expect(peerLoads).toBe(1);

@@ -538,7 +538,7 @@ reaches Telegram and removes the data, an omitted field keeps it. An edit names 
 
 - **Limits are checked before the request, in UTF-8 bytes.** `TELEGRAM_WIDGET_LIMITS`: HTML 1–32768
   bytes and at most 4096 after zlib level 9; `chat_data`, `public_data` and an answer 0–1024; query
-  data 1–64. One emoji is four bytes, one Cyrillic letter two. NUL and an unpaired surrogate are
+  data 1–64. One emoji is four bytes, one letter such as `é` two. NUL and an unpaired surrogate are
   refused too. A refused value throws `ZodError` naming its field and size: nothing was sent, and
   the same input will be refused again, so a durable sender records it as failed rather than
   retrying. `TelegramWidgetHtmlSchema` and `TelegramWidgetDataSchema` are the same checks for a

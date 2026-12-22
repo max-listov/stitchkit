@@ -400,7 +400,12 @@ export {
   sseRoute,
   streamingRoute,
 } from '../server/streaming-route';
-export { generateSwiftSDK, type SwiftSDKOptions } from '../server/swift-sdk';
+export {
+  generateSwiftSDK,
+  type SwiftSDKFiles,
+  type SwiftSDKOptions,
+  type SwiftSDKService,
+} from '../server/swift/sdk';
 export type {
   AuthorizationContext,
   EffectiveScope,

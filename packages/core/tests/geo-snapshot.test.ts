@@ -57,17 +57,17 @@ test('the registered country never stands in for the located one', () => {
 
 test('localized-only records preserve every actual language without inventing English names', () => {
   const result = mapGeoIpRecord({
-    continent: { names: { ru: 'Азия' } },
+    continent: { names: { de: 'Asien' } },
     country: { names: { 'pt-BR': 'Tailândia' } },
-    registered_country: { names: { ru: 'Австралия' } },
+    registered_country: { names: { de: 'Australien' } },
     subdivisions: [{ names: { fr: 'Centre' } }],
     city: { names: { 'zh-CN': '河城' } },
   });
   expect(result).toStrictEqual({
     localizedNames: {
-      continent: { ru: 'Азия' },
+      continent: { de: 'Asien' },
       country: { 'pt-BR': 'Tailândia' },
-      registeredCountry: { ru: 'Австралия' },
+      registeredCountry: { de: 'Australien' },
       region: { fr: 'Centre' },
       city: { 'zh-CN': '河城' },
     },
@@ -81,7 +81,7 @@ test('malformed individual fields never erase valid facts or synthesize an empty
       country: {
         iso_code: 'TH',
         geoname_id: 1.5,
-        names: { en: 42, ru: 'Таиланд', empty: '', '': 'invalid locale' },
+        names: { en: 42, de: 'Thailand', empty: '', '': 'invalid locale' },
       },
       city: { geoname_id: NaN, names: [] },
       location: { accuracy_radius: -1, latitude: 0, longitude: -20, time_zone: '' },
@@ -94,7 +94,7 @@ test('malformed individual fields never erase valid facts or synthesize an empty
     latitude: 0,
     longitude: -20,
     autonomousSystemNumber: 1.5,
-    localizedNames: { country: { ru: 'Таиланд' } },
+    localizedNames: { country: { de: 'Thailand' } },
   });
   for (const invalid of [
     undefined,
@@ -103,7 +103,7 @@ test('malformed individual fields never erase valid facts or synthesize an empty
     [],
     {},
     { traits: {} },
-    { city: { names: { en: 42, ru: '' } } },
+    { city: { names: { en: 42, de: '' } } },
   ]) {
     expect(mapGeoIpRecord(invalid)).toBeNull();
   }
@@ -147,12 +147,12 @@ test('the public schema preserves readonly snapshots and rejects unknown or inva
   ]) {
     expect(GeoAttributionSchema.safeParse(invalid).success).toBe(false);
   }
-  const source = { city: { names: { en: 'Before', ru: 'До' } } };
+  const source = { city: { names: { en: 'Before', de: 'Vorher' } } };
   const snapshot = mapGeoIpRecord(source);
   source.city.names.en = 'After';
   expect(snapshot).toStrictEqual({
     city: 'Before',
-    localizedNames: { city: { en: 'Before', ru: 'До' } },
+    localizedNames: { city: { en: 'Before', de: 'Vorher' } },
   });
   expect(Object.isFrozen(snapshot)).toBe(true);
   expect(Object.isFrozen(snapshot?.localizedNames?.city)).toBe(true);

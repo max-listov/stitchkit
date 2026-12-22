@@ -3,10 +3,10 @@
 /**
  * OTP Input
  *
- * Компонент для ввода 6-значного кода верификации.
- * - 6 отдельных полей ввода
- * - Автофокус на следующее поле
- * - Поддержка вставки из буфера
+ * Component for entering a 6-digit verification code.
+ * - 6 separate input fields
+ * - Auto-focus on the next field
+ * - Paste support
  */
 
 import { type ClipboardEvent, type KeyboardEvent, useId, useRef, useState } from 'react';
@@ -54,7 +54,7 @@ export function OtpInput({
   const handleChange = (index: number, digit: string) => {
     if (disabled) return;
 
-    // Только цифры
+    // Digits only
     if (digit && !/^\d$/.test(digit)) return;
 
     const newDigits = [...digits];
@@ -62,7 +62,7 @@ export function OtpInput({
     const newValue = newDigits.join('');
     onChange(newValue);
 
-    // Автофокус на следующее поле
+    // Auto-focus on the next field
     if (digit && index < length - 1) {
       focusInput(index + 1);
     }
@@ -74,10 +74,10 @@ export function OtpInput({
     if (e.key === 'Backspace') {
       e.preventDefault();
       if (digits[index]) {
-        // Удалить текущую цифру
+        // Delete the current digit
         handleChange(index, '');
       } else if (index > 0) {
-        // Перейти на предыдущее поле и удалить
+        // Move to the previous field and delete
         focusInput(index - 1);
         handleChange(index - 1, '');
       }
@@ -99,7 +99,7 @@ export function OtpInput({
 
     if (digits.length > 0) {
       onChange(digits);
-      // Фокус на последнюю заполненную цифру или следующую пустую
+      // Focus the last filled digit or the next empty one
       const focusIndex = Math.min(digits.length, length - 1);
       focusInput(focusIndex);
     }

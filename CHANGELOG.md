@@ -15,6 +15,48 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Swift clients cover whole contracts, streams and Unix sockets, and one installer serves every product that releases by a signed contract.
+
+### ⚠️ Breaking changes
+
+**Who must act:** projects that generate a Swift client with `generateSwiftSDK`. Nobody else.
+
+- `stitchkit/server` — `generateSwiftSDK` takes one options object with `services` and returns files by name, and the Swift it writes has a new API ([guide](docs/guide/server.md#swift-clients), [ADR 0371](docs/decisions/0371-one-schema-is-one-swift-type-across-a-client.md)).
+  - Several contracts now make one client with shared types, so operations stand under their service and types are nested in `API`. The [migration](docs/guide/upgrading.md) covers both sides.
+  ```ts
+  // before
+  generateSwiftSDK(catalog, { operations: ['read'], events: { state } });
+  // after — files by name instead of one text
+  generateSwiftSDK({ services: { catalog: { contract: catalog, operations: ['read'] } }, events: { state } });
+  ```
+  **Affects:** `stitchkit/server` generateSwiftSDK, SwiftSDKOptions
+
+### Added
+
+- `stitchkit/server` — Swift clients accept literals of any type, unions, dictionaries, `z.unknown()` and `z.json()`, empty inputs, operations without output, and field names Swift reserves ([guide](docs/guide/server.md#types)).
+  - One schema is one Swift type across all selected contracts, `Codable`, `Hashable` and `Sendable`. The `types` option names it, and `namespace` names the enum around all of them.
+- `stitchkit/server` — Swift clients read NDJSON contract streams as `AsyncThrowingStream` and keep working against a newer server ([guide](docs/guide/server.md#streams)).
+  - Unknown fields are skipped; unknown enum values and union variants arrive as `unrecognized`.
+- `stitchkit/server` — Swift errors carry the server's `status`, `code`, `message`, `retryable` and `details`, and tell no connection, a broken one, a timeout and an unreadable answer apart ([guide](docs/guide/server.md#errors)).
+- `stitchkit/server` — Swift clients take their transport from the application through `StitchTransport`; `unixSocket: true` adds HTTP over a Unix socket ([guide](docs/guide/server.md#transport)).
+  - A call waits as long as its operation's contract `timeout`, or the one passed to it.
+- `stitchkit/server` — Swift clients repeat safe calls after a network failure, end streams that went silent, and never fill memory for a slow reader ([guide](docs/guide/server.md#streams)).
+- `stitchkit/server` — Swift refusal codes come from the contract's `refuses`, and types can take their names from the module of the schemas ([guide](docs/guide/server.md#types)).
+- `stitchkit/server` — `StitchStubTransport` answers Swift previews and tests with the contract's own types ([guide](docs/guide/server.md#previews-and-tests)).
+- `stitchkit/server` — Swift clients build inside modules that are on the main actor by default, and `access: 'internal'` lets the compiler drop unused code ([guide](docs/guide/server.md#checking-the-generated-client)).
+- `stitchkit/products/install` — install, update and read command-line products and their services on this machine or one the application reaches ([guide](docs/guide/products.md), [ADR 0373](docs/decisions/0373-an-installer-knows-the-release-contract-and-no-product.md)).
+  - One plan and one digest cover a list of products; a shared requirement goes once, and a failed step holds back only what requires it.
+  - `plan` changes nothing and `apply` runs only the plan whose digest was shown. Signature, checksums, product and version are proven first; an end nobody saw is `unknown`.
+- `stitchkit/products` — the release contract those products follow, as schemas for release scripts and screens ([guide](docs/guide/products.md#release-a-product-by-the-contract)).
+
+### Fixed
+
+- `stitchkit/server` — references to schemas with an `id` and to recursive schemas resolve in `generateOpenApiDocument` ([ADR 0372](docs/decisions/0372-a-named-schema-stands-once-in-an-openapi-document.md)).
+  - They pointed at `#/$defs/…`, which the document does not have. Such a schema now stands once in `components.schemas`. A query, a body and a multipart form also keep their fields when the input itself has an `id`.
+  **Affects:** `stitchkit/server` generateOpenApiDocument, OpenApiDocument
+- `stitchkit/contract` — path parameters may be a schema with an `id`, and `stitchkit/cli` help lists the flags of such an input.
+  **Affects:** `stitchkit/contract` defineContract; `stitchkit/cli` createCli
+
 ## [0.148.2] - 2026-12-21
 
 Device relay adds a typed non-retryable UNSUPPORTED error code for unsupported streams and operations.
@@ -6014,7 +6056,7 @@ project raises its range; grammY polling admits updates by batch with no edit.
   mechanics of a live voice conversation with an agent that applications were each
   carrying a copy of:
   - **`SentenceCutter`** — `next(text, final)` cuts a reply into finished sentences
-    while it streams, so a voice starts on the first one; not at `3.5`, `т. е.` or an
+    while it streams, so a voice starts on the first one; not at `3.5`, `d. h.` or an
     ellipsis before lowercase, never inside a fenced code block; `reset()` starts a
     new turn.
   - **`speakableText(markdown)`** — what a reader sees, without Markdown delimiters,

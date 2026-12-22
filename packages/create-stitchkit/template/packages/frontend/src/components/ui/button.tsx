@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * Button - Универсальный компонент кнопки
+ * Button - Generic button component
  *
- * Варианты: default, primary, ghost, outline, destructive
- * Размеры: sm, md, lg, icon
- * Поддержка: loading, disabled, asChild (для Link)
+ * Variants: default, primary, ghost, outline, destructive
+ * Sizes: sm, md, lg, icon
+ * Supports: loading, disabled, asChild (for Link)
  *
  * Powered by Radix UI Slot & CVA for Polymorphism
  */

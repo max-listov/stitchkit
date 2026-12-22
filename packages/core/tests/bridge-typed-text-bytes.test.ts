@@ -20,7 +20,7 @@ import {
 const ORIGIN = 'https://window.app.local';
 const PRIVET_CP1251 = [0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2];
 const JSON_WITH_FF = [0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d];
-const TEXT = 'Привет 🚀 </script>';
+const TEXT = 'Žéñïçø 🚀 </script>';
 
 const flushPort = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
 

@@ -4,7 +4,7 @@
  * A response frame is valid by its schema and still may not become a `Response`
  * in the window: a host whose `Headers` does not check values (`whatwg-fetch`
  * keeps `String(value)`) sends a header that is not a ByteString, such as a
- * `Content-Disposition` with a Cyrillic file name. The call is refused at once,
+ * `Content-Disposition` with a Greek file name. The call is refused at once,
  * the caller's abort and timeout keep working until it ends, and a refusal that
  * the same host would repeat is never replayed — neither this one nor a reply
  * frame that is not a reply or answers another id.
@@ -23,7 +23,7 @@ import {
 
 const UNREADABLE_HEADER = [
   'content-disposition',
-  'attachment; filename="отчёт.json"',
+  'attachment; filename="έκθεση.json"',
 ] as const;
 
 const contract = defineContract(

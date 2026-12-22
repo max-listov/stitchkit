@@ -134,6 +134,7 @@ both. Read it there; the four that come up most:
 | spend gateway for paid model APIs, spooled ledger, receipts, reconciliation, coverage guard | Spend | `llms/spend.txt`, `llms/spend-testing.txt` |
 | offline-first client/server sync (browser/Hermes client + Postgres server) | Sync | `llms/sync.txt`, `llms/sync-postgres.txt` |
 | host daemon supervision (`systemd`, `launchd`, reloader, signed macOS `.app` launcher bundles, LaunchServices, TCC) | API reference | `llms/service-host.txt`, `llms/service-host-macos.txt` |
+| installing, updating and reading command-line products that release by one signed contract | Installing products | `llms/products-install.txt`, `llms/products.txt` |
 | process-local resources, readiness, admission, schedules, shutdown | Managed application kernel | `llms/application.txt` |
 | cutting an existing poller, queue or DB bootstrap over to the kernel | Application migration recipes | `llms/application.txt` |
 | moving across stitchkit versions | Upgrading | `llms/upgrading.txt` + its range slices |
@@ -146,7 +147,8 @@ both. Read it there; the four that come up most:
 | keyboard on a React screen: shortcuts, one Escape per level, arrow-key lists with real focus | Keyboard layers and list zones | `llms/react-keyboard.txt` |
 
 Some of those surfaces are declared **evolving** — including `stitchkit/handler`,
-`stitchkit/service-host`, `stitchkit/service-host/macos`, `stitchkit/spend`,
+`stitchkit/service-host`, `stitchkit/service-host/macos`, `stitchkit/products`,
+`stitchkit/products/install`, `stitchkit/spend`,
 `stitchkit/sync`, `stitchkit/agent-runtime` (and `/postgres`, `/sandbox`),
 `stitchkit/agent-executor`, `stitchkit/application`, `stitchkit/declaration`,
 `stitchkit/tracking`, `stitchkit/release` and `stitchkit/live` — and may be redefined in

@@ -11,7 +11,7 @@ interface AnimatedCounterProps {
 }
 
 /**
- * Анимированный счётчик с эффектом барабана
+ * Animated counter with a drum-roll effect
  */
 export function AnimatedCounter({
   value,
@@ -29,7 +29,7 @@ export function AnimatedCounter({
     const prevValue = prevValueRef.current;
     if (prevValue === value) return;
 
-    // Генерируем диапазон от большего к меньшему (сверху вниз)
+    // Generate the range from larger to smaller (top to bottom)
     const min = Math.min(prevValue, value);
     const max = Math.max(prevValue, value);
     const range: number[] = [];

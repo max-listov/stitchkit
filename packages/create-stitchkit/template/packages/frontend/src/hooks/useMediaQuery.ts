@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Хук для отслеживания media query
+ * Hook that tracks a media query
  *
- * @param query - CSS media query строка (например '(min-width: 768px)')
- * @returns true если query совпадает, false если нет или SSR
+ * @param query - CSS media query string (for example '(min-width: 768px)')
+ * @returns true if the query matches, false if it does not or during SSR
  */
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(false);

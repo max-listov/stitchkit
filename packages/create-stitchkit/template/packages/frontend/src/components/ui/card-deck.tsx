@@ -3,27 +3,27 @@
 import type { ReactNode } from 'react';
 
 export interface CardDeckProps<T> {
-  /** Массив элементов для отображения */
+  /** Items to display */
   items: T[];
-  /** Рендер-функция для каждой карточки */
+  /** Render function for each card */
   renderCard: (item: T, index: number) => ReactNode;
-  /** Отступ между картами в px (отрицательный для наложения) @default -10 */
+  /** Gap between cards in px (negative to overlap) @default -10 */
   overlap?: number;
-  /** Шаг наклона в градусах @default 3 */
+  /** Tilt step in degrees @default 3 */
   rotationStep?: number;
-  /** Индекс центральной карты (по умолчанию — середина массива) */
+  /** Index of the center card (defaults to the middle of the array) */
   centerIndex?: number;
-  /** Дополнительные классы для контейнера */
+  /** Extra classes for the container */
   className?: string;
-  /** Уникальный ключ для элемента */
+  /** Unique key for an item */
   keyExtractor?: (item: T, index: number) => string | number;
 }
 
 /**
- * Универсальный компонент "колода карт" с эффектом веера.
+ * Generic "deck of cards" component with a fan effect.
  *
- * Автоматически рассчитывает наклон каждой карты относительно центра.
- * Карты накладываются друг на друга с заданным overlap.
+ * Computes each card's tilt relative to the center automatically.
+ * Cards overlap each other by the given overlap.
  *
  * @example
  * ```tsx
@@ -44,7 +44,7 @@ export function CardDeck<T>({
   className,
   keyExtractor,
 }: CardDeckProps<T>) {
-  // Центр по умолчанию — середина массива
+  // The center defaults to the middle of the array
   const center = centerIndex ?? Math.floor((items.length - 1) / 2);
 
   return (

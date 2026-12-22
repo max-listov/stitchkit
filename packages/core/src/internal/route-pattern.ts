@@ -1,5 +1,7 @@
 import { type ZodType, z } from 'zod';
+import { dereferenced } from './json-schema-ref';
 import { isUnsafeKey } from './safe-json';
+import { isRecord } from './typed';
 
 const PARAM_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -110,9 +112,11 @@ export function resolveRouteParamsSchema(
   // Coverage is read off the input JSON Schema with unrepresentable members
   // allowed through — a `z.coerce.date()` field is a fine path param and has
   // no JSON Schema form; only the property *names* matter here.
-  const jsonSchema = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' });
+  const jsonSchema = dereferenced(
+    z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }),
+  );
   const properties = jsonSchema.properties;
-  if (!properties) {
+  if (!isRecord(properties)) {
     throw new Error(
       `Route params schema for path "${path}" must be an object schema with a property per path field`,
     );

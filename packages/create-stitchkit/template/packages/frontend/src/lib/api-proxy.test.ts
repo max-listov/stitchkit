@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { forwardToApi } from 'stitchkit/http';
 
-const FILE_NAME = 'Счёт №7.xlsx';
-const FILE = new TextEncoder().encode('файл с именем');
+const FILE_NAME = 'Übersicht №7.xlsx';
+const FILE = new TextEncoder().encode('Datei mit Namen');
 const DISPOSITION = `attachment; filename*=UTF-8''${encodeURIComponent(FILE_NAME)}`;
 const seen = { cookie: '', origin: '', host: '' };
 
@@ -89,7 +89,7 @@ describe('the web role forwarding to the API role', () => {
     ]);
   });
 
-  test('a download keeps a Cyrillic name, its length and its bytes', async () => {
+  test('a download keeps a name outside ASCII, its length and its bytes', async () => {
     const response = await through('/api/file');
     expect(response.headers.get('content-disposition')).toBe(DISPOSITION);
     expect(response.headers.get('content-length')).toBe(String(FILE.byteLength));

@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+The kit ships English labels only; the words of another language belong to the application.
+
+### ⚠️ Breaking changes
+
+**Who must act:** projects that import `terminalLabelsRu`.
+
+- `stitchkit-tui/core` — `terminalLabelsRu` is removed ([migration](UPGRADING.md)).
+  - A product already gives the widgets its own words through `labels`; one language beside English was an exception with no owner.
+  ```ts
+  // before
+  import { terminalLabelsRu } from 'stitchkit-tui/core';
+  await runTerminalApp(<Home />, { labels: terminalLabelsRu });
+  // after
+  import { labels } from './labels'; // your own TerminalLabels
+  await runTerminalApp(<Home />, { labels });
+  ```
+  **Affects:** `stitchkit-tui/core` terminalLabelsRu
+
 ## [0.5.22] - 2026-12-20
 
 Align stitchkit-tui peer compatibility with stitchkit 0.148.0.

@@ -75,7 +75,7 @@ actions (`insert`, `erase`), so keys arriving faster than renders â€” a paste â€
 A keymap is data: the same bindings answer keys and draw the footer, which shortens labels and then
 drops the least important hints to fit the width. Focus is a ring of widget ids plus layers; a
 dialog opens a layer, takes the keyboard and returns it to the widget that had it. Every word a
-widget draws comes from `TerminalLabels` (English and Russian are bundled), and every piece of
+widget draws comes from `TerminalLabels` (English is bundled), and every piece of
 foreign text passes `sanitizeTerminalText`, so an escape sequence in data never reaches the
 terminal as a command.
 

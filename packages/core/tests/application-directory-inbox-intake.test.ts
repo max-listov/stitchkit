@@ -72,7 +72,7 @@ test('same keys from different sources are distinct and concurrent acceptance ne
 });
 
 test('UTF-8 bytes at N are accepted and N+1 is rejected without a queue file', async () => {
-  const entry = { text: 'ёж' };
+  const entry = { text: 'éž' };
   const bytes = new TextEncoder().encode(
     JSON.stringify({ schemaVersion: 1, identity, entry }),
   ).byteLength;

@@ -99,7 +99,7 @@ function ActionsCell<T extends object>({
         <DropdownMenuTrigger asChild>
           <Button variant='ghost' size='icon' className='h-7 w-7'>
             <IconDots size={14} />
-            <span className='sr-only'>Открыть меню</span>
+            <span className='sr-only'>Open menu</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align='end'>

@@ -355,7 +355,7 @@ describe('input refused before the network', () => {
     { name: 'empty HTML', run: (w) => w.sendWidget(html('')) },
     {
       name: 'HTML one byte over',
-      run: (w) => w.sendWidget(html(textOfBytes(TELEGRAM_WIDGET_LIMITS.htmlBytes + 1, 'я'))),
+      run: (w) => w.sendWidget(html(textOfBytes(TELEGRAM_WIDGET_LIMITS.htmlBytes + 1, 'é'))),
     },
     {
       name: 'HTML that compresses past 4096 bytes',
@@ -372,12 +372,12 @@ describe('input refused before the network', () => {
         }),
     },
     {
-      name: 'public_data one byte over in Cyrillic',
+      name: 'public_data one byte over in two-byte letters',
       run: (w) =>
         w.editMessageWidgetData({
           chat_id: 1,
           message_id: 2,
-          public_data: textOfBytes(TELEGRAM_WIDGET_LIMITS.dataBytes + 1, 'я'),
+          public_data: textOfBytes(TELEGRAM_WIDGET_LIMITS.dataBytes + 1, 'é'),
         }),
     },
     {
@@ -422,17 +422,17 @@ describe('input refused before the network', () => {
     });
   }
 
-  test('values exactly at the limits pass, in RU and emoji', async () => {
+  test('values exactly at the limits pass, in two-byte text and emoji', async () => {
     const { widgets, calls } = widgetClient();
-    const ru = textOfBytes(TELEGRAM_WIDGET_LIMITS.dataBytes, 'я');
+    const accented = textOfBytes(TELEGRAM_WIDGET_LIMITS.dataBytes, 'é');
     const emoji = textOfBytes(TELEGRAM_WIDGET_LIMITS.dataBytes, '😀');
     await widgets.sendWidget({
       chat_id: 1,
-      html: `<p>${'я'.repeat(4_000)}</p>`,
-      chat_data: ru,
+      html: `<p>${'é'.repeat(4_000)}</p>`,
+      chat_data: accented,
     });
     await widgets.answerWidgetQuery({ widget_query_id: 'q', data: emoji });
-    expect(new TextEncoder().encode(ru).length).toBe(1_024);
+    expect(new TextEncoder().encode(accented).length).toBe(1_024);
     expect(new TextEncoder().encode(emoji).length).toBe(1_024);
     expect(calls.map((call) => call.method)).toEqual(['sendWidget', 'answerWidgetQuery']);
   });

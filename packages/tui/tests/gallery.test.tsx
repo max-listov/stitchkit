@@ -89,8 +89,8 @@ describe('terminal gallery', () => {
       screen = await g.press('RETURN');
       screen = await g.press('ARROW_RIGHT');
       screen = await g.press('RETURN');
-      expect(screen).toContain('Да (y)');
-      expect(screen).toContain('Нет (n)');
+      expect(screen).toContain('Ja (y)');
+      expect(screen).toContain('Nein (n)');
       screen = await g.press('n');
       expect(screen).toContain('machine *');
     } finally {

@@ -18,7 +18,7 @@ describe('callback codec', () => {
       screen: 'ab12cd',
       action: 'pick',
       params: [uuid, 'a:b%c', '~tilde', 7],
-      input: { z: true, a: null, n: -1.5, s: 'Привет', skip: undefined },
+      input: { z: true, a: null, n: -1.5, s: 'Žéñïçø', skip: undefined },
     });
     expect(body.includes(uuid)).toBe(false);
     const parsed = parseCallback(body);
@@ -29,7 +29,7 @@ describe('callback codec', () => {
     expect(decodeInput(parsed.segments.slice(4))).toEqual({
       a: null,
       n: -1.5,
-      s: 'Привет',
+      s: 'Žéñïçø',
       z: true,
     });
   });

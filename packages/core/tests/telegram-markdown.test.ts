@@ -59,8 +59,8 @@ describe('telegram markdown: inline formatting', () => {
   });
 
   test('respects Unicode word boundaries for underscores and ignores spaced or empty markers', () => {
-    const cyrillicWord =
-      '\u043f\u0440\u0438\u0432\u0435\u0442_\u043c\u0438\u0440_\u0442\u0443\u0442';
+    // A script without letter case.
+    const caselessWord = 'გამარჯობა_მსოფლიო_აქ';
     const astralWord = '\u{1D400}_\u{1D401}_\u{1D402}';
     expect(convertAndAssertInvariants('foo_bar_baz foo__bar__baz')).toBe(
       'foo_bar_baz foo__bar__baz',
@@ -68,7 +68,7 @@ describe('telegram markdown: inline formatting', () => {
     expect(convertAndAssertInvariants('café_naïve_résumé αβγ_δεζ_ηθι')).toBe(
       'café_naïve_résumé αβγ_δεζ_ηθι',
     );
-    expect(convertAndAssertInvariants(cyrillicWord)).toBe(cyrillicWord);
+    expect(convertAndAssertInvariants(caselessWord)).toBe(caselessWord);
     expect(convertAndAssertInvariants(astralWord)).toBe(astralWord);
     expect(convertAndAssertInvariants('(_italic_) and "_quoted_"')).toBe(
       '(<i>italic</i>) and &quot;<i>quoted</i>&quot;',
@@ -379,8 +379,8 @@ describe('telegram markdown: blocks and rich-fallback constructs', () => {
 
   test('details preserves authored paragraph breaks around its body', () => {
     const convert = convertAndAssertInvariants;
-    expect(convert('<details>\n<summary>Заголовок</summary>\n\nвнутри\n\n</details>')).toBe(
-      '<b>Заголовок</b>\n\nвнутри\n',
+    expect(convert('<details>\n<summary>Überschrift</summary>\n\ninnen\n\n</details>')).toBe(
+      '<b>Überschrift</b>\n\ninnen\n',
     );
     expect(convert('<details>\r\n  <summary>Title</summary>  \r\nBody\r\n  </details>')).toBe(
       '<b>Title</b>\nBody',
@@ -480,7 +480,7 @@ describe('telegram markdown: fuzzing invariants', () => {
       'foo_bar_baz',
       'café_naïve',
       'αβγ_δεζ',
-      '\u043f\u0440\u0438\u0432\u0435\u0442_\u043c\u0438\u0440',
+      'გამარჯობა_მსოფლიო',
       '😀',
     ];
 

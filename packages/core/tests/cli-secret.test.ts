@@ -185,8 +185,8 @@ print(json.dumps({
         stderr += t;
       },
     });
-    // Send multi-byte UTF-8 char 'Я', backspace it, send CSI arrow sequence, finish with Enter
-    tty.emitChunk(Buffer.from('aЯ\x7f\x1b[Ab\x1b[D\r', 'utf8'));
+    // Send multi-byte UTF-8 char 'Ž', backspace it, send CSI arrow sequence, finish with Enter
+    tty.emitChunk(Buffer.from('aŽ\x7f\x1b[Ab\x1b[D\r', 'utf8'));
     expect(await reading).toBe('ab');
     expect(stderr).toBe('Key: \n');
     expect(tty.rawHistory).toEqual([true, false]);

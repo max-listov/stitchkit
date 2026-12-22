@@ -5,7 +5,7 @@ import {
   matchTerminalKey,
   type TerminalKeyBinding,
 } from '../core/key-hints';
-import { terminalLabelsEn, terminalLabelsRu } from '../core/labels';
+import { terminalLabelsEn } from '../core/labels';
 import {
   createTerminalNotices,
   nextTerminalNoticeExpiry,
@@ -19,6 +19,7 @@ import { TerminalAppShell } from '../widgets/layout';
 import { TerminalTabs } from '../widgets/tabs';
 import { TerminalThemeProvider, useTerminalThemeMode } from '../widgets/theme';
 import { CatalogueDemo } from './catalogue';
+import { galleryLabelsDe } from './labels-de';
 import { MonitorDemo } from './monitor-page';
 import { WidgetsDemo } from './widgets-page';
 
@@ -46,15 +47,15 @@ export interface TerminalGalleryProps {
 /**
  * Every widget of the kit, live: a method catalogue (sections, search, form,
  * confirmation, spinner, JSON result, toasts), a process monitor and the small
- * widgets. Ctrl+T cycles auto/dark/light, Ctrl+L switches English/Russian.
+ * widgets. Ctrl+T cycles auto/dark/light, Ctrl+L switches English/German.
  */
 export function TerminalGallery({ clock = Date.now, onExit }: TerminalGalleryProps) {
   const [mode, setMode] = useState<TerminalThemeMode | 'auto'>('auto');
   const resolved = useTerminalThemeMode(mode);
-  const [language, setLanguage] = useState<'en' | 'ru'>('en');
+  const [language, setLanguage] = useState<'en' | 'de'>('en');
   return (
     <TerminalThemeProvider mode={resolved}>
-      <TerminalLabelsProvider labels={language === 'ru' ? terminalLabelsRu : terminalLabelsEn}>
+      <TerminalLabelsProvider labels={language === 'de' ? galleryLabelsDe : terminalLabelsEn}>
         <GalleryScreen
           clock={clock}
           {...(onExit && { onExit })}
@@ -64,7 +65,7 @@ export function TerminalGallery({ clock = Date.now, onExit }: TerminalGalleryPro
               current === 'auto' ? 'dark' : current === 'dark' ? 'light' : 'auto',
             )
           }
-          onLanguage={() => setLanguage((current) => (current === 'en' ? 'ru' : 'en'))}
+          onLanguage={() => setLanguage((current) => (current === 'en' ? 'de' : 'en'))}
         />
       </TerminalLabelsProvider>
     </TerminalThemeProvider>

@@ -77,7 +77,7 @@ export function createApplicationIdentity(
     name,
     description: {
       en: `${name} is a production application built with StitchKit.`,
-      ru: `${name} — production-приложение на StitchKit.`,
+      de: `${name} — eine produktionsreife Anwendung auf StitchKit.`,
     },
   });
   if (!identity.success) {

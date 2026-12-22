@@ -111,7 +111,7 @@ describe('spend gateway failureMessage on non-JSON and error responses', () => {
     // JWT begins at index 499 and ends at 562 — straddling the 512-char output ceiling.
     const straddlingBody = `${'a'.repeat(492)} token=${jwtSecret} tail`;
     const paddedHtml = `${' '.repeat(700)}<html><body>502 Bad Gateway after whitespace</body></html>`;
-    const emojiBytes = new TextEncoder().encode(`${'Ж'.repeat(300)}${'😀'.repeat(200)}end`);
+    const emojiBytes = new TextEncoder().encode(`${'Ž'.repeat(300)}${'😀'.repeat(200)}end`);
     const splitAt = 11; // splits a multi-byte UTF-8 sequence across chunks
 
     const ledger = memorySpendLedger();
@@ -159,7 +159,7 @@ describe('spend gateway failureMessage on non-JSON and error responses', () => {
     const r3 = await ledger.settled('attempt-3');
     const msg3 = r3.facts.failureMessage ?? '';
     expect(msg3.length).toBeLessThanOrEqual(512);
-    expect(msg3.startsWith('ЖЖЖ')).toBe(true);
+    expect(msg3.startsWith('ŽŽŽ')).toBe(true);
     expect(msg3.endsWith('…')).toBe(true);
     // No lone UTF-16 high surrogate before the trailing ellipsis.
     const beforeEllipsis = msg3.charCodeAt(msg3.length - 2);

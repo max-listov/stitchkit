@@ -45,7 +45,7 @@ bunx stitchkit-tui-gallery
 
 F1–F3 switch between a method catalogue (sections, fuzzy search, a form generated from JSON Schema,
 a confirmation, a spinner, a JSON result, toasts), a process monitor and the small widgets; Ctrl+T
-cycles auto/dark/light and Ctrl+L switches English/Russian.
+cycles auto/dark/light and Ctrl+L switches English/German.
 
 ```tsx
 import { useTerminalDimensions } from '@opentui/react';
@@ -53,7 +53,7 @@ import { useReducer } from 'react';
 import {
   createTerminalList,
   reduceTerminalList,
-  terminalLabelsRu,
+  terminalLabelsEn,
 } from 'stitchkit-tui/core';
 import {
   runTerminalApp,
@@ -66,18 +66,18 @@ function Home() {
   const { width, height } = useTerminalDimensions();
   const [list, dispatch] = useReducer(reduceTerminalList, undefined, () =>
     createTerminalList({
-      sections: [{ id: 'methods', title: 'Методы' }],
+      sections: [{ id: 'methods', title: 'Methods' }],
       items: [
-        { key: 'search', title: 'Поиск по всем методам', description: 'Найти метод по имени и описанию' },
+        { key: 'search', title: 'Search all methods', description: 'Find a method by name and description' },
         { key: 'docs_read', title: 'docs_read', section: 'methods', meta: 'content' },
       ],
     }),
   );
   return (
     <TerminalAppShell
-      breadcrumbs={['Каталог', 'Главная']}
-      status={[[{ text: 'Каталог загружен' }, { text: '42 метода' }]]}
-      bindings={terminalListKeymap(terminalLabelsRu, { searchable: true })}
+      breadcrumbs={['Catalogue', 'Home']}
+      status={[[{ text: 'Catalogue loaded' }, { text: '42 methods' }]]}
+      bindings={terminalListKeymap(terminalLabelsEn, { searchable: true })}
       width={width}
       height={height}
     >
@@ -89,7 +89,7 @@ function Home() {
 // The renderer, the theme and labels providers, an error boundary that shows the cause
 // on screen, and an exit on Ctrl-C, a kill, a closed window (SIGHUP) or any other signal OpenTUI
 // catches — so no orphan keeps drawing.
-await runTerminalApp(<Home />, { labels: terminalLabelsRu });
+await runTerminalApp(<Home />);
 ```
 
 What the widgets promise:
@@ -106,7 +106,7 @@ What the widgets promise:
   every line has a fixed position, and a time series is bounded by its window. A screen that
   lives for hours runs React's production build (below), because the development build records a
   measure for every render and Bun keeps them.
-- **Words and colours have one source.** `TerminalLabels` (English and Russian bundled) and one
+- **Words and colours have one source.** `TerminalLabels` (English bundled) and one
   semantic `TerminalPalette` per terminal background, followed automatically in `auto` mode.
 
 ### React's production build

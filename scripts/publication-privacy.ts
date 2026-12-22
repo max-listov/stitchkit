@@ -1,6 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { inspectPublicDocument } from './public-docs-hygiene';
+import { CYRILLIC, CYRILLIC_RULE, inspectPublicDocument } from './public-docs-hygiene';
 import {
   isPublicationTextPath,
   type PublicationScope,
@@ -150,6 +150,8 @@ export function inspectPublicationText(
       if (shape.pattern.test(line))
         findings.push({ file, line: index + 1, rule: shape.rule, scope });
     }
+    if (CYRILLIC.test(line))
+      findings.push({ file, line: index + 1, rule: CYRILLIC_RULE, scope });
   }
   for (const found of inspectPublicDocument(file, contents))
     findings.push({ file, scope, ...found });

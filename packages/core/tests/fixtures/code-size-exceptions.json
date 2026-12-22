@@ -3,7 +3,7 @@
   "functions": {},
   "scriptFiles": {
     "packages/core/scripts/consumer-lane/optional-peer-matrix.mjs": {
-      "maxLines": 1321,
+      "maxLines": 1272,
       "reason": "One matrix of optional-peer install and bundle scenarios run as a single lane; it should split by scenario family."
     },
     "packages/core/scripts/consumer-lane/fixtures/full/src/app.ts": {
@@ -19,7 +19,7 @@
       "reason": "The Node smoke lane: one script that loads every built entrypoint under Node; it should split by entrypoint family."
     },
     "scripts/gen-llms.ts": {
-      "maxLines": 808,
+      "maxLines": 634,
       "reason": "The llms bundle generator: parsing, rendering and checking of every public entrypoint in one script; it should split by phase."
     },
     "scripts/lane-processes.test.ts": {

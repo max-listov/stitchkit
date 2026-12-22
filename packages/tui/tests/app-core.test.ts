@@ -29,7 +29,6 @@ import {
   terminalFormFieldsFromJsonSchema,
   terminalHighlightRuns,
   terminalJsonLines,
-  terminalLabelsRu,
   terminalProgress,
   terminalSpinnerFrame,
   terminalTabsKey,
@@ -39,6 +38,7 @@ import {
   visibleTerminalListLines,
   wrapTerminalText,
 } from '../src/core';
+import { galleryLabelsDe } from '../src/gallery/labels-de';
 
 describe('terminal text', () => {
   test('strips escape sequences and control characters from foreign text', () => {
@@ -51,7 +51,7 @@ describe('terminal text', () => {
     expect(terminalTextWidth('日本ab')).toBe(6);
     expect(truncateTerminalText('日本語テキスト', 5)).toBe('日本…');
     expect(fitTerminalText('ok', 5, 'center')).toBe(' ok  ');
-    expect(fitTerminalText('Методы поиска', 6)).toBe('Метод…');
+    expect(fitTerminalText('Müßig gehen', 6)).toBe('Müßig…');
   });
 
   test('wraps words, breaks long ones and keeps hanging indentation', () => {
@@ -233,10 +233,10 @@ describe('terminal form', () => {
 
   test('submits typed values and reports every bad field in the product language', () => {
     let state = createTerminalForm(terminalFormFieldsFromJsonSchema(schema));
-    state = reduceTerminalForm(state, { type: 'submit' }, terminalLabelsRu.form);
+    state = reduceTerminalForm(state, { type: 'submit' }, galleryLabelsDe.form);
     expect(state.errors).toEqual({
-      project: 'Обязательное поле',
-      status: 'Обязательное поле',
+      project: 'Pflichtfeld',
+      status: 'Pflichtfeld',
     });
     expect(state.focus).toBe(0);
     state = reduceTerminalForm(state, { type: 'set', name: 'project', text: 'base' });

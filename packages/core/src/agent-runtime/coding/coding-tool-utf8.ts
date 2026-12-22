@@ -2,7 +2,7 @@
  * Character-boundary arithmetic for byte-bounded windows.
  *
  * A window cut at `offset + maxBytes` lands wherever the bytes fall, and the
- * cut regularly lands inside a multi-byte character — Russian text makes that
+ * cut regularly lands inside a multi-byte character — text outside ASCII makes that
  * the common case, not the exception. A fatal `TextDecoder` refuses such a
  * slice, so a bounded read of a perfectly valid file answered
  * `INTERNAL_SERVER_ERROR` for some offsets and succeeded for others. The window

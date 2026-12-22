@@ -243,7 +243,7 @@ describe('truncatePreview', () => {
     // truncation. If truncation blocks for the whole window, the deadline
     // timer fires the moment the loop is free again and almost no ticks have
     // accrued; a linear implementation leaves the window essentially idle.
-    const big = { blob: 'э'.repeat(256 * 1024) };
+    const big = { blob: 'é'.repeat(256 * 1024) };
     let ticks = 0;
     const interval = setInterval(() => {
       ticks += 1;

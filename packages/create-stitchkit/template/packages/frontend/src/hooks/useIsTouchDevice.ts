@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Определяет touch устройство
+ * Detects a touch device
  *
- * Проверяет:
- * - ontouchstart в window
+ * Checks:
+ * - ontouchstart in window
  * - navigator.maxTouchPoints
  * - media query (pointer: coarse)
  */

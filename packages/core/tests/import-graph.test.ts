@@ -83,6 +83,7 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   spend: ['internal', 'observability'],
   process: ['application', 'contract', 'internal'],
   'service-host': ['files', 'internal', 'process'],
+  products: ['internal', 'process'],
   voice: ['internal'],
   sync: ['internal'],
   observability: ['contract', 'internal', 'server', 'tools'],

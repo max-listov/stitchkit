@@ -7,6 +7,7 @@
  * SDK will later emit, not a divergent code path.
  */
 import { z } from 'zod';
+import { definitionsOf, dereferenced } from '../internal/json-schema-ref';
 import { setOwnMember } from '../internal/own-member';
 import { isRecord } from '../internal/typed';
 import { keepFormatName } from './string-format';
@@ -133,7 +134,11 @@ function isObjectNode(value: unknown): value is Record<string, unknown> {
  * `parameters`. Returns `[]` for a non-object schema (a union, a scalar); the
  * caller decides how to degrade.
  */
-export function jsonSchemaFields(jsonSchema: Record<string, unknown>): JsonSchemaField[] {
+export function jsonSchemaFields(
+  given: Record<string, unknown>,
+  definitions = definitionsOf(given),
+): JsonSchemaField[] {
+  const jsonSchema = dereferenced(given, definitions);
   const properties = jsonSchema.properties;
   if (!isObjectNode(properties)) {
     // `allOf` (an intersection): every member applies, so a field required by
@@ -150,7 +155,7 @@ export function jsonSchemaFields(jsonSchema: Record<string, unknown>): JsonSchem
     const byName = new Map<string, JsonSchemaField>();
     for (const member of Array.isArray(members) ? members : []) {
       if (!isObjectNode(member)) continue;
-      for (const field of jsonSchemaFields(member)) {
+      for (const field of jsonSchemaFields(member, definitions)) {
         const existing = byName.get(field.name);
         const required = existing
           ? conjunctive

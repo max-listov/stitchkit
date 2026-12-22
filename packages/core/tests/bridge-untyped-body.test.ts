@@ -22,7 +22,7 @@ import { bundleBrowserIife, CORE_SRC, createRnRealm } from './rn-realm/rn-realm'
 
 const ORIGIN = 'https://window.app.local';
 const NOT_UTF8 = [0xff, 0xfe, 0x00, 0x80];
-const TEXT = 'Привет 🚀 </script>';
+const TEXT = 'Žéñïçø 🚀 </script>';
 
 const silentLogger = {
   info: () => undefined,

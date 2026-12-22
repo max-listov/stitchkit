@@ -53,7 +53,7 @@ const valid: ProjectDeclaration = {
   identity: {
     slug: 'talk-control',
     name: 'Talk Control',
-    description: { en: 'A production application.', ru: 'Production-приложение.' },
+    description: { en: 'A production application.', de: 'Produktionsanwendung.' },
   },
   roles: [apiRole, workerRole],
   build: {
@@ -527,7 +527,7 @@ describe('project declaration', () => {
   test('a project narrows by extending, not by restating', () => {
     const bilingual = ProjectDeclarationSchema.safeExtend({
       identity: ProjectIdentitySchema.safeExtend({
-        description: z.object({ en: z.string().trim().min(1), ru: z.string().trim().min(1) }),
+        description: z.object({ en: z.string().trim().min(1), de: z.string().trim().min(1) }),
       }),
     });
     const englishOnly = {
@@ -539,7 +539,7 @@ describe('project declaration', () => {
       ...valid,
       identity: {
         ...valid.identity,
-        description: { en: 'A production application.', ru: 'Production-приложение.' },
+        description: { en: 'A production application.', de: 'Produktionsanwendung.' },
       },
     };
 

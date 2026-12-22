@@ -27,77 +27,77 @@ function stream(text: string, size: number): string[] {
 describe('SentenceCutter', () => {
   test('cuts at a sentence end followed by a capital, and only once', () => {
     const cutter = new SentenceCutter();
-    expect(cutter.next('Привет. Как дела', false)).toEqual(['Привет.']);
-    expect(cutter.next('Привет. Как дела? Хорошо', false)).toEqual(['Как дела?']);
-    expect(cutter.next('Привет. Как дела? Хорошо', true)).toEqual(['Хорошо']);
+    expect(cutter.next('Hallo. Wie geht es', false)).toEqual(['Hallo.']);
+    expect(cutter.next('Hallo. Wie geht es? Übrigens', false)).toEqual(['Wie geht es?']);
+    expect(cutter.next('Hallo. Wie geht es? Übrigens', true)).toEqual(['Übrigens']);
   });
 
   test('the end of the text is not yet the end of a sentence until the turn is final', () => {
     const cutter = new SentenceCutter();
-    expect(cutter.next('Готово.', false)).toEqual([]);
-    expect(cutter.next('Готово. ', false)).toEqual([]);
-    expect(cutter.next('Готово.', true)).toEqual(['Готово.']);
+    expect(cutter.next('Fertig.', false)).toEqual([]);
+    expect(cutter.next('Fertig. ', false)).toEqual([]);
+    expect(cutter.next('Fertig.', true)).toEqual(['Fertig.']);
   });
 
   test('does not cut numbers, abbreviations or an ellipsis before lowercase', () => {
-    expect(stream('Версия 3.5 вышла. Т. е. так и есть… и дальше. Всё', 3)).toEqual([
-      'Версия 3.5 вышла.',
-      'Т. е. так и есть… и дальше.',
-      'Всё',
+    expect(stream('Version 3.5 erschien. D. h. so ist es… und weiter. Ärger', 3)).toEqual([
+      'Version 3.5 erschien.',
+      'D. h. so ist es… und weiter.',
+      'Ärger',
     ]);
-    expect(stream('Это т. е. пример, г. в Москве. Конец', 4)).toEqual([
-      'Это т. е. пример, г. в Москве.',
-      'Конец',
+    expect(stream('Das ist d. h. ein Beispiel, ca. in Köln. Ende', 4)).toEqual([
+      'Das ist d. h. ein Beispiel, ca. in Köln.',
+      'Ende',
     ]);
   });
 
   test('an ellipsis before a capital ends a sentence, and so do closing quotes', () => {
-    expect(stream('Ну... Ладно. Он сказал «Иди.» Потом ушёл', 2)).toEqual([
-      'Ну...',
-      'Ладно.',
-      'Он сказал «Иди.»',
-      'Потом ушёл',
+    expect(stream('Na... Gut. Er sagte «Geh.» Dann ging er', 2)).toEqual([
+      'Na...',
+      'Gut.',
+      'Er sagte «Geh.»',
+      'Dann ging er',
     ]);
   });
 
   test('a paragraph break is a boundary without punctuation', () => {
-    expect(stream('Первый абзац\n\nВторой абзац', 5)).toEqual([
-      'Первый абзац',
-      'Второй абзац',
+    expect(stream('Erster Absatz\n\nZweiter Absatz', 5)).toEqual([
+      'Erster Absatz',
+      'Zweiter Absatz',
     ]);
   });
 
   test('never cuts inside a fenced code block, closed or still streaming', () => {
-    const text = 'Смотри:\n\n```ts\nconst a = 1. B = 2;\n\nfoo()\n```\nГотово. Дальше';
+    const text = 'Schau:\n\n```ts\nconst a = 1. B = 2;\n\nfoo()\n```\nFertig. Weiter';
     expect(stream(text, 4)).toEqual([
-      'Смотри:',
-      '```ts\nconst a = 1. B = 2;\n\nfoo()\n```\nГотово.',
-      'Дальше',
+      'Schau:',
+      '```ts\nconst a = 1. B = 2;\n\nfoo()\n```\nFertig.',
+      'Weiter',
     ]);
     const cutter = new SentenceCutter();
-    expect(cutter.next('Код:\n\n```\nx. Y\n\nz', false)).toEqual(['Код:']);
+    expect(cutter.next('Code:\n\n```\nx. Y\n\nz', false)).toEqual(['Code:']);
   });
 
   test('streaming in any chunk size gives the same sentences as the whole text', () => {
-    const text = 'Раз. Два! Три? «Четыре». (Пять.) 6 — шесть.\n\nСемь';
+    const text = 'Eins. Zwei! Drei? «Vier». (Fünf.) 6 — sechs.\n\nSieben';
     const whole = stream(text, text.length);
     for (const size of [1, 2, 3, 7, 11]) expect(stream(text, size)).toEqual(whole);
     expect(whole).toEqual([
-      'Раз.',
-      'Два!',
-      'Три?',
-      '«Четыре».',
-      '(Пять.)',
-      '6 — шесть.',
-      'Семь',
+      'Eins.',
+      'Zwei!',
+      'Drei?',
+      '«Vier».',
+      '(Fünf.)',
+      '6 — sechs.',
+      'Sieben',
     ]);
   });
 
   test('reset starts a new turn', () => {
     const cutter = new SentenceCutter();
-    expect(cutter.next('Один. Два', true)).toEqual(['Один.', 'Два']);
+    expect(cutter.next('Eins. Zwei', true)).toEqual(['Eins.', 'Zwei']);
     cutter.reset();
-    expect(cutter.next('Три. Четыре', false)).toEqual(['Три.']);
+    expect(cutter.next('Drei. Vier', false)).toEqual(['Drei.']);
   });
 });
 
@@ -105,33 +105,33 @@ describe('speakableText', () => {
   test('keeps visible text and drops Markdown delimiters, links and images', () => {
     expect(
       speakableText(
-        '## Итог\n\n**Готово**: смотри [отчёт](https://x.test/a) и ![график](g.png).\n- пункт *один*\n> цитата `код`',
+        '## Übersicht\n\n**Fertig**: siehe [Bericht](https://x.test/a) und ![Grafik](g.png).\n- Punkt *eins*\n> Zitat `Code`',
       ),
-    ).toBe('Итог Готово: смотри отчёт и. пункт один цитата код');
+    ).toBe('Übersicht Fertig: siehe Bericht und. Punkt eins Zitat Code');
   });
 
   test('drops fenced code blocks and tables whole', () => {
     const text = [
-      'До.',
+      'Vor.',
       '```ts',
       'const secret = 1;',
       '```',
       '| a | b |',
       '|---|---|',
       '| 1 | 2 |',
-      'После.',
+      'Nach.',
       '~~~',
       'unclosed',
     ].join('\n');
-    expect(speakableText(text)).toBe('До. После.');
+    expect(speakableText(text)).toBe('Vor. Nach.');
   });
 
   test('drops bare and angle-bracket addresses and keeps snake_case intact', () => {
     expect(
       speakableText(
-        'Ссылка https://example.test/path?q=1 и <https://x.test> файл snake_case_name',
+        'Link https://example.test/path?q=1 und <https://x.test> Datei snake_case_name',
       ),
-    ).toBe('Ссылка и файл snake_case_name');
+    ).toBe('Link und Datei snake_case_name');
   });
 
   test('a sentence that is only code has nothing to say', () => {

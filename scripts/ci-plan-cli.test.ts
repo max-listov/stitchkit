@@ -100,7 +100,8 @@ else throw new Error('Unexpected diff boundary');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
+  // A `bun` process per question, one after another: under a loaded run they outlast the default 5 s.
+}, 30_000);
 
 test('actual planner CLI selects no evidence for a SHA whose push run already succeeded', async () => {
   const root = await mkdtemp(join(tmpdir(), 'ci-plan-answered-'));

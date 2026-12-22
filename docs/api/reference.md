@@ -434,7 +434,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 |--------|------|---------|
 | `createServer` | function | build the router and start `Bun.serve` — [guide](../guide/server.md#createserver) |
 | `createHandler` | function | the router as a bare `(req) => Response` — [guide](../guide/server.md#createserver) |
-| `generateSwiftSDK` / `SwiftSDKOptions` | function / _type_ | emit or verify a Foundation client for selected JSON operations, response fields and one-way snapshots — [guide](../guide/server.md#swift-clients) |
+| `generateSwiftSDK` / `SwiftSDKFiles` / `SwiftSDKOptions` / `SwiftSDKService` | function / _types_ | emit or verify one dependency-free Swift client for the operations, streams and one-way snapshots of several contracts — [guide](../guide/server.md#swift-clients) |
 | `createLocalHostGuard` / `LocalHostGuard` / `LocalHostGuardConfig` / `LocalHostRefusal` | function / _types_ | a host that serves only its own machine's windows: loopback `Host`, allowed `Origin`, a constant-time Bearer secret — as `hooks.onRequest` and as Socket.IO `allowRequest` and `handshake`, with `cors` for the same origins (`undefined` when `origins` is empty for native-only hosts) — [guide](../guide/server.md#a-host-beside-its-own-window) |
 | `secretsEqual` | function | constant-time string comparison that hides both byte position and length differences; pure JavaScript for custom bearer/token/webhook verification alongside `createLocalHostGuard` |
 | `createLocalHostClients` / `DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER` / `HostClient` / `LocalHostClientData` / `LocalHostClients` / `LocalHostClientsConfig` / `LocalHostClientsSetup` | function / const / _types_ | per-window identity (`labelSchema` + `guard` handshake), targeted `sendTo(client, ...)`, HTTP `callerFromRequest(req)`, `clients()`, `onClientGone` / `onLastClientGone`, and CORS header extension for multi-window local hosts — [guide](../guide/server.md#tracking-multiple-windows-createlocalhostclients) |
@@ -1970,7 +1970,7 @@ Renderer-neutral state only. This entrypoint imports neither React/OpenTUI nor t
 | `terminalTextEdit` / `applyTerminalTextEdit` | function | one-line edits as relative actions, so fast input is never lost |
 | `terminalJsonLines` / `layoutTerminalDetails` | function | toned, sanitized JSON lines; aligned key/value pairs |
 | `terminalPalettes` / `resolveTerminalPalette` / `TerminalPalette` / `TerminalTone` | value / function / _type_ | one semantic palette (surfaces plus `primary`, `muted`, `accent`, `success`, `warning`, `danger`) for dark and light terminals |
-| `terminalLabelsEn` / `terminalLabelsRu` / `TerminalLabels` | value / _type_ | every word the widgets draw |
+| `terminalLabelsEn` / `TerminalLabels` | value / _type_ | every word the widgets draw, in English; another language is an object of the application |
 
 ### `stitchkit-tui/widgets`
 
@@ -2633,6 +2633,37 @@ Peer-free, server-only spend accounting for paid model APIs (→ [guide](../guid
 | `scanSpendCoverageSource` / `SpendCoverageFinding` | function / _type_ | the same rules over one source text |
 | `SpendCoveragePolicySchema` / `SpendCoveragePolicy` | schema / _type_ | `modules` (optionally `symbols`), `envKeys`, `hosts`, `allowedFiles` with a reason each |
 
+## `stitchkit/products`
+
+Browser-safe schemas and constants of the release contract and of what the installer answers (→ [guide](../guide/products.md), [ADR 0373](../decisions/0373-an-installer-knows-the-release-contract-and-no-product.md)).
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `ProductDescriptionSchema` / `ProductDescription` | schema / _type_ | how a product describes itself: `id`, `label`, `repository`, `command`, `publicKeys` |
+| `ProductSourceSchema` / `ProductSource` | schema / _type_ | where a release is read from: `github-release`, or a `folder` with the same files |
+| `ProductReleaseManifestSchema` / `ProductReleaseManifest` / `ProductReleaseAssetSchema` / `ProductReleaseAsset` / `ProductRequirementSchema` / `ProductRequirement` | schema / _type_ | `manifest.json`: product, version, what it requires, and every file with its checksum; unknown fields are kept |
+| `ProductInstallReportSchema` / `ProductInstallReport` | schema / _type_ | the last line of `install.sh --json` |
+| `ProductBriefStatusSchema` / `ProductBriefStatus` / `ProductDaemonStateSchema` / `ProductDaemonState` / `ProductUpdateLimitSchema` / `ProductUpdateLimit` | schema / _type_ | the line of `status --brief --json`, with the product's own limit on updates |
+| `ProductIdSchema` / `ProductVersionSchema` | schema | a product id; an exact SemVer version |
+| `parseProductReleaseSums` | function | read `SHA256SUMS`; throws on a line of another form or a name listed twice |
+| `splitProductReleaseSignatures` | function | read `SHA256SUMS.sig`: one raw 64-byte signature, or two while a key changes |
+| `PRODUCT_RELEASE_SCHEMA` / `PRODUCT_RELEASE_FILES` / `PRODUCT_INSTALLER_EXIT` / `BUN_PRODUCT_ID` | const | the edition of the manifest, the names of the fixed files, the installer's exit codes, the id of the runtime |
+| `ProductStateSchema` / `ProductState` | schema / _type_ | what was read about one product; `unknown` is not `absent` |
+| `ProductPlanSchema` / `ProductPlan` / `PlannedProductSchema` / `PlannedProduct` / `ProductPlanStepSchema` / `ProductPlanStep` / `ProductRefusalCodeSchema` / `ProductRefusalCode` | schema / _type_ | what an installation would do for each product asked for, or why it would not, the steps in order, and the one digest that confirms them |
+| `ProductOutcomeSchema` / `ProductOutcome` / `ProductStepOutcomeSchema` / `ProductStepOutcome` / `ProductInstallEventSchema` / `ProductInstallEvent` | schema / _type_ | how an installation ended, step by step, and the events while it runs |
+
+## `stitchkit/products/install`
+
+Peer-free installer for Bun or Node on macOS and Linux (→ [guide](../guide/products.md)).
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `createProductInstaller` | function | `status`, `plan` and `apply` over a list of products of one machine |
+| `ProductInstaller` / `ProductInstallerOptions` / `InstallableProduct` / `BunLocation` | _types_ | the installer, its machine, products, deadlines and where a required Bun goes |
+| `ProductInstallRequest` / `ProductPlanOptions` / `ProductApplyOptions` / `ProductStatusOptions` | _types_ | what is asked for: a list of products, exact `versions` and `limits` by product, the confirmed `digest` |
+| `createLocalProductMachine` / `LocalProductMachineOptions` | function / _type_ | the machine this process runs on; passes only the variables an installer needs |
+| `ProductMachine` / `ProductMachineCommand` | _types_ | another machine as one function that runs a bash script |
+
 ## `stitchkit/service-host`
 
 Peer-free server-only host supervision primitives built on `stitchkit/files` and `stitchkit/process` (→ [ADR 0309](../decisions/0309-service-host-supervision-primitives.md)).
@@ -3051,7 +3082,7 @@ providers, the microphone and the player remain application-owned. See the
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `SentenceCutter` | class | `next(text, final)` returns the sentences finished since the previous call of the reply streamed so far — never inside a fenced code block, never at `3.5` or `т. е.`; `reset()` starts a new turn |
+| `SentenceCutter` | class | `next(text, final)` returns the sentences finished since the previous call of the reply streamed so far — never inside a fenced code block, never at `3.5` or `d. h.`; `reset()` starts a new turn |
 | `speakableText` | function | the visible text of Markdown without delimiters, link and image addresses, bare addresses, fenced code blocks or tables |
 | `SpeechQueue` / `SpeechQueueOptions` | class / _type_ | speak sentences in order with `lookahead` (default 1) synthesised while one plays; `close()` finishes the queue, `cancel()` aborts the playing sentence and every synthesis; a failed sentence is reported to `onError` and skipped |
 | `LIVE_VOICE_PHASES` / `LiveVoicePhase` | constant / _type_ | `opening`, `idle`, `hearing`, `thinking`, `speaking` |

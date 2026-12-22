@@ -21,7 +21,7 @@ describe('cursor codec', () => {
   });
 
   test('UTF-8 sort value round-trips (naïve btoa would corrupt it)', () => {
-    const value = { v: 'Привет 🚀 café', id: 'u1' };
+    const value = { v: 'Žéñïçø 🚀 café', id: 'u1' };
     expect(decodeCursor(encodeCursor(value), Cursor)).toEqual(value);
   });
 

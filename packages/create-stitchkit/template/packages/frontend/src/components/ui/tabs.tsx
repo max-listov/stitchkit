@@ -1,12 +1,12 @@
 'use client';
 
 /**
- * Tabs - Компонент табов на основе Radix UI
+ * Tabs - Tabs component built on Radix UI
  *
- * Композиция примитивов для максимальной гибкости.
- * Плавная анимация активного таба через Framer Motion.
+ * Composed from primitives for maximum flexibility.
+ * Smooth animation of the active tab through Framer Motion.
  *
- * Использование:
+ * Usage:
  * <Tabs value={activeTab} onValueChange={setActiveTab}>
  *   <TabsList>
  *     <TabsTrigger value="tab1">Tab 1</TabsTrigger>
@@ -30,7 +30,7 @@ import {
 import { cn } from '@/lib/utils';
 
 // ==========================================================================
-// Context для layoutId анимации
+// Context for the layoutId animation
 // ==========================================================================
 
 interface TabsContext {
@@ -50,9 +50,9 @@ const TabsAnimationContext = createContext<TabsContext>({
 // ==========================================================================
 
 interface TabsProps extends ComponentPropsWithoutRef<typeof TabsPrimitive.Root> {
-  /** Уникальный ID для анимации (нужен если несколько Tabs на странице) */
+  /** Unique ID for the animation (needed when a page has several Tabs) */
   layoutId?: string;
-  /** Отключить анимацию sliding indicator */
+  /** Disable the sliding indicator animation */
   disableAnimation?: boolean;
 }
 
@@ -68,8 +68,8 @@ const Tabs = forwardRef<ComponentRef<typeof TabsPrimitive.Root>, TabsProps>(func
   },
   ref,
 ) {
-  // Если layoutId не задан — генерируем стабильный уникальный, чтобы несколько Tabs
-  // на странице не "склеивались" по layout-анимации.
+  // If layoutId is not set, generate a stable unique one so that several Tabs
+  // on a page do not get "glued" together by the layout animation.
   const reactId = useId();
   const layoutId = layoutIdProp ?? `tabs-indicator-${reactId}`;
 
@@ -91,8 +91,8 @@ const Tabs = forwardRef<ComponentRef<typeof TabsPrimitive.Root>, TabsProps>(func
     [layoutId, activeValue, disableAnimation],
   );
 
-  // Важно: Radix Tabs поддерживает controlled и uncontrolled режимы. Чтобы не
-  // передать одновременно value и defaultValue — задаём пропы условно.
+  // Important: Radix Tabs supports controlled and uncontrolled modes. To avoid
+  // passing value and defaultValue together, set the props conditionally.
   const rootProps: ComponentPropsWithoutRef<typeof TabsPrimitive.Root> = {
     ...props,
     className: cn('flex flex-col gap-2', className),

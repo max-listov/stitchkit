@@ -88,8 +88,8 @@ describe('operator channel dedupe', () => {
         windowMs: 10,
         maxPerWindow: 1,
         fingerprint: (text) => text.split(':')[0] ?? text,
-        repeatedLine: (count) => `Ещё таких: ${count}`,
-        overBudgetLine: (count) => `Сверх лимита: ${count}`,
+        repeatedLine: (count) => `More like this: ${count}`,
+        overBudgetLine: (count) => `Over budget: ${count}`,
       },
     });
     operator.post('db: timeout');
@@ -98,7 +98,10 @@ describe('operator channel dedupe', () => {
     clock.now = 10;
     operator.post('db: timeout');
     await operator.drain();
-    expect(sent).toEqual(['db: timeout', 'db: timeout\n\nЕщё таких: 1\n\nСверх лимита: 1']);
+    expect(sent).toEqual([
+      'db: timeout',
+      'db: timeout\n\nMore like this: 1\n\nOver budget: 1',
+    ]);
   });
 
   test('exact secret values are masked before anything else sees the text', async () => {

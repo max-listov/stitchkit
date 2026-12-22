@@ -4,7 +4,7 @@ interface HandDrawnIconProps {
   className?: string;
 }
 
-/** Рукописный крестик — для "плохо", "не нужно" */
+/** Hand-drawn cross — for "bad", "not needed" */
 export function HandDrawnX({ className }: HandDrawnIconProps) {
   return (
     <svg
@@ -22,7 +22,7 @@ export function HandDrawnX({ className }: HandDrawnIconProps) {
   );
 }
 
-/** Рукописная галочка — для "хорошо", "нужно" */
+/** Hand-drawn check mark — for "good", "needed" */
 export function HandDrawnCheck({ className }: HandDrawnIconProps) {
   return (
     <svg

@@ -14,4 +14,4 @@ export default function proxy(request: NextRequest): NextResponse {
   return localized(request);
 }
 
-export const config = { matcher: ['/', '/(en|ru)/:path*'] };
+export const config = { matcher: ['/', '/(en|de)/:path*'] };

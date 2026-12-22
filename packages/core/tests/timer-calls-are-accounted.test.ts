@@ -235,6 +235,11 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: 'constant sweep of the cache and the rate limiter',
   },
+  'server/swift/runtime-client.ts': {
+    calls: 2,
+    delays:
+      'Swift source, not a JavaScript timer: the generated deadline sleeps under 1e9 seconds and the pause before a repeat at most 2.4',
+  },
   'server/unix-client-bun-pool.ts': {
     calls: 1,
     delays:

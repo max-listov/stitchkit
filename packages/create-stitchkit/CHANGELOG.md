@@ -12,6 +12,14 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+The starter is written in English throughout, and its second interface language is German.
+
+### Changed
+
+- A generated project speaks English and German instead of English and Russian.
+  - The second language is there to prove switching: `messages/de.json`, the locale list, the menu, SEO texts and dates. Replace it with the one your product needs.
+- Comments of the interface components are in English.
+
 ## [0.10.2] - 2026-12-20
 
 Generate projects on StitchKit 0.148.0 and StitchDevKit 0.322.0 with watch-safe devkit prisma generate.

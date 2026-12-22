@@ -7,14 +7,14 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { type ComponentPropsWithoutRef, type ComponentRef, forwardRef, useId } from 'react';
 import { cn } from '@/lib/utils';
 
-// Базовые пропсы без checked/onCheckedChange
+// Base props without checked/onCheckedChange
 type BaseCheckboxProps = Omit<
   ComponentPropsWithoutRef<typeof CheckboxPrimitive.Root>,
   'checked' | 'onCheckedChange'
 >;
 
 /**
- * Внутренний компонент - вся UI логика в одном месте
+ * Internal component - all UI logic in one place
  */
 interface CheckboxBaseProps extends ComponentPropsWithoutRef<typeof CheckboxPrimitive.Root> {
   label?: string;
@@ -90,7 +90,7 @@ const CheckboxBase = forwardRef<ComponentRef<typeof CheckboxPrimitive.Root>, Che
 CheckboxBase.displayName = 'CheckboxBase';
 
 /**
- * Обычный Checkbox - boolean API (90% случаев)
+ * Plain Checkbox - boolean API (90% of cases)
  */
 interface CheckboxProps extends BaseCheckboxProps {
   label?: string;
@@ -100,7 +100,7 @@ interface CheckboxProps extends BaseCheckboxProps {
 
 export const Checkbox = forwardRef<ComponentRef<typeof CheckboxPrimitive.Root>, CheckboxProps>(
   ({ onCheckedChange, ...props }, ref) => {
-    // Адаптер: фильтруем indeterminate, возвращаем только boolean
+    // Adapter: filter out indeterminate, return only a boolean
     const handleChange = (state: CheckedState) => {
       if (state !== 'indeterminate' && onCheckedChange) {
         onCheckedChange(state);
@@ -114,7 +114,7 @@ export const Checkbox = forwardRef<ComponentRef<typeof CheckboxPrimitive.Root>, 
 Checkbox.displayName = 'Checkbox';
 
 /**
- * TriStateCheckbox - для редких случаев (таблицы, деревья)
+ * TriStateCheckbox - for rare cases (tables, trees)
  */
 interface TriStateCheckboxProps extends BaseCheckboxProps {
   label?: string;
@@ -126,7 +126,7 @@ export const TriStateCheckbox = forwardRef<
   ComponentRef<typeof CheckboxPrimitive.Root>,
   TriStateCheckboxProps
 >((props, ref) => {
-  // Прямой проброс - без фильтрации
+  // Direct pass-through - no filtering
   return <CheckboxBase ref={ref} {...props} />;
 });
 

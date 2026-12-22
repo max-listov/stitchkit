@@ -1,5 +1,21 @@
 # Upgrading stitchkit-tui
 
+## Unreleased migration: labels-in-english
+
+### Labels of another language are yours
+
+**Who must act:** projects that import `terminalLabelsRu`.
+
+The object is gone from the package. Before you update, copy it from the installed version into your project and import it from there; it is one plain object in `node_modules/stitchkit-tui/dist`. Type it as `TerminalLabels`, so `tsc` names a word that a later version adds:
+
+```ts
+import type { TerminalLabels } from 'stitchkit-tui/core';
+
+export const labels: TerminalLabels = {
+  // the object you copied
+};
+```
+
 ## Released migration: 0.5.0
 
 ### Bun 1.4 runtime floor

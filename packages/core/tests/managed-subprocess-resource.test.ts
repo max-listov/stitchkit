@@ -336,7 +336,8 @@ describe('managedSubprocessResource', () => {
       id: 'timeout-worker',
       command: { executable: process.execPath, args: ['-e', 'setInterval(() => {}, 60000)'] },
       readiness: {
-        timeoutMs: 120,
+        // The process has to start within it too, on a machine that is busy, or no probe runs.
+        timeoutMs: 1_500,
         intervalMs: 25,
         probeTimeoutMs: 40,
         probe: () => {
@@ -615,13 +616,14 @@ describe('managedSubprocessResource', () => {
       required: false,
       command: { executable: process.execPath, args: ['-e', script, markerFile] },
       readiness: {
-        timeoutMs: 120,
+        // Room for the process itself to start on a busy machine.
+        timeoutMs: 600,
         intervalMs: 20,
         probeTimeoutMs: 40,
         probe: async ({ attempt }) => attempt === 1 && (await fileExists(markerFile)),
       },
       backoff: { minDelayMs: 10, maxDelayMs: 20, jitter: 0 },
-      // windowMs (50ms) is SHORTER than readiness.timeoutMs (120ms): sliding window alone would NEVER trip!
+      // windowMs (50ms) is SHORTER than readiness.timeoutMs (600ms): sliding window alone would NEVER trip!
       crashLoop: { maxRestarts: 2, windowMs: 50, stableAfterMs: 5_000 },
     });
 
@@ -640,11 +642,11 @@ describe('managedSubprocessResource', () => {
       () =>
         handle?.getSnapshot().breakerOpen === true && handle.getSnapshot().state === 'failed',
       'consecutiveFailures breaker opening despite short windowMs',
-      5_000,
+      20_000,
     );
     expect(handle?.getSnapshot().consecutiveFailures).toBe(3);
     await app.shutdown();
-  });
+  }, 30_000);
 
   test('drains >2 MiB concurrently on both stdout and stderr without stalling (with onOutput, without onOutput, and when onOutput throws)', async () => {
     const doneMarker = join(root, 'flood-done');

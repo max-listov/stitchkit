@@ -15,7 +15,7 @@ export type PublicationScope = 'working-tree' | 'tracked' | 'packed';
 export type PublicationSource = 'index' | 'worktree' | { readonly commit: string };
 
 const TEXT_FILE =
-  /\.(?:cjs|css|grit|html|js|json|jsonc|jsonl|md|mjs|ndjson|sh|ts|tsx|txt|ya?ml)$/i;
+  /(?:\.(?:append|c|cjs|css|cts|example|grit|h|html|js|json|jsonc|jsonl|md|mjs|mts|ndjson|prisma|sh|sql|svg|swift|toml|ts|tsx|txt|ya?ml)|(?:^|\/)[._]gitignore|(?:^|\/)\.githooks\/[a-z-]+)$/i;
 
 const COMMIT_SHA = /^[0-9a-f]{40}$/i;
 

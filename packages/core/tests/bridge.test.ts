@@ -1278,7 +1278,7 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
     }
   });
 
-  test('UTF-8 (Cyrillic, emoji, U+2028, </script>) passes intact with whatwg-fetch@3.6.20 on the host side', async () => {
+  test('UTF-8 (two-byte letters, emoji, U+2028, </script>) passes intact with whatwg-fetch@3.6.20 on the host side', async () => {
     const handlerEntry = join(CORE_SRC, 'entrypoints/handler.ts');
     const contractEntry = join(CORE_SRC, 'entrypoints/contract.ts');
     const bundle = await bundleBrowserIife(`
@@ -1319,7 +1319,7 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
 
     await flushPort();
     const bridgeFetch = createBridgeFetch(pair.clientPort);
-    const sample = 'Привет мир 🚀 line\u2028sep </script>';
+    const sample = 'Žéñïçø üñé 🚀 line\u2028sep </script>';
     try {
       const res = await bridgeFetch(`${BRIDGE_ORIGIN}/utf8`, {
         method: 'POST',

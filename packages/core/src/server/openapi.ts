@@ -7,8 +7,8 @@
  * Schemas are converted through the same single `toJsonSchema` point the tool
  * layer uses (and `jsonSchemaFields`, shared with the CLI `--help` walker), so
  * the JSON Schema in the spec is the JSON Schema the rest of the framework
- * emits — not a divergent code path. Schemas are inlined (valid OpenAPI);
- * `$ref` de-duplication can come later if a spec grows unwieldy.
+ * emits — not a divergent code path. A schema with an `id` stands once in
+ * `components.schemas`; the others are inlined. → ADR 0372.
  */
 
 import type { MultipartDescriptor } from '../contract/client-types';
@@ -17,8 +17,8 @@ import { DEFAULT_CONTRACT_STREAM_FRAME_BYTES } from '../contract/stream';
 import { inputIsQuery } from '../internal/http-input';
 import { jsonResponse } from '../internal/json-response';
 import { joinRoutePath, parseTrailingWildcard } from '../internal/route-pattern';
-import { isRecord } from '../internal/typed';
 import { jsonSchemaFields, toJsonSchema } from '../json-schema/json-schema';
+import { OpenApiSchemas } from './openapi-schemas';
 import {
   type OpenApiSecurity,
   type OpenApiSecurityScheme,
@@ -74,7 +74,10 @@ export interface OpenApiDocument {
   info: OpenApiInfo;
   servers?: OpenApiServer[];
   paths: Record<string, Record<string, unknown>>;
-  components?: { securitySchemes: Record<string, OpenApiSecurityScheme> };
+  components?: {
+    schemas?: Record<string, Record<string, unknown>>;
+    securitySchemes: Record<string, OpenApiSecurityScheme>;
+  };
 }
 
 const ERROR_ENVELOPE_SCHEMA: Record<string, unknown> = {
@@ -143,6 +146,7 @@ function errorResponses(guarded: boolean): Record<string, unknown> {
 function declaredRefusals(
   refuses: readonly DescribedRefusal[],
   responses: Record<string, unknown>,
+  schemas: OpenApiSchemas,
 ): Record<string, unknown>[] {
   for (const status of new Set(refuses.map((refusal) => String(refusal.status))))
     if (!(status in responses)) responses[status] = errorResponse('Declared refusal');
@@ -151,7 +155,9 @@ function declaredRefusals(
     status: refusal.status,
     retryable: refusal.retryable,
     ...(refusal.message !== undefined && { message: refusal.message }),
-    ...(refusal.details !== undefined && { details: safeJson(refusal.details, 'output') }),
+    ...(refusal.details !== undefined && {
+      details: schemas.take(safeJson(refusal.details, 'output'), 'output'),
+    }),
   }));
 }
 
@@ -162,10 +168,11 @@ function declaredRefusals(
 function multipartRequestBody(
   inputSchema: MethodDef['inputSchema'],
   multipart: MultipartDescriptor,
+  schemas: OpenApiSchemas,
 ): Record<string, unknown> {
-  const inputJson = safeJson(inputSchema, 'input');
-  const baseProps = isRecord(inputJson.properties) ? inputJson.properties : {};
-  const baseRequired = Array.isArray(inputJson.required) ? inputJson.required : [];
+  const fields = schemas.fields(safeJson(inputSchema, 'input'), 'input');
+  const baseProps = Object.fromEntries(fields.map((field) => [field.name, field.schema]));
+  const baseRequired = fields.flatMap((field) => (field.required ? [field.name] : []));
   const fileProperties: Record<string, unknown> = {};
   const requiredFiles: string[] = [];
   for (const [field, policy] of Object.entries(multipart.files)) {
@@ -219,16 +226,14 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
   ];
 
   const paths: Record<string, Record<string, unknown>> = {};
+  const schemas = new OpenApiSchemas();
 
   for (const { pathPrefix, service } of groups) {
     for (const [key, method] of Object.entries(service.methods)) {
       if (method.expose && !method.expose.includes('HTTP')) continue;
-      // Curation filter — an excluded method's whole `paths[…]` entry (and every
-      // schema inlined within it) is simply never emitted, so nothing about a
-      // hidden endpoint leaks. NOTE: schemas are inlined per-operation (there is
-      // no shared `components/schemas`); if `$ref` de-duplication is ever added
-      // (ADR 0018), it MUST run AFTER this filter or a hidden method's schema
-      // would leak into the shared section.
+      // Curation filter — an excluded method's whole `paths[…]` entry is never
+      // emitted. It MUST stay ahead of every `schemas.take`: a hidden method's
+      // schema would otherwise reach the shared `components.schemas`.
       if (config.includeMethod && !config.includeMethod(method)) continue;
 
       const servicePath = joinRoutePath(
@@ -243,7 +248,7 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
       const parameters: Array<Record<string, unknown>> = [];
       const trailingWildcard = parseTrailingWildcard(fullPath);
       let wildcardSchema: Record<string, unknown> = { type: 'string' };
-      for (const field of jsonSchemaFields(safeJson(method.paramsSchema, 'input'))) {
+      for (const field of schemas.fields(safeJson(method.paramsSchema, 'input'), 'input')) {
         // OpenAPI has no standard multi-segment path parameter. Advertising `*`
         // as a normal `in: path` value would produce an invalid path template;
         // preserve its schema in the explicit extension below instead.
@@ -264,7 +269,7 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
       // source of truth — `inputIsQuery` — shared with the typed client.
       const inputInQuery = inputIsQuery(method.method);
       if (inputInQuery && method.inputSchema) {
-        for (const field of jsonSchemaFields(safeJson(method.inputSchema, 'input'))) {
+        for (const field of schemas.fields(safeJson(method.inputSchema, 'input'), 'input')) {
           parameters.push({
             name: field.name,
             in: 'query',
@@ -305,7 +310,10 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
           content: {
             [mediaType]: {
               schema: { type: 'string' },
-              'x-stitchkit-item-schema': safeJson(method.stream.item, 'output'),
+              'x-stitchkit-item-schema': schemas.take(
+                safeJson(method.stream.item, 'output'),
+                'output',
+              ),
               'x-stitchkit-max-frame-bytes':
                 method.stream.maxFrameBytes ?? DEFAULT_CONTRACT_STREAM_FRAME_BYTES,
               'x-stitchkit-terminal-required': Boolean(method.stream.terminal),
@@ -318,7 +326,11 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
       } else if (method.outputSchema) {
         responses[String(method.responseMeta?.status ?? 200)] = {
           description: 'Success',
-          content: { 'application/json': { schema: safeJson(method.outputSchema, 'output') } },
+          content: {
+            'application/json': {
+              schema: schemas.take(safeJson(method.outputSchema, 'output'), 'output'),
+            },
+          },
         };
       } else {
         responses[String(method.responseMeta?.status ?? 204)] = { description: 'No content' };
@@ -332,7 +344,7 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
         'x-stitchkit-has-output': Boolean(method.outputSchema || method.stream),
         ...(method.stream && { 'x-stitchkit-stream': true }),
         ...(method.refuses && {
-          'x-stitchkit-refusals': declaredRefusals(method.refuses, responses),
+          'x-stitchkit-refusals': declaredRefusals(method.refuses, responses, schemas),
         }),
         ...(parameters.length > 0 && { parameters }),
         ...(requirement && { security: requirement }),
@@ -348,12 +360,17 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
       }
       if (!inputInQuery && (method.inputSchema || method.multipart)) {
         if (method.multipart) {
-          operation.requestBody = multipartRequestBody(method.inputSchema, method.multipart);
+          operation.requestBody = multipartRequestBody(
+            method.inputSchema,
+            method.multipart,
+            schemas,
+          );
         } else if (method.inputSchema) {
           // An all-optional body is not required — the runtime parses an empty
           // body as `{}`, so a spec that marks it required would be wrong.
-          const schema = safeJson(method.inputSchema, 'input');
-          const required = jsonSchemaFields(schema).some((f) => f.required);
+          const converted = safeJson(method.inputSchema, 'input');
+          const required = jsonSchemaFields(converted).some((f) => f.required);
+          const schema = schemas.take(converted, 'input');
           operation.requestBody = {
             required,
             // A safelisted endpoint reads the same JSON under `text/plain` — the
@@ -371,12 +388,19 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
     }
   }
 
+  const shared = schemas.settle();
+  const hasShared = Object.keys(shared).length > 0;
   return {
     openapi: '3.1.0',
     info: config.info,
     ...(config.servers && { servers: config.servers }),
     paths,
-    ...(security && { components: { securitySchemes: { ...security.schemes } } }),
+    ...((hasShared || security) && {
+      components: {
+        ...(hasShared && { schemas: shared }),
+        securitySchemes: { ...security?.schemes },
+      },
+    }),
   };
 }
 

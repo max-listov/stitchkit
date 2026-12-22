@@ -16,12 +16,12 @@ struct Watch {
         let scenarios = ["401", "403", "503", "4003", "4401", "4403", "1011", "1000",
                          "invalid", "drop", "callback", "cancel"]
         for scenario in scenarios {
-            let client = StitchClient(baseURL: base, authorize: { original in
+            let client = StitchSnapshotClient(transport: .init(baseURL: base, session: session, authorize: { original in
                 var req = original
                 req.setValue(scenario, forHTTPHeaderField: "X-Scenario")
                 req.setValue("Bearer private", forHTTPHeaderField: "Authorization")
                 return req
-            }, transport: { _ in fatalError("Unexpected HTTP transport") })
+            }))
             var expectedClose = Int(scenario)
             #if os(Linux)
             // Corelibs may map application-defined codes. Compare with a raw
@@ -44,7 +44,7 @@ struct Watch {
             let (received, signal) = AsyncStream<Void>.makeStream()
             let watch = Task {
                 defer { signal.finish() }
-                try await client.watchState(session: session) { state in
+                try await client.watchState { state in
                     precondition(state.mode.rawValue == "ready")
                     if scenario == "callback" { throw CallbackError.stop }
                     precondition(scenario == "cancel")
@@ -65,9 +65,10 @@ struct Watch {
                 precondition(scenario == "cancel" && frames == 1)
             } catch CallbackError.stop {
                 precondition(scenario == "callback")
-            } catch StitchClientError.invalidFrame {
+            } catch StitchClientError.undecodable {
                 precondition(scenario == "invalid")
-            } catch StitchClientError.snapshotEnded(let status, let code) {
+            } catch let ended as StitchSnapshotEnded {
+                let (status, code) = (ended.httpStatus, ended.closeCode)
                 print("\(scenario) HTTP \(String(describing: status)) close \(String(describing: code))")
                 switch scenario {
                 case "401", "403", "503":

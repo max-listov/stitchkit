@@ -481,6 +481,16 @@
       "types": "./dist/entrypoints/device-relay.d.ts",
       "import": "./dist/entrypoints/device-relay.js",
       "default": "./dist/entrypoints/device-relay.js"
+    },
+    "./products": {
+      "types": "./dist/entrypoints/products.d.ts",
+      "import": "./dist/entrypoints/products.js",
+      "default": "./dist/entrypoints/products.js"
+    },
+    "./products/install": {
+      "types": "./dist/entrypoints/products/install.d.ts",
+      "import": "./dist/entrypoints/products/install.js",
+      "default": "./dist/entrypoints/products/install.js"
     }
   },
   "publishConfig": {

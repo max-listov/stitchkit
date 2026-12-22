@@ -171,7 +171,7 @@ describe('scaffoldProject', () => {
       name: 'Talk Control Console',
       description: {
         en: 'Talk Control Console is a production application built with StitchKit.',
-        ru: 'Talk Control Console — production-приложение на StitchKit.',
+        de: 'Talk Control Console — eine produktionsreife Anwendung auf StitchKit.',
       },
     });
     const scaffolderVersion = z

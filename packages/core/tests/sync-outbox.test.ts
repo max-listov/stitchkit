@@ -70,7 +70,7 @@ describe('the consuming app’s cases', () => {
   });
 
   test('message bytes include the envelope, separators and UTF-8 at the exact boundary', () => {
-    const rows = [row(), row({ id: 'b', entityId: 'b', payloadJson: '{"text":"я"}' })];
+    const rows = [row(), row({ id: 'b', entityId: 'b', payloadJson: '{"text":"é"}' })];
     const all = decideOutboxBatch(rows, { now: 0, policy: policy() });
     const exact = new TextEncoder().encode(envelope(all.send)).byteLength;
     expect(all.bytes).toBe(exact);

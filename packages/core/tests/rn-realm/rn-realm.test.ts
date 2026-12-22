@@ -178,7 +178,7 @@ describe('RN 0.88 realm — stitchkit/handler', () => {
         new Request('http://bridge.invalid/items', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ name: 'Привет 🚀' }),
+          body: JSON.stringify({ name: 'Žéñïçø 🚀' }),
         }),
       );
       const postBody = await postRes.json();
@@ -204,7 +204,7 @@ describe('RN 0.88 realm — stitchkit/handler', () => {
         new Request('http://bridge.invalid/items', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ name: 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя' }),
+          body: JSON.stringify({ name: 'àáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿß' }),
         }),
       );
       const tooBigBody = await tooBigRes.json();
@@ -240,7 +240,7 @@ describe('RN 0.88 realm — stitchkit/handler', () => {
     expect(String(result.getRequestId)).toMatch(/^[a-z0-9]+-[0-9a-f]{8}$/);
     expect(result.getCorsOrigin).toBe('https://app.example');
     expect(result.postStatus).toBe(200);
-    expect(result.postBody).toEqual({ created: 'Привет 🚀' });
+    expect(result.postBody).toEqual({ created: 'Žéñïçø 🚀' });
     expect(result.badValStatus).toBe(400);
     expect(result.badValCode).toBe('VALIDATION_ERROR');
     expect(result.notFoundStatus).toBe(404);
@@ -658,7 +658,7 @@ describe('RN 0.88 realm — stitchkit/http and stitchkit/sync', () => {
               id: 'c1',
               entity: 'note',
               entityId: 'n1',
-              payloadJson: JSON.stringify({ title: 'Привет 🚀' }),
+              payloadJson: JSON.stringify({ title: 'Žéñïçø 🚀' }),
               status: 'pending',
               sentAt: null,
               attempts: 0,
@@ -681,7 +681,7 @@ describe('RN 0.88 realm — stitchkit/http and stitchkit/sync', () => {
         });
         const pushSmall = pushSchema.safeParse({ changes: [{ text: 'hi' }] });
         const pushLarge = pushSchema.safeParse({
-          changes: [{ text: 'Привет 🚀 Привет 🚀' }],
+          changes: [{ text: 'Žéñïçø 🚀 Žéñïçø 🚀' }],
         });
         const requests = [];
         const session = createSyncSession({
@@ -790,7 +790,7 @@ describe('RN 0.88 realm — stitchkit/http and stitchkit/sync', () => {
         (progress) => events.push(progress),
         { route },
       );
-      const payload = JSON.stringify({ text: 'Привет 🚀' });
+      const payload = JSON.stringify({ text: 'Žéñïçø 🚀' });
       const res = await transport('http://bridge.invalid/note', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -820,7 +820,7 @@ describe('RN 0.88 realm — stitchkit/http and stitchkit/sync', () => {
 
     expect(result.route).toBe('native-xhr');
     expect(result.status).toBe(200);
-    // JSON.stringify({ text: 'Привет 🚀' }) = '{"text":"Привет 🚀"}' = 12 ASCII + 12 Cyrillic + 4 emoji = 28 UTF-8 bytes
+    // JSON.stringify({ text: 'Žéñïçø 🚀' }) = '{"text":"Žéñïçø 🚀"}' = 12 ASCII + 12 two-byte Latin + 4 emoji = 28 UTF-8 bytes
     expect(result.events).toEqual([
       { sentBytes: 0, totalBytes: 28, attempt: 1 },
       { sentBytes: 10, totalBytes: 28, attempt: 1 },

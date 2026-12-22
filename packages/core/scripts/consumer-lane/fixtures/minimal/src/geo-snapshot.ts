@@ -5,14 +5,14 @@ import { type GeoAttribution, GeoAttributionSchema } from 'stitchkit/geo/contrac
 const geo: GeoAttribution = GeoAttributionSchema.parse(
   mapGeoIpRecord({
     registered_country: { iso_code: 'AU', geoname_id: 3 },
-    city: { names: { ru: 'Город' } },
+    city: { names: { de: 'Stadt' } },
     location: { accuracy_radius: 0 },
   }),
 );
 if (
   geo.registeredCountryGeonameId !== 3 ||
   geo.accuracyRadiusKm !== 0 ||
-  geo.localizedNames?.city?.ru !== 'Город'
+  geo.localizedNames?.city?.de !== 'Stadt'
 ) {
   throw new Error('Packed GeoIP snapshot lost fields or locales');
 }

@@ -155,9 +155,9 @@ describe('read-only diagnostics never refuse', () => {
   });
 
   test('the CLI is exempt — its names are typed into a shell, not sent to a provider', () => {
-    const cyrillic = implement(
+    const accented = implement(
       defineContract(
-        { prefix: 'поиск' },
+        { prefix: 'recherché' },
         {
           run: {
             method: 'POST',
@@ -170,7 +170,7 @@ describe('read-only diagnostics never refuse', () => {
       ),
       { run: () => ({ ok: true }) },
     );
-    expect(() => collectTools(cyrillic, 'CLI')).not.toThrow();
+    expect(() => collectTools(accented, 'CLI')).not.toThrow();
   });
 });
 

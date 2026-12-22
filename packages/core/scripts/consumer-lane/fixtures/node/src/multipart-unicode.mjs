@@ -3,7 +3,7 @@ import { defineContract } from 'stitchkit/contract';
 import { createHandler, defineMultipartStream, implement } from 'stitchkit/server';
 import { z } from 'zod';
 
-const name = 'Снимок — 1.png';
+const name = 'Šñíüéø — 1.png';
 for (const delivery of ['buffer', 'stream']) {
   const contract = defineContract(
     { prefix: 'upload' },

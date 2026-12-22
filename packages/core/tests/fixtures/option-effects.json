@@ -1,16 +1,42 @@
 {
   "SwiftSDKOptions": {
-    "operations": {
-      "test": "Swift operations and events are deterministic and check detects a different path"
+    "services": {
+      "test": "one schema is one Swift type across operations and services, and every operation keeps its names"
     },
     "events": {
-      "test": "Swift operations and events are deterministic and check detects a different path"
+      "test": "Swift operations and events are deterministic and check names every file that differs"
+    },
+    "types": {
+      "test": "one schema is one Swift type across operations and services, and every operation keeps its names"
+    },
+    "schemas": {
+      "test": "the module of the schemas names the types that stand inside others"
+    },
+    "namespace": {
+      "test": "Swift rejects unsafe paths, URL values and names at the boundary"
+    },
+    "access": {
+      "test": "a client is internal unless it is a library, and always off the main actor"
+    },
+    "hashable": {
+      "test": "hashing can be left out of the types that cost the most to compile"
+    },
+    "unixSocket": {
+      "test": "streams carry their declared bounds and terminal, and the Unix transport is asked for"
     },
     "check": {
-      "test": "Swift operations and events are deterministic and check detects a different path"
+      "test": "Swift operations and events are deterministic and check names every file that differs"
+    }
+  },
+  "SwiftSDKService": {
+    "contract": {
+      "test": "one schema is one Swift type across operations and services, and every operation keeps its names"
+    },
+    "operations": {
+      "test": "without operations a service takes everything its contract serves over HTTP"
     },
     "projections": {
-      "test": "Swift projections require each named field and reject unsupported schemas and conflicts"
+      "test": "Swift projections require each named field and read nothing else of the response"
     }
   },
   "SnapshotDefinition": {
@@ -7339,6 +7365,82 @@
     },
     "asn": {
       "test": "MaxMindGeoIpPaths city, country, and asn options each load their declared database"
+    }
+  },
+  "ProductInstallerOptions": {
+    "machine": {
+      "test": "gets one script, and a folder only when it can read one"
+    },
+    "products": {
+      "test": "go first, and are left alone when they are already there"
+    },
+    "bunLocation": {
+      "test": "the application says whether Bun is for the user or for the machine"
+    },
+    "fetch": {
+      "test": "a folder and a release with the same files plan and install the same"
+    },
+    "readTimeoutMs": {
+      "test": "a machine that takes too long is given up on"
+    },
+    "installTimeoutMs": {
+      "test": "a step past its time fails and is stopped"
+    }
+  },
+  "ProductStatusOptions": {
+    "products": {
+      "test": "for a status and for a plan of any length, and once after each step"
+    },
+    "checkLatest": {
+      "test": "a machine that does not answer is not a machine without the product"
+    },
+    "limits": {
+      "test": "an application limits a machine that cannot know yet, requirements included"
+    },
+    "signal": {
+      "test": "a cancelled read is a cancellation, not an unknown machine"
+    }
+  },
+  "ProductPlanOptions": {
+    "products": {
+      "test": "has a shared requirement once, before both, and one digest for all"
+    },
+    "versions": {
+      "test": "versions and limits go by id, and a wrong id is not passed over"
+    },
+    "limits": {
+      "test": "versions and limits go by id, and a wrong id is not passed over"
+    },
+    "signal": {
+      "test": "a cancelled read is a cancellation, not an unknown machine"
+    }
+  },
+  "ProductApplyOptions": {
+    "products": {
+      "test": "has a shared requirement once, before both, and one digest for all"
+    },
+    "versions": {
+      "test": "an application is held to the versions it applies with"
+    },
+    "limits": {
+      "test": "an application is held to the limits it applies with"
+    },
+    "digest": {
+      "test": "a digest of another plan"
+    },
+    "signal": {
+      "test": "cancelled before the change: the previous version works, and it says so"
+    },
+    "onEvent": {
+      "test": "an observer that throws does not stop it"
+    }
+  },
+  "LocalProductMachineOptions": {
+    "id": {
+      "test": "the local machine takes the name it is given"
+    },
+    "env": {
+      "test": "the environment of the application stays with it"
     }
   }
 }

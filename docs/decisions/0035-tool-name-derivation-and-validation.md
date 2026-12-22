@@ -81,7 +81,7 @@ This repo's own fixtures shipped illegal names (`do_thing_/test`, `list_/items`,
    die on the very case it exists for.
 7. **The CLI is exempt.** `[a-zA-Z0-9_-]{1,64}` is a *provider* rule; a CLI command
    is typed into a shell and no provider ever sees it. Holding it to the provider
-   charset would refuse a command like `поиск` that worked yesterday, for no
+   charset would refuse a command like `größe` that worked yesterday, for no
    benefit.
 8. **Native tools assert too.** `mountWait` / `mountDownload` / `mountUpload` land
    in the same `tools/list` as the contract tools, so one undeliverable name there

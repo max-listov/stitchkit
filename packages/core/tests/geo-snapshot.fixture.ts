@@ -1,16 +1,16 @@
 export const GEO_CITY_RECORD = {
-  continent: { code: 'AS', geoname_id: 1, names: { en: 'Asia', ru: 'Азия' } },
-  country: { iso_code: 'TH', geoname_id: 2, names: { en: 'Thailand', ru: 'Таиланд' } },
+  continent: { code: 'AS', geoname_id: 1, names: { en: 'Asia', de: 'Asien' } },
+  country: { iso_code: 'TH', geoname_id: 2, names: { en: 'Thailand', de: 'Thailand' } },
   registered_country: {
     iso_code: 'AU',
     geoname_id: 3,
-    names: { en: 'Australia', ru: 'Австралия' },
+    names: { en: 'Australia', de: 'Australien' },
   },
   subdivisions: [
-    { iso_code: '10', geoname_id: 4, names: { en: 'Central', ru: 'Центральный' } },
+    { iso_code: '10', geoname_id: 4, names: { en: 'Central', de: 'Zentral' } },
     { iso_code: 'ignored', names: { en: 'Second subdivision' } },
   ],
-  city: { geoname_id: 5, names: { en: 'River City', ru: 'Речной город', 'zh-CN': '河城' } },
+  city: { geoname_id: 5, names: { en: 'River City', de: 'Flussstadt', 'zh-CN': '河城' } },
   postal: { code: '10110' },
   location: { latitude: 0, longitude: 100.5, accuracy_radius: 0, time_zone: 'Asia/Bangkok' },
 };
@@ -43,10 +43,10 @@ export const GEO_FULL_SNAPSHOT = {
   autonomousSystemNumber: 64500,
   autonomousSystemOrganization: 'Example Network',
   localizedNames: {
-    continent: { en: 'Asia', ru: 'Азия' },
-    country: { en: 'Thailand', ru: 'Таиланд' },
-    registeredCountry: { en: 'Australia', ru: 'Австралия' },
-    region: { en: 'Central', ru: 'Центральный' },
-    city: { en: 'River City', ru: 'Речной город', 'zh-CN': '河城' },
+    continent: { en: 'Asia', de: 'Asien' },
+    country: { en: 'Thailand', de: 'Thailand' },
+    registeredCountry: { en: 'Australia', de: 'Australien' },
+    region: { en: 'Central', de: 'Zentral' },
+    city: { en: 'River City', de: 'Flussstadt', 'zh-CN': '河城' },
   },
 };

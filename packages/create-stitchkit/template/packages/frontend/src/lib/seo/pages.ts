@@ -30,11 +30,11 @@ const seoPages: Record<SeoPageId, SeoPageDefinition> = {
           'Build typed production applications with StitchKit, Next.js, Bun, PostgreSQL, realtime cache updates and contract-driven tools.',
         eyebrow: 'One contract. Every surface.',
       },
-      ru: {
-        title: 'Production-ready full-stack стартер',
+      de: {
+        title: 'Produktionsreifer Full-Stack-Starter',
         description:
-          'Создавайте типизированные production-приложения на StitchKit, Next.js, Bun и PostgreSQL с realtime-кешем и contract-driven tools.',
-        eyebrow: 'Один контракт. Все поверхности.',
+          'Entwickle typisierte Produktionsanwendungen mit StitchKit, Next.js, Bun, PostgreSQL, Realtime-Cache und vertragsgesteuerten Tools.',
+        eyebrow: 'Ein Vertrag. Jede Oberfläche.',
       },
     },
   },
@@ -46,10 +46,10 @@ const seoPages: Record<SeoPageId, SeoPageDefinition> = {
         description: `Explore accessible actions, forms, feedback, overlays, data displays and motion components included in ${SITE_NAME}.`,
         eyebrow: 'UI system',
       },
-      ru: {
-        title: 'UI-компоненты',
-        description: `Изучите доступные действия, формы, обратную связь, оверлеи, представление данных и анимации в ${SITE_NAME}.`,
-        eyebrow: 'UI-система',
+      de: {
+        title: 'UI-Komponenten',
+        description: `Entdecke zugängliche Aktionen, Formulare, Rückmeldungen, Overlays, Datenansichten und Animationen in ${SITE_NAME}.`,
+        eyebrow: 'UI-System',
       },
     },
   },
@@ -62,11 +62,11 @@ const seoPages: Record<SeoPageId, SeoPageDefinition> = {
           'Global, system, server-readable, forced and scoped themes with configurable View Transition effects.',
         eyebrow: 'UI system',
       },
-      ru: {
-        title: 'Система тем',
+      de: {
+        title: 'Themensystem',
         description:
-          'Глобальные, системные, server-readable, forced и scoped темы с настраиваемыми View Transition эффектами.',
-        eyebrow: 'UI-система',
+          'Globale, systemweite, serverlesbare, erzwungene und begrenzte Themes mit konfigurierbaren View-Transition-Effekten.',
+        eyebrow: 'UI-System',
       },
     },
   },
@@ -79,11 +79,11 @@ const seoPages: Record<SeoPageId, SeoPageDefinition> = {
           'Production-shaped landing, application shell, account and checkout blocks composed from the starter components.',
         eyebrow: 'UI system',
       },
-      ru: {
-        title: 'Готовые UI-блоки',
+      de: {
+        title: 'Wiederverwendbare UI-Blöcke',
         description:
-          'Production-shaped лендинг, каркас приложения, аккаунт и checkout-блоки, собранные из компонентов стартера.',
-        eyebrow: 'UI-система',
+          'Produktionsnahe Landingpage-, App-Shell-, Konto- und Checkout-Blöcke, zusammengesetzt aus den Starter-Komponenten.',
+        eyebrow: 'UI-System',
       },
     },
   },

@@ -7,6 +7,7 @@
  * with the URL and the digest already substituted, removes the dependency: the
  * script downloads one file, checks one digest and renames it into place.
  */
+import { shellQuote } from '../../internal/shell-quote';
 import type { CliBuildAsset, CliBuildManifest } from './manifest';
 
 export interface CliInstallerConfig {
@@ -22,11 +23,6 @@ export interface CliInstallerConfig {
   binaryName?: string;
   /** Default install directory; overridable by `INSTALL_DIR` at run time. */
   installDir?: string;
-}
-
-/** Single-quote a value for POSIX sh — the script is generated, never guessed. */
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
 /**

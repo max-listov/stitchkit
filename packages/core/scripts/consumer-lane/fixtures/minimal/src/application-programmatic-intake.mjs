@@ -8,7 +8,7 @@ import { z } from 'zod';
 const root = await mkdtemp(join(tmpdir(), 'packed-programmatic-intake-'));
 const identity = { source: 'client-updates', key: 'event-1' };
 const schema = z.object({ text: z.string() }).strict();
-const entry = { text: 'ёж' };
+const entry = { text: 'éž' };
 const bytes = new TextEncoder().encode(
   JSON.stringify({ schemaVersion: 1, identity, entry }),
 ).length;

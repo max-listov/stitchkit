@@ -52,7 +52,7 @@
     "stitchkit/react/keyboard/testing": 16,
     "stitchkit/release": 17,
     "stitchkit/remote": 2,
-    "stitchkit/server": 368,
+    "stitchkit/server": 370,
     "stitchkit/telegram": 120,
     "stitchkit/telegram/grammy": 12,
     "stitchkit/telegram/html": 24,
@@ -85,7 +85,9 @@
     "stitchkit/service-host": 123,
     "stitchkit/service-host/macos": 140,
     "stitchkit/service-host/work": 31,
-    "stitchkit/apple": 13
+    "stitchkit/apple": 13,
+    "stitchkit/products": 42,
+    "stitchkit/products/install": 13
   },
   "overlaps": [
     {

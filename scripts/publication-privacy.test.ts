@@ -31,12 +31,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { worktreeTreeHash } from './gate-memo';
-import {
-  AGENT_METADATA_RULE,
-  CYRILLIC_EXAMPLE_LITERALS,
-  CYRILLIC_RULE,
-  inspectPublicDocument,
-} from './public-docs-hygiene';
+import { AGENT_METADATA_RULE, CYRILLIC_RULE } from './public-docs-hygiene';
 import {
   applyPublicationExemptions,
   inspectPublicationText,
@@ -347,33 +342,23 @@ describe('public documents are English and carry no agent metadata', () => {
     ).toEqual([AGENT_METADATA_RULE]);
   });
 
-  test('only documents are held to the rule, and the allowlist is exact', () => {
-    expect(inspectPublicDocument('scripts/example.ts', `// ${russianParagraph}`)).toEqual([]);
-    // An allowlisted literal is excused only in the files that hold it, and only itself.
-    const example = CYRILLIC_EXAMPLE_LITERALS.find((entry) => entry.literal === 'поиск');
-    if (example === undefined) throw new Error('the search example is not allowlisted');
-    const [file] = example.files;
-    if (file === undefined) throw new Error('the search example names no file');
-    expect(inspectPublicDocument(file, 'a command like `поиск` that worked')).toEqual([]);
+  test('every text file is held to the language rule, and only a document to the metadata one', () => {
+    for (const file of [
+      'scripts/example.ts',
+      'packages/core/tests/example.test.ts',
+      'packages/create-stitchkit/template/packages/frontend/src/example.css',
+      'packages/create-stitchkit/template/packages/frontend/messages/en.json',
+    ])
+      expect(rules(file, `// ${russianParagraph}`)).toEqual([CYRILLIC_RULE]);
+    // A letter of the supplement, and the two that look Latin: a mix of alphabets is Cyrillic too.
+    for (const code of [0x52f, 0x430, 0x441])
+      expect(rules('scripts/example.ts', `a${String.fromCodePoint(code)}`)).toHaveLength(1);
+    // The same letter in a recorded JSON answer, escaped as the encoder wrote it.
     expect(
-      inspectPublicDocument(file, `a command like \`поиск\` and ${russianParagraph}`),
-    ).toHaveLength(1);
-    expect(
-      inspectPublicDocument('docs/guide/other.md', 'a command like `поиск`'),
-    ).toHaveLength(1);
-  });
-
-  test('every allowlisted literal is still written in the tree', () => {
-    for (const example of CYRILLIC_EXAMPLE_LITERALS) {
-      const held = example.files.some((file) => {
-        const text = Bun.file(join(ROOT, file));
-        return (
-          text.size > 0 && readFileSync(join(ROOT, file), 'utf8').includes(example.literal)
-        );
-      });
-      expect([example.literal, held]).toEqual([example.literal, true]);
-      expect(example.because.length).toBeGreaterThan(20);
-    }
+      rules('trace.jsonl', JSON.stringify({ text: `\\u${'0440'}` }).replace('\\\\', '\\')),
+    ).toEqual([CYRILLIC_RULE]);
+    expect(rules('scripts/example.ts', 'é ß Ω 日本 🚀 \\u00e9')).toEqual([]);
+    expect(rules('scripts/example.ts', `participants:\n    ${harnessKey}\n`)).toEqual([]);
   });
 });
 
@@ -471,14 +456,25 @@ describe('recorded engine traffic is scanned', () => {
         'CHANGELOG.md:1 name of a private project',
       ]);
 
-      // CLI entry `check-publication-privacy.ts --commit <sha>` passes on repo HEAD,
-      // and refuses --worktree + --commit or invalid SHA arguments.
+      // CLI entry `check-publication-privacy.ts --commit <sha>` passes on this tree as a commit,
+      // and refuses --worktree + --commit or invalid SHA arguments. Not on HEAD: a rule added
+      // today would then hold yesterday's commit to it until the next one exists.
       const repoRoot = join(import.meta.dir, '..');
-      const repoHead = Bun.spawnSync(['git', '-C', repoRoot, 'rev-parse', 'HEAD'], {
-        stdout: 'pipe',
-      })
-        .stdout.toString()
-        .trim();
+      const inRepo = (...args: string[]): string => {
+        const result = Bun.spawnSync(['git', '-C', repoRoot, ...args], {
+          env: { ...process.env, GIT_INDEX_FILE: join(root, 'tree-index') },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        });
+        if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+        return result.stdout.toString().trim();
+      };
+      inRepo('read-tree', 'HEAD');
+      inRepo('add', '--all');
+      const treeCommit = inRepo(
+        ...['-c', 'user.name=gate', '-c', 'user.email=gate@example.invalid'],
+        ...['commit-tree', inRepo('write-tree'), '-m', 'tree'],
+      );
       const cli = join(import.meta.dir, 'check-publication-privacy.ts');
       const runCli = (...args: string[]) =>
         Bun.spawnSync(['bun', cli, ...args], {
@@ -486,8 +482,8 @@ describe('recorded engine traffic is scanned', () => {
           stdout: 'pipe',
           stderr: 'pipe',
         });
-      expect(runCli('--commit', repoHead).exitCode).toBe(0);
-      expect(runCli('--worktree', '--commit', repoHead).exitCode).toBe(1);
+      expect(runCli('--commit', treeCommit).exitCode).toBe(0);
+      expect(runCli('--worktree', '--commit', treeCommit).exitCode).toBe(1);
       expect(runCli('--commit', 'not-a-sha').exitCode).toBe(1);
     } finally {
       rmSync(root, { recursive: true, force: true });

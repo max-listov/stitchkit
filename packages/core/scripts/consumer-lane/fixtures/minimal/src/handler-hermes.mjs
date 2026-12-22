@@ -169,7 +169,7 @@ try {
     // Allow the initial MessageChannel `hello` frame to deliver before firing requests.
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.deepEqual(await pair.client.ping(), { pong: true });
-    assert.deepEqual(await pair.client.echo({ text: 'Привет 🚀' }), { echoed: 'Привет 🚀' });
+    assert.deepEqual(await pair.client.echo({ text: 'Žéñïçø 🚀' }), { echoed: 'Žéñïçø 🚀' });
   } finally {
     pair.close();
   }

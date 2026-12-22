@@ -25,7 +25,7 @@ cutter.reset()                              // the next turn starts from zero
 
 A sentence ends at `. ! ? …` (with any closing quote or bracket) followed by whitespace and a
 capital letter, a digit or an opening mark, or at a blank line between paragraphs. `3.5`,
-`т. е. так` and `e.g. this` are not cut; the end of the text is not the end of a sentence
+`d. h. so` and `e.g. this` are not cut; the end of the text is not the end of a sentence
 until `final`; nothing is cut inside a fenced code block, even one that is still open.
 
 ## What is said

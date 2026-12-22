@@ -3,6 +3,7 @@ import { type TerminalFormMessages, terminalFormMessages } from './form';
 /**
  * Every word the kit's widgets draw. A product passes its own language once,
  * through `TerminalLabelsProvider`, and no widget carries a hard-coded string.
+ * The kit ships English; the words of another language belong to the product.
  */
 export interface TerminalLabels {
   form: TerminalFormMessages;
@@ -81,49 +82,5 @@ export const terminalLabelsEn: TerminalLabels = Object.freeze<TerminalLabels>({
   required: 'required',
   noFields: 'No parameters · Enter to run',
   crashed: 'The application stopped on an error',
-  scroll: (percent) => `${percent}%`,
-});
-
-export const terminalLabelsRu: TerminalLabels = Object.freeze<TerminalLabels>({
-  form: {
-    required: 'Обязательное поле',
-    number: 'Нужно число',
-    integer: 'Нужно целое число',
-    choice: (choices: readonly string[]) => `Выберите одно из: ${choices.join(', ')}`,
-    json: (reason: string) => `Неверный JSON: ${reason}`,
-  },
-  rows: (shown, total) => (shown === total ? `строк: ${total}` : `${shown} из ${total}`),
-  filter: 'фильтр',
-  nothingFound: 'Ничего не найдено',
-  moreAbove: (count) => `↑ ещё ${count}`,
-  moreBelow: (count) => `↓ ещё ${count}`,
-  loading: 'Загрузка',
-  empty: 'Пока пусто',
-  error: 'Ошибка',
-  retry: 'повторить',
-  yes: 'Да',
-  no: 'Нет',
-  back: 'назад',
-  open: 'открыть',
-  move: 'выбор',
-  page: 'страница',
-  search: 'поиск',
-  typing: 'печатайте',
-  submit: 'выполнить',
-  next: 'следующее поле',
-  change: 'изменить',
-  sort: 'сортировка',
-  invert: 'обратный порядок',
-  expand: 'раскрыть',
-  collapse: 'свернуть',
-  tabs: 'вкладки',
-  pick: 'отметить',
-  help: 'справка',
-  quit: 'выход',
-  top: 'в начало',
-  bottom: 'в конец',
-  required: 'обязательно',
-  noFields: 'Параметров нет · Enter — выполнить',
-  crashed: 'Приложение остановилось из-за ошибки',
   scroll: (percent) => `${percent}%`,
 });

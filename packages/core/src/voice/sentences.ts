@@ -4,7 +4,7 @@
  *
  * A sentence ends at `. ! ? …` (and any closing quote or bracket after it) followed by
  * whitespace and a capital letter, a digit or an opening mark — or at a blank line between
- * paragraphs. So "3.5", "т. е. так" and "e.g. this" are not cut, and the end of the text is
+ * paragraphs. So "3.5", "d. h. so" and "e.g. this" are not cut, and the end of the text is
  * not yet the end of a sentence until the turn is over. Nothing is cut inside a fenced code
  * block: code is not read aloud, and a boundary in the middle of one would split what the
  * caller strips.

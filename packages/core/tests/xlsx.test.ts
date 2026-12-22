@@ -35,18 +35,18 @@ function parts(bytes: Uint8Array): Map<string, string> {
 }
 
 const ORDERS = {
-  name: 'Заказы',
+  name: 'Bestellübersicht',
   columns: [
-    { key: 'title', header: 'Название', type: 'text' },
-    { key: 'count', header: 'Кол-во', type: 'number', format: '0.00' },
-    { key: 'day', header: 'Дата', type: 'date' },
-    { key: 'at', header: 'Создан', type: 'datetime', timeZone: 'Asia/Bangkok' },
-    { key: 'total', header: 'Сумма', type: 'money', currency: 'RUB', scale: 2 },
-    { key: 'paid', header: 'Оплачен', type: 'boolean' },
+    { key: 'title', header: 'Bezeichnung', type: 'text' },
+    { key: 'count', header: 'Stück', type: 'number', format: '0.00' },
+    { key: 'day', header: 'Datum', type: 'date' },
+    { key: 'at', header: 'Erstellt', type: 'datetime', timeZone: 'Asia/Bangkok' },
+    { key: 'total', header: 'Summe', type: 'money', currency: 'RUB', scale: 2 },
+    { key: 'paid', header: 'Bezahlt', type: 'boolean' },
   ],
   rows: [
     {
-      title: 'Колонка «Ёлка» & <бант>',
+      title: 'Spalte «Tännchen» & <Schleife>',
       count: '2.5',
       day: '2026-11-03',
       at: new Date('2026-11-02T22:30:00.000Z'),
@@ -60,12 +60,12 @@ const ORDERS = {
 describe('renderXlsx', () => {
   test('a reader gets back the types that were written', async () => {
     const workbook = await read(await renderXlsx({ sheets: [ORDERS] }));
-    const sheet = workbook.getWorksheet('Заказы');
+    const sheet = workbook.getWorksheet('Bestellübersicht');
     if (!sheet) throw new Error('the sheet is missing');
-    expect(sheet.getRow(1).getCell(1).value).toBe('Название');
+    expect(sheet.getRow(1).getCell(1).value).toBe('Bezeichnung');
     expect(sheet.getRow(1).getCell(1).font?.bold).toBe(true);
     const row = sheet.getRow(2);
-    expect(row.getCell(1).value).toBe('Колонка «Ёлка» & <бант>');
+    expect(row.getCell(1).value).toBe('Spalte «Tännchen» & <Schleife>');
     expect(row.getCell(2).value).toBe(2.5);
     expect(row.getCell(2).numFmt).toBe('0.00');
     expect(row.getCell(3).value).toEqual(new Date('2026-11-03T00:00:00.000Z'));
@@ -81,7 +81,7 @@ describe('renderXlsx', () => {
     const bytes = await renderXlsx({
       sheets: [
         {
-          name: 'Текст',
+          name: 'Prüftext',
           columns: [{ key: 'note', header: '=SUM(A1)', type: 'text' }],
           rows: [
             { note: '=HYPERLINK("x")' },

@@ -205,12 +205,12 @@ describe('readBoundedText', () => {
       const okReq = {
         body: undefined,
         headers: new Headers(),
-        text: async () => 'Привет',
+        text: async () => 'Žéñïçø',
       } as unknown as Request;
-      // 'Привет' is 12 UTF-8 bytes
+      // 'Žéñïçø' is 12 UTF-8 bytes
       expect(await readBoundedText(okReq, { maxBytes: 12 })).toEqual({
         kind: 'complete',
-        text: 'Привет',
+        text: 'Žéñïçø',
       });
       expect(await readBoundedText(okReq, { maxBytes: 11 })).toEqual({ kind: 'over-limit' });
 

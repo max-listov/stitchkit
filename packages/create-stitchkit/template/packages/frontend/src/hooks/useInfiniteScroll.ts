@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 interface UseInfiniteScrollOptions {
-  /** Функция загрузки следующей страницы */
+  /** Loads the next page */
   fetchNextPage: () => void;
-  /** Есть ли ещё страницы */
+  /** Whether more pages exist */
   hasNextPage: boolean;
-  /** Идёт ли загрузка */
+  /** Whether a load is in progress */
   isFetchingNextPage: boolean;
-  /** Отступ от края для срабатывания (default: 100px) */
+  /** Distance from the edge that triggers loading (default: 100px) */
   rootMargin?: string;
-  /** Порог срабатывания (default: 0) */
+  /** Intersection threshold (default: 0) */
   threshold?: number;
 }
 
 /**
- * Хук для infinite scroll с IntersectionObserver
+ * Hook for infinite scroll with IntersectionObserver
  *
  * @example
  * const { loadMoreRef } = useInfiniteScroll({

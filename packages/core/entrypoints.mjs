@@ -193,6 +193,12 @@ export const ENTRYPOINTS = [
     source: 'src/entrypoints/spend/testing.ts',
     browser: false,
   },
+  { subpath: './products', source: 'src/entrypoints/products.ts', browser: true },
+  {
+    subpath: './products/install',
+    source: 'src/entrypoints/products/install.ts',
+    browser: false,
+  },
   { subpath: './service-host', source: 'src/entrypoints/service-host.ts', browser: false },
   {
     subpath: './service-host/macos',

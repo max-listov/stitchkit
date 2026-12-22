@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * Badge - Компонент бейджа/тега
+ * Badge - Badge/tag component
  *
- * Варианты: default, primary, secondary, outline, success, warning, destructive
- * Размеры: sm, md
- * Опционально: иконка слева
+ * Variants: default, primary, secondary, outline, success, warning, destructive
+ * Sizes: sm, md
+ * Optional: icon on the left
  */
 
 import { cva, type VariantProps } from 'class-variance-authority';

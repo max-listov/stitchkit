@@ -472,11 +472,11 @@ describe.skipIf(!sql)('the Postgres agent store', () => {
 
   test('an export round-trips byte for byte with an offset timestamp and a non-ASCII id', async () => {
     const source = createPostgresAgentRuntimeStore(bunConfig(database)).store;
-    const conversationId = 'разговор-ü-日本';
+    const conversationId = 'gespräch-ü-日本';
     await source.acceptInputAndAssignRun({
-      idempotencyKey: 'ключ',
-      input: message(conversationId, 'сообщение', '2026-11-24T01:00:00.123+08:00'),
-      run: run(conversationId, 'сообщение', 'запуск'),
+      idempotencyKey: 'schlüssel',
+      input: message(conversationId, 'nachricht', '2026-11-24T01:00:00.123+08:00'),
+      run: run(conversationId, 'nachricht', 'lauf'),
     });
     await source.appendEvent({
       conversationId,

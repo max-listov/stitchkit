@@ -14,6 +14,6 @@ export const appIdentity = {
   "name": "StitchKit Starter",
   "description": {
     "en": "StitchKit Starter is a production application built with StitchKit.",
-    "ru": "StitchKit Starter — production-приложение на StitchKit."
+    "de": "StitchKit Starter — eine produktionsreife Anwendung auf StitchKit."
   }
 };

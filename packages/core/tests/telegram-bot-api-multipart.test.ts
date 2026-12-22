@@ -143,7 +143,7 @@ describe('callTelegramBotApi multipart file uploads', () => {
       params: {
         chat_id: -1001234567890,
         message_thread_id: 2,
-        caption: '<b>Order #4</b> · Привет 🦖',
+        caption: '<b>Order #4</b> · Žéñïçø 🦖',
         parse_mode: 'HTML',
         has_spoiler: true,
         reply_markup: replyMarkup,
@@ -170,7 +170,7 @@ describe('callTelegramBotApi multipart file uploads', () => {
     const form = await parseMultipart(captured);
     expect(form.get('chat_id')).toBe('-1001234567890');
     expect(form.get('message_thread_id')).toBe('2');
-    expect(form.get('caption')).toBe('<b>Order #4</b> · Привет 🦖');
+    expect(form.get('caption')).toBe('<b>Order #4</b> · Žéñïçø 🦖');
     expect(form.get('parse_mode')).toBe('HTML');
     expect(form.get('has_spoiler')).toBe('true');
     expect(form.get('disable_notification')).toBeNull();

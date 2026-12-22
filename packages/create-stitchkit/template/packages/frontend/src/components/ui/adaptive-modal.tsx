@@ -1,19 +1,19 @@
 'use client';
 
 /**
- * AdaptiveModal - Адаптивный модальный компонент
+ * AdaptiveModal - Adaptive modal component
  *
- * Mobile: Bottom Sheet с drag-to-dismiss / Fullscreen / Modal
- * Desktop: Center Modal с fade анимацией
+ * Mobile: Bottom Sheet with drag-to-dismiss / Fullscreen / Modal
+ * Desktop: Center Modal with a fade animation
  *
  * Powered by Radix UI Dialog & Motion for A11y and Animations
  *
- * ⚠️ ВАЖНО ДЛЯ ИСПОЛЬЗОВАНИЯ:
- * Чтобы exit анимация работала, НЕ оборачивай в условный рендеринг:
- * ❌ {isOpen && <AdaptiveModal />}  // Ломает exit анимацию
- * ✅ <AdaptiveModal isOpen={isOpen} />  // Правильно
+ * ⚠️ IMPORTANT WHEN USING:
+ * For the exit animation to work, do NOT wrap it in conditional rendering:
+ * ❌ {isOpen && <AdaptiveModal />}  // Breaks the exit animation
+ * ✅ <AdaptiveModal isOpen={isOpen} />  // Correct
  *
- * Компонент должен оставаться в DOM, управляй через проп isOpen
+ * The component must stay in the DOM; control it through the isOpen prop
  */
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
@@ -47,7 +47,7 @@ export interface AdaptiveModalProps {
   className?: string;
   mobileVariant?: 'modal' | 'sheet' | 'fullscreen';
   footer?: ReactNode;
-  /** Закрывать по клику вне модалки (по умолчанию true, работает для desktop, mobile modal и sheet, не применяется для fullscreen) */
+  /** Close on a click outside the modal (true by default; works for desktop, mobile modal and sheet, not applied to fullscreen) */
   closeOnOutsideClick?: boolean;
 }
 
@@ -185,7 +185,7 @@ export function AdaptiveModal(props: AdaptiveModalProps) {
               <MobileBottomSheet {...props} />
             ) : (
               <>
-                {/* Общий Overlay для desktop/mobile modal/fullscreen */}
+                {/* Shared Overlay for desktop/mobile modal/fullscreen */}
                 <DialogPrimitive.Overlay asChild>
                   <motion.div
                     className='fixed inset-0 z-60 bg-overlay backdrop-blur-sm'

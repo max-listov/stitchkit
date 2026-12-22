@@ -82,8 +82,8 @@ export function LanguageSwitcher() {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href={pathname} locale='ru'>
-            Русский
+          <Link href={pathname} locale='de'>
+            Deutsch
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -36,7 +36,7 @@ export function syncStep() {
         id: 'a',
         entity: 'task',
         entityId: 'a',
-        payloadJson: '{"text":"я"}',
+        payloadJson: '{"text":"é"}',
         status: 'pending',
         sentAt: null,
         attempts: 0,

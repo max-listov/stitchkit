@@ -80,7 +80,7 @@ const server = Bun.serve({
     const bytes = (await request.arrayBuffer()).byteLength;
     if (path.endsWith('/busy')) {
       return WebResponse.json(
-        { error: { code: 'BUSY', message: 'Занято ⏳' } },
+        { error: { code: 'BUSY', message: 'Busy ⏳' } },
         {
           status: 503,
           headers: { 'x-request-id': 'native-busy' },
@@ -235,11 +235,11 @@ describe.each(transports)('the React Native route of the %s', (_name, makeClient
     NativeXhr.opened = [];
     const { events, listen } = recorder();
     const received = await makeClient().note.withOptions(
-      { text: 'привет' },
+      { text: 'éàñüçø' },
       { onUploadProgress: listen },
     );
     const [xhr] = NativeXhr.opened;
-    expect(xhr?.sent).toBe(JSON.stringify({ text: 'привет' }));
+    expect(xhr?.sent).toBe(JSON.stringify({ text: 'éàñüçø' }));
     expect(xhr?.headers.get('content-type')).toStartWith('application/json');
     expect(events[0]).toEqual({ sentBytes: 0, totalBytes: received.bytes, attempt: 1 });
     expect(events.at(-1)?.sentBytes).toBe(received.bytes);
@@ -251,11 +251,11 @@ describe.each(transports)('the React Native route of the %s', (_name, makeClient
       .catch((error: unknown) => error);
     expect(
       ApiError.is(failure) && [failure.code, failure.status, failure.message, failure.traceId],
-    ).toEqual(['BUSY', 503, 'Занято ⏳', 'native-busy']);
+    ).toEqual(['BUSY', 503, 'Busy ⏳', 'native-busy']);
   });
 
   test('upload progress preserves the Unicode echo in the React Native Response', async () => {
-    const message = `${'a'.repeat(200_000)}Привет! 🚀`;
+    const message = `${'a'.repeat(200_000)}Žéñïçø! 🚀`;
     const totalBytes = new TextEncoder().encode(JSON.stringify({ message })).length;
     const client = makeClient();
     const { listen, events } = recorder();

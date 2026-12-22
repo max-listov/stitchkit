@@ -1,5 +1,71 @@
 # Upgrading stitchkit
 
+## Unreleased migration: swift-client-services
+
+**Who must act:** projects that generate a Swift client with `generateSwiftSDK`. Nobody else.
+
+One client now covers several contracts and shares their types ([ADR 0371](../decisions/0371-one-schema-is-one-swift-type-across-a-client.md)).
+
+1. Pass the contract as a service. Its key becomes a property of the Swift client:
+
+   ```ts
+   // Before
+   generateSwiftSDK(catalog, { operations: ['read'], projections: { read: ['title'] }, events: { state } });
+
+   // After
+   generateSwiftSDK({
+     services: {
+       catalog: { contract: catalog, operations: ['read'], projections: { read: ['title'] } },
+     },
+     events: { state },
+   });
+   ```
+
+   The result is source by file name, not one text. Write the files into a directory of their own and pass what is there as `check`; the [guide](server.md#swift-clients) has the script. The files need Swift 6.1. They are `internal`; pass `access: 'public'` for a library.
+
+2. Regenerate the files, then build the client from a URL. `URLSession.shared` is the default session:
+
+   ```swift
+   // Before
+   let client = StitchClient(baseURL: url, authorize: authorize) { try await URLSession.shared.data(for: $0) }
+   let item = try await client.read(params: .init(id: id))
+
+   // After
+   let client = StitchClient(baseURL: url, authorize: authorize)
+   let item = try await client.catalog.read(params: .init(id: id))
+   ```
+
+   A transport closure that did more than call `URLSession` becomes a type that conforms to `StitchTransport`.
+
+3. Watch snapshots through their own client. The session moves to the transport:
+
+   ```swift
+   // Before
+   try await client.watchState(session: session) { state in … }
+
+   // After
+   let http = StitchURLSessionTransport(baseURL: url, session: session, authorize: authorize)
+   try await StitchSnapshotClient(transport: http).watchState { state in … }
+   ```
+
+4. Rename the types. They are nested in `API` and start with their service: `ReadOutput` is `API.CatalogReadOutput`, `StateSnapshot` is `API.StateSnapshot`. A nested type may have a shorter name now; give the ones you write down a name in `types`.
+
+5. Replace enum cases. `.value0` is now named after its value, as in `.ready`, and every enum has `.unrecognized(String)`, so a `switch` needs that case or a `default`. A string with one accepted value is no enum any more: it is a `let` of type `String`, and the initializer writes it, so drop that argument.
+
+6. Read a field that is both optional and nullable as one optional: in a type that only answers use, `T??` is `T?`, and `nil` means absent or `null`.
+
+7. Rename properties and methods whose contract name is not camel case: `created_at` is `createdAt`, and the operation `read_item` is `readItem`. The JSON is the same.
+
+8. Update `catch` clauses:
+
+   | Before | After |
+   |---|---|
+   | `.http(status)` | `.server(error)` with `error.status` and `error.code`, a value such as `.notFound`; `.http(status:)` only without an error body |
+   | `.invalidURL` | `.invalidRequest` |
+   | `.invalidFrame`, `DecodingError` | `.undecodable(operation:path:reason:)` |
+   | `.nonHTTPResponse`, `URLError` | `.unreachable`, `.interrupted`, `.timedOut` |
+   | `.snapshotEnded(httpStatus:closeCode:)` | the error type `StitchSnapshotEnded` with the same two fields |
+
 ## Released migration: 0.148.0
 
 ### geoip-country-paths

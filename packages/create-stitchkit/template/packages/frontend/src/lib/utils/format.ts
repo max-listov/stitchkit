@@ -1,5 +1,5 @@
 import { formatDistanceToNow } from 'date-fns';
-import { enUS, ru } from 'date-fns/locale';
+import { de, enUS } from 'date-fns/locale';
 
 export type Currency = 'EUR' | 'RUB' | 'USD';
 
@@ -20,6 +20,6 @@ export function formatDateTime(value: Date | string): { date: string; time: stri
 export function formatRelativeTime(date: string, locale: string): string {
   return formatDistanceToNow(new Date(date), {
     addSuffix: true,
-    locale: locale === 'ru' ? ru : enUS,
+    locale: locale === 'de' ? de : enUS,
   });
 }

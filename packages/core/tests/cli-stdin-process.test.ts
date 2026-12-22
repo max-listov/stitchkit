@@ -138,7 +138,7 @@ for (const command of ['need', 'managed']) {
   });
 
   test(`${command}: large multipart UTF-8 input survives pauses beyond the probe window`, async () => {
-    const text = `start-${'ёж🦊'.repeat(80_000)}-tail`;
+    const text = `start-${'éž🦊'.repeat(80_000)}-tail`;
     const bytes = Buffer.from(text);
     const result = await runPipe([command, '--json'], async (stdin) => {
       stdin.write(bytes.subarray(0, 7)); // Split a multibyte character across chunks.

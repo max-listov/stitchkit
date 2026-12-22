@@ -1,7 +1,7 @@
 /** The README's catalogue home screen (importing the source instead of the package), kept compiling: `bun examples/catalogue-home.tsx`. */
 import { useTerminalDimensions } from '@opentui/react';
 import { useReducer } from 'react';
-import { createTerminalList, reduceTerminalList, terminalLabelsRu } from '../src/core';
+import { createTerminalList, reduceTerminalList, terminalLabelsEn } from '../src/core';
 import {
   runTerminalApp,
   TerminalAppShell,
@@ -13,12 +13,12 @@ function Home() {
   const { width, height } = useTerminalDimensions();
   const [list, dispatch] = useReducer(reduceTerminalList, undefined, () =>
     createTerminalList({
-      sections: [{ id: 'methods', title: 'Методы' }],
+      sections: [{ id: 'methods', title: 'Methods' }],
       items: [
         {
           key: 'search',
-          title: 'Поиск по всем методам',
-          description: 'Найти метод по имени и описанию',
+          title: 'Search all methods',
+          description: 'Find a method by name and description',
         },
         {
           key: 'docs_read',
@@ -31,9 +31,9 @@ function Home() {
   );
   return (
     <TerminalAppShell
-      breadcrumbs={['Каталог', 'Главная']}
-      status={[[{ text: 'Каталог загружен' }, { text: '42 метода' }]]}
-      bindings={terminalListKeymap(terminalLabelsRu, { searchable: true })}
+      breadcrumbs={['Catalogue', 'Home']}
+      status={[[{ text: 'Catalogue loaded' }, { text: '42 methods' }]]}
+      bindings={terminalListKeymap(terminalLabelsEn, { searchable: true })}
       width={width}
       height={height}
     >
@@ -48,4 +48,4 @@ function Home() {
   );
 }
 
-await runTerminalApp(<Home />, { labels: terminalLabelsRu });
+await runTerminalApp(<Home />);

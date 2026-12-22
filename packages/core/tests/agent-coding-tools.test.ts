@@ -140,7 +140,7 @@ describe('host-authorized Agent coding tools', () => {
       "$'",
       '$1',
       'PLAIN',
-      '\\u041F\\path\nПривет 😀',
+      '\\u00E9\\path\nŽéñïçø 😀',
     ];
 
     for (const replaceAll of [false, true]) {

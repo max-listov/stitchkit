@@ -5,7 +5,7 @@
  * A widget is HTML that the Telegram app runs and draws inside a message. Every
  * limit is counted in UTF-8 bytes, not in JavaScript characters, so a string
  * that looks short in an editor can still be refused: one emoji is four bytes,
- * one Cyrillic letter two. The schemas here check a value before any request,
+ * one letter such as `é` two. The schemas here check a value before any request,
  * so a refusal names its field and size instead of coming back as a 400.
  *
  * What Telegram sends is parsed loosely: only the fields used here are checked,

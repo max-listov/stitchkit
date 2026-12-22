@@ -22,6 +22,7 @@
  * and point your app's `package.json` `bin` at it.
  */
 
+export { compareCliVersions } from '../internal/version-order';
 export {
   type CliGlobalOptionsParse,
   type CliRunOptions,
@@ -146,7 +147,6 @@ export {
   type CliUpdateCheckConfig,
   type CliUpdateDeltaConfig,
   checkCliUpdate,
-  compareCliVersions,
   type RolledBackCliUpdate,
   rollbackCliUpdate,
 } from '../tools/cli/update';

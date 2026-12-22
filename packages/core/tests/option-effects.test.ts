@@ -40,6 +40,7 @@ const REGISTRY = `${TESTS}/fixtures/option-effects.json`;
 /** Where each covered configuration type is exported from. */
 const COVERED: Record<string, string> = {
   SwiftSDKOptions: 'entrypoints/server.ts',
+  SwiftSDKService: 'entrypoints/server.ts',
   SnapshotDefinition: 'entrypoints/realtime.ts',
   CacheOptions: 'entrypoints/server.ts',
   CacheLoadOptions: 'entrypoints/server.ts',
@@ -201,6 +202,11 @@ const COVERED: Record<string, string> = {
   GeoIpResolverOptions: 'entrypoints/geo.ts',
   MaxMindGeoIpLoaderOptions: 'entrypoints/geo.ts',
   MaxMindGeoIpPaths: 'entrypoints/geo.ts',
+  ProductInstallerOptions: 'entrypoints/products/install.ts',
+  ProductStatusOptions: 'entrypoints/products/install.ts',
+  ProductPlanOptions: 'entrypoints/products/install.ts',
+  ProductApplyOptions: 'entrypoints/products/install.ts',
+  LocalProductMachineOptions: 'entrypoints/products/install.ts',
   VerifyArtifactOptions: 'entrypoints/service-host.ts',
   SignManifestOptions: 'entrypoints/service-host.ts',
   VerifyManifestSignatureOptions: 'entrypoints/service-host.ts',

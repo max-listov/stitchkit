@@ -11,7 +11,8 @@
       "file": "claude-2.1.330-approval-denied.jsonl",
       "engine": "claude-cli",
       "version": "2.1.330",
-      "turn": "a Write asked of the host and denied"
+      "turn": "a Write asked of the host and denied",
+      "edited": "the answer was in another language: its text is translated, in as many deltas as were recorded"
     },
     {
       "file": "codex-0.162.1-failed-turn.jsonl",

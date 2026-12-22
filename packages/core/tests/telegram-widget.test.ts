@@ -35,9 +35,9 @@ describe('the stated limits', () => {
 });
 
 describe('byte-counted widget strings', () => {
-  test('data counts UTF-8 bytes: 512 Cyrillic letters fit, 513 do not', () => {
-    expect(TelegramWidgetDataSchema.safeParse('я'.repeat(512)).success).toBe(true);
-    expect(TelegramWidgetDataSchema.safeParse('я'.repeat(513)).success).toBe(false);
+  test('data counts UTF-8 bytes: 512 two-byte letters fit, 513 do not', () => {
+    expect(TelegramWidgetDataSchema.safeParse('é'.repeat(512)).success).toBe(true);
+    expect(TelegramWidgetDataSchema.safeParse('é'.repeat(513)).success).toBe(false);
     expect(TelegramWidgetDataSchema.safeParse('😀'.repeat(256)).success).toBe(true);
     expect(TelegramWidgetDataSchema.safeParse(`${'😀'.repeat(256)}x`).success).toBe(false);
   });

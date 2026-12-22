@@ -27,7 +27,7 @@ function convert(markdown: string): string {
 describe('a delimiter inside a word is text', () => {
   test('formulas, identifiers and article numbers convert to themselves', () => {
     for (const text of [
-      'a*b и c*d',
+      'a*b é c*d',
       '2*3*4',
       'x**2**y',
       'snake_case_name',
@@ -35,24 +35,24 @@ describe('a delimiter inside a word is text', () => {
       'a~~b~~c',
       'a||b||c',
       'SKU-12*34*56',
-      'кот*пёс*ёж',
+      'größe*café*ñoño',
       // Only one edge inside a word is enough: each edge keeps its own rule.
-      'a*b и c*',
-      '*b и c*d',
-      'x_y и z_',
-      '_y и z_w',
-      'p~~q и r~~',
+      'a*b é c*',
+      '*b é c*d',
+      'x_y é z_',
+      '_y é z_w',
+      'p~~q é r~~',
       // A run is one delimiter, judged at its edges, not at each of its characters.
-      'ж***a и b***',
-      'x**a и b**',
+      'ß***a é b***',
+      'x**a é b**',
     ])
       expect(convert(text), text).toBe(escapeTelegramHtml(text));
   });
 
   test('emphasis at word boundaries still converts (positive control)', () => {
-    expect(convert('**жирный** и *курсив*')).toBe('<b>жирный</b> и <i>курсив</i>');
-    expect(convert('_курсив_, __жирный__ ~~зачёркнуто~~ ||спойлер||')).toBe(
-      '<i>курсив</i>, <b>жирный</b> <s>зачёркнуто</s> <tg-spoiler>спойлер</tg-spoiler>',
+    expect(convert('**fett** é *schräg*')).toBe('<b>fett</b> é <i>schräg</i>');
+    expect(convert('_schräg_, __fett__ ~~gestrichen~~ ||Überraschung||')).toBe(
+      '<i>schräg</i>, <b>fett</b> <s>gestrichen</s> <tg-spoiler>Überraschung</tg-spoiler>',
     );
     expect(convert('(**b**) «*i*» ***bi***.')).toBe('(<b>b</b>) «<i>i</i>» <b><i>bi</i></b>.');
   });
@@ -63,7 +63,7 @@ describe('a delimiter inside a word is text', () => {
       seed = (seed * 1_103_515_245 + 12_345) >>> 0;
       return seed / 2 ** 32;
     };
-    const letters = ['a', 'z', '7', 'ж', 'é', 'Ω'];
+    const letters = ['a', 'z', '7', 'λ', 'é', 'Ω'];
     const markers = ['*', '**', '***', '_', '__', '~~', '||'];
     const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
     for (let round = 0; round < 3_000; round += 1) {
@@ -73,7 +73,7 @@ describe('a delimiter inside a word is text', () => {
           word += `${pick(markers)}${pick(letters)}${pick(letters)}`;
         return word;
       });
-      const text = words.join(pick([' ', ', ', ' и ']));
+      const text = words.join(pick([' ', ', ', ' é ']));
       const out = convert(text);
       expect(out, text).not.toMatch(STYLE);
       expect(telegramHtmlText(out), text).toBe(text);
@@ -86,7 +86,7 @@ describe('a delimiter inside a word is text', () => {
 describe('a link the link rules refuse is its own source text', () => {
   test('the source stays visible, escaped, and is not a link', () => {
     for (const source of [
-      '[клик](javascript:alert(1))',
+      '[café](javascript:alert(1))',
       '[click](data:text/html,<script>alert(1)</script>)',
       '[a](https://)',
       '[b](https://[::1)',
@@ -100,8 +100,8 @@ describe('a link the link rules refuse is its own source text', () => {
       expect(out, source).not.toContain('<a');
       expect(telegramHtmlText(out), source).toBe(source);
     }
-    expect(convert('see [клик](javascript:alert(1)).')).toBe(
-      'see [клик](javascript:alert(1)).',
+    expect(convert('see [café](javascript:alert(1)).')).toBe(
+      'see [café](javascript:alert(1)).',
     );
   });
 

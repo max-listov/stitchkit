@@ -6,8 +6,8 @@ import {
   type TerminalFormAction,
   type TerminalFormState,
 } from '../src/core/form';
-import { terminalLabelsRu } from '../src/core/labels';
 import { TerminalGallery } from '../src/gallery/app';
+import { galleryLabelsDe } from '../src/gallery/labels-de';
 import { renderTerminalTest } from '../src/testing';
 import { TerminalForm } from '../src/widgets/form';
 
@@ -56,10 +56,10 @@ describe('renderTerminalTest', () => {
   }, 30_000);
 
   test('a screen that throws while rendering shows its cause instead of a blank terminal', async () => {
-    const screen = await renderTerminalTest(<Broken />, { labels: terminalLabelsRu });
+    const screen = await renderTerminalTest(<Broken />, { labels: galleryLabelsDe });
     try {
       const frame = await screen.frame();
-      expect(frame).toContain('Приложение остановилось из-за ошибки');
+      expect(frame).toContain('Die Anwendung wurde durch einen Fehler beendet');
       expect(frame).toContain('Error: catalogue unavailable');
     } finally {
       await screen.close();
@@ -72,10 +72,10 @@ describe('a form without fields', () => {
     const submitted: Record<string, unknown>[] = [];
     const screen = await renderTerminalTest(
       <NoFields onSubmit={(values) => submitted.push(values)} />,
-      { labels: terminalLabelsRu },
+      { labels: galleryLabelsDe },
     );
     try {
-      expect(await screen.frame()).toContain('Параметров нет · Enter — выполнить');
+      expect(await screen.frame()).toContain('Keine Parameter · Enter zum Ausführen');
       await screen.press('RETURN');
       expect(submitted).toEqual([{}]);
       // Negative control: a key the form does not bind submits nothing.
