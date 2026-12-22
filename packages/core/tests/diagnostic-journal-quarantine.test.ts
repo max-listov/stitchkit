@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   symlink,
   writeFile,
@@ -41,7 +42,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 async function journalRoot() {
-  const root = await mkdtemp(join(tmpdir(), 'sk-journal-quarantine-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'sk-journal-quarantine-')));
   roots.push(root);
   return root;
 }

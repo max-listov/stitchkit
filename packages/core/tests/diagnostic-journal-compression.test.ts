@@ -1,6 +1,15 @@
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm, stat, truncate, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  truncate,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -32,7 +41,8 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 async function journalPath(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'sk-journal-gzip-'));
+  // The journal names files by their real path; the temporary directory of macOS is a link.
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'sk-journal-gzip-')));
   roots.push(root);
   return join(root, 'audit.jsonl');
 }

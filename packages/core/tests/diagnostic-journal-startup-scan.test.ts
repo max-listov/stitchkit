@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -28,7 +28,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 async function journalRoot() {
-  const root = await mkdtemp(join(tmpdir(), 'sk-journal-scan-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'sk-journal-scan-')));
   roots.push(root);
   return root;
 }
