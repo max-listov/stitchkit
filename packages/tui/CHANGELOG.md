@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
 The kit ships English labels only; the words of another language belong to the application.
 
 ### ⚠️ Breaking changes
@@ -19,6 +21,10 @@ The kit ships English labels only; the words of another language belong to the a
   await runTerminalApp(<Home />, { labels });
   ```
   **Affects:** `stitchkit-tui/core` terminalLabelsRu
+
+### Changed
+
+- `stitchkit-tui` accepts `stitchkit@^0.149.0` as its peer, so a project installing both gets one copy of `stitchkit`.
 
 ## [0.5.22] - 2026-12-20
 

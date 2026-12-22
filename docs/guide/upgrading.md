@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: swift-client-services
+## Released migration: 0.149.0
+
+### swift-client-services
 
 **Who must act:** projects that generate a Swift client with `generateSwiftSDK`. Nobody else.
 
@@ -65,6 +67,28 @@ One client now covers several contracts and shares their types ([ADR 0371](../de
    | `.invalidFrame`, `DecodingError` | `.undecodable(operation:path:reason:)` |
    | `.nonHTTPResponse`, `URLError` | `.unreachable`, `.interrupted`, `.timedOut` |
    | `.snapshotEnded(httpStatus:closeCode:)` | the error type `StitchSnapshotEnded` with the same two fields |
+
+### journal-status-total-bytes
+
+**Who must act:** projects that parse a diagnostic journal's status or anomalies in another process, and projects that build a `DiagnosticJournalStatus` by hand, as in a test. Projects that only call `getStatus()` need no change.
+
+The status always has `totalBytes`, the bytes of the journal on the disk. With `compression` on it also has `compression`. An anomaly may have the reason `damaged-archive`, and a failure given to `onFailure` may have the phase `compression`, which does not end the journal ([ADR 0374](../decisions/0374-a-closed-journal-generation-is-one-file-in-either-form.md)).
+
+1. Update the process that reads the status before, or together with, the one that writes it: the schemas are strict, and an older copy refuses the new field.
+
+2. Add the field where you write a status down:
+
+   ```ts
+   // Before
+   const status = { ...rest, currentFileBytes: 512, retainedFiles: 2 };
+
+   // After
+   const status = { ...rest, currentFileBytes: 512, retainedFiles: 2, totalBytes: 2560 };
+   ```
+
+3. Add a branch where a `switch` covers every anomaly reason or failure phase.
+
+4. Before you turn on `compression`, replace a list of generation names you build yourself with `listDiagnosticJournalFiles(path)` from `stitchkit/application/diagnostic-journal`.
 
 ## Released migration: 0.148.0
 

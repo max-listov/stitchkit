@@ -1,6 +1,6 @@
 # Upgrading stitchkit-tui
 
-## Unreleased migration: labels-in-english
+## Released migration: 0.6.0
 
 ### Labels of another language are yours
 

@@ -15,11 +15,13 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.149.0] - 2026-12-22
+
 Swift clients cover whole contracts, streams and Unix sockets, and one installer serves every product that releases by a signed contract.
 
 ### ⚠️ Breaking changes
 
-**Who must act:** projects that generate a Swift client with `generateSwiftSDK`. Nobody else.
+**Who must act:** projects that generate a Swift client with `generateSwiftSDK`, and projects that parse a diagnostic journal's status or anomalies with a copy of its schemas from an earlier version. Nobody else.
 
 - `stitchkit/server` — `generateSwiftSDK` takes one options object with `services` and returns files by name, and the Swift it writes has a new API ([guide](docs/guide/server.md#swift-clients), [ADR 0371](docs/decisions/0371-one-schema-is-one-swift-type-across-a-client.md)).
   - Several contracts now make one client with shared types, so operations stand under their service and types are nested in `API`. The [migration](docs/guide/upgrading.md) covers both sides.
@@ -30,6 +32,15 @@ Swift clients cover whole contracts, streams and Unix sockets, and one installer
   generateSwiftSDK({ services: { catalog: { contract: catalog, operations: ['read'] } }, events: { state } });
   ```
   **Affects:** `stitchkit/server` generateSwiftSDK, SwiftSDKOptions
+- `stitchkit/application` — a diagnostic journal's status always has `totalBytes`, and an anomaly may have the reason `damaged-archive` ([migration](docs/guide/upgrading.md)).
+  - The status schemas are strict, so a reader built with an older copy refuses the new status. Update both sides together.
+  ```ts
+  // before
+  { currentFileBytes: 512, retainedFiles: 2 }
+  // after
+  { currentFileBytes: 512, retainedFiles: 2, totalBytes: 2560 }
+  ```
+  **Affects:** `stitchkit/application` DiagnosticJournalStatusSchema, DiagnosticJournalStatus, DiagnosticJournalAnomalySchema, DiagnosticJournalAnomaly, DiagnosticJournalRecoveryStatusSchema, DiagnosticJournalRecoveryStatus, DiagnosticJournalFailurePhaseSchema, DiagnosticJournalFailurePhase
 
 ### Added
 
@@ -48,6 +59,9 @@ Swift clients cover whole contracts, streams and Unix sockets, and one installer
   - One plan and one digest cover a list of products; a shared requirement goes once, and a failed step holds back only what requires it.
   - `plan` changes nothing and `apply` runs only the plan whose digest was shown. Signature, checksums, product and version are proven first; an end nobody saw is `unknown`.
 - `stitchkit/products` — the release contract those products follow, as schemas for release scripts and screens ([guide](docs/guide/products.md#release-a-product-by-the-contract)).
+- `stitchkit/application/diagnostic-journal` — `compression: 'gzip'` keeps closed journal files compressed, so the same history takes about an eighth of the disk ([guide](docs/guide/application-kernel.md#compressed-generations), [ADR 0374](docs/decisions/0374-a-closed-journal-generation-is-one-file-in-either-form.md)).
+  - Writing and rotation do not wait for it, a failure leaves the plain file and shows in the status, and existing directories open as they are.
+  - `listDiagnosticJournalFiles(path)` names the files to read, oldest first.
 
 ### Fixed
 
