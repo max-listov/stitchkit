@@ -24,12 +24,33 @@ async function run(
   command: readonly string[],
   stdin?: ReadableStream<Uint8Array>,
 ) {
+  // The compiler sometimes leaves its own working files, so they get a directory that goes with them.
+  const scratch = await mkdtemp(join(tmpdir(), 'swift-run-'));
+  try {
+    return await spawned(directory, command, scratch, stdin);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+async function spawned(
+  directory: string,
+  command: readonly string[],
+  scratch: string,
+  stdin?: ReadableStream<Uint8Array>,
+) {
   const docker = ['docker', 'run', '--rm', '-i', '--init', '--network', 'host'];
   const child = Bun.spawn(
     image
       ? [...docker, '-v', `${directory}:${directory}`, '-w', directory, image, ...command]
       : [...command],
-    { cwd: directory, stdin: stdin ?? 'ignore', stdout: 'pipe', stderr: 'pipe' },
+    {
+      cwd: directory,
+      env: { ...process.env, TMPDIR: scratch },
+      stdin: stdin ?? 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
   );
   trackProcess(child.pid);
   const [out, err, code] = await Promise.all([
