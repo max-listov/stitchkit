@@ -37,7 +37,7 @@ export type ProductDescription = z.infer<typeof ProductDescriptionSchema>;
 
 /**
  * Where a product's release is read from: its GitHub Release, or a folder of this host holding the
- * same files. Both pass one check of the signature and the checksums.
+ * same files, less those for other machines. Both pass one check of the signature and the checksums.
  */
 export const ProductSourceSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('github-release') }),

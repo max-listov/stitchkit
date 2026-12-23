@@ -76,6 +76,8 @@ A product states the same limit about itself in its brief status, and the lower 
 
 `source: { kind: 'folder', path: '/absolute/path' }` reads the same files from a folder: a build that is not published yet, or a product whose repository is private. Signature, checksums and names are checked the same way, and nothing of the product is downloaded.
 
+The folder may leave out files for other machines: those whose `platform` or `arch` in the manifest is neither the machine's own nor `any`. Everything that is in the folder is checked, for this machine or not. The architecture is that of the processor, so a Mac with Apple silicon needs `arm64` under Rosetta too.
+
 ### Install on another machine
 
 A machine is one function: run this bash script there. It carries everything it needs.
@@ -127,7 +129,7 @@ export const product = {
 
 ### Publish these files
 
-A GitHub Release tagged `v<version>` and a folder hold the same set:
+A GitHub Release tagged `v<version>` holds this set, and a folder holds the same without the files its machine does not need:
 
 | File | Content |
 |---|---|
@@ -136,14 +138,14 @@ A GitHub Release tagged `v<version>` and a folder hold the same set:
 | `SHA256SUMS.sig` | a raw 64-byte Ed25519 signature over `SHA256SUMS`, or two in a row |
 | `install.sh` | the installer |
 
-`requires` lists `{ tool, version }` with the lowest version that will do; Bun is installed in exactly that version when it is missing or older. `assets` lists every file except the first three. `platform` and `arch` may be `any`.
+`requires` lists `{ tool, version }` with the lowest version that will do; Bun is installed in exactly that version when it is missing or older. `assets` lists every file except the first three. `platform` is `darwin` or `linux`, `arch` is `arm64` or `x64`, and either may be `any`: by these two a folder is checked for what its machine needs.
 
 **Change a key** by naming both keys in `publicKeys` and signing each release with both. An application built before the change verifies the old signature, a newer one either. A reader written before this contract takes a signature of exactly 64 bytes, so sign twice only when no such reader is left. Drop the old key once those applications are updated. Two signatures do not revoke a stolen key: that needs a new description in every application.
 
 ### Write `install.sh`
 
 - It takes `--version`, `--pubkey <file>`, `--no-install-bun`, `--json` and `--from <folder>`, and asks nothing.
-- It verifies the signature against `--pubkey`, trying each 64 bytes of `SHA256SUMS.sig`, and then every checksum.
+- It verifies the signature against `--pubkey`, trying each 64 bytes of `SHA256SUMS.sig`, and then every checksum. With `--from`, a file for another machine may be missing; one that is there has to match.
 - It installs and updates alike, never to an older version, one at a time, and an interruption leaves the previous version working.
 - If the product's service was running, it restarts it.
 - With `--json` its last line of stdout is `ProductInstallReportSchema`. The last line of stderr is the reason of a failure: a person reads it as it is, so write a sentence without the name of the script before it.

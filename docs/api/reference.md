@@ -2642,7 +2642,7 @@ Browser-safe schemas and constants of the release contract and of what the insta
 | Export | Kind | Summary |
 |--------|------|---------|
 | `ProductDescriptionSchema` / `ProductDescription` | schema / _type_ | how a product describes itself: `id`, `label`, `repository`, `command`, `publicKeys` |
-| `ProductSourceSchema` / `ProductSource` | schema / _type_ | where a release is read from: `github-release`, or a `folder` with the same files |
+| `ProductSourceSchema` / `ProductSource` | schema / _type_ | where a release is read from: `github-release`, or a `folder` with the same files, where builds for other machines may be missing |
 | `ProductReleaseManifestSchema` / `ProductReleaseManifest` / `ProductReleaseAssetSchema` / `ProductReleaseAsset` / `ProductRequirementSchema` / `ProductRequirement` | schema / _type_ | `manifest.json`: product, version, what it requires, and every file with its checksum; unknown fields are kept |
 | `ProductInstallReportSchema` / `ProductInstallReport` | schema / _type_ | the last line of `install.sh --json` |
 | `ProductBriefStatusSchema` / `ProductBriefStatus` / `ProductDaemonStateSchema` / `ProductDaemonState` / `ProductUpdateLimitSchema` / `ProductUpdateLimit` | schema / _type_ | the line of `status --brief --json`, with the product's own limit on updates |

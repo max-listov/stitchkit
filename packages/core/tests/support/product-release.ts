@@ -92,7 +92,7 @@ echo "{\\"tool\\":\\"$TOOL\\",\\"action\\":\\"$ACTION\\",\\"fromVersion\\":$FROM
 
 /** What an installer checks itself; in a file because macOS has no `openssl` that knows Ed25519. */
 const VERIFY = `import { createHash, createPublicKey, verify } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 const [folder, key] = process.argv.slice(2);
 const read = (name) => readFileSync(folder + '/' + name);
 const sums = read('SHA256SUMS');
@@ -105,6 +105,8 @@ if (!parts.some((part) => verify(null, sums, known, part))) {
 }
 for (const line of sums.toString().trim().split('\\n')) {
   const [expected, name] = line.split('  ');
+  // A build for another machine may be left out of a folder.
+  if (name.startsWith('build-') && !existsSync(folder + '/' + name)) continue;
   if (createHash('sha256').update(read(name)).digest('hex') !== expected) {
     console.error(name + ' does not match');
     process.exit(3);
@@ -121,6 +123,8 @@ export interface ReleaseInput {
   readonly status?: object | string;
   /** What the manifest says when it is not the truth. */
   readonly manifest?: object;
+  /** Machines with a file of their own in the release, as `build-<platform>-<arch>`. */
+  readonly builds?: readonly { readonly platform: string; readonly arch: string }[];
 }
 
 /** A folder standing for a set of GitHub repositories: `<root>/<tool>/v<version>/<file>`. */
@@ -152,6 +156,10 @@ export class ReleaseShelf {
       [tool, productScript(tool, version, brief)],
       ['install.sh', INSTALLER.replace('__TOOL__', tool)],
     ]);
+    const builds = new Map(
+      input.builds?.map((build) => [`build-${build.platform}-${build.arch}`, build]),
+    );
+    for (const name of builds.keys()) files.set(name, `${name} ${version}`);
     const digest = (text: string) => createHash('sha256').update(text).digest('hex');
     const manifest = JSON.stringify({
       schema: PRODUCT_RELEASE_SCHEMA,
@@ -163,7 +171,8 @@ export class ReleaseShelf {
         name,
         platform: 'any',
         arch: 'any',
-        kind: name === tool ? 'package' : 'installer',
+        ...builds.get(name),
+        kind: name === 'install.sh' ? 'installer' : 'package',
         sha256: digest(text),
         bytes: Buffer.byteLength(text),
       })),

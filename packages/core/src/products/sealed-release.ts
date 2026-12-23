@@ -6,13 +6,16 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { join } from 'node:path';
 import { openRegularFile, readBoundedFile } from '../internal/bounded-file-read';
+import { errnoOf } from '../internal/errno';
 import { messageOf } from '../internal/error-message';
 import type { SafeFetch } from '../internal/safe-fetch';
 import { readCapped } from '../internal/secure-fetch';
 import type { ProductDescription, ProductSource } from './description';
+import type { MachineFacts } from './machine-reading';
 import { oneLine, violation } from './reason';
 import {
   PRODUCT_RELEASE_FILES,
+  type ProductReleaseAsset,
   type ProductReleaseManifest,
   ProductReleaseManifestSchema,
   ProductVersionSchema,
@@ -159,10 +162,22 @@ async function fileSha256(path: string, signal: AbortSignal): Promise<string> {
   }
 }
 
-/** Every asset of a folder is there and is the one that was signed. */
+/** Whether this machine needs the file: it is built for the machine, or for any. */
+function isFor(machine: MachineFacts, { platform, arch }: ProductReleaseAsset): boolean {
+  return (
+    (platform === 'any' || platform === machine.os) &&
+    (arch === 'any' || arch === machine.arch)
+  );
+}
+
+/**
+ * Every asset the machine needs is in the folder, and every asset in the folder is the one that was
+ * signed. A build for another machine may be left out: it is large, and nothing here reads it.
+ */
 async function verifyFolderAssets(
   folder: string,
   manifest: ProductReleaseManifest,
+  machine: MachineFacts,
   signal: AbortSignal,
 ): Promise<void> {
   for (const asset of manifest.assets) {
@@ -171,6 +186,7 @@ async function verifyFolderAssets(
       actual = await fileSha256(join(folder, asset.name), signal);
     } catch (error) {
       signal.throwIfAborted();
+      if (errnoOf(error) === 'ENOENT' && !isFor(machine, asset)) continue;
       throw new ProductReleaseError(
         'release-unavailable',
         `cannot read ${asset.name} in ${folder}: ${messageOf(error)}`,
@@ -203,11 +219,11 @@ export async function newestVersion(options: ReadReleaseOptions): Promise<string
   return readManifest(bytes).version;
 }
 
-/** Read and prove the release of exactly `version`. */
+/** Read and prove the release of exactly `version`, for the machine it goes to. */
 export async function readSealedRelease(
-  options: ReadReleaseOptions & { readonly version: string },
+  options: ReadReleaseOptions & { readonly version: string; readonly machine: MachineFacts },
 ): Promise<SealedRelease> {
-  const { product, source, fetch, signal } = options;
+  const { product, source, machine, fetch, signal } = options;
   const version = ProductVersionSchema.parse(options.version);
   const read: ReadFile =
     source.kind === 'folder'
@@ -245,7 +261,8 @@ export async function readSealedRelease(
       `manifest.json and SHA256SUMS disagree about ${astray.name}`,
     );
   const installerBytes = await readListed(installer);
-  if (source.kind === 'folder') await verifyFolderAssets(source.path, document, signal);
+  if (source.kind === 'folder')
+    await verifyFolderAssets(source.path, document, machine, signal);
   return {
     manifest: document,
     ...key,

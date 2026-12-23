@@ -13,6 +13,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -198,6 +199,70 @@ describe('refused before anything is written', () => {
     expect((await planOne(products, { product: 'demo' })).refusal).toEqual({
       code: 'release-unavailable',
       reason: expect.stringContaining('demo'),
+    });
+  });
+
+  describe('a folder with builds for several machines', () => {
+    const builds = [
+      { platform: 'darwin', arch: 'arm64' },
+      { platform: 'darwin', arch: 'x64' },
+      { platform: 'linux', arch: 'arm64' },
+      { platform: 'linux', arch: 'any' },
+    ];
+    const darwin = ['build-darwin-arm64', 'build-darwin-x64'];
+    const linux = ['build-linux-arm64', 'build-linux-any'];
+    /** An installer on a machine whose `uname` answers this, over a folder without `missing`. */
+    const on = (os: string, arch: string, missing: readonly string[], changed?: string) => {
+      shelf.publish({ tool: 'demo', version: '1.0.0', keys, builds });
+      const folder = folderOf('partial');
+      for (const name of missing) rmSync(join(folder, name));
+      if (changed) appendFileSync(join(folder, changed), '\n');
+      const bin = join(shelf.home, '.local/bin');
+      mkdirSync(bin, { recursive: true });
+      const answer = `#!/bin/sh\nif [ "$1" = -m ]; then echo ${arch}; else echo ${os}; fi\n`;
+      writeFileSync(join(bin, 'uname'), answer, { mode: 0o755 });
+      return installer({ products: [entry('demo', { kind: 'folder', path: folder })] });
+    };
+
+    test.each([
+      ['Darwin', 'arm64', ['build-darwin-x64', ...linux]],
+      ['Darwin', 'x86_64', ['build-darwin-arm64', ...linux]],
+      ['Linux', 'aarch64', darwin],
+      ['Linux', 'x86_64', ['build-linux-arm64', ...darwin]],
+    ])('%s %s installs without the builds for the others', async (os, arch, missing) => {
+      expect((await install(on(os, arch, missing))).outcome).toBe('done');
+    });
+
+    test.each([
+      ['Darwin', 'arm64', 'build-darwin-arm64'],
+      ['Darwin', 'x86_64', 'build-darwin-x64'],
+      ['Linux', 'aarch64', 'build-linux-arm64'],
+      ['Linux', 'x86_64', 'build-linux-any'],
+    ])('%s %s is refused without %s', async (os, arch, name) => {
+      expect((await planOne(on(os, arch, [name]), { product: 'demo' })).refusal).toEqual({
+        code: 'release-unavailable',
+        reason: expect.stringContaining(`cannot read ${name} in `),
+      });
+    });
+
+    test.each(['build-darwin-arm64', 'build-linux-any'])(
+      'a changed %s is refused, for this machine or another',
+      async (name) => {
+        const missing = ['build-darwin-x64'];
+        const products = on('Darwin', 'arm64', missing, name);
+        expect((await planOne(products, { product: 'demo' })).refusal).toEqual({
+          code: 'release-unverified',
+          reason: expect.stringContaining(`${name} in `),
+        });
+      },
+    );
+
+    test('a build for another machine that is there and cannot be read is refused', async () => {
+      const products = on('Darwin', 'arm64', ['build-linux-any']);
+      mkdirSync(join(shelf.root, 'partial', 'build-linux-any'));
+      expect((await planOne(products, { product: 'demo' })).refusal).toMatchObject({
+        code: 'release-unavailable',
+      });
     });
   });
 

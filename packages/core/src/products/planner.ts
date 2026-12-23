@@ -314,7 +314,13 @@ class PlanGraph {
     const key = `${entry.product.id} ${version}`;
     const release =
       this.releases.get(key) ??
-      readSealedRelease({ ...entry, fetch, signal: this.signal, version });
+      readSealedRelease({
+        ...entry,
+        machine: this.reading.facts,
+        fetch,
+        signal: this.signal,
+        version,
+      });
     this.releases.set(key, release);
     return release;
   }

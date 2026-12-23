@@ -15,6 +15,16 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+A product installs from a folder that holds only the files its machine needs.
+
+### Fixed
+
+- `stitchkit/products/install` — a `folder` source no longer has to hold the builds for other machines ([guide](docs/guide/products.md#take-a-release-from-a-folder)).
+  - A plan refused such a folder with `release-unavailable` and `ENOENT` for a file the machine never uses. Now a file is required when its `platform` and `arch` are the machine's own or `any`.
+  - A file that is in the folder is still checked against the signed checksum, for this machine or another.
+  - An `install.sh` that checks every line of `SHA256SUMS` has to skip the missing files too.
+  **Affects:** `stitchkit/products/install` behaviour
+
 ## [0.149.0] - 2026-12-22
 
 Swift clients cover whole contracts, streams and Unix sockets, and one installer serves every product that releases by a signed contract.
