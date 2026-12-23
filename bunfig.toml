@@ -1,0 +1,4 @@
+[install]
+# StitchDevKit depends on an exact published stitchkit. When that is the version in this tree, Bun
+# would link the unbuilt source, and the tools that check it would need it built first.
+linkWorkspacePackages = false
