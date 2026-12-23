@@ -39,7 +39,8 @@ export const LOAD_WORKER_MAX_MS = 30 * 60_000;
  * within one slice instead of holding a core of a shared host until someone finds it.
  */
 export const LOAD_WORKER_SCRIPT = [
-  'const owner = process.ppid;',
+  // Named by the owner: one killed before this line runs is no longer the parent to ask for.
+  'const owner = Number(process.argv.at(-1));',
   `const deadline = Date.now() + ${LOAD_WORKER_MAX_MS};`,
   'for (;;) {',
   '  const slice = Date.now() + 200;',
@@ -51,7 +52,7 @@ export const LOAD_WORKER_SCRIPT = [
 /** One busy worker per core: the pressure measured when these tests failed (`some avg10` near 80). */
 function startLoad(workers: number): Bun.Subprocess[] {
   return Array.from({ length: workers }, () =>
-    Bun.spawn([process.execPath, '-e', LOAD_WORKER_SCRIPT], {
+    Bun.spawn([process.execPath, '-e', LOAD_WORKER_SCRIPT, String(process.pid)], {
       stdout: 'ignore',
       stderr: 'ignore',
     }),

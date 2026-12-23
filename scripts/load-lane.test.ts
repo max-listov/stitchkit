@@ -45,6 +45,25 @@ test('every load-sensitive test file declares explicit timing bounds, and long p
   expect(block).toMatch(/\}\s*,\s*(?:\{\s*timeout\s*:\s*\d[\d_]*\s*\}|\d[\d_]*)\s*\);/);
 });
 
+test('a busy worker ends itself when its lane was gone before the worker looked', async () => {
+  const gone = Bun.spawn(['true']);
+  await gone.exited;
+  const worker = Bun.spawn([process.execPath, '-e', LOAD_WORKER_SCRIPT, String(gone.pid)], {
+    stdout: 'ignore',
+    stderr: 'inherit',
+  });
+  try {
+    const ended = await Promise.race([
+      worker.exited,
+      Bun.sleep(5_000).then(() => 'still busy'),
+    ]);
+    expect(ended).toBe(0);
+  } finally {
+    worker.kill('SIGKILL');
+    await worker.exited;
+  }
+}, 15_000);
+
 test('a busy worker ends itself when the lane that started it is killed', async () => {
   // The owner stands for the lane: it starts one worker, names it and waits to be killed.
   const owner = Bun.spawn(
@@ -52,7 +71,7 @@ test('a busy worker ends itself when the lane that started it is killed', async 
       process.execPath,
       '-e',
       [
-        `const worker = Bun.spawn([process.execPath, '-e', ${JSON.stringify(LOAD_WORKER_SCRIPT)}], { stdout: 'ignore', stderr: 'ignore' });`,
+        `const worker = Bun.spawn([process.execPath, '-e', ${JSON.stringify(LOAD_WORKER_SCRIPT)}, String(process.pid)], { stdout: 'ignore', stderr: 'ignore' });`,
         "process.stdout.write(String(worker.pid) + '\\n');",
         'await new Promise(() => {});',
       ].join('\n'),
