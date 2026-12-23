@@ -34,6 +34,8 @@ interface TreeOptions {
   range: string;
   /** What `template/bun.lock` resolves `stitchkit` to. */
   locked: string;
+  /** The agent template's `catalog.stitchkit-tui`. */
+  tui?: string;
 }
 
 async function releaseTree(options: TreeOptions): Promise<string> {
@@ -56,6 +58,9 @@ async function releaseTree(options: TreeOptions): Promise<string> {
       catalog: { stitchkit: options.range },
     }),
     'packages/create-stitchkit/template/bun.lock': `{\n  "packages": {\n    "stitchkit": ["stitchkit@${options.locked}", "", {}, "sha512-x"],\n  }\n}\n`,
+    'packages/create-stitchkit/templates/agent/package.json': JSON.stringify({
+      catalog: { 'stitchkit-tui': options.tui ?? '^0.5.0' },
+    }),
     'packages/tui/package.json': JSON.stringify({ version: '0.0.0' }),
     // The root lockfile agrees with every manifest: its own gate is tested in
     // release-plan.test.ts, and this tree is about the starter's wiring.
@@ -78,13 +83,20 @@ async function releaseTree(options: TreeOptions): Promise<string> {
   return root;
 }
 
+/** `stitchkit-tui` as npm lists it: one minor for each minor of the framework. */
+const TUI = {
+  '0.4.9': { peerDependencies: { stitchkit: '^0.59.0' } },
+  '0.5.0': { peerDependencies: { stitchkit: '^0.60.0' } },
+};
+
 /** A registry that records whether it was consulted at all. */
 function registry(versions: string[]): { fetch: FetchLike; calls: () => number } {
   let calls = 0;
-  const answer: FetchLike = () => {
+  const answer: FetchLike = (input) => {
     calls += 1;
+    const framework = Object.fromEntries(versions.map((v) => [v, {}]));
     return Promise.resolve(
-      Response.json({ versions: Object.fromEntries(versions.map((v) => [v, {}])) }),
+      Response.json({ versions: input.endsWith('/stitchkit-tui') ? TUI : framework }),
     );
   };
   return { fetch: answer, calls: () => calls };
@@ -105,7 +117,24 @@ describe('the starter lockfile gate is attached to the starter channel', () => {
       fetch: npm.fetch,
     });
     expect(plan.target).toBe('create-stitchkit');
-    expect(npm.calls()).toBe(1);
+    // Once for the framework, once for the terminal package of the agent template.
+    expect(npm.calls()).toBe(2);
+  });
+
+  test('a starter tag is refused when its terminal package is made for another framework', async () => {
+    const npm = registry(['0.60.0', '0.60.1']);
+    const check = async (tui: string) =>
+      validateReleaseTag(
+        await releaseTree({ ...CURRENT, tui }),
+        'create-stitchkit-v0.4.2',
+        {
+          fetch: npm.fetch,
+        },
+      );
+    await expect(check('^0.4.0')).rejects.toThrow(
+      'installs 0.4.9. It accepts stitchkit "^0.59.0", and the starter installs 0.60.1',
+    );
+    await expect(check('^0.9.0')).rejects.toThrow(/nothing that satisfies it/);
   });
 
   test('release metadata is stable after the candidate registry snapshot changes', async () => {
@@ -163,8 +192,11 @@ describe('the starter lockfile gate is attached to the starter channel', () => {
     let asked = '';
     globalThis.fetch = Object.assign(
       (input: string | URL | Request) => {
-        asked = String(input);
-        return Promise.resolve(Response.json({ versions: { '0.60.1': {} } }));
+        const isTui = String(input).endsWith('/stitchkit-tui');
+        if (!isTui) asked = String(input);
+        return Promise.resolve(
+          Response.json({ versions: isTui ? TUI : { '0.60.1': {} } }),
+        );
       },
       { preconnect: original.preconnect },
     );

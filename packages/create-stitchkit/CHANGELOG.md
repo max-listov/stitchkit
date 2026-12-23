@@ -26,12 +26,17 @@ Start a service on the owner's machine that other programs call over a private s
 
 ### Changed
 
-- Generated projects target `stitchkit@^0.150.0` and format at 90 columns ([upgrading](../../docs/guide/upgrading.md)).
+- Generated projects target `stitchkit@^0.150.1` and format at 90 columns ([upgrading](../../docs/guide/upgrading.md)).
 - The table of the component catalogue selects, sorts, searches and pages through the helpers it shows.
 
 ### Removed
 
 - Parts of the starter that nothing in it used: `useInfiniteScroll`, `useIsTouchDevice`, `formatPrice`, `formatRelativeTime`, `SidebarFooterLink`, the submenus of the dropdown and the footer of the table.
+
+### Fixed
+
+- The `agent` template installs the `stitchkit-tui` that is made for its `stitchkit`: `^0.6.1` instead of `^0.5.19`.
+  A new project got 0.5.22, which accepts `stitchkit@^0.148.0`, beside a newer framework. In a project generated earlier, set `stitchkit-tui` to `^0.6.1` when you move to `stitchkit@^0.150.0`.
 
 ## [0.10.3] - 2026-12-23
 

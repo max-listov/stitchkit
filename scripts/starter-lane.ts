@@ -20,8 +20,8 @@ import { createStarterLaneDatabase } from './starter-database';
 import { parseStarterLaneOptions } from './starter-lane-options';
 import {
   assertCatalogIsTheOnlyStitchkitRange,
-  readStarterStitchkitTarget,
-  writeStarterStitchkitTarget,
+  readCatalogTarget,
+  writeCatalogTarget,
 } from './starter-manifest';
 
 function parseIdentityAllowlist(value: unknown): string[] {
@@ -252,7 +252,7 @@ try {
   await mkdir(runner, { recursive: true });
 
   const corePackage = join(repositoryRoot, 'packages/core/package.json');
-  const templateTarget = await readStarterStitchkitTarget(templateRoot);
+  const templateTarget = await readCatalogTarget(templateRoot, 'stitchkit');
 
   if (!builtByVerify()) {
     await run(['bun', '--filter', 'create-stitchkit', 'build'], repositoryRoot);
@@ -324,7 +324,7 @@ try {
     if (example) scaffoldCommand.push('--example', example);
     await run(scaffoldCommand, runner);
 
-    const generatedTarget = await readStarterStitchkitTarget(generated);
+    const generatedTarget = await readCatalogTarget(generated, 'stitchkit');
     if (generatedTarget !== templateTarget) {
       throw new Error(
         `Generated ${variant} target drifted: template=${templateTarget}, generated=${generatedTarget}`,
@@ -361,7 +361,7 @@ try {
     }
 
     if (coreTarball) {
-      await writeStarterStitchkitTarget(generated, `file:${coreTarball}`);
+      await writeCatalogTarget(generated, 'stitchkit', `file:${coreTarball}`);
       await assertGeneratedStarterSupportsHead(generated);
     }
 

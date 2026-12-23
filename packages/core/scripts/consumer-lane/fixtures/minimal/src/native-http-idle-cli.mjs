@@ -16,7 +16,8 @@ const report = z.object({
 });
 // Leave enough time for a cold compiled binary to reach the loopback origin on loaded CI hosts.
 // The held response still makes the explicit deadline/abort observable far before its 12s reply.
-const cancellationDelayMs = 500;
+// Half a second was not enough on an Intel Mac runner: the call ended before it had connected.
+const cancellationDelayMs = 1_500;
 const timeout = mode.includes('deadline') ? cancellationDelayMs : 20_000;
 const contract = defineContract(
   { prefix: '' },

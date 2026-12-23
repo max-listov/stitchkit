@@ -72,6 +72,7 @@ import {
   readFromWorkingTree,
   readStarterResolution,
 } from './starter-lockfile';
+import { assertAgentTuiAcceptsTheFramework } from './starter-tui';
 import {
   assertBreakingReleaseMetadata,
   BREAKING_METADATA_SINCE,
@@ -193,6 +194,7 @@ export async function validateReleaseTag(
   // checks this: outside a release a lockfile lagging its range is legitimate.
   if (plan.target === 'create-stitchkit' && options.checkStarterLockfile !== false) {
     await assertStarterLockfileIsCurrent(root, options.fetch, read);
+    await assertAgentTuiAcceptsTheFramework(root, options.fetch, read);
   }
   const lock = await read('bun.lock');
   const manifests: Record<string, string> = {};

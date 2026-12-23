@@ -125,17 +125,17 @@ export function assertLockfileResolvesNewest(
 }
 
 /**
- * Every published version of a package.
+ * The manifest of every published version of a package, as npm shortens it for an install.
  *
  * The registry is an external dependency of this gate, and an unreachable one
  * is a refusal rather than a pass. A check that silently succeeds when it
  * cannot run is worse than no check: it reports a green that means nothing, and
  * it does so precisely on the release where the network was flaky.
  */
-export async function publishedVersions(
+export async function publishedManifests(
   packageName: string,
   fetchImplementation: FetchLike = fetch,
-): Promise<string[]> {
+): Promise<Readonly<Record<string, unknown>>> {
   let response: Response;
   try {
     response = await fetchImplementation(`${REGISTRY}/${packageName}`, {
@@ -161,7 +161,15 @@ export async function publishedVersions(
   if (typeof versions !== 'object' || versions === null) {
     throw new Error(`The npm registry returned no version list for "${packageName}".`);
   }
-  return Object.keys(versions);
+  return Object.fromEntries(Object.entries(versions));
+}
+
+/** Every published version of a package. */
+export async function publishedVersions(
+  packageName: string,
+  fetchImplementation: FetchLike = fetch,
+): Promise<string[]> {
+  return Object.keys(await publishedManifests(packageName, fetchImplementation));
 }
 
 /**

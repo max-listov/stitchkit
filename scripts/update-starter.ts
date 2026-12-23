@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { newestSatisfying, publishedVersions } from './starter-lockfile';
 import {
   assertCatalogIsTheOnlyStitchkitRange,
-  readStarterStitchkitTarget,
+  readCatalogTarget,
   restoreCatalogReferences,
-  writeStarterStitchkitTarget,
+  writeCatalogTarget,
 } from './starter-manifest';
 
 /**
@@ -28,6 +28,22 @@ import {
  */
 
 const template = join(import.meta.dir, '../packages/create-stitchkit/template');
+
+const agentTemplate = join(template, '../templates/agent');
+
+/** Points the catalog entry of a template at the newest release on npm. */
+async function moveToNewest(root: string, name: string): Promise<void> {
+  const current = await readCatalogTarget(root, name);
+  const newest = newestSatisfying('*', await publishedVersions(name));
+  if (newest === null) throw new Error(`npm publishes no non-prerelease ${name} version`);
+  const target = rangeLike(current, newest);
+  if (target !== current) {
+    await writeCatalogTarget(root, name, target);
+    process.stdout.write(`catalog.${name} ${current} -> ${target}\n`);
+  } else {
+    process.stdout.write(`catalog.${name} is already ${current}\n`);
+  }
+}
 
 /** Every `name -> version` the lockfile resolves, for an honest before/after. */
 export function lockedResolutions(lock: string): Map<string, string> {
@@ -94,18 +110,9 @@ async function main(): Promise<void> {
 
   if (packages.length === 0) {
     // The default job: move the framework, from the registry, deliberately.
-    const current = await readStarterStitchkitTarget(template);
-    const published = await publishedVersions('stitchkit');
-    const newest = newestSatisfying('*', published);
-    if (newest === null)
-      throw new Error('npm publishes no non-prerelease stitchkit version');
-    const target = rangeLike(current, newest);
-    if (target !== current) {
-      await writeStarterStitchkitTarget(template, target);
-      process.stdout.write(`catalog.stitchkit ${current} -> ${target}\n`);
-    } else {
-      process.stdout.write(`catalog.stitchkit is already ${current}\n`);
-    }
+    await moveToNewest(template, 'stitchkit');
+    // The terminal package takes the framework as a peer, so its range moves with it.
+    await moveToNewest(agentTemplate, 'stitchkit-tui');
     await bun(['install']);
   } else {
     // `--recursive`: most template dependencies belong to its workspace packages,

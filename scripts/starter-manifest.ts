@@ -9,47 +9,35 @@ function parseManifest(source: string, path: string): object {
   return manifest;
 }
 
-export async function readStarterStitchkitTarget(root: string): Promise<string> {
+/** The `catalog` of the template in `root`: the one place a package of this repository is ranged. */
+async function readCatalog(root: string): Promise<{ manifest: object; catalog: object }> {
   const path = join(root, 'package.json');
   const manifest = parseManifest(await readFile(path, 'utf8'), path);
   if (
     !('catalog' in manifest) ||
     typeof manifest.catalog !== 'object' ||
     !manifest.catalog
-  ) {
+  )
     throw new Error(`Starter catalog is missing: ${path}`);
-  }
-  if (
-    !('stitchkit' in manifest.catalog) ||
-    typeof manifest.catalog.stitchkit !== 'string' ||
-    !manifest.catalog.stitchkit
-  ) {
-    throw new Error(`Starter StitchKit catalog target is missing: ${path}`);
-  }
-  return manifest.catalog.stitchkit;
+  return { manifest, catalog: manifest.catalog };
 }
 
-export async function writeStarterStitchkitTarget(
+export async function readCatalogTarget(root: string, name: string): Promise<string> {
+  const { catalog } = await readCatalog(root);
+  const target: unknown = Reflect.get(catalog, name);
+  if (typeof target !== 'string' || !target)
+    throw new Error(`catalog["${name}"] is missing: ${join(root, 'package.json')}`);
+  return target;
+}
+
+export async function writeCatalogTarget(
   root: string,
+  name: string,
   target: string,
 ): Promise<void> {
-  const path = join(root, 'package.json');
-  const manifest = parseManifest(await readFile(path, 'utf8'), path);
-  if (
-    !('catalog' in manifest) ||
-    typeof manifest.catalog !== 'object' ||
-    !manifest.catalog
-  ) {
-    throw new Error(`Starter catalog is missing: ${path}`);
-  }
-  await writeFile(
-    path,
-    `${JSON.stringify(
-      { ...manifest, catalog: { ...manifest.catalog, stitchkit: target } },
-      null,
-      2,
-    )}\n`,
-  );
+  const { manifest, catalog } = await readCatalog(root);
+  const next = { ...manifest, catalog: { ...catalog, [name]: target } };
+  await writeFile(join(root, 'package.json'), `${JSON.stringify(next, null, 2)}\n`);
 }
 
 /**
