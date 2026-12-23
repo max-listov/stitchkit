@@ -474,10 +474,13 @@ describe('scaffoldProject', () => {
     const rootManifest = await readFile(join(templateRoot, 'package.json'), 'utf8');
     const dbManifest = await readFile(join(templateRoot, 'packages/db/package.json'), 'utf8');
     const gitignore = await readFile(join(templateRoot, '_gitignore'), 'utf8');
+    const pinned = /"stitchdevkit": "([^"]+)"/.exec(rootManifest)?.[1] ?? 'absent';
 
     expect(dbManifest).toContain('"db:generate": "devkit prisma generate"');
     expect(dbManifest).not.toContain('bunx prisma generate');
-    expect(rootManifest).toContain('"stitchdevkit": "0.322.0"');
+    // An exact pin, and never older than the first version with that command.
+    expect(pinned).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(Bun.semver.satisfies(pinned, '>=0.322.0')).toBe(true);
     expect(gitignore).toContain('packages/db/src/generated/');
   });
 

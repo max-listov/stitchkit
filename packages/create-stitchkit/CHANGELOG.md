@@ -12,10 +12,12 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
-The starter is written in English throughout, and its second interface language is German.
+Generate projects on StitchKit 0.149.0, written in English throughout, with German as the second interface language.
 
 ### Changed
 
+- Generated projects target `stitchkit@^0.149.0`, which installs products from signed releases and keeps closed diagnostic journal files compressed ([upgrading](../../docs/guide/upgrading.md)).
+- Generated projects pin `stitchdevkit@0.324.1`, whose quality check also refuses owner home paths and CommonJS path globals in ES modules.
 - A generated project speaks English and German instead of English and Russian.
   - The second language is there to prove switching: `messages/de.json`, the locale list, the menu, SEO texts and dates. Replace it with the one your product needs.
 - Comments of the interface components are in English.
