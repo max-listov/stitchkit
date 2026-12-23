@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-23
+
+Align stitchkit-tui peer compatibility with stitchkit 0.150.0.
+
+### Changed
+
+- `stitchkit-tui` accepts `stitchkit@^0.150.0` as its peer, so a project installing both gets one copy of `stitchkit`.
+
 ## [0.6.0] - 2026-12-22
 
 The kit ships English labels only; the words of another language belong to the application.

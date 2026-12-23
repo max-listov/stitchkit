@@ -21,7 +21,7 @@
     },
     "packages/core": {
       "name": "stitchkit",
-      "version": "0.149.1",
+      "version": "0.150.0",
       "bin": {
         "stitchkit": "./dist/entrypoints/bin/upgrade-cli.js",
       },
@@ -139,7 +139,7 @@
     },
     "packages/tui": {
       "name": "stitchkit-tui",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "bin": {
         "stitchkit-agent": "./dist/cli.js",
         "stitchkit-tui-gallery": "./dist/gallery/main.js",

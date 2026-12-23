@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: local-service-error-codes
+## Released migration: 0.150.0
+
+### local-service-error-codes
 
 **Who must act:** applications with an exhaustive `Record<StitchErrorCode, …>` map (`satisfies Record<StitchErrorCode, …>` or `defineErrors(..., { exhaustive: true })`). Nobody else.
 
@@ -21,7 +23,7 @@ CONFIRMATION_REQUIRED: 'conflict',
 
 The right-hand side is your own vocabulary.
 
-## Unreleased migration: macos-icon-appkit
+### macos-icon-appkit
 
 **Who must act:** projects that import `QLMANAGE_PATH`, or pass their own `rasterizeSvg` to `generateAppIconIcns`. Nobody else.
 
