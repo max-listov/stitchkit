@@ -1,16 +1,4 @@
 /** Bun-owned server adapter and its concrete public types. */
-import { lstatSync } from 'node:fs';
-import {
-  assertPrivateUnixSocketDirectory,
-  assertUnixSocketMode,
-  assertUnixSocketPathLength,
-  bindUnixSocket,
-  type OwnedUnixSocket,
-  publishStagedUnixSocket,
-  unlinkUnixSocketIfMatching,
-  unlinkUnixSocketIfOwned,
-} from '../internal/unix-socket';
-import { withUnixSocketLockSync } from '../internal/unix-socket-lock';
 import { createHandler } from './create';
 import { createProxyOrigin, type ProxyOriginConfig } from './proxy-origin';
 import {
@@ -26,6 +14,13 @@ import type {
   RawRoute,
   RawRouteContext,
 } from './types';
+import {
+  createUnixSocketCleanup,
+  listenOnUnixSocket,
+  type UnixListenConfig,
+  type UnixListenTarget,
+  unixListenTarget,
+} from './unix-listen';
 
 /** The concrete `Bun.serve` server instance passed to Bun raw routes. */
 export type BunServer = ReturnType<typeof Bun.serve>;
@@ -43,15 +38,6 @@ export type ServerPassthrough = Omit<
   BunServeOptions,
   'fetch' | 'port' | 'hostname' | 'unix' | 'routes' | 'websocket' | 'development'
 >;
-
-/**
- * Unix domain socket listener. The plain-string form binds the path under the
- * process umask; the object form binds it with exactly `mode` from birth
- * (`bindUnixSocket` from `stitchkit/files`) — `mode: 0o600` is the right choice
- * when access to the socket IS the credential (a local daemon whose only auth
- * is filesystem permission).
- */
-export type UnixListenConfig = string | { path: string; mode?: number };
 
 /** Bun-specific server config layered over the Fetch-clean handler config. */
 export interface BunServerConfig extends BunHandlerConfig, BunFetchComposition {
@@ -83,120 +69,6 @@ export interface BunServerConfig extends BunHandlerConfig, BunFetchComposition {
 
 export type BunServerHandle = ManagedServerHandle<BunServer>;
 
-const UNIX_PROBE_SCRIPT = [
-  'try {',
-  '  const socket = await Bun.connect({',
-  '    unix: Bun.env.STITCHKIT_UNIX_PROBE ?? "",',
-  '    socket: { data() { return undefined; } },',
-  '  });',
-  '  socket.end();',
-  '  process.stdout.write("alive");',
-  '  process.exit(0);',
-  '} catch (error) {',
-  '  const code =',
-  '    error && typeof error === "object" && "code" in error && typeof error.code === "string"',
-  '      ? error.code',
-  '      : "UNKNOWN";',
-  '  if (code === "ECONNREFUSED" || code === "ENOENT") {',
-  '    process.stdout.write("stale:" + code);',
-  '    process.exit(10);',
-  '  }',
-  '  process.stdout.write("error:" + code);',
-  '  process.exit(20);',
-  '}',
-].join('\n');
-
-/**
- * Reclaim a stale socket file left behind by a killed process, refusing every
- * ambiguous case: a non-socket at the path, a socket owned by another user, a
- * path a live listener still answers, a probe timeout, and any connect failure
- * other than `ECONNREFUSED` or `ENOENT`.
- *
- * Called under `withUnixSocketLockSync`, and unlinks only the exact `(dev, ino)`
- * observed before the probe. Spawns `process.execPath` with `BUN_BE_BUN=1` so
- * the probe works in compiled standalone binaries without `bun` on `PATH`.
- */
-function reclaimStaleUnixSocket(path: string): void {
-  const stats = lstatSync(path, { throwIfNoEntry: false });
-  if (stats === undefined) return;
-  if (!stats.isSocket()) {
-    throw new Error(
-      `[stitchkit] createServer: "${path}" exists and is not a socket — refusing to remove it; remove it manually if it is debris`,
-    );
-  }
-  if (typeof process.getuid === 'function' && stats.uid !== process.getuid()) {
-    throw new Error(
-      `[stitchkit] createServer: unix socket "${path}" is owned by another user — refusing to reclaim it`,
-    );
-  }
-  const probe = Bun.spawnSync({
-    cmd: [process.execPath, '--config=/dev/null', '-e', UNIX_PROBE_SCRIPT],
-    env: { BUN_BE_BUN: '1', STITCHKIT_UNIX_PROBE: path },
-    stdin: 'ignore',
-    timeout: 2_000,
-  });
-  if (probe.exitedDueToTimeout) {
-    // Ambiguous — a jammed-but-live listener looks identical to a dead one.
-    throw new Error(
-      `[stitchkit] createServer: liveness probe for unix socket "${path}" timed out — refusing to reclaim; remove the file manually if the previous process is dead`,
-    );
-  }
-  const outcome = probe.stdout.toString('utf8').trim();
-  if (probe.exitCode === 0 && outcome === 'alive') {
-    throw new Error(
-      `[stitchkit] createServer: unix socket "${path}" is already in use by a live listener`,
-    );
-  }
-  if (probe.exitCode === 10 && outcome === 'stale:ENOENT') return;
-  if (probe.exitCode === 10 && outcome === 'stale:ECONNREFUSED') {
-    unlinkUnixSocketIfMatching(path, { dev: stats.dev, ino: stats.ino });
-    return;
-  }
-  if (probe.exitCode === 20 && outcome.startsWith('error:')) {
-    const code = outcome.slice('error:'.length);
-    if (code === 'EACCES') {
-      throw new Error(
-        `[stitchkit] createServer: unix socket "${path}" is already in use (connect permission denied)`,
-      );
-    }
-    throw new Error(
-      `[stitchkit] createServer: failed to probe unix socket "${path}" (${code}) — refusing to remove it`,
-    );
-  }
-  throw new Error(
-    `[stitchkit] createServer: liveness probe for unix socket "${path}" failed unexpectedly (exit ${String(probe.exitCode)}, signal ${String(probe.signalCode)}) — refusing to remove it`,
-  );
-}
-
-/** Start the contract router through `Bun.serve`. */
-/** A unix listener is refused with every option that would silently turn it into TCP. */
-function assertUnixListenConfig(
-  config: BunServerConfig,
-  unixPath: string,
-  unixMode: number | undefined,
-): void {
-  // Bun silently starts a TCP server on the default port for `unix: ''` —
-  // the exact inversion of what a socket-as-credential daemon intends.
-  if (unixPath.length === 0) {
-    throw new Error('[stitchkit] createServer: `unix` must be a non-empty socket path');
-  }
-  assertUnixSocketPathLength(unixPath, 'createServer');
-  if (unixMode !== undefined) assertUnixSocketMode(unixMode, 'createServer');
-  // Checked on the raw config: `port` has a default further down, and Bun
-  // itself silently ignores `port` next to `unix` instead of erroring.
-  if (config.port !== undefined || config.hostname !== undefined) {
-    throw new Error(
-      '[stitchkit] createServer: `unix` is mutually exclusive with `port`/`hostname`',
-    );
-  }
-  if (config.socket) {
-    throw new Error(
-      '[stitchkit] createServer: the Socket.IO lifecycle cannot listen on a unix socket — socket.io clients dial TCP only',
-    );
-  }
-  assertPrivateUnixSocketDirectory(unixPath, 'createServer');
-}
-
 interface UnixServeOptions {
   bunExtra: ServerPassthrough | undefined;
   development: BunDevelopmentOptions | undefined;
@@ -205,26 +77,26 @@ interface UnixServeOptions {
 }
 
 /** Start `Bun.serve` on a unix socket; with a `mode`, the socket is born with exactly it. */
-function listenOnUnixSocket(
-  unix: { path: string; mode: number | undefined },
+function serveOnUnixSocket(
+  target: UnixListenTarget,
   { bunExtra, development, websocket, fetch }: UnixServeOptions,
-): { readonly server: BunServer; readonly owned: OwnedUnixSocket } {
-  return withUnixSocketLockSync(unix.path, () => {
-    // The probe child runs before any umask is narrowed, so it inherits the normal one.
-    reclaimStaleUnixSocket(unix.path);
-    // The unix branch carries no `port`/`hostname` keys at all — Bun accepts
-    // and silently ignores `port` beside `unix`, which would mask config bugs.
-    // TCP-only passthrough keys are stripped the same way: Bun's unix options
-    // variant types them out, and they are meaningless on a socket file.
-    const { reusePort, ipv6Only, http3, http2, http1, idleTimeout, ...unixExtra } =
-      bunExtra ?? {};
-    void reusePort;
-    void ipv6Only;
-    void http3;
-    void http2;
-    void http1;
-    void idleTimeout;
-    const listen = (path: string): BunServer =>
+) {
+  // The unix branch carries no `port`/`hostname` keys at all — Bun accepts
+  // and silently ignores `port` beside `unix`, which would mask config bugs.
+  // TCP-only passthrough keys are stripped the same way: Bun's unix options
+  // variant types them out, and they are meaningless on a socket file.
+  const { reusePort, ipv6Only, http3, http2, http1, idleTimeout, ...unixExtra } =
+    bunExtra ?? {};
+  void reusePort;
+  void ipv6Only;
+  void http3;
+  void http2;
+  void http1;
+  void idleTimeout;
+  return listenOnUnixSocket<BunServer>({
+    caller: 'createServer',
+    target,
+    listen: (path) =>
       websocket
         ? Bun.serve({
             ...unixExtra,
@@ -233,24 +105,10 @@ function listenOnUnixSocket(
             websocket,
             fetch,
           })
-        : Bun.serve({ ...unixExtra, ...(development && { development }), unix: path, fetch });
-    const stopServer = (server: BunServer): void => {
+        : Bun.serve({ ...unixExtra, ...(development && { development }), unix: path, fetch }),
+    stop: (server) => {
       void server.stop(true).catch(() => undefined);
-    };
-    const bindStaged = (targetPath: string) =>
-      publishStagedUnixSocket(targetPath, listen, stopServer);
-    if (unix.mode === undefined) return bindStaged(unix.path);
-    let started: { readonly server: BunServer; readonly owned: OwnedUnixSocket } | undefined;
-    try {
-      return bindUnixSocket({ path: unix.path, mode: unix.mode }, (path) => {
-        started = bindStaged(path);
-        return started;
-      });
-    } catch (error) {
-      // A refused birth leaves a started listener behind; it must not outlive the refusal.
-      if (started) stopServer(started.server);
-      throw error;
-    }
+    },
   });
 }
 
@@ -268,24 +126,6 @@ async function waitForRequestDrain(server: BunServer): Promise<void> {
   while (server.pendingRequests > 0) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
-}
-
-function createUnixSocketCleanup(): {
-  track(owned: OwnedUnixSocket): void;
-  clean(): void;
-} {
-  let owned: OwnedUnixSocket | undefined;
-  let cleaned = false;
-  return {
-    track(next) {
-      owned = next;
-    },
-    clean() {
-      if (!owned || cleaned) return;
-      unlinkUnixSocketIfOwned(owned);
-      cleaned = true;
-    },
-  };
 }
 
 function listenOnTcpPort({
@@ -308,6 +148,7 @@ function listenOnTcpPort({
     : Bun.serve({ ...bunExtra, ...(development && { development }), port, hostname, fetch });
 }
 
+/** Start the contract router through `Bun.serve`. */
 export function createServer(config: BunServerConfig): BunServerHandle {
   const {
     websocket: configuredWebSocket,
@@ -317,9 +158,7 @@ export function createServer(config: BunServerConfig): BunServerHandle {
     port = 3000,
     hostname,
   } = config;
-  const unixPath = typeof config.unix === 'string' ? config.unix : config.unix?.path;
-  const unixMode = typeof config.unix === 'string' ? undefined : config.unix?.mode;
-  if (unixPath !== undefined) assertUnixListenConfig(config, unixPath, unixMode);
+  const unix = unixListenTarget('createServer', config);
   const socketRoutePrefix = socket?.route.path.replace(/\*socketPath$/, '');
   // Boundary cast: Bun's handler data is opaque to the lifecycle wrapper. The
   // wrapper preserves the same socket object and only observes open/close;
@@ -457,11 +296,13 @@ export function createServer(config: BunServerConfig): BunServerHandle {
     return admittedFetch(normalized, server);
   };
 
-  if (unixPath !== undefined) {
-    const bound = listenOnUnixSocket(
-      { path: unixPath, mode: unixMode },
-      { bunExtra, development, websocket: trackedWebSocket, fetch },
-    );
+  if (unix !== undefined) {
+    const bound = serveOnUnixSocket(unix, {
+      bunExtra,
+      development,
+      websocket: trackedWebSocket,
+      fetch,
+    });
     runtime = bound.server;
     unixCleanup.track(bound.owned);
   } else {
@@ -480,9 +321,8 @@ export function createServer(config: BunServerConfig): BunServerHandle {
   return {
     // In unix mode this is `unix://<path>` — an identifier, not a fetchable
     // address (clients dial the path via `createUnixClientTransport`).
-    url:
-      unixPath !== undefined ? `unix://${unixPath}` : server.url.toString().replace(/\/$/, ''),
-    port: server.port ?? (unixPath !== undefined ? 0 : port),
+    url: unix !== undefined ? `unix://${unix.path}` : server.url.toString().replace(/\/$/, ''),
+    port: server.port ?? (unix !== undefined ? 0 : port),
     runtime: server,
     get status() {
       return lifecycle.status;

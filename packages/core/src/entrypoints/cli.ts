@@ -57,6 +57,10 @@ export {
   defineCliResult,
 } from '../tools/cli/command';
 export {
+  type ConfirmInTerminalOptions,
+  confirmInTerminal,
+} from '../tools/cli/confirm';
+export {
   type CliCommandName,
   type CliCommandSettings,
   type CliConfig,

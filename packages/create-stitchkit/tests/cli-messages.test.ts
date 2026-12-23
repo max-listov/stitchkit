@@ -69,7 +69,7 @@ test('an unknown template or example lists the accepted values', async () => {
   const template = await invoke([join(parent, 'demo'), '--template', 'bot']);
   expect(template.code).toBe(1);
   expect(template.stderr).toBe(
-    'create-stitchkit: Unknown template: bot (choose one of: application, agent, telegram-bot)\n',
+    'create-stitchkit: Unknown template: bot (choose one of: application, agent, telegram-bot, local-service)\n',
   );
   const example = await invoke([join(parent, 'demo'), '--example', 'notes']);
   expect(example.stderr).toBe(
@@ -77,7 +77,7 @@ test('an unknown template or example lists the accepted values', async () => {
   );
   const missing = await invoke([join(parent, 'demo'), '--template']);
   expect(missing.stderr).toBe(
-    'create-stitchkit: --template requires a value (one of: application, agent, telegram-bot)\n',
+    'create-stitchkit: --template requires a value (one of: application, agent, telegram-bot, local-service)\n',
   );
 });
 
@@ -85,6 +85,7 @@ const expectedSteps = {
   application: ['bun run env:ensure   # writes .env and names the values still to replace'],
   agent: ['cp .env.example .env   # then set OPENROUTER_API_KEY in .env'],
   'telegram-bot': ['cp .env.example .env   # then set BOT_TOKEN in .env'],
+  'local-service': ['cp .env.example .env'],
 };
 
 for (const [template, envSteps] of Object.entries(expectedSteps)) {

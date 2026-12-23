@@ -53,7 +53,23 @@ optional operator channel and local Bot API files, and one entry point that
 turns signals — and a poller that ended on its own — into a bounded shutdown.
 Its product is `src/handlers.ts`.
 
-It uses one conventional `packages/*` namespace: `backend`, `frontend`,
+To start from a service on the owner's machine that other programs call:
+
+```bash
+bun create stitchkit my-service --template local-service
+cd my-service
+cp .env.example .env
+bun run dev
+```
+
+It opens no port. Programs connect over a private Unix socket with a key and a
+policy, and the owner decides over a second one. The template has an SDK, a
+command line, MCP tools, live state, commands that run once and a journal, on
+SQLite. On a Mac, `bun run mac install` builds, signs and starts it under launchd,
+and `bun run mac app` adds a menu bar app for the owner. There is no website and
+no Postgres in it.
+
+The default template uses one conventional `packages/*` namespace: `backend`, `frontend`,
 `config`, `db` and `shared`. The destination name becomes the generated slug;
 `--display-name` sets the human title. Both are recorded once in
 `project.json` — the generated project's **declaration**, the single

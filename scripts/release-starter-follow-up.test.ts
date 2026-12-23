@@ -40,6 +40,7 @@ function tree(core: string, tui: string, starter: string, target: string, revisi
     'packages/core/tests/fixtures/public-surface-producers.json': '{}\n',
     'packages/tui/package.json': `{"name":"stitchkit-tui","version":"${tui}","dependencies":{"stitchkit":"workspace:^"}}`,
     'packages/tui/src/index.ts': `export const t = ${revision};\n`,
+    'packages/macos/package.json': '{"name":"stitchkit-macos","version":"0.1.0"}',
     'packages/create-stitchkit/package.json': `{"name":"create-stitchkit","version":"${starter}"}`,
     'packages/create-stitchkit/template/index.ts': `export const s = ${revision};\n`,
     'packages/create-stitchkit/template/package.json': `{"catalog":{"stitchkit":"^${target}"}}`,

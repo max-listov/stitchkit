@@ -2,7 +2,6 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clearImmediate, setImmediate } from 'node:timers';
 import { runTelegramBroadcast, type TelegramBroadcastConfig } from '../src/telegram/broadcast';
 import { deferred } from './application-directory-inbox-fixture';
 
@@ -220,26 +219,27 @@ test('caller abort during the lock check after backoff prevents retry and preser
     const dir = await directory();
     const stop = new AbortController();
     const calls: Array<{ attempt: number; aborted: boolean }> = [];
-    let pendingAbort: ReturnType<typeof setImmediate> | undefined;
-    let result: Awaited<ReturnType<typeof runTelegramBroadcast>>;
-    try {
-      result = await runTelegramBroadcast(
-        config(dir, {
-          signal: stop.signal,
-          classify: () => ({ kind: 'retry-after', retryAfterMs: 1 }),
-          sleep: async () => {
-            if (cancel && calls.length === 1)
-              pendingAbort = setImmediate(() => stop.abort(new Error('caller cancelled')));
-          },
-          send: async ({ attempt }) => {
-            calls.push({ attempt, aborted: stop.signal.aborted });
-            if (attempt === 1) throw new Error('known refusal before effect');
-          },
-        }),
-      );
-    } finally {
-      if (pendingAbort) clearImmediate(pendingAbort);
-    }
+    let armed = cancel;
+    const result = await runTelegramBroadcast(
+      config(dir, {
+        signal: stop.signal,
+        classify: () => ({ kind: 'retry-after', retryAfterMs: 1 }),
+        sleep: async () => undefined,
+        // Asked right before the second attempt waits for its turn and checks the lock. The abort
+        // comes one microtask later: after the wait has looked at the signal, before the check ends.
+        now: () => {
+          if (armed && calls.length === 1) {
+            armed = false;
+            queueMicrotask(() => stop.abort(new Error('caller cancelled')));
+          }
+          return calls.length * 60_000;
+        },
+        send: async ({ attempt }) => {
+          calls.push({ attempt, aborted: stop.signal.aborted });
+          if (attempt === 1) throw new Error('known refusal before effect');
+        },
+      }),
+    );
     expect(calls.every((call) => !call.aborted)).toBe(true);
     if (!cancel) {
       expect(calls.map((call) => call.attempt)).toEqual([1, 2]);

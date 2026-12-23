@@ -1,0 +1,11 @@
+# Where the service keeps its sockets, its database and the programs' keys.
+# Empty: ~/.local/state/<project>. Set another directory to run a second copy beside the real one.
+STATE_DIR=
+# debug | info | warn | error
+LOG_LEVEL=info
+# Optional: the file the output goes to, which the service then keeps short.
+# `bun run mac install` sets it for the installed service.
+LOG_FILE=
+# Optional: only the menu bar app signed by this Apple team may use the owner's socket.
+# `bun run mac install` sets it for the installed service. Empty: every program of this user may.
+OWNER_TEAM_ID=

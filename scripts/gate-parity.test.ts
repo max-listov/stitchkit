@@ -58,6 +58,7 @@ function workflowCoverageProblems(source: string): string[] {
     portable: 'portable',
     'portable-lanes': 'portable',
     tui: 'tui',
+    macos: 'macos',
     'starter-package': 'starter',
     'darwin-native': 'darwin',
     'darwin-contained-files': 'darwin',

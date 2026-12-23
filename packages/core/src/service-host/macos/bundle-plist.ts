@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { serializeCanonicalJson } from '../../internal/canonical-json';
 import { computeSha256Hex } from '../artifact-manifest';
 import {
+  type PlistValue,
   renderPlistDocument,
   renderPlistKeyElement,
   renderPlistStringElement,
@@ -22,6 +23,17 @@ const MANAGED_INFO_PLIST_KEYS = new Set([
   BUNDLE_SPEC_DIGEST_PLIST_KEY,
 ]);
 
+/** A value of an `Info.plist` entry: text, a flag, a number, a list or a dictionary of them. */
+const PlistValueSchema: z.ZodType<PlistValue> = z.lazy(() =>
+  z.union([
+    z.string(),
+    z.boolean(),
+    z.number(),
+    z.array(PlistValueSchema),
+    z.record(z.string(), PlistValueSchema),
+  ]),
+);
+
 /** Zod schema for rendering a macOS `.app` `Contents/Info.plist` document. */
 export const MacosBundleInfoPlistConfigSchema = z
   .strictObject({
@@ -36,9 +48,8 @@ export const MacosBundleInfoPlistConfigSchema = z
     lsUIElement: z.boolean().default(true),
     lsMinimumSystemVersion: z.string().min(1).default('13.0'),
     specDigest: z.string().regex(/^[0-9a-f]{64}$/),
-    extraEntries: z
-      .record(z.string(), z.union([z.string(), z.boolean(), z.number()]))
-      .optional(),
+    /** Further entries, for example `NSBonjourServices: ['_hap._tcp']`. */
+    extraEntries: z.record(z.string(), PlistValueSchema).optional(),
   })
   .check((ctx) => {
     const value = ctx.value;
@@ -79,7 +90,7 @@ export const MacosBundleInfoPlistConfigSchema = z
 /** Input configuration accepted by {@link renderBundleInfoPlist}. */
 export type MacosBundleInfoPlistConfig = z.input<typeof MacosBundleInfoPlistConfigSchema>;
 
-function plistEntry(key: string, value: string | boolean | number): string {
+function plistEntry(key: string, value: PlistValue): string {
   const renderedKey = `    ${renderPlistKeyElement(key, key)}`;
   const renderedVal =
     typeof value === 'string'
@@ -154,7 +165,7 @@ export interface MacosBundleDigestInput {
   signingIdentity?: string | null;
   expectedTeamId?: string;
   arch?: 'arm64' | 'x86_64';
-  extraInfoPlistEntries?: Record<string, string | boolean | number>;
+  extraInfoPlistEntries?: Record<string, PlistValue>;
   icon?: MacosIconSource;
 }
 

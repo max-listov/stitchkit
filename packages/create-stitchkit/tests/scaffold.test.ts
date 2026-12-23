@@ -724,6 +724,47 @@ describe('scaffoldProject', () => {
     expect(await readFile(join(destination, '.gitignore'), 'utf8')).toContain('.data/');
   });
 
+  test('materialises the local-service template: a workspace whose packages take the catalog range', async () => {
+    const templateRoot = join(import.meta.dir, '..', 'templates/local-service');
+    const parent = await mkdtemp(join(tmpdir(), 'stitchkit-target-'));
+    const destination = join(parent, 'home-lights');
+    created.push(parent);
+
+    await scaffoldProject(templateRoot, destination, {
+      identityModule: false,
+      lockfile: false,
+      stitchkitCatalogTarget: '^0.150.0',
+    });
+
+    const manifest = async (path: string) =>
+      JSON.parse(await readFile(join(destination, path, 'package.json'), 'utf8'));
+    expect(await manifest('.')).toMatchObject({
+      name: 'home-lights',
+      catalog: { stitchkit: '^0.150.0' },
+      devDependencies: { stitchkit: 'catalog:' },
+    });
+    expect((await manifest('packages/shared')).dependencies.stitchkit).toBe('catalog:');
+    const core = await manifest('packages/core');
+    expect(core.name).toBe('@home-lights/core');
+    expect(core.dependencies).toMatchObject({
+      '@home-lights/shared': 'workspace:*',
+      stitchkit: 'catalog:',
+    });
+    const declaration = parseProjectDeclaration(
+      JSON.parse(await readFile(join(destination, 'project.json'), 'utf8')),
+    );
+    expect(declaration.identity.slug).toBe('home-lights');
+    expect(declaration.roles.map((role) => role.name)).toEqual(['service']);
+    expect(await readFile(join(destination, 'packages/core/src/serve.ts'), 'utf8')).toContain(
+      "from '@home-lights/shared'",
+    );
+    expect(await readFile(join(destination, 'macos/App/Owner.swift'), 'utf8')).toContain(
+      'followWatch',
+    );
+    const files = (await readdir(destination, { recursive: true })).join('\n');
+    expect(files).not.toMatch(/next|prisma|postgres|react/i);
+  });
+
   test('rejects a non-empty destination', async () => {
     const template = await mkdtemp(join(tmpdir(), 'stitchkit-template-'));
     const parent = await mkdtemp(join(tmpdir(), 'stitchkit-target-'));
@@ -1002,6 +1043,7 @@ describe('scaffoldProject', () => {
     const repositoryOverlay = join(import.meta.dir, '..', 'examples/repository');
     const agentRoot = join(import.meta.dir, '..', 'templates/agent');
     const telegramRoot = join(import.meta.dir, '..', 'templates/telegram-bot');
+    const localServiceRoot = join(import.meta.dir, '..', 'templates/local-service');
 
     const cases: Array<{
       name: string;
@@ -1041,6 +1083,16 @@ describe('scaffoldProject', () => {
         },
         subpackages: [],
       },
+      {
+        name: 'local-service-single-version',
+        source: localServiceRoot,
+        options: {
+          identityModule: false,
+          lockfile: false,
+          stitchkitCatalogTarget: '^0.150.0',
+        },
+        subpackages: ['core', 'shared'],
+      },
     ];
 
     for (const entry of cases) {
@@ -1067,7 +1119,7 @@ describe('scaffoldProject', () => {
         expect('version' in subManifest).toBe(false);
       }
 
-      if (entry.subpackages.length > 0) {
+      if (entry.subpackages.length > 0 && entry.options?.identityModule !== false) {
         const appIdentitySource = await readFile(join(destination, APP_IDENTITY_PATH), 'utf8');
         expect(appIdentitySource).not.toContain('"version"');
         const cliSource = await readFile(

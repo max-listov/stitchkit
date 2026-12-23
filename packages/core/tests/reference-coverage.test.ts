@@ -356,6 +356,7 @@ const FULLY_DOCUMENTED = [
   'stitchkit/service-host/work',
   'stitchkit/products',
   'stitchkit/products/install',
+  'stitchkit/local-service',
   'stitchkit/sync',
   'stitchkit/sync/postgres',
   'stitchkit/postgres',

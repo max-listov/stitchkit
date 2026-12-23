@@ -10,7 +10,12 @@ import { join, resolve } from 'node:path';
  */
 const generator = resolve(import.meta.dir, '..');
 const repository = resolve(generator, '../..');
-const templates = ['template', 'templates/agent', 'templates/telegram-bot'];
+const templates = [
+  'template',
+  'templates/agent',
+  'templates/telegram-bot',
+  'templates/local-service',
+];
 
 function lockedBiome(lockfile: string): string | undefined {
   return /"@biomejs\/biome": \["@biomejs\/biome@([^"]+)"/.exec(

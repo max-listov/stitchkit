@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import {
   APPLE_ICON_CANVAS_PX,
   APPLE_ICON_INSET_PX,
@@ -13,12 +14,54 @@ import {
   ICONUTIL_PATH,
   type MacosCommandRunner,
   MacosIconError,
-  QLMANAGE_PATH,
+  OSASCRIPT_PATH,
   renderAppleSquircleSvg,
   SIPS_PATH,
 } from '../src/entrypoints/service-host/macos';
+import { isBlankPicture } from '../src/service-host/macos/icon-raster';
 
 const VALID_PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+function pngOf(picture: {
+  width: number;
+  height: number;
+  colour: number;
+  depth?: number;
+  trns?: readonly number[];
+  /** Every row begins with the byte that names its filter. */
+  rows: readonly number[];
+}) {
+  const chunk = (type: string, body: Uint8Array) => {
+    const bytes = new Uint8Array(12 + body.length);
+    new DataView(bytes.buffer).setUint32(0, body.length);
+    bytes.set(new TextEncoder().encode(type), 4);
+    bytes.set(body, 8);
+    return bytes;
+  };
+  const header = new Uint8Array(13);
+  new DataView(header.buffer).setUint32(0, picture.width);
+  new DataView(header.buffer).setUint32(4, picture.height);
+  header.set([picture.depth ?? 8, picture.colour], 8);
+  return new Uint8Array(
+    Buffer.concat([
+      VALID_PNG_BYTES.subarray(0, 8),
+      chunk('IHDR', header),
+      ...(picture.trns ? [chunk('tRNS', new Uint8Array(picture.trns))] : []),
+      chunk('IDAT', deflateSync(new Uint8Array(picture.rows))),
+      chunk('IEND', new Uint8Array()),
+    ]),
+  );
+}
+/** One row of pixels of the given colour type. */
+const pixelRow = (
+  colour: number,
+  samples: readonly number[],
+  { width = 1, ...options }: { depth?: number; trns?: number[]; width?: number } = {},
+) => pngOf({ width, height: 1, colour, rows: [0, ...samples], ...options });
+const BLANK_PNG = pixelRow(6, [0, 0, 0, 0]);
+/** A transparent corner, then something to see. */
+const DRAWN_PNG = pixelRow(6, [0, 0, 0, 0, 0, 0, 0, 255], { width: 2 });
+const WHITE_PNG = pixelRow(6, [255, 255, 255, 255]);
+
 const VALID_JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 
 function createFakeIcnsBytes(): Uint8Array {
@@ -110,7 +153,7 @@ describe('service-host/macos Apple squircle icon generation', () => {
       const sipsCalls: Array<readonly string[]> = [];
       const observedTimeouts: Array<number | undefined> = [];
       let iconutilCalled = false;
-      let rasterizedSvg = '';
+      const rasterized: Array<{ svg: string; sizePx: number }> = [];
 
       const runner: MacosCommandRunner = {
         async runCommand(exe, args, opts) {
@@ -143,13 +186,18 @@ describe('service-host/macos Apple squircle icon generation', () => {
         timeoutMs: 9_876,
         runner,
         async rasterizeSvg(svg, sizePx, outPngPath) {
-          expect(sizePx).toBe(1024);
-          rasterizedSvg = svg;
-          await writeFile(outPngPath, VALID_PNG_BYTES);
+          rasterized.push({ svg, sizePx });
+          await writeFile(outPngPath, DRAWN_PNG);
         },
       });
 
-      expect(rasterizedSvg).toContain('clipPath id="apple-squircle"');
+      // The artwork by itself, then the tile with the picture of it: an SVG inside an SVG is what
+      // AppKit leaves out without a word.
+      expect(rasterized.map(({ sizePx }) => sizePx)).toEqual([824, 1024]);
+      expect(rasterized[0]?.svg).toContain('<circle');
+      expect(rasterized[1]?.svg).toContain('clipPath id="apple-squircle"');
+      expect(rasterized[1]?.svg).toContain(Buffer.from(DRAWN_PNG).toString('base64'));
+      expect(rasterized[1]?.svg).not.toContain('<circle');
       expect(sipsCalls).toHaveLength(10);
       expect(observedTimeouts.every((t) => t === 9_876)).toBe(true);
       expect(iconutilCalled).toBe(true);
@@ -172,23 +220,15 @@ describe('service-host/macos Apple squircle icon generation', () => {
       expect(rasterCalled).toBe(false);
       expect(pngResult.byteLength).toBe(16);
 
-      // Default SVG rasterizer invokes qlmanage -t -s 1024 followed by sips normalization
-      const qlCalls: Array<{ exe: string; args: readonly string[] }> = [];
-      const qlRunner: MacosCommandRunner = {
+      // Without a rasterizer of its own the SVG is drawn by AppKit, transparent parts included.
+      const drawn: Array<{ exe: string; args: readonly string[] }> = [];
+      const appKitRunner: MacosCommandRunner = {
         async runCommand(exe, args) {
-          qlCalls.push({ exe, args });
-          if (exe === QLMANAGE_PATH) {
-            const outDir = args[args.indexOf('-o') + 1] ?? '';
-            await writeFile(join(outDir, 'icon.svg.png'), VALID_PNG_BYTES);
-            return { exitCode: 0, stdout: '', stderr: '' };
-          }
-          if (exe === SIPS_PATH) {
-            const outPath = args[args.indexOf('--out') + 1] ?? '';
-            await writeFile(outPath, VALID_PNG_BYTES);
-            return { exitCode: 0, stdout: '', stderr: '' };
-          }
-          const outPath = args[args.indexOf('-o') + 1] ?? '';
-          await writeFile(outPath, createFakeIcnsBytes());
+          drawn.push({ exe, args });
+          if (exe === OSASCRIPT_PATH) await writeFile(args.at(-2) ?? '', DRAWN_PNG);
+          else if (exe === SIPS_PATH)
+            await writeFile(args[args.indexOf('--out') + 1] ?? '', VALID_PNG_BYTES);
+          else await writeFile(args[args.indexOf('-o') + 1] ?? '', createFakeIcnsBytes());
           return { exitCode: 0, stdout: '', stderr: '' };
         },
       };
@@ -198,12 +238,13 @@ describe('service-host/macos Apple squircle icon generation', () => {
           svg: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>',
         },
         outputPath,
-        runner: qlRunner,
+        runner: appKitRunner,
       });
-      expect(qlCalls[0]?.exe).toBe(QLMANAGE_PATH);
-      expect(qlCalls[0]?.args.slice(0, 3)).toEqual(['-t', '-s', '1024']);
-      expect(qlCalls[1]?.exe).toBe(SIPS_PATH);
-      expect(qlCalls[1]?.args.slice(0, 3)).toEqual(['-s', 'format', 'png']);
+      expect(drawn.slice(0, 2).map(({ exe, args }) => [exe, args.at(-1)])).toEqual([
+        [OSASCRIPT_PATH, '824'],
+        [OSASCRIPT_PATH, '1024'],
+      ]);
+      expect(drawn.filter(({ exe }) => exe === SIPS_PATH)).toHaveLength(10);
 
       // Corrupted icns output fails with INVALID_ICNS and still cleans up staging dir
       const badIconutilRunner: MacosCommandRunner = {
@@ -224,13 +265,102 @@ describe('service-host/macos Apple squircle icon generation', () => {
           outputPath,
           runner: badIconutilRunner,
           async rasterizeSvg(_svg, _px, outPngPath) {
-            await writeFile(outPngPath, VALID_PNG_BYTES);
+            await writeFile(outPngPath, DRAWN_PNG);
           },
         }),
       ).rejects.toMatchObject({ code: 'INVALID_ICNS' });
       expect(await readdir(dir)).toEqual(['AppIcon.icns']);
     } finally {
       await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('a tile whose corners were filled is refused, by whichever rasterizer', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'stitchkit-macos-icon-test-'));
+    const build = (png: Uint8Array, applySquircleFrame = true) =>
+      generateAppIconIcns({
+        source: {
+          kind: 'svg',
+          svg: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+          applySquircleFrame,
+        },
+        outputPath: join(dir, 'AppIcon.icns'),
+        rasterizeSvg: (_svg, _size, path) => writeFile(path, png),
+        runner: {
+          async runCommand(exe, args) {
+            const out = args[args.indexOf(exe === SIPS_PATH ? '--out' : '-o') + 1] ?? '';
+            await writeFile(out, exe === SIPS_PATH ? png : createFakeIcnsBytes());
+            return { exitCode: 0, stdout: '', stderr: '' };
+          },
+        },
+      });
+    const opaque = { code: 'OPAQUE_CORNERS' };
+    try {
+      await expect(build(WHITE_PNG)).rejects.toMatchObject(opaque);
+      // No alpha at all, an opaque entry of a palette, 16 bits a sample.
+      await expect(build(pixelRow(2, [255, 255, 255]))).rejects.toMatchObject(opaque);
+      await expect(build(pixelRow(3, [1], { trns: [0, 255] }))).rejects.toMatchObject(opaque);
+      await expect(
+        build(pixelRow(6, [0, 0, 0, 0, 0, 0, 255, 255], { depth: 16 })),
+      ).rejects.toMatchObject(opaque);
+      await expect(build(VALID_PNG_BYTES)).rejects.toMatchObject({ code: 'COMMAND_FAILED' });
+      await build(DRAWN_PNG);
+      await build(pixelRow(3, [0, 1], { trns: [0, 255], width: 2 }));
+      await build(pixelRow(4, [255, 0, 0, 255], { width: 2 }));
+      // Nothing drawn at all has transparent corners too.
+      const blank = { code: 'BLANK_PICTURE' };
+      await expect(build(BLANK_PNG)).rejects.toMatchObject(blank);
+      await expect(build(BLANK_PNG, false)).rejects.toMatchObject(blank);
+      await expect(build(pixelRow(4, [255, 0]))).rejects.toMatchObject(blank);
+      // Without the frame the artwork owns its corners.
+      await build(WHITE_PNG, false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('a blank picture is told from one faint pixel, however its rows are filtered', () => {
+    const paeth = (a: number, b: number, c: number) => {
+      const [pa, pb, pc] = [Math.abs(b - c), Math.abs(a - c), Math.abs(a + b - 2 * c)];
+      return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    };
+    const predict = [
+      () => 0,
+      (a: number) => a,
+      (_a: number, b: number) => b,
+      (a: number, b: number) => (a + b) >> 1,
+      paeth,
+    ];
+    const size = 5;
+    const picture = (filter: number, visible?: [number, number]) => {
+      const at = (x: number, y: number, channel: number) => {
+        if (x < 0 || y < 0) return 0;
+        if (channel < 3) return (x * 37 + y * 91 + channel * 50) % 256;
+        return visible?.[0] === x && visible[1] === y ? 1 : 0;
+      };
+      const rows: number[] = [];
+      for (let y = 0; y < size; y += 1) {
+        rows.push(filter);
+        for (let x = 0; x < size; x += 1)
+          for (let c = 0; c < 4; c += 1) {
+            const guess = predict[filter]?.(
+              at(x - 1, y, c),
+              at(x, y - 1, c),
+              at(x - 1, y - 1, c),
+            );
+            rows.push((at(x, y, c) - (guess ?? 0)) & 255);
+          }
+      }
+      return pngOf({ width: size, height: size, colour: 6, rows });
+    };
+    for (let filter = 0; filter < predict.length; filter += 1) {
+      expect(isBlankPicture(picture(filter))).toBe(true);
+      for (const visible of [
+        [0, 0],
+        [2, 3],
+        [4, 4],
+      ] as Array<[number, number]>)
+        expect(isBlankPicture(picture(filter, visible))).toBe(false);
     }
   });
 });

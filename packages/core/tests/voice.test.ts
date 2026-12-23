@@ -137,6 +137,46 @@ describe('speakableText', () => {
   test('a sentence that is only code has nothing to say', () => {
     expect(speakableText('```\nrm -rf /\n```')).toBe('');
   });
+
+  test('an address may stand in angle brackets with a parenthesis in it, and may be left open', () => {
+    expect(speakableText('Siehe [Bericht](<a (1).pdf> "Titel") jetzt')).toBe(
+      'Siehe Bericht jetzt',
+    );
+    expect(speakableText('![Bild](<b).png>)Ende')).toBe('Ende');
+    expect(speakableText('Siehe [Bericht](https')).toBe('Siehe [Bericht](https');
+  });
+
+  /*
+   * The text comes from a model, so from anyone it reads. One expression with two ways to match a
+   * character took 8 seconds for 64 of them; one that searches again from every sign takes a second
+   * for a long reply. Every pair of signs, 20 000 characters each, in the time of an ordinary text.
+   */
+  test('no text takes long, whatever signs it repeats', () => {
+    const signs =
+      '![]( <> [a]( <]> [ ![ ]( < > ) <a <https: ` * ** _ __ ~~ - | # \n . " ``` a [x]:';
+    const parts = [...signs.split(' '), ' ', '\n\n', '. a'];
+    const slowAt = (length: number) => {
+      const slow: string[] = [];
+      for (const first of parts) {
+        for (const second of parts) {
+          const unit = first + second;
+          const open = `![](${unit.repeat(Math.ceil(length / unit.length))}`;
+          const started = performance.now();
+          // Left open, and with one closed image after it that goes before the links are searched.
+          for (const text of [open, `${open}![](x)`]) {
+            for (const sentence of new SentenceCutter().next(text, true))
+              speakableText(sentence);
+            speakableText(text);
+          }
+          if (performance.now() - started > 250) slow.push(unit);
+        }
+      }
+      return slow;
+    };
+    // The short ones first: what doubles with every sign fails here and does not hang below.
+    expect(slowAt(50)).toEqual([]);
+    expect(slowAt(20_000)).toEqual([]);
+  }, 60_000);
 });
 
 describe('LIVE_VOICE_PHASES', () => {

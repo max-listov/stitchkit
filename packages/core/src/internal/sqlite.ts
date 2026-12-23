@@ -38,8 +38,11 @@ export interface SqliteDatabase {
   close(): void;
 }
 
-/** SQLite's own text when `ROLLBACK` finds no transaction: `bun:sqlite` and `node:sqlite` alike. */
-const NO_ACTIVE_TRANSACTION = /no transaction is active/;
+/**
+ * SQLite's own text when `ROLLBACK` finds no transaction, or `ROLLBACK TO` no savepoint:
+ * `bun:sqlite` and `node:sqlite` alike.
+ */
+const NO_ACTIVE_TRANSACTION = /no transaction is active|no such savepoint/;
 
 /**
  * What a failed transaction ends with once `ROLLBACK` has run. A failing statement may already

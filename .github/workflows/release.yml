@@ -7,11 +7,12 @@
 #   vX.Y.Z                    publishes stitchkit
 #   create-stitchkit-vX.Y.Z   publishes create-stitchkit
 #   stitchkit-tui-vX.Y.Z      publishes stitchkit-tui
+#   stitchkit-macos-vX.Y.Z    publishes stitchkit-macos
 name: Release
 
 on:
   push:
-    tags: ['v*', 'create-stitchkit-v*', 'stitchkit-tui-v*']
+    tags: ['v*', 'create-stitchkit-v*', 'stitchkit-tui-v*', 'stitchkit-macos-v*']
 
 permissions:
   contents: read

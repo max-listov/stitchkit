@@ -229,13 +229,17 @@ describe('a migration guide reads newest first', () => {
   // 0.48.0 → 0.47.0` gives them that range shuffled, and the two sections most
   // likely to be misplaced are the two most recently appended — which is what
   // happened.
-  for (const [target, { migration: channel }] of Object.entries(RELEASE_TARGETS)) {
+  for (const [target, { migration: channel, changelog }] of Object.entries(RELEASE_TARGETS)) {
     test(`${target}: sections descend by version`, () => {
       const guide = readFileSync(resolve(import.meta.dir, '..', channel.guidePath), 'utf8');
       const versions = [
         ...guide.matchAll(/^## Released migration: (\d+\.\d+\.\d+)\s*$/gm),
       ].map((match) => match[1] ?? '');
-      expect(versions.length).toBeGreaterThan(0);
+      // A package that never broke anything has no section to order.
+      const broke = readFileSync(resolve(import.meta.dir, '..', changelog), 'utf8').includes(
+        '\n### ⚠️ Breaking changes\n',
+      );
+      expect(versions.length > 0).toBe(broke);
       const descending = [...versions].sort((left, right) =>
         comparePreOneVersions(right, left),
       );

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 import { type ContractDef, defineContract, defineErrors } from '../src/entrypoints/contract';
+import { liveFeedStream } from '../src/entrypoints/live';
 import { defineSnapshot } from '../src/entrypoints/realtime';
 import {
   generateSwiftSDK as generateFiles,
@@ -453,6 +454,14 @@ test('streams carry their declared bounds and terminal, and the Unix transport i
   expect(generateSwiftSDK(items())).not.toContain('StitchStreamReader');
 });
 
+test('the check of the person at the device is asked for and stands in a file of its own', () => {
+  const files = generateFiles({ ...items(), ownerCheck: true, access: 'public' });
+  expect(files['StitchOwnerCheck.swift']).toContain(
+    'public static func pass(reason: String) async throws -> Bool',
+  );
+  expect(generateSwiftSDK(items())).not.toContain('LocalAuthentication');
+});
+
 test('the shapes a validator broke the first version with', () => {
   // A plain type holds every literal of its own.
   const plain = client(
@@ -780,4 +789,27 @@ test('what the client cannot carry is refused by operation', () => {
   expect(() => client(left.and(right(z.number())))).toThrow(
     'demo.read.output.a: declared differently by both sides',
   );
+});
+
+test('a live feed gets a reader beside its items, and only a live feed does', () => {
+  const files = generateFiles({ services: { control: { contract: control } } });
+  expect(files['StitchLiveFeed.swift']).toContain('enum StitchLive<State: Sendable>');
+  const service = files['API+ControlService.swift'] ?? '';
+  expect([...service.matchAll(/func (follow\w+)\(/g)].map(([, name]) => name)).toEqual([
+    'followLamps',
+  ]);
+  expect(service).toContain('{ self.lamps(params: params) },');
+  expect(Object.keys(generateFiles(items()))).not.toContain('StitchLiveFeed.swift');
+});
+
+test('an operation with the name of the reader is refused', () => {
+  const stream = liveFeedStream({ state: z.object({ n: z.number() }), change: z.number() });
+  const contract = defineContract(
+    { prefix: 'demo' },
+    {
+      watch: { method: 'GET', path: '/watch', desc: 'Watch', stream },
+      followWatch: { method: 'GET', path: '/follow', desc: 'Other' },
+    },
+  );
+  expect(() => generateSwiftSDK({ services: { demo: { contract } } })).toThrow('followWatch');
 });

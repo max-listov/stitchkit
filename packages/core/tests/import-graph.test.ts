@@ -84,6 +84,7 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   process: ['application', 'contract', 'internal'],
   'service-host': ['files', 'internal', 'process'],
   products: ['internal', 'process'],
+  'local-service': ['application', 'browser', 'contract', 'files', 'internal', 'server'],
   voice: ['internal'],
   sync: ['internal'],
   observability: ['contract', 'internal', 'server', 'tools'],

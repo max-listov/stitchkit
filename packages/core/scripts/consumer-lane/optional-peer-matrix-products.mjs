@@ -1,6 +1,6 @@
 /**
  * The `stitchkit/products` family of the optional-peer matrix: the contract in a browser, and the
- * installer reading this machine from Node.
+ * installer reading this machine from Node. Beside it `stitchkit/local-service`, on `node:sqlite`.
  */
 export function productsPeerCases({ minimalPeers }) {
   return [
@@ -33,6 +33,36 @@ if (state.product !== 'bun' || state.presence === 'unknown') {
   throw new Error('products/install execution failed: ' + state.reason);
 }
 console.log('products/install: ok');`,
+      runtimePeers: [],
+      declarationPeers: [],
+      execute: true,
+    },
+    {
+      id: 'local-service',
+      subpath: './local-service',
+      fixture: 'minimal',
+      installedPeers: minimalPeers,
+      target: 'node',
+      source: `import { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
+import { runSqliteMigrations } from 'stitchkit/application';
+import { LOCAL_SERVICE_MIGRATIONS, createActivityJournal, createCommandReceipts, createLocalClientStore } from 'stitchkit/local-service';
+const db = new DatabaseSync(':memory:');
+runSqliteMigrations(db, LOCAL_SERVICE_MIGRATIONS);
+const clients = createLocalClientStore({ db, policySchema: z.object({ write: z.boolean() }), defaults: { write: false }, widens: (a, b) => b.write && !a.write, keyPrefix: 'demo_' });
+const { client, key, request } = clients.connect({ name: 'Demo', policy: { write: true } });
+clients.accept(request.id);
+const receipts = createCommandReceipts({ db });
+const call = { clientId: client.id, requestId: 'r1', operation: 'demo.set', input: {}, result: z.number() };
+let runs = 0;
+await receipts.run(call, (command) => { command.sent(); return ++runs; });
+const again = await receipts.run(call, () => ++runs);
+const journal = createActivityJournal({ db });
+journal.finish(journal.begin({ operation: 'demo.set', kind: 'change', client }), { outcome: 'succeeded' });
+if (!clients.authenticate(key).policy.write || runs !== 1 || !again.repeated || journal.list().total !== 1) {
+  throw new Error('local-service execution failed');
+}
+console.log('local-service: ok');`,
       runtimePeers: [],
       declarationPeers: [],
       execute: true,

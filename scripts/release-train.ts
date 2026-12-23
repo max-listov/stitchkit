@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 
-export const ReleaseTargetSchema = z.enum(['core', 'tui', 'create-stitchkit']);
+export const ReleaseTargetSchema = z.enum(['core', 'tui', 'macos', 'create-stitchkit']);
 export type ReleaseTarget = z.infer<typeof ReleaseTargetSchema>;
 
 /**
@@ -22,6 +22,8 @@ export interface ReleaseTargetInfo {
   unpackedPaths: readonly string[];
   /** Tracked repository paths outside `directory` whose content builds the tarball. */
   externalInputs: readonly string[];
+  /** Its tarball carries a range of another package here, so that package's release may need it too. */
+  publishesSiblingRange: boolean;
 }
 
 export const RELEASE_TARGETS = {
@@ -40,6 +42,7 @@ export const RELEASE_TARGETS = {
       'scripts/sync-package-readme.ts',
       'scripts/package-build-lock.ts',
     ],
+    publishesSiblingRange: false,
   },
   tui: {
     packageName: 'stitchkit-tui',
@@ -49,6 +52,17 @@ export const RELEASE_TARGETS = {
     migration: { guidePath: 'packages/tui/UPGRADING.md', floor: '0.1.0' },
     unpackedPaths: ['tests', 'CHANGELOG.md', 'UPGRADING.md'],
     externalInputs: [],
+    publishesSiblingRange: true,
+  },
+  macos: {
+    packageName: 'stitchkit-macos',
+    tagPrefix: 'stitchkit-macos-v',
+    directory: 'packages/macos',
+    changelog: 'packages/macos/CHANGELOG.md',
+    migration: { guidePath: 'packages/macos/UPGRADING.md', floor: '0.1.0' },
+    unpackedPaths: ['tests', 'Checks', 'CHANGELOG.md', 'UPGRADING.md'],
+    externalInputs: [],
+    publishesSiblingRange: false,
   },
   'create-stitchkit': {
     packageName: 'create-stitchkit',
@@ -58,6 +72,7 @@ export const RELEASE_TARGETS = {
     migration: { guidePath: 'packages/create-stitchkit/UPGRADING.md', floor: '0.4.0' },
     unpackedPaths: ['tests', 'CHANGELOG.md'],
     externalInputs: [],
+    publishesSiblingRange: false,
   },
 } satisfies Record<ReleaseTarget, ReleaseTargetInfo>;
 

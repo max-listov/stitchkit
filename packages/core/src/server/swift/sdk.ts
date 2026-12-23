@@ -5,9 +5,17 @@ import { isRecord } from '../../internal/typed';
 import { defineSnapshot, type SnapshotDefinition } from '../../realtime/snapshot';
 import { declaration } from './declarations';
 import { capital, quoted, swiftName, swiftNames, swiftString } from './names';
-import { operationSource, type PlannedOperation, planOperation } from './operations';
+import {
+  followName,
+  operationSource,
+  type PlannedOperation,
+  planOperation,
+  servesLiveFeed,
+} from './operations';
 import { runtimeClient } from './runtime-client';
 import { runtimeErrors } from './runtime-errors';
+import { runtimeFeed } from './runtime-feed';
+import { runtimeOwnerCheck } from './runtime-owner';
 import { runtimeSnapshots } from './runtime-snapshot';
 import { runtimeStream } from './runtime-stream';
 import { runtimeStub, runtimeStubStreams } from './runtime-stub';
@@ -56,6 +64,8 @@ export interface SwiftSDKOptions {
   readonly hashable?: boolean;
   /** Add `StitchUnixSocketTransport`, HTTP over a Unix socket. */
   readonly unixSocket?: boolean;
+  /** Add `StitchOwnerCheck`, which asks the person for Touch ID, Face ID or the password. */
+  readonly ownerCheck?: boolean;
   /** Fail when the checked-in files are not what would be generated. */
   readonly check?: SwiftSDKFiles;
 }
@@ -235,7 +245,9 @@ export function generateSwiftSDK(options: SwiftSDKOptions): SwiftSDKFiles {
     'StitchClient.swift': runtimeClient,
     'StitchStub.swift': streams ? runtimeStub + runtimeStubStreams : runtimeStub,
     ...(streams && { 'StitchStream.swift': runtimeStream }),
+    ...(operations.some(servesLiveFeed) && { 'StitchLiveFeed.swift': runtimeFeed }),
     ...(options.unixSocket && { 'StitchUnixSocket.swift': runtimeUnixSocket }),
+    ...(options.ownerCheck && { 'StitchOwnerCheck.swift': runtimeOwnerCheck }),
     ...(snapshots.length && { 'StitchSnapshots.swift': runtimeSnapshots }),
   };
   const own = Object.values(runtime).join('\n');
@@ -258,6 +270,15 @@ export function generateSwiftSDK(options: SwiftSDKOptions): SwiftSDKFiles {
       ].flatMap(([, name]) => (name ? [name] : [])),
     ),
   );
+
+  for (const { operations: own, property } of services) {
+    const methods = new Set(own.map((operation) => operation.method));
+    for (const operation of own.filter(servesLiveFeed))
+      if (methods.has(followName(operation)))
+        throw new TypeError(
+          `services.${property}: ${followName(operation)} is the reader of a live feed and an operation`,
+        );
+  }
 
   const properties = new Set(['transport', 'retries']);
   for (const { property } of services) {

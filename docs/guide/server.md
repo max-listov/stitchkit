@@ -54,6 +54,7 @@ generated, and the check names every file that is missing, differs or is left ov
 | `hashable` | `false` leaves `Hashable` out of structs and unions, for a faster release build |
 | `events` | One-way snapshot routes |
 | `unixSocket` | Adds `StitchUnixSocketTransport` |
+| `ownerCheck` | Adds `StitchOwnerCheck.pass(reason:)`: Touch ID, Face ID or the device's password |
 | `check` | Fails when the given files are not what would be generated |
 
 ### Calls
@@ -840,9 +841,11 @@ already owner-only in practice — but when access to the socket **is** the
 credential, set `mode: 0o600` explicitly and let the filesystem be the policy.
 The Socket.IO lifecycle (`socket`) cannot mount on a unix listener (socket.io
 clients dial TCP only — construction error); Bun's own WebSocket client cannot
-dial a unix path either. Unix listeners are Bun-only: `srvx` resolves a numeric
-port unconditionally, so `stitchkit/node` does not offer `unix` (no
-half-support).
+dial a unix path either.
+
+`serveNode({ unix })` from `stitchkit/node` binds the same way, on Node and on Bun. On Bun it
+also knows which process sent a request: see
+[know the program that calls](local-service.md#know-the-program-that-calls).
 
 ### Managed shutdown
 
@@ -1349,16 +1352,11 @@ Trust boundary and operational rules for the unix channel:
   under that scoped key. If an application intentionally chooses to delegate a human session over a
   Unix socket anyway, every edit made by a local agent or script is indistinguishable from the human
   owner's own edits (same permissions, same author attribution).
-- **No OS-verified peer credentials on `Bun.serve({ unix })` (→ ADR 0347).** On Bun 1.4.5,
-  `server.requestIP(request)` returns `null` for Unix domain sockets and exposes neither the socket
-  file descriptor nor `SO_PEERCRED` / `LOCAL_PEERCRED` / `LOCAL_PEERPID`. StitchKit intentionally
-  does not replace `Bun.serve` with a custom HTTP/1.1 server or FFI proxy over undocumented
-  `Bun.listen` internals. Every identity parsed by `extractReportedClient` carries `verified: false`
-  and must be presented in UIs and call journals as self-reported ("reported, not verified") until
-  Bun exposes native Unix peer credentials. Applications that need kernel-verified caller PID and
-  executable path today should terminate the Unix socket in their native desktop shell (Rust/Swift
-  via `LOCAL_PEERPID` + `proc_pidpath` or `SO_PEERCRED` + `/proc/<pid>/exe`) and pass verified
-  metadata over a private internal channel.
+- **`Bun.serve({ unix })` does not say who calls.** `server.requestIP(request)` is `null` on a Unix
+  socket, so every identity parsed by `extractReportedClient` carries `verified: false`: show it as
+  what the caller says about itself. When you need the process behind a request, serve the socket
+  with `serveNode({ unix })`, which reads it from the kernel
+  ([ADR 0376](../decisions/0376-the-runtime-parses-http-and-stitchkit-accepts-the-unix-connection.md)).
 - **Request limits and call journal.** `createLocalControlGuard` enforces `maxHeaderBytes` (default
   8 KiB; Bun's native parser caps raw headers at ~16 KiB so larger values cannot raise Bun's native
   ceiling), explicit `Content-Length` up to `maxBodyBytes` (default 2 MiB; refuses

@@ -4,7 +4,7 @@ import { answeredPlan, CiPlanSchema, changedCiPaths, planCi, planPush } from './
 import type { CiRunSummary } from './release-ci';
 import type { ReleaseTarget } from './release-train';
 
-const ALL: ReleaseTarget[] = ['core', 'tui', 'create-stitchkit'];
+const ALL: ReleaseTarget[] = ['core', 'tui', 'macos', 'create-stitchkit'];
 const HEAD = 'a'.repeat(40);
 
 /** What a release commit really changes: manifest, changelog, lockfile workspace version, train. */
@@ -131,17 +131,6 @@ describe('package-aware CI planning', () => {
     expect(plan.targets).toEqual(ALL);
   });
 
-  const narrowed: Array<[string, ReleaseTarget[]]> = [
-    ['packages/core/src/process/launch.ts', ['core']],
-    ['packages/tui/src/index.ts', ['tui']],
-    ['packages/create-stitchkit/template/project.json', ['create-stitchkit']],
-    ['docs/guide/upgrading.md', []],
-  ];
-  test.each(narrowed)('an ordinary push of %s selects only %j', (path, targets) => {
-    const plan = planCi({ event: 'push', subject: 'fix: one package', changedPaths: [path] });
-    expect(plan.targets).toEqual(targets);
-  });
-
   test('a core change starts portable work and proves packed HEAD plus Darwin', () => {
     const plan = planCi({
       event: 'push',
@@ -162,6 +151,7 @@ describe('package-aware CI planning', () => {
       targets: ['tui'],
       portable: false,
       tui: true,
+      macos: false,
       starter: false,
       supervised: false,
       darwin: false,
@@ -212,7 +202,7 @@ describe('package-aware CI planning', () => {
 
   test('a corrupted or internally contradictory evidence plan is refused', () => {
     const plan = planCi({ event: 'schedule', subject: '', changedPaths: [] });
-    for (const field of ['portable', 'tui', 'starter', 'supervised', 'darwin']) {
+    for (const field of ['portable', 'tui', 'macos', 'starter', 'supervised', 'darwin']) {
       expect(CiPlanSchema.safeParse({ ...plan, [field]: false }).success).toBe(false);
     }
     for (const corrupt of [
@@ -222,6 +212,20 @@ describe('package-aware CI planning', () => {
     ]) {
       expect(CiPlanSchema.safeParse(corrupt).success).toBe(false);
     }
+  });
+});
+
+describe('an ordinary push selects the packages it touched', () => {
+  const narrowed: Array<[string, ReleaseTarget[]]> = [
+    ['packages/core/src/process/launch.ts', ['core']],
+    ['packages/tui/src/index.ts', ['tui']],
+    ['packages/macos/Sources/StitchApp.swift', ['macos']],
+    ['packages/create-stitchkit/template/project.json', ['create-stitchkit']],
+    ['docs/guide/upgrading.md', []],
+  ];
+  test.each(narrowed)('an ordinary push of %s selects only %j', (path, targets) => {
+    const plan = planCi({ event: 'push', subject: 'fix: one package', changedPaths: [path] });
+    expect(plan.targets).toEqual(targets);
   });
 });
 
@@ -302,6 +306,7 @@ describe('one full run per SHA', () => {
       portable: { result: 'skipped' },
       'portable-lanes': { result: 'skipped' },
       tui: { result: 'skipped' },
+      macos: { result: 'skipped' },
       'starter-package': { result: 'skipped' },
       'darwin-native': { result: 'skipped' },
       'darwin-contained-files': { result: 'skipped' },

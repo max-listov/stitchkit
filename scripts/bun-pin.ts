@@ -17,10 +17,12 @@ const PIN_FILES = {
   ],
   manifests: [
     'packages/tui/package.json',
+    'packages/macos/package.json',
     'packages/create-stitchkit/package.json',
     'packages/create-stitchkit/template/package.json',
     'packages/create-stitchkit/templates/agent/package.json',
     'packages/create-stitchkit/templates/telegram-bot/package.json',
+    'packages/create-stitchkit/templates/local-service/package.json',
     'packages/core/tests/fixtures/next-ssr-retry/package.json',
   ],
 };

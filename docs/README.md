@@ -35,6 +35,7 @@ The guide, in reading order:
 22. [Visitor tracking](./guide/tracking.md) — the browser tracking client and outbox, the page-leave beacon that arrives, and the server-side decisions over your own tables.
 23. [Release](./guide/release.md) — the page reloads onto the release it was built for: a build marker on the server, a watcher in the browser, and the header and socket event between them.
 24. [Installing products](./guide/products.md) — install, update and read products that release by one signed contract, here or on another machine.
+25. [Local services](./guide/local-service.md) — a service on the owner's machine that other programs call: clients and their policies, one execution for one command, a journal.
 
 ### API reference — [`api/reference.md`](./api/reference.md)
 

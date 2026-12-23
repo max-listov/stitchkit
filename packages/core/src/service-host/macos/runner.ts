@@ -15,8 +15,8 @@ export const CLANG_PATH = '/usr/bin/clang';
 /** Absolute path to macOS `sips`. */
 export const SIPS_PATH = '/usr/bin/sips';
 
-/** Absolute path to macOS `qlmanage`. */
-export const QLMANAGE_PATH = '/usr/bin/qlmanage';
+/** Absolute path to macOS `osascript`. */
+export const OSASCRIPT_PATH = '/usr/bin/osascript';
 
 /** Absolute path to macOS `iconutil`. */
 export const ICONUTIL_PATH = '/usr/bin/iconutil';

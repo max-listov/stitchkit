@@ -332,6 +332,10 @@ realtime contract from `stitchkit`, and the server halves live in `stitchkit/app
 
 | Export | Kind | Summary |
 |--------|------|---------|
+| `liveFeedStream` / `LiveFeedStreamOptions` / `LiveFeedItem` | function / _types_ | declare a contract stream that carries one state and its changes (→ [guide](../guide/live.md#live-feeds)) |
+| `createLiveFeed` / `LiveFeed` / `LiveFeedConfig` / `LiveFeedReaderView` | function / _types_ | serve it: `publish` a change, `open` a reader with a bounded queue and what it may see, `refresh` when that changes, `close` |
+| `followLiveFeed` / `LiveFeedReader` / `LiveFeedView` / `FollowLiveFeedConfig` | function / _types_ | keep the state current: opens the stream again after a break and says whether the state is `live` |
+| `LiveFeedSnapshotReasonSchema` / `LiveFeedSnapshotReason` / `LiveFeedBrokenError` | schema / _type_ / class | why the state was sent, `opened` or `behind`; a stream that broke the rules of a feed |
 | `defineEvents` | function | declare topics: a wire name, one payload schema and how the topic is delivered to in-process listeners |
 | `toRealtimeContract` | function | project a declaration onto `RealtimeContract`, so the existing validated socket carries it |
 | `EventDeliveryMode` | _type_ | `emit` / `serial` / `decision` — how a topic reaches its in-process listeners |
@@ -2501,6 +2505,7 @@ handler pipeline without opening a TCP port.
 |--------|------|---------|
 | `createHandlerTestClient` | function | one contract client backed by an in-process `FetchHandler` |
 | `createHandlerTestClients` | function | exact contract-registry batch form |
+| `checkOperationCoverage` / `OperationCoverageConfig` / `OperationCoverage` | function / _types_ | which operations of the contracts an app does not call, or a surface does not have, and exceptions nobody needs any more |
 | `createManualClock` / `ManualClock` | function / _type_ | manual time for schedules, retries and deadlines: `now`, `wallNow`, `schedule`, `advance(ms)` firing due timers in order with real event-loop yields between them, `until`, `pending` and `hold`; a `ManagedScheduleClock`, `DurabilityClock`, `RevisionSignalClock` and `BoundedAdmissionClock` — [guide](../guide/testing-and-deployment.md#manual-time-for-schedules-and-retries) |
 | `ManualClockOptions` / `ManualClockUntilOptions` / `ManualClockTimer` / `ManualClockHold` | _types_ | start and wall instants, event-loop turns per firing and the real-time hold limit; `until` step and manual limit; a cancellable timer; a hold that is released or parked |
 | `ManualClockError` / `ManualClockErrorCode` | class / _type_ | `MANUAL_CLOCK_HOLD_TIMEOUT` naming the open holds, or `MANUAL_CLOCK_LIMIT` when `until` runs out |
@@ -2666,6 +2671,30 @@ Peer-free installer for Bun or Node on macOS and Linux (→ [guide](../guide/pro
 | `createLocalProductMachine` / `LocalProductMachineOptions` | function / _type_ | the machine this process runs on; passes only the variables an installer needs |
 | `ProductMachine` / `ProductMachineCommand` | _types_ | another machine as one function that runs a bash script |
 
+## `stitchkit/local-service`
+
+What a local service keeps in its own SQLite database about the programs that call it. Bun or Node (→ [guide](../guide/local-service.md), [ADR 0375](../decisions/0375-a-local-service-keeps-clients-receipts-and-journal-in-its-own-database.md)).
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `LOCAL_SERVICE_MIGRATIONS` | const | the tables, as one run for `runSqliteMigrations(db, …)` with a ledger of its own |
+| `createLocalClientStore` / `LocalClientStore` / `LocalClientStoreConfig` | function / _types_ | clients and their policies: `connect`, `authenticate`, `requestPolicy`, `accept`, `deny`, `setPolicy`, `rename`, `revoke`, `waitForDecision`; a policy that `widens` the current one waits for the owner |
+| `connectLocalService` / `LocalServiceConfig` / `LocalServiceConnection` / `LocalServiceContracts` / `LocalServiceClients` | function / _types_ | a program's side: typed clients over the socket, its key in a private file, waiting while the service starts |
+| `LocalClient` / `LocalClientConnection` / `LocalClientRequest` | _types_ | one client, what `connect` answers (the key is shown once), a request for a wider policy |
+| `LocalClientRequestStateSchema` / `LocalClientRequestState` / `LocalClientNameSchema` | schema / _type_ | `waiting`, `accepted`, `denied`, `expired`, `replaced`, `revoked`; a client's name |
+| `LocalClientErrorCode` | _type_ | the codes of the `AppError` the store throws |
+| `createCommandReceipts` / `CommandReceipts` / `CommandReceiptsConfig` | function / _types_ | `run` carries out one command once for a client and its request ID; `recover` settles what a restart left open |
+| `sendCommand` / `SendCommandOptions` / `SentCommand` | function / _types_ | the program's half of a command that runs once: it makes the request ID and asks again with it when the answer was lost |
+| `requireConfirmation` / `CONFIRMATION_HEADER` | function / const | refuses a call with `409 CONFIRMATION_REQUIRED` and its reasons until a person has confirmed it |
+| `keepServiceLogShort` / `ServiceLogOptions` | function / _type_ | the service cuts its own log, which launchd never does |
+| `onWake` / `WakeOptions` | function / _type_ | calls a listener after the computer slept |
+| `CommandCall` / `RunningCommand` / `CommandOutcome` / `CommandRecovery` | _types_ | what is run, `sent()` and `failed()` for the code that runs it, how it ended, what a restart left |
+| `CommandRequestIdSchema` / `CommandReceiptErrorCode` | schema / _type_ | the request ID for a contract's input; `REQUEST_ID_REUSED` and `COMMAND_RECEIPTS_FULL` |
+| `createActivityJournal` / `ActivityJournal` / `ActivityJournalConfig` | function / _types_ | `begin` before a call runs, `finish` after it, `list` by page, `recover` after a restart |
+| `ActivityStart` / `ActivityOrigin` / `ActivityEntry` / `ActivityQuery` / `ActivityPage` | _types_ | what is written, where the caller says it comes from, what is read back |
+| `ActivityKindSchema` / `ActivityKind` / `ActivityOutcomeSchema` / `ActivityOutcome` | schema / _type_ | `read` or `change`; `running`, `succeeded`, `rejected`, `failed`, `unknown` |
+| `SERVICE_INTERRUPTED` | const | the code of a command or call whose process stopped before its end was written |
+
 ## `stitchkit/service-host`
 
 Peer-free server-only host supervision primitives built on `stitchkit/files` and `stitchkit/process` (→ [ADR 0309](../decisions/0309-service-host-supervision-primitives.md)).
@@ -2753,6 +2782,20 @@ Peer-free server-only evolving entrypoint for macOS signed `.app` bundles (inclu
 | `MacosCodesignError` / `MacosCodesignErrorCode` / `MacosDmgError` / `MacosDmgErrorCode` | class / _type_ | typed signing/verification and `.dmg` staging/packaging errors |
 | `DeveloperIdIdentity` / `ParsedCodesignDetails` / `VerifiedBundleSignature` / `CodesignEntitlementValue` / `FindDeveloperIdsOptions` / `ResolveSigningIdentityOptions` / `SignBundleOptions` / `VerifySignedBundleOptions` / `ReadSignedEntitlementsOptions` / `AppBundleComponentSmoke` / `AppBundleSigningComponent` / `SignedAppBundleComponentResult` / `SignMultiComponentAppBundleOptions` / `SignMultiComponentAppBundleResult` / `VerifyMultiComponentAppBundleOptions` / `VerifyMultiComponentAppBundleResult` / `MacosDmgFormat` / `VerifySignedDmgOptions` / `VerifiedDmgSignature` / `BuildSignedDmgOptions` / `BuildSignedDmgResult` | _types_ | identity, parsed details, entitlements, multi-component signing/smoke, and `.dmg` options and verified results |
 
+### Apps and services
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `buildMacosApp` / `BuildMacosAppOptions` / `BuiltMacosApp` | function / _types_ | build and sign an `.app` from Swift sources or around a finished program (→ [guide](../guide/local-service.md#run-it-on-a-mac)) |
+| `MacosSwiftProgram` / `MacosBuiltProgram` / `MacosAppHelper` / `MacosArchitecture` | _types_ | the main program, further programs inside the app, `arm64` or `x86_64` |
+| `installMacosApp` / `InstallMacosAppOptions` / `InstalledMacosApp` | function / _types_ | install or update a signed app from a directory or a `.zip`; the signature is checked before the running app quits |
+| `inspectMacosApp` / `uninstallMacosApp` / `MacosAppPlace` / `MacosAppStatus` | function / _types_ | read and remove an installed app; another product at its place is refused |
+| `createMacosService` / `MacosService` / `MacosServiceOptions` / `MacosServiceStatus` | function / _types_ | a launchd service in a signed app: `install`, `restart`, `stop`, `status`, `uninstall`; `ready` may answer `outdated`, and `installation` tells two checkouts apart |
+| `buildSwiftProgram` / `BuildSwiftProgramOptions` | function / _type_ | a program that is no app, from the same Swift sources with flags of its own |
+| `verifyPeerApp` / `VerifyPeerAppOptions` / `VerifiedPeerApp` | function / _types_ | check that a running process is the app of a bundle identifier and a Team ID |
+| `MacosAppError` / `MacosAppErrorCode` | class / _type_ | `INVALID_CONFIG`, `COMMAND_FAILED`, `FOREIGN_OWNER`, `STILL_RUNNING`, `NOT_INSTALLED`, `NOT_READY` |
+| `PlistValue` | _type_ | a value of an `Info.plist` entry: text, flag, number, list or dictionary |
+
 ### Hardened C11 `.app` launcher & bundle install
 
 | Export | Kind | Summary |
@@ -2768,7 +2811,7 @@ Peer-free server-only evolving entrypoint for macOS signed `.app` bundles (inclu
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `assertSafeSvg` / `renderAppleSquircleSvg` / `assertValidIcnsBytes` / `generateAppIconIcns` | function | strict SVG allowlist validation, Apple 824×824 squircle framing, `.icns` validation and 10-slot iconset generation via `qlmanage`/`sips`/`iconutil` |
+| `assertSafeSvg` / `renderAppleSquircleSvg` / `assertValidIcnsBytes` / `generateAppIconIcns` | function | strict SVG allowlist validation, Apple 824×824 squircle framing, `.icns` validation and 10-slot iconset generation via AppKit/`sips`/`iconutil`; a tile whose corners are not transparent is refused |
 | `APPLE_ICON_CANVAS_PX` / `APPLE_ICON_TILE_PX` / `APPLE_ICON_INSET_PX` / `APPLE_ICON_CORNER_RADIUS_PX` / `APPLE_ICONSET_SLOTS` | const | Apple icon grid geometry constants and `.iconset` slot definitions |
 | `AppleIconsetSlot` / `MacosIconSourceSchema` / `MacosIconSource` / `RenderAppleSquircleSvgOptions` / `GenerateAppIconIcnsOptions` / `GenerateAppIconIcnsResult` / `MacosIconError` / `MacosIconErrorCode` | schema / class / _types_ | icon source schema, options, result and error |
 
@@ -2781,7 +2824,7 @@ Peer-free server-only evolving entrypoint for macOS signed `.app` bundles (inclu
 | `LsregisterBundleRecord` / `ForgetRegistrationResult` / `ForgetStaleRegistrationsResult` / `LaunchServicesBundleOptions` / `ScanLsregisterDumpOptions` / `ForgetStaleRegistrationsOptions` / `ForgetBuildTreeOptions` / `MacosLaunchServicesError` / `MacosLaunchServicesErrorCode` | class / _types_ | LaunchServices record, options, results and errors |
 | `inspectResponsibleProcess` / `verifyProcessSubtreeResponsibility` / `collectProcessSubtreePids` / `parsePsPidPpidTable` / `isExecutableInsideBundle` / `createDefaultMacosResponsibilityAdapter` | function | macOS TCC responsibility inspection via Darwin N-API (`responsibility_get_pid_responsible_for_pid` + `proc_pidpath`) with `observeProcessInstance` TOCTOU re-check and BFS process subtree verification |
 | `PsProcessEntry` / `MacosResponsibilityStatus` / `MacosResponsibilityReason` / `ResponsibleProcessInspection` / `SubtreeResponsibilityVerification` / `MacosResponsibilityAdapter` / `InspectResponsibleProcessOptions` / `VerifyProcessSubtreeResponsibilityOptions` | _types_ | responsibility inspection and subtree verification contracts |
-| `CLANG_PATH` / `CODESIGN_PATH` / `HDIUTIL_PATH` / `ICONUTIL_PATH` / `PS_PATH` / `QLMANAGE_PATH` / `SECURITY_PATH` / `SIPS_PATH` / `canonicalizeMacosPath` / `normalizeMacosSyntheticPath` / `isPathWithinDirectory` / `createDefaultMacosCommandRunner` / `MacosCommandOptions` / `MacosCommandResult` / `MacosCommandRunner` | const / function / _types_ | absolute macOS utility paths, synthetic `/var`/`/tmp` path helpers and injectable command runner; the default runner passes a declared environment only (fixed `PATH`; `HOME`, `TMPDIR`, `DEVELOPER_DIR`, `SDKROOT`, `TOOLCHAINS` when set; the call's `env` on top) |
+| `CLANG_PATH` / `CODESIGN_PATH` / `HDIUTIL_PATH` / `ICONUTIL_PATH` / `OSASCRIPT_PATH` / `PS_PATH` / `SECURITY_PATH` / `SIPS_PATH` / `canonicalizeMacosPath` / `normalizeMacosSyntheticPath` / `isPathWithinDirectory` / `createDefaultMacosCommandRunner` / `MacosCommandOptions` / `MacosCommandResult` / `MacosCommandRunner` | const / function / _types_ | absolute macOS utility paths, synthetic `/var`/`/tmp` path helpers and injectable command runner; the default runner passes a declared environment only (fixed `PATH`; `HOME`, `TMPDIR`, `DEVELOPER_DIR`, `SDKROOT`, `TOOLCHAINS` when set; the call's `env` on top) |
 
 
 ## `stitchkit/service-host/work`
@@ -3309,6 +3352,7 @@ types internal to the leaf. See [ADR 0359](../decisions/0359-auth-crypto-primiti
 | `VerifyAppleIdTokenInput` / `AppleOidcIdentity` / `AppleOidcLocalJwks` | _types_ | discriminated `rawNonce` (SHA-256) / `expectedNonce` verify input, verified Apple identity (normalizing string/boolean claims), and offline local JWKS seam |
 | `AppleOidcSigningConfig` / `AppleOidcFetch` / `ExchangeAppleAuthorizationCodeInput` / `AppleTokenResponse` / `RevokeAppleTokenInput` | _types_ | ES256 client-secret signing config, custom fetch seam, authorization code exchange response, and token revocation input |
 | `AppleOidcError` / `AppleOidcErrorCode` | class / _type_ | safe `MISCONFIGURED`, `INVALID_CREDENTIAL` or retryable `UPSTREAM_UNAVAILABLE` failure |
+| `AppleEndpointRefusal` | class | what Apple answered, as the `cause`: `status` and `error`, never what was sent |
 
 ---
 
@@ -3398,7 +3442,9 @@ runtime-agnostic pieces of `stitchkit/server` and the error helpers.
 
 | Export | Kind | Summary |
 |--------|------|---------|
-| `serveNode` | function | build the router and start a Node HTTP server (via `srvx`) |
+| `serveNode` | function | build the router and start a Node HTTP server (via `srvx`), on a TCP port or a Unix socket |
+| `unixPeerOf` / `UnixPeer` | function / _type_ | the process that sent a request over the socket of `serveNode({ unix })`, read from the kernel on Bun; `undefined` when it is not known |
+| `UnixListenConfig` | _type_ | a socket path, or `{ path, mode }` (same as `/server`) |
 | `defineOpaqueToken` / `definePrefixedApiKey` / `createPasswordHasher` / `createSecretCipher` / `createSignedTokenCodec` / `defineSignedCookie` / `generateOneTimeCode` / `createOneTimeCodeCodec` / `createHmacRequestSigner` / `createReplayGuard` / `createOAuthTransactionCookie` / `createRefreshRotation` | functions | Node-clean mirror of all server security primitives from `stitchkit/server` without `@types/bun` |
 | `createTrustFence` / `createTrustFenceFromEnv` / `trustedBrowserAuthorities` / `isLoopbackAddress` / `createHttpRateLimitHook` / `createRateLimiter` / `defineCookie` / `parseCookies` / `serializeCookie` / `composeLifecycleHooks` | functions | Node-clean mirror of `TrustFence`, cookie helpers, rate limiter, and lifecycle hook composition |
 | `createHandler` | function | the router as a bare `(req) => Response` (same as `/server`) |
@@ -3445,6 +3491,7 @@ SDK nor the `ai` peer.
 | `CliArgumentError` | class | the refusal `parseCliArgs` and the view flags raise; a CLI reports it and exits `2` |
 | `renderCliView` | function | compute an aggregate over a result (`--count-by`, `--sum`, `--top`, `--table`) — [guide](../guide/cli.md#aggregate-views) |
 | `createCliProfileStore` | function | named `0600` credential profiles resolved by name or `.default` pointer (`getDefault`/`setDefault`/`clearDefault`, opt-in `defaultPolicy: 'first-write'`), with the never-substitute rule built in — [guide](../guide/cli.md#named-profiles) |
+| `confirmInTerminal` / `ConfirmInTerminalOptions` | function / _type_ | wraps the client's `fetch`: a call refused with `CONFIRMATION_REQUIRED` is asked about in the terminal and sent again |
 | `readSecret` / `readSecretFile` / `ReadSecretOptions` / `ReadSecretFileOptions` / `SecretInputStream` | functions / _types_ | read a secret from a TTY in raw mode without echo (restoring terminal mode in `finally`) or piped stdin, or from a `0600` regular file via `O_NOFOLLOW | O_NONBLOCK` — [guide](../guide/cli.md#native-binary-commands) |
 | `defineLocalKeyInitCommand` / `LocalKeyInitCommandConfig` / `LocalKeyInitOutput` / `LocalKeyInitOutputSchema` | function / _types_ / schema | native CLI command requesting a consent-gated local program key over a `0600` Unix control socket without retries and saving it to a `0600` profile without printing the secret |
 | `CliProfileError` | class | an `AppError` refusing a named profile that is missing, unreadable or shared between users |

@@ -9,12 +9,13 @@ updated: 2026-09-02
 
 # Live data
 
-Four things an application builds by hand the second time it needs them.
+Five things an application builds by hand the second time it needs them.
 `stitchkit/live` is **evolving**: it ships from its own entrypoint so that is
 visible rather than discovered in a minor.
 
 - [Announcements — `defineEvents`](#announcements)
 - [Watched reads — `createWatchHub` / `createWatchClient`](#watched-reads)
+- [Live feeds — `createLiveFeed` / `followLiveFeed`](#live-feeds)
 - [Keyspaces — `defineKeyspace`](#keyspaces)
 - [The trust fence — `createTrustFence`](#the-trust-fence)
 
@@ -360,6 +361,123 @@ One source per **process**. Two processes behind a balancer are two reads, and n
 test can show you otherwise from inside one of them.
 
 ---
+
+## Live feeds
+
+A watched read needs Socket.IO. A service that listens on a Unix socket has none, and a Swift app has no client for it. A live feed is for them: one state and its changes, over an ordinary contract stream.
+
+```ts
+import { createLiveFeed, followLiveFeed, liveFeedStream } from 'stitchkit/live';
+
+const HomeSchema = z.object({ lamps: z.record(z.string(), z.boolean()) });
+const ChangeSchema = z.object({ lamp: z.string(), on: z.boolean() });
+
+export const homeContract = defineContract(
+  { prefix: 'home' },
+  {
+    watch: {
+      method: 'GET',
+      path: '/watch',
+      desc: 'Every lamp, and each change',
+      stream: liveFeedStream({ state: HomeSchema, change: ChangeSchema }),
+    },
+  },
+);
+```
+
+On the server, one feed serves every reader:
+
+```ts
+const lamps: Record<string, boolean> = {};
+const feed = createLiveFeed<z.infer<typeof HomeSchema>, z.infer<typeof ChangeSchema>>({
+  state: () => ({ lamps: { ...lamps } }),
+});
+
+const home = implement(homeContract, { watch: () => feed.open() });
+
+function lampChanged(lamp: string, on: boolean) {
+  lamps[lamp] = on;
+  feed.publish({ lamp, on }); // no `await` between the two lines
+}
+```
+
+Change the state and publish in one turn of the event loop. A reader that opens in between would get the change twice.
+
+Call `feed.close()` when the service stops.
+
+### Give each reader its own part
+
+`open` takes a view: what this reader is given of the state and of each change.
+
+```ts
+const home = implement(homeContract, {
+  watch: (ctx) => {
+    // Refuses a client that was revoked, also while it reads.
+    const maySeeGuard = () => clients.authenticate(ctx.req ?? '').policy.guard;
+    return feed.open({
+      state: (state) => (maySeeGuard() ? state : withoutGuard(state)),
+      change: (change) => (maySeeGuard() || change.lamp !== 'guard' ? change : undefined),
+    });
+  },
+});
+
+clients.onChange(() => feed.refresh());
+```
+
+The view runs when an item is handed over, so it goes by the rights of that moment. Call `feed.refresh()` when rights change: every reader is given the state again, and one that may see less no longer holds what it had. An error in the view ends that reader; with `retryable: false` the reader does not open the feed again.
+
+### Let a new change replace an unread one
+
+```ts
+const feed = createLiveFeed<Home, Change>({ state, key: (change) => change.lamp });
+```
+
+A slider makes dozens of changes to one lamp. With a `key`, a reader that is behind gets the last of them and not each one.
+
+### Follow it
+
+```ts
+const api = createClient(homeContract, { baseUrl: 'http://home', fetch: transport.fetch });
+const home = followLiveFeed<z.infer<typeof HomeSchema>, z.infer<typeof ChangeSchema>>({
+  open: (signal) => api.watch.withOptions({ signal }),
+  apply: (state, change) => ({ lamps: { ...state.lamps, [change.lamp]: change.on } }),
+});
+
+await home.ready();
+home.subscribe(() => {
+  const { phase, state } = home.getSnapshot();
+  // 'live': the state is current. Anything else: the last one known, show it as old.
+});
+```
+
+`getSnapshot` and `subscribe` fit `useSyncExternalStore` as they are. `apply` returns a new value.
+
+| What happens | What the reader does |
+|---|---|
+| The connection breaks or the service restarts | `phase` is `unavailable` with the last state; it opens the stream again after 50 ms, then after longer pauses up to two seconds, and starts from the new state |
+| A change is missing, or comes from another life of the service | the same |
+| The reader was too slow | the service sends the whole state again; `phase` stays `live` |
+| The service refuses for good, for example a revoked key | `onBreak` with `final: true`, then `phase` is `closed` and `ready()` rejects |
+
+A refusal is final when its `retryable` is `false`. Without that field, any `4xx` but `408` and `429` is final. `isFinal` changes the rule.
+
+### In Swift
+
+`generateSwiftSDK` adds a reader beside every feed:
+
+```swift
+for try await home in client.home.followWatch(apply: { $0.lamps[$1.lamp] = $1.on }) {
+    show(home.state, isOld: !home.isCurrent)
+}
+```
+
+It opens the stream again by the same rules. Only the newest state waits for a slow screen. The loop ends with an error when the service refuses for good.
+
+### Limits
+
+- Each reader has a queue of `maxQueuedChanges`, 256 by default. A reader that falls further behind loses the queue and gets the state; the others are not delayed.
+- An item, the whole state included, has to fit `maxFrameBytes`, 256 KiB by default.
+
 
 ## Keyspaces
 

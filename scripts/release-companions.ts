@@ -133,6 +133,7 @@ export async function requiredCompanions(
   for (const released of train.releases) {
     for (const companion of ReleaseTargetSchema.options) {
       if (companion === released.target) continue;
+      if (!RELEASE_TARGETS[companion].publishesSiblingRange) continue;
       if (required.some((entry) => entry.companion === companion)) continue;
       const found = await companionRequirement(companion, released, read, readPublished);
       if (found) required.push(found);

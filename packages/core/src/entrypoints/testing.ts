@@ -33,6 +33,11 @@ export {
   type ManualClockUntilOptions,
 } from '../testing/manual-clock';
 export {
+  checkOperationCoverage,
+  type OperationCoverage,
+  type OperationCoverageConfig,
+} from '../testing/operation-coverage';
+export {
   type CreateRealtimeProbeDriverConfig,
   createRealtimeProbeDriver,
   type DefineRealtimeProbeConfig,

@@ -1,0 +1,34 @@
+{
+  "name": "stitchkit-local-service-starter",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun --watch packages/core/src/cli.ts serve",
+    "start": "bun packages/core/src/cli.ts serve",
+    "cli": "bun packages/core/src/cli.ts",
+    "check": "bun x tsc --noEmit",
+    "lint": "bun x biome check --error-on-warnings .",
+    "lint:fix": "bun x biome check --write .",
+    "test": "bun test packages",
+    "build": "bun build --compile packages/core/src/cli.ts --outfile dist/service",
+    "mac": "bun macos/manage.ts"
+  },
+  "overrides": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.12",
+    "stitchkit": "link:../../../core",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "bun": ">=1.4.0"
+  },
+  "packageManager": "bun@1.4.5"
+}

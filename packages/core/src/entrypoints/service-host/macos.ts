@@ -8,6 +8,23 @@
  */
 
 export {
+  type BuildMacosAppOptions,
+  type BuiltMacosApp,
+  buildMacosApp,
+  type MacosAppHelper,
+  type MacosBuiltProgram,
+} from '../../service-host/macos/app-build';
+export { MacosAppError, type MacosAppErrorCode } from '../../service-host/macos/app-error';
+export {
+  type InstalledMacosApp,
+  type InstallMacosAppOptions,
+  inspectMacosApp,
+  installMacosApp,
+  type MacosAppPlace,
+  type MacosAppStatus,
+  uninstallMacosApp,
+} from '../../service-host/macos/app-install';
+export {
   createDefaultMacosBundleHostAdapter,
   type EnsureSignedBundleOptions,
   type EnsureSignedBundleResult,
@@ -147,6 +164,11 @@ export {
   renderMacosLauncherSource,
 } from '../../service-host/macos/launcher';
 export {
+  type VerifiedPeerApp,
+  type VerifyPeerAppOptions,
+  verifyPeerApp,
+} from '../../service-host/macos/peer-app';
+export {
   collectProcessSubtreePids,
   createDefaultMacosResponsibilityAdapter,
   type InspectResponsibleProcessOptions,
@@ -174,8 +196,21 @@ export {
   type MacosCommandResult,
   type MacosCommandRunner,
   normalizeMacosSyntheticPath,
+  OSASCRIPT_PATH,
   PS_PATH,
-  QLMANAGE_PATH,
   SECURITY_PATH,
   SIPS_PATH,
 } from '../../service-host/macos/runner';
+export {
+  createMacosService,
+  type MacosService,
+  type MacosServiceOptions,
+  type MacosServiceStatus,
+} from '../../service-host/macos/service';
+export {
+  type BuildSwiftProgramOptions,
+  buildSwiftProgram,
+  type MacosArchitecture,
+  type MacosSwiftProgram,
+} from '../../service-host/macos/swift-program';
+export type { PlistValue } from '../../service-host/plist-xml';

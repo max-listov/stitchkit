@@ -65,10 +65,12 @@ bun run env:ensure   # writes .env from .env.example
 bun run dev
 ```
 
-Two smaller templates start from the same command:
+Three smaller templates start from the same command:
 `bun create stitchkit my-agent --template agent` (a terminal coding agent over
-OpenRouter) and `bun create stitchkit my-bot --template telegram-bot` (a
-long-polling Telegram bot). Each says what to put in `.env`; see
+OpenRouter), `bun create stitchkit my-bot --template telegram-bot` (a
+long-polling Telegram bot) and `bun create stitchkit my-service --template
+local-service` (a service on the owner's machine that other programs call over a
+private socket). Each says what to put in `.env`; see
 [`create-stitchkit`](./packages/create-stitchkit/README.md).
 
 To add StitchKit to an existing project instead:
@@ -476,6 +478,7 @@ peer — an install pulls in only what the project actually uses.
 | Agent coding tools | optional surface | `stitchkit/agent-runtime/coding-tools`; peer-free, host-authorized direct file and shell tools. |
 | Agent runtime testing | optional test surface | `stitchkit/agent-runtime/testing`; peer-free scripted model drivers, local fault server, replay and race fixtures. |
 | `stitchkit-tui` | separate optional package | Renderer-neutral `./core` state, `./widgets` for terminal applications, plus a Bun/OpenTUI terminal controller, commands, model/session pickers and authenticated local attachment over a caller-composed harness. |
+| `stitchkit-macos` | separate optional package | Swift source for a Mac app in the menu bar: a panel that opens and closes like the system's own, and a Quit that leaves the item in place. It has no look. |
 | `@anthropic-ai/claude-agent-sdk` | peer, optional | Only `stitchkit/agent-executor/claude-sdk`; the application supplies `query` and its own SDK version. |
 | SQLite | runtime built-in, optional | `bun:sqlite` through `stitchkit/agent-runtime/sqlite/bun`, or `node:sqlite` on Node ≥ 22.5 through the Node leaf. |
 | Postgres | the application's own client | `stitchkit/agent-runtime/postgres` takes a `transaction` and a `query` function (Bun SQL, Prisma, `pg`); it imports no client. |

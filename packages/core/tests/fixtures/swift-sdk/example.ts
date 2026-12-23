@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineContract, defineErrors } from '../../../src/entrypoints/contract';
+import { liveFeedStream } from '../../../src/entrypoints/live';
 import { defineSnapshot } from '../../../src/entrypoints/realtime';
 import { generateSwiftSDK } from '../../../src/entrypoints/server';
 
@@ -241,6 +242,17 @@ export const control = defineContract(
       desc: 'Follow every session',
       stream: { item: event, heartbeatMs: 20 },
     },
+    lamps: {
+      method: 'GET',
+      path: '/lamps/:floor',
+      desc: 'Every lamp of a floor, and each change',
+      params: z.object({ floor: z.string() }),
+      stream: liveFeedStream({
+        state: z.object({ on: z.record(z.string(), z.boolean()) }),
+        change: z.object({ lamp: z.string(), on: z.boolean() }),
+        heartbeatMs: 20,
+      }),
+    },
     'watch.one': {
       method: 'POST',
       path: '/watch',
@@ -263,6 +275,7 @@ export const selection = {
   types: { SessionAddress: target },
   events: { state },
   unixSocket: true,
+  ownerCheck: true,
 };
 
 if (import.meta.main) {

@@ -21,6 +21,9 @@
     "hashable": {
       "test": "hashing can be left out of the types that cost the most to compile"
     },
+    "ownerCheck": {
+      "test": "the check of the person at the device is asked for and stands in a file of its own"
+    },
     "unixSocket": {
       "test": "streams carry their declared bounds and terminal, and the Unix transport is asked for"
     },
@@ -7227,6 +7230,9 @@
     },
     "fetch": {
       "test": "verifies RS256 ID token with local JWKS, SHA-256 rawNonce, string/boolean claims, generates ES256 client secret, and supports exchange/revoke"
+    },
+    "clockToleranceSeconds": {
+      "test": "a token from a few seconds ahead is accepted within the tolerance and refused past it"
     }
   },
   "RefreshRotationConfig": {
@@ -7444,6 +7450,424 @@
     },
     "env": {
       "test": "the environment of the application stays with it"
+    }
+  },
+  "LocalClientStoreConfig": {
+    "db": {
+      "test": "the tables stand beside the application’s migrations, each with its own versions"
+    },
+    "policySchema": {
+      "test": "a stored policy the schema no longer reads stops the start, naming the client"
+    },
+    "defaults": {
+      "test": "a narrower policy takes effect at once, a wider one only when the owner accepts"
+    },
+    "widens": {
+      "test": "widens turned around is refused when the store is made"
+    },
+    "keyPrefix": {
+      "test": "a program gets a key once and the database keeps only its hash"
+    },
+    "requestTtlMs": {
+      "test": "a request runs out, and accepting it then changes nothing"
+    },
+    "maxClients": {
+      "test": "one client over the limit is refused, and revoking one makes room"
+    },
+    "logger": {
+      "test": "a listener that throws does not undo the write or stop the next one"
+    },
+    "now": {
+      "test": "the last call is written down once a minute"
+    }
+  },
+  "CommandReceiptsConfig": {
+    "db": {
+      "test": "two stores on one database run it once"
+    },
+    "retentionMs": {
+      "test": "a finished command is forgotten after the retention, and only then"
+    },
+    "maxPerClient": {
+      "test": "a full client is refused instead of forgetting a command; another one is not"
+    },
+    "logger": {
+      "test": "a lost answer after sent() is unknown, with a code as well as without"
+    },
+    "now": {
+      "test": "a finished command is forgotten after the retention, and only then"
+    }
+  },
+  "CommandCall": {
+    "clientId": {
+      "test": "the same ID of another client is another command"
+    },
+    "requestId": {
+      "test": "a full client is refused instead of forgetting a command; another one is not"
+    },
+    "operation": {
+      "test": "the same ID with other content is refused, while it runs and after"
+    },
+    "input": {
+      "test": "the order of the input’s keys is not content"
+    },
+    "result": {
+      "test": "a result that cannot be kept is unknown, never a success that a repeat could not get"
+    },
+    "signal": {
+      "test": "a caller that leaves does not stop the command, and its repeat gets the outcome"
+    }
+  },
+  "ActivityJournalConfig": {
+    "db": {
+      "test": "what a previous process left running is unknown"
+    },
+    "retention": {
+      "test": "reads never push out changes"
+    },
+    "logger": {
+      "test": "a listener that throws is logged and the entry stays"
+    },
+    "now": {
+      "test": "since reads from a moment on"
+    }
+  },
+  "ActivityQuery": {
+    "kind": {
+      "test": "reads never push out changes"
+    },
+    "outcomes": {
+      "test": "what a previous process left running is unknown"
+    },
+    "clientId": {
+      "test": "pages join without a gap and count everything the query matches"
+    },
+    "operation": {
+      "test": "pages join without a gap and count everything the query matches"
+    },
+    "since": {
+      "test": "since reads from a moment on"
+    },
+    "before": {
+      "test": "pages join without a gap and count everything the query matches"
+    },
+    "limit": {
+      "test": "pages join without a gap and count everything the query matches"
+    },
+    "target": {
+      "test": "a target finds what was done with one thing, also when its name was cut"
+    }
+  },
+  "BuildMacosAppOptions": {
+    "outputDirectory": {
+      "test": "a name that leaves the app and a place that is no build place are refused"
+    },
+    "name": {
+      "test": "a name that leaves the app and a place that is no build place are refused"
+    },
+    "bundleIdentifier": {
+      "test": "compiles sources and generated files into a signed app"
+    },
+    "version": {
+      "test": "compiles sources and generated files into a signed app"
+    },
+    "program": {
+      "test": "a program that is already built gets an app of its own, with helpers and resources"
+    },
+    "executableName": {
+      "test": "a program that is already built gets an app of its own, with helpers and resources"
+    },
+    "helpers": {
+      "test": "a program that is already built gets an app of its own, with helpers and resources"
+    },
+    "presence": {
+      "test": "a program that is already built gets an app of its own, with helpers and resources"
+    },
+    "minimumSystemVersion": {
+      "test": "two architectures give one universal program, debug compiles without optimising"
+    },
+    "infoPlist": {
+      "test": "compiles sources and generated files into a signed app"
+    },
+    "icon": {
+      "test": "an icon is drawn for the app and signed with it"
+    },
+    "rasterizeSvg": {
+      "test": "an icon is drawn for the app and signed with it"
+    },
+    "resources": {
+      "test": "a program that is already built gets an app of its own, with helpers and resources"
+    },
+    "signing": {
+      "test": "signing takes the identity, the team, the entitlements and the timestamp it is given"
+    },
+    "runner": {
+      "test": "compiles sources and generated files into a signed app"
+    }
+  },
+  "MacosSwiftProgram": {
+    "kind": {
+      "test": "compiles sources and generated files into a signed app"
+    },
+    "sources": {
+      "test": "compiles sources and generated files into a signed app"
+    },
+    "generated": {
+      "test": "compiles sources and generated files into a signed app"
+    },
+    "architectures": {
+      "test": "two architectures give one universal program, debug compiles without optimising"
+    },
+    "configuration": {
+      "test": "two architectures give one universal program, debug compiles without optimising"
+    },
+    "flags": {
+      "test": "compiles sources and generated files into a signed app"
+    }
+  },
+  "InstallMacosAppOptions": {
+    "source": {
+      "test": "takes an archive with one app"
+    },
+    "teamIdentifier": {
+      "test": "a build of another developer changes nothing"
+    },
+    "running": {
+      "test": "the running app quits before the update, unless it is left to launchd"
+    },
+    "quitTimeoutMs": {
+      "test": "an app that does not quit is not replaced"
+    },
+    "open": {
+      "test": "the running app quits before the update, unless it is left to launchd"
+    },
+    "force": {
+      "test": "installs, leaves the same build alone and updates to another"
+    },
+    "adapter": {
+      "test": "installs, leaves the same build alone and updates to another"
+    },
+    "bundlePath": {
+      "test": "another product at the same place is refused by every call"
+    },
+    "bundleIdentifier": {
+      "test": "another product at the same place is refused by every call"
+    },
+    "runner": {
+      "test": "installs, leaves the same build alone and updates to another"
+    }
+  },
+  "VerifyPeerAppOptions": {
+    "bundleIdentifier": {
+      "test": "refuses a process with %s"
+    },
+    "teamIdentifier": {
+      "test": "refuses a process with %s"
+    },
+    "timeoutMs": {
+      "test": "gives codesign the time it is given"
+    },
+    "runner": {
+      "test": "asks about the running process and accepts the app"
+    }
+  },
+  "MacosServiceOptions": {
+    "label": {
+      "test": "one call installs, one restarts, one removes"
+    },
+    "bundle": {
+      "test": "removing takes the app away only when it is asked to"
+    },
+    "program": {
+      "test": "one call installs, one restarts, one removes"
+    },
+    "environment": {
+      "test": "the definition holds the arguments, the environment, the directory and the stop time"
+    },
+    "workingDirectory": {
+      "test": "the definition holds the arguments, the environment, the directory and the stop time"
+    },
+    "logPath": {
+      "test": "a service that does not answer fails with the place of its log"
+    },
+    "ready": {
+      "test": "one call installs, one restarts, one removes"
+    },
+    "readyTimeoutMs": {
+      "test": "a service that does not answer fails with the place of its log"
+    },
+    "exitTimeoutSeconds": {
+      "test": "the definition holds the arguments, the environment, the directory and the stop time"
+    },
+    "homeDirectory": {
+      "test": "the label of another installation is refused, loaded or waiting for the login"
+    },
+    "adapter": {
+      "test": "one call installs, one restarts, one removes"
+    },
+    "runner": {
+      "test": "removing takes the app away only when it is asked to"
+    },
+    "processType": {
+      "test": "the process type is in the definition only when it is given, and a new one restarts"
+    },
+    "installation": {
+      "test": "two checkouts with one app path are told apart by the installation they name"
+    }
+  },
+  "LocalServiceConfig": {
+    "socketPath": {
+      "test": "is waited for while it starts and while it restarts"
+    },
+    "keyPath": {
+      "test": "that others may read is refused"
+    },
+    "contracts": {
+      "test": "carries what the program says about itself, and a live feed across a restart"
+    },
+    "register": {
+      "test": "is asked for once and kept in a private file"
+    },
+    "headers": {
+      "test": "carries what the program says about itself, and a live feed across a restart"
+    },
+    "startTimeoutMs": {
+      "test": "fails the call when the time is over, or with the signal of the call"
+    },
+    "maxConnections": {
+      "test": "carries what the program says about itself, and a live feed across a restart"
+    },
+    "key": {
+      "test": "is used as it is, and no file is written"
+    }
+  },
+  "LiveFeedConfig": {
+    "state": {
+      "test": "begins with the state and numbers what follows"
+    },
+    "maxQueuedChanges": {
+      "test": "keeps a bounded queue for a reader that is behind, then owes it the newest state"
+    },
+    "key": {
+      "test": "a later change takes the place of an unread one with the same key"
+    }
+  },
+  "FollowLiveFeedConfig": {
+    "open": {
+      "test": "a missing change is not passed over: the feed is opened again"
+    },
+    "apply": {
+      "test": "a change it already has is not applied twice"
+    },
+    "retry": {
+      "test": "a missing change is not passed over: the feed is opened again"
+    },
+    "isFinal": {
+      "test": "an answer that would be the same again ends the feed, any other one is tried again"
+    },
+    "onBreak": {
+      "test": "an answer that would be the same again ends the feed, any other one is tried again"
+    }
+  },
+  "LiveFeedStreamOptions": {
+    "state": {
+      "test": "gives the stream its largest item and its heartbeat, and only when they are asked for"
+    },
+    "change": {
+      "test": "gives the stream its largest item and its heartbeat, and only when they are asked for"
+    },
+    "maxFrameBytes": {
+      "test": "gives the stream its largest item and its heartbeat, and only when they are asked for"
+    },
+    "heartbeatMs": {
+      "test": "gives the stream its largest item and its heartbeat, and only when they are asked for"
+    }
+  },
+  "SendCommandOptions": {
+    "requestId": {
+      "test": "answers with what the service answered, and makes an ID for each command"
+    },
+    "signal": {
+      "test": "its signal ends the wait"
+    },
+    "repeatForMs": {
+      "test": "without an answer in time the outcome is unknown and not a failure"
+    },
+    "isOutcome": {
+      "test": "a stored failure is told from an error that says nothing of the command"
+    }
+  },
+  "ServiceLogOptions": {
+    "path": {
+      "test": "cuts its own log to the newest whole lines, again and again"
+    },
+    "maxBytes": {
+      "test": "cuts its own log to the newest whole lines, again and again"
+    },
+    "keepBytes": {
+      "test": "cuts its own log to the newest whole lines, again and again"
+    },
+    "checkEveryMs": {
+      "test": "cuts its own log to the newest whole lines, again and again"
+    }
+  },
+  "WakeOptions": {
+    "checkEveryMs": {
+      "test": "a check that comes late means the computer slept"
+    },
+    "gapMs": {
+      "test": "a check that comes late means the computer slept"
+    },
+    "now": {
+      "test": "a check that comes late means the computer slept"
+    }
+  },
+  "ConfirmInTerminalOptions": {
+    "ask": {
+      "test": "a person confirms, and the same call goes again with the confirmation"
+    },
+    "input": {
+      "test": "in a terminal the reasons are listed and only yes goes on"
+    },
+    "output": {
+      "test": "in a terminal the reasons are listed and only yes goes on"
+    }
+  },
+  "OperationCoverageConfig": {
+    "contracts": {
+      "test": "an app that does not call an operation is found out"
+    },
+    "by": {
+      "test": "an app that does not call an operation is found out"
+    },
+    "exceptions": {
+      "test": "an exception that is not needed any more is stale"
+    }
+  },
+  "BuildSwiftProgramOptions": {
+    "outputPath": {
+      "test": "a program that is no app is compiled from the same sources with flags of its own"
+    },
+    "sources": {
+      "test": "a program that is no app is compiled from the same sources with flags of its own"
+    },
+    "generated": {
+      "test": "a program that is no app is compiled from the same sources with flags of its own"
+    },
+    "flags": {
+      "test": "a program that is no app is compiled from the same sources with flags of its own"
+    },
+    "configuration": {
+      "test": "a program that is no app is compiled from the same sources with flags of its own"
+    },
+    "architectures": {
+      "test": "a program that is no app is compiled from the same sources with flags of its own"
+    },
+    "minimumSystemVersion": {
+      "test": "a program that is no app is compiled from the same sources with flags of its own"
+    },
+    "runner": {
+      "test": "a program that is no app is compiled from the same sources with flags of its own"
     }
   }
 }

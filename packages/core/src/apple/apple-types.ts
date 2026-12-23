@@ -28,6 +28,21 @@ export class AppleOidcError extends Error {
   }
 }
 
+/**
+ * What Apple answered when it refused, as the `cause` of an {@link AppleOidcError}. It never holds
+ * the token, the code or the client secret that was sent.
+ */
+export class AppleEndpointRefusal extends Error {
+  constructor(
+    readonly status: number,
+    /** Apple's own code, such as `invalid_grant`; `undefined` when the answer named none. */
+    readonly error: string | undefined,
+  ) {
+    super(`Apple answered ${status}${error === undefined ? '' : ` ${error}`}`);
+    this.name = 'AppleEndpointRefusal';
+  }
+}
+
 /** Verified Apple OIDC identity returned by {@link AppleOidcClient.verifyIdToken}. */
 export interface AppleOidcIdentity {
   /** Stable Apple user subject (`sub`). */
@@ -83,6 +98,11 @@ export interface AppleOidcClientConfig {
   readonly allowedAlgorithms?: readonly [string, ...string[]];
   /** Optional maximum ID token age (`iat`) in whole positive seconds. */
   readonly maxTokenAgeSeconds?: number;
+  /**
+   * How far this machine's clock may differ from Apple's, in whole seconds, when `exp`, `nbf` and
+   * the age of a token are checked. Default 60, at most 300; `0` allows no difference.
+   */
+  readonly clockToleranceSeconds?: number;
   /** Remote JWKS URI (default `'https://appleid.apple.com/auth/keys'`). */
   readonly jwksUri?: string;
   /** Optional local JWKS for deterministic offline verification without network access. */

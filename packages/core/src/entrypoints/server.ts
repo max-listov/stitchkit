@@ -51,7 +51,6 @@ export {
   type BunServerHandle,
   createServer,
   type ServerPassthrough,
-  type UnixListenConfig,
 } from '../server/bun';
 export {
   type CacheLoadOptions,
@@ -436,6 +435,7 @@ export {
   type UnixClientTransportErrorCode,
   type UnixResponseBodyMode,
 } from '../server/unix-client';
+export type { UnixListenConfig } from '../server/unix-listen';
 export {
   type ComposedLane,
   composeWebSocketHandlers,

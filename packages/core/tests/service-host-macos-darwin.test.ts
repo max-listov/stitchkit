@@ -22,6 +22,7 @@ import {
   forgetRegistration,
   generateAppIconIcns,
   HDIUTIL_PATH,
+  ICONUTIL_PATH,
   inspectResponsibleProcess,
   LAUNCHER_EXIT_NOT_LAUNCHD,
   MACOS_DISABLE_LSREGISTER_ENV,
@@ -38,6 +39,7 @@ import {
 import { runNativeCommand } from '../src/process/command';
 import { lintLaunchdPlist, readLaunchdPlist } from '../src/service-host/launchd-plist';
 import { renderLaunchdPlist } from '../src/service-host/launchd-render';
+import { cornerOpacity } from '../src/service-host/macos/icon-raster';
 import { reapAfterEachTest, trackGroupLeader } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -205,7 +207,7 @@ describe.skipIf(process.platform !== 'darwin')(
       expect(result.responsiblePath?.startsWith('/')).toBe(true);
     });
 
-    test('generateAppIconIcns builds a valid AppIcon.icns from SVG using qlmanage, sips, and iconutil', async () => {
+    test('generateAppIconIcns builds a valid AppIcon.icns from SVG with transparent corners, using AppKit, sips, and iconutil', async () => {
       const dir = await mkdtemp(join(tmpdir(), 'stitchkit-darwin-icon-'));
       try {
         const icnsPath = join(dir, 'AppIcon.icns');
@@ -219,6 +221,18 @@ describe.skipIf(process.platform !== 'darwin')(
         });
         expect(built.byteLength).toBeGreaterThan(8);
         assertValidIcnsBytes(new Uint8Array(await readFile(icnsPath)));
+        // What the system will show, not what was drawn on the way there.
+        const slots = join(dir, 'Back.iconset');
+        const unpacked = await createDefaultMacosCommandRunner().runCommand(ICONUTIL_PATH, [
+          '-c',
+          'iconset',
+          icnsPath,
+          '-o',
+          slots,
+        ]);
+        expect(unpacked.exitCode).toBe(0);
+        for (const slot of ['icon_128x128.png', 'icon_512x512@2x.png'])
+          expect(cornerOpacity(new Uint8Array(await readFile(join(slots, slot))))).toBe(0);
       } finally {
         await rm(dir, { recursive: true, force: true });
       }

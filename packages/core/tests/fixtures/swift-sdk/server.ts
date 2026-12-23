@@ -1,6 +1,7 @@
 // The server Live.swift talks to: contract routes, and answers a conforming server never gives.
 import { rmSync } from 'node:fs';
 import { AppError } from '../../../src/entrypoints/contract';
+import { createLiveFeed } from '../../../src/entrypoints/live';
 import { createHandler, implement } from '../../../src/entrypoints/server';
 import { control } from './example';
 
@@ -28,6 +29,30 @@ async function* events(how: string, signal: AbortSignal) {
     yield { event: 'gone' as const, target };
   } finally {
     openStreams.delete(signal);
+  }
+}
+
+/** Each service lives for one connection: the first stops after two changes, the next has forgotten a lamp. */
+let lives = 0;
+async function* lamps(floor: string) {
+  if (floor === 'closed') throw new AppError('FORBIDDEN', { status: 403, retryable: false });
+  lives += 1;
+  const first = lives % 2 === 1;
+  const on: Record<string, boolean> = first ? { hall: true, desk: true } : { desk: false };
+  const feed = createLiveFeed<{ on: Record<string, boolean> }, { lamp: string; on: boolean }>({
+    state: () => ({ on: { ...on } }),
+  });
+  let sent = 0;
+  for await (const item of feed.open()) {
+    yield item;
+    sent += 1;
+    // Slower than the reader takes it, so every state is seen.
+    await Bun.sleep(30);
+    if (sent === 3 && first) return;
+    if (sent < 3) {
+      on.hall = sent % 2 === 0;
+      feed.publish({ lamp: 'hall', on: on.hall });
+    }
   }
 }
 
@@ -82,6 +107,7 @@ const handler = createHandler({
       awkward: ({ input }) => input,
       remove: () => undefined,
       watch: ({ signal }) => events('end', signal),
+      lamps: ({ params }) => lamps(params.floor),
       'watch.one': ({ input, signal }) => events(input.how, signal),
     }),
   ],

@@ -18,10 +18,13 @@ import {
 export const CADENCE_GUIDE = 'docs/guide/getting-started.md';
 
 /**
- * The only declared maturity-table row that does not take a core cadence figure:
- * `stitchkit-tui` has its own `packages/tui/CHANGELOG.md` outside the core leading-entrypoint gate.
+ * The maturity-table rows that take no core cadence figure: a companion package has its own
+ * changelog outside the core leading-entrypoint gate.
  */
-export const CADENCE_EXCLUDED_SURFACES: ReadonlySet<string> = new Set(['stitchkit-tui']);
+export const CADENCE_EXCLUDED_SURFACES: ReadonlySet<string> = new Set([
+  'stitchkit-tui',
+  'stitchkit-macos',
+]);
 
 const CADENCE_SENTENCE =
   /_(redefined in \d+ of the \d+ minors? since ([\d.]+)(?:, most recently [\d.]+)?)_/;

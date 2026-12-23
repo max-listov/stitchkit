@@ -7,19 +7,21 @@
   "scripts": {
     "prepare": "git config core.hooksPath .githooks && bun --filter stitchkit build && bun --filter stitchkit-tui build && bun scripts/prepare-starter.ts",
     "dev": "bun --filter stitchkit dev",
-    "check": "bun scripts/node-queue.ts --label stitchkit-check --kind quality --step 'stitchkit check::bun --filter stitchkit check' --step 'stitchkit-tui check::bun --filter stitchkit-tui check' --step 'create-stitchkit check::bun --filter create-stitchkit check' --step 'check:scripts::bun run check:scripts'",
+    "check": "bun scripts/node-queue.ts --label stitchkit-check --kind quality --step 'stitchkit check::bun --filter stitchkit check' --step 'stitchkit-tui check::bun --filter stitchkit-tui check' --step 'stitchkit-macos check::bun --filter stitchkit-macos check' --step 'create-stitchkit check::bun --filter create-stitchkit check' --step 'check:scripts::bun run check:scripts'",
     "check:template": "cd packages/create-stitchkit/template && bun run check",
     "check:agent-template": "cd packages/create-stitchkit/templates/agent && bun run check",
     "check:telegram-bot-template": "cd packages/create-stitchkit/templates/telegram-bot && bun run check",
+    "check:local-service-template": "cd packages/create-stitchkit/templates/local-service && bun run check",
     "check:scripts": "bun x tsc -p scripts/tsconfig.json",
     "test": "bun scripts/test-suites.ts",
     "gen:llms": "bun scripts/gen-llms.ts",
-    "build": "bun scripts/node-queue.ts --label stitchkit-build --kind build --step 'gen:llms::bun run gen:llms' --step 'gen:example-declarations::bun run gen:example-declarations' --step 'stitchkit build::bun --filter stitchkit build' --step 'stitchkit-tui build::bun --filter stitchkit-tui build' --step 'create-stitchkit build::bun --filter create-stitchkit build'",
-    "lint": "biome check --error-on-warnings . && bun run lint:privacy && bun run lint:template && bun run lint:agent-template && bun run lint:telegram-bot-template",
+    "build": "bun scripts/node-queue.ts --label stitchkit-build --kind build --step 'gen:llms::bun run gen:llms' --step 'gen:example-declarations::bun run gen:example-declarations' --step 'stitchkit build::bun --filter stitchkit build' --step 'stitchkit-tui build::bun --filter stitchkit-tui build' --step 'stitchkit-macos build::bun --filter stitchkit-macos build' --step 'create-stitchkit build::bun --filter create-stitchkit build'",
+    "lint": "biome check --error-on-warnings . && bun run lint:privacy && bun run lint:template && bun run lint:agent-template && bun run lint:telegram-bot-template && bun run lint:local-service-template",
     "lint:privacy": "bun scripts/check-publication-privacy.ts --worktree",
     "lint:template": "cd packages/create-stitchkit/template && bun run lint",
     "lint:agent-template": "cd packages/create-stitchkit/templates/agent && bun run lint",
     "lint:telegram-bot-template": "cd packages/create-stitchkit/templates/telegram-bot && bun run lint",
+    "lint:local-service-template": "cd packages/create-stitchkit/templates/local-service && bun run lint",
     "lint:fix": "biome check --write . && cd packages/create-stitchkit/template && bun run lint:fix",
     "format": "biome format --write .",
     "format:check": "biome format .",
@@ -39,6 +41,7 @@
     "agent-template-lane": "cd packages/core && bun ../../scripts/package-build-lock.ts -- bun ../../scripts/agent-template-lane.ts",
     "generated-templates-lane": "bun scripts/generated-templates-lane.ts",
     "telegram-bot-template-lane": "cd packages/core && bun ../../scripts/package-build-lock.ts -- sh -c 'cd ../create-stitchkit/templates/telegram-bot && bun install --frozen-lockfile --ignore-scripts && bun run check && bun test && bun run build'",
+    "local-service-template-lane": "cd packages/core && bun ../../scripts/package-build-lock.ts -- sh -c 'cd ../create-stitchkit/templates/local-service && bun install --frozen-lockfile --ignore-scripts && bun run check && bun test packages && bun run build'",
     "starter-lane": "bun scripts/starter-lane.ts --mode=target --variant=blank --browser=all && bun scripts/starter-lane.ts --mode=target --variant=repository --browser=all",
     "starter-head-lane": "bun scripts/starter-lane.ts --mode=head --variant=blank --browser=all && bun scripts/starter-lane.ts --mode=head --variant=repository --browser=all",
     "test:postgres-stores": "bun scripts/postgres-stores-lane.ts",
@@ -53,6 +56,7 @@
     "test:template": "cd packages/create-stitchkit/template && bun test scripts",
     "test:agent-template": "cd packages/create-stitchkit/templates/agent && bun test",
     "test:telegram-bot-template": "cd packages/create-stitchkit/templates/telegram-bot && bun test",
+    "test:local-service-template": "cd packages/create-stitchkit/templates/local-service && bun test packages",
     "gen:example-declarations": "bun scripts/sync-example-declarations.ts",
     "supervised-lane": "bun scripts/supervised-lane.ts"
   },
@@ -103,6 +107,21 @@
       "tagPrefix": "stitchkit-tui-v",
       "shippingPaths": [
         "packages/tui"
+      ],
+      "targets": [
+        "npm"
+      ],
+      "members": [],
+      "zeroMajorBreaking": "minor"
+    },
+    {
+      "id": "stitchkit-macos",
+      "kind": "package",
+      "manifest": "packages/macos/package.json",
+      "changelog": "packages/macos/CHANGELOG.md",
+      "tagPrefix": "stitchkit-macos-v",
+      "shippingPaths": [
+        "packages/macos"
       ],
       "targets": [
         "npm"

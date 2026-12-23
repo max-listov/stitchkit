@@ -1,7 +1,12 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { NativeAssetManifestSchema } from '../packages/core/src/files/native-packaging-layout';
-import { packageDirectory, type ReleaseTrain, readReleaseTrain } from './release-train';
+import {
+  packageDirectory,
+  RELEASE_TARGETS,
+  type ReleaseTrain,
+  readReleaseTrain,
+} from './release-train';
 
 export interface PackReleaseTrainDependencies {
   readonly root: string;
@@ -104,7 +109,8 @@ export async function packReleaseTrain(options: PackReleaseTrainDependencies): P
         }
         await run(['bun', '--filter', 'stitchkit-tui', 'build'], root);
       } else {
-        await run(['bun', '--filter', 'create-stitchkit', 'build'], root);
+        const { packageName } = RELEASE_TARGETS[release.target];
+        await run(['bun', '--filter', packageName, 'build'], root);
       }
       await run(['bun', 'pm', 'pack', '--destination', destination], join(root, directory));
     }),

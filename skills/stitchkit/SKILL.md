@@ -144,11 +144,12 @@ both. Read it there; the four that come up most:
 | live streaming voice replies (`SentenceCutter`, `speakableText`, `SpeechQueue`) | Voice | `llms/voice.txt` |
 | a Telegram bot: journal, operator chat, broadcasts, a webhook only this process may set, updates recorded before Telegram is answered, GFM Markdown → Telegram HTML with fence-aware splitting, HTML cleaned and cut to the limit | Telegram bots | `llms/telegram.txt`, `llms/telegram-html.txt` |
 | a Telegram bot's menus: screens, buttons, actions, input, message editing, a test chat | Telegram screens | `llms/telegram-screens.txt` |
+| a service on the owner's machine: programs with keys and policies, one execution for a repeated command, a journal of calls | Local services | `llms/local-service.txt` |
 | keyboard on a React screen: shortcuts, one Escape per level, arrow-key lists with real focus | Keyboard layers and list zones | `llms/react-keyboard.txt` |
 
 Some of those surfaces are declared **evolving** — including `stitchkit/handler`,
 `stitchkit/service-host`, `stitchkit/service-host/macos`, `stitchkit/products`,
-`stitchkit/products/install`, `stitchkit/spend`,
+`stitchkit/products/install`, `stitchkit/local-service`, `stitchkit/spend`,
 `stitchkit/sync`, `stitchkit/agent-runtime` (and `/postgres`, `/sandbox`),
 `stitchkit/agent-executor`, `stitchkit/application`, `stitchkit/declaration`,
 `stitchkit/tracking`, `stitchkit/release` and `stitchkit/live` — and may be redefined in

@@ -1,0 +1,65 @@
+import { describe, expect, test } from 'bun:test';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { defineContract } from 'stitchkit/contract';
+import { liveFeedStream } from 'stitchkit/live';
+import { generateSwiftSDK } from 'stitchkit/server';
+import { z } from 'zod';
+import { macosAppSources } from '../src/index';
+
+const files = macosAppSources();
+const TYPE =
+  /^(?:@\w+(?:\([^)]*\))?\s+)*(?:nonisolated |public |final |private )*(?:class|struct|enum|actor|protocol) (\w+)/gm;
+const typesOf = (source: string) => [...source.matchAll(TYPE)].map((match) => match[1] ?? '');
+
+describe('macosAppSources', () => {
+  test('names every Swift file by its absolute path', () => {
+    expect(files.map((path) => basename(path))).toEqual([
+      'StitchApp.swift',
+      'StitchMenuBarItem.swift',
+      'StitchMenuPanel.swift',
+    ]);
+    for (const path of files) expect(existsSync(path)).toBe(true);
+  });
+
+  test('its types stand beside those of a generated client in one module', () => {
+    const State = z.object({ on: z.boolean() });
+    const home = defineContract(
+      { prefix: 'home' },
+      {
+        state: { method: 'GET', path: '/state', desc: 'State', output: State },
+        watch: {
+          method: 'GET',
+          path: '/watch',
+          desc: 'Watch',
+          stream: liveFeedStream({ state: State, change: State }),
+        },
+      },
+    );
+    const client = Object.entries(
+      generateSwiftSDK({
+        services: { home: { contract: home } },
+        unixSocket: true,
+        ownerCheck: true,
+      }),
+    );
+    const taken = new Set(client.flatMap(([, source]) => typesOf(source)));
+    expect(taken.size).toBeGreaterThan(5);
+    const own = files.flatMap((path) => typesOf(readFileSync(path, 'utf8')));
+    expect(own).toContain('StitchMenuBarItem');
+    expect(own.filter((name) => taken.has(name))).toEqual([]);
+    // A type of the app's own cannot meet one of these either.
+    expect(own.filter((name) => !name.startsWith('Stitch'))).toEqual([]);
+    const names = new Set(client.map(([name]) => name));
+    expect(files.filter((path) => names.has(basename(path)))).toEqual([]);
+  });
+
+  test('has no look: no colour, font, corner or material of its own', () => {
+    for (const path of files) {
+      const code = readFileSync(path, 'utf8').replace(/^\s*\/\/.*$/gm, '');
+      expect(
+        code.match(/cornerRadius|\bfont\b|NSVisualEffectView|Material|Color\(|\.opacity/g),
+      ).toBeNull();
+    }
+  });
+});

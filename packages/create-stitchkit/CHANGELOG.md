@@ -12,6 +12,15 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+Start a service on the owner's machine that other programs call over a private socket.
+
+### Added
+
+- `--template local-service` makes a service without a port, a website or Postgres ([guide](../../docs/guide/local-service.md)).
+  - Programs connect with a key and a policy over one Unix socket; the owner decides over another.
+  - It has an SDK, a command line, MCP tools, live state, commands that run once and a journal, on SQLite.
+  - On a Mac, `bun run mac install` runs it under launchd as a signed app, and `bun run mac app` adds a menu bar app for the owner.
+
 ## [0.10.3] - 2026-12-23
 
 Generate projects on StitchKit 0.149.0, written in English throughout, with German as the second interface language.

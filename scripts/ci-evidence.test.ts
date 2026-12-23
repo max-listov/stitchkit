@@ -15,6 +15,7 @@ describe('named CI evidence', () => {
   for (const [target, path] of [
     ['core', 'packages/core/src/index.ts'],
     ['tui', 'packages/tui/src/index.ts'],
+    ['macos', 'packages/macos/Sources/StitchApp.swift'],
     ['create-stitchkit', 'packages/create-stitchkit/template/project.json'],
   ]) {
     const plan = planCi({

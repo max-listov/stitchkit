@@ -491,6 +491,10 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
     'a cache expiry instant',
   "server/oauth/cimd.ts: assertNonNegativeInteger('cimd.cache.negativeTtlMs', policy.negativeTtlMs ?? 10_000);":
     'a cache expiry instant',
+  "local-service/receipts.ts: assertPositiveSafeInteger('createCommandReceipts retentionMs', config.retentionMs);":
+    'an age',
+  "local-service/clients.ts: assertPositiveSafeInteger('createLocalClientStore requestTtlMs', config.requestTtlMs);":
+    'an expiry instant',
   // Waits measured against a clock in short polls, or handed to the database as text.
   'application/file-state-store.ts: if (!Number.isSafeInteger(lockTimeoutMs) || lockTimeoutMs < 0)':
     'a lock-wait deadline polled against the clock',

@@ -89,13 +89,13 @@
     "ModelInvocationLedger": ["createModelInvocationLedger"]
   },
   "stitchkit/agent-runtime/browser": {
+    "AgentController": ["createAgentController"],
     "AgentControlView": [
       "createAgentControlView",
       "reduceAgentControlDelivery",
       "reduceAgentControlEvent",
       "reduceAgentControlSnapshot"
     ],
-    "AgentController": ["createAgentController"],
     "AgentRuntimeCursorAdvance": ["advanceAgentRuntimeEventCursor"]
   },
   "stitchkit/agent-runtime/coding-tools": {
@@ -197,12 +197,12 @@
     "AppliedCliUpdate": ["applyCliUpdate"],
     "CliArgvRoute": ["routeCliArgv"],
     "CliCheckpoint": ["readCliCheckpoint"],
-    "CliCommandDefinitionWithOutput": ["defineCliCommand", "defineLocalKeyInitCommand"],
     "CliCommandDefinitionWithoutOutput": [
       "defineCliBatchCommand",
       "defineCliCommand",
       "defineCliStreamCommand"
     ],
+    "CliCommandDefinitionWithOutput": ["defineCliCommand", "defineLocalKeyInitCommand"],
     "CliGlobalOptionsParse": ["extractCliGlobalOptions"],
     "CliInvocationResult": ["cliInvocationResult"],
     "CliInvocationScan": ["scanCliInvocation"],
@@ -267,9 +267,18 @@
   },
   "stitchkit/live": {
     "EventsDeclaration": ["defineEvents"],
+    "LiveFeed": ["createLiveFeed"],
+    "LiveFeedReader": ["followLiveFeed"],
     "TypedWatchClient": ["createWatchClient"],
     "WatchFanout": ["createWatchFanout"],
     "WatchTransport": ["watchTransport"]
+  },
+  "stitchkit/local-service": {
+    "ActivityJournal": ["createActivityJournal"],
+    "CommandReceipts": ["createCommandReceipts"],
+    "LocalClientStore": ["createLocalClientStore"],
+    "LocalServiceConnection": ["connectLocalService"],
+    "SentCommand": ["sendCommand"]
   },
   "stitchkit/node": {
     "CookieDef": ["defineCookie"],
@@ -301,7 +310,8 @@
     "SignedCookieDef": ["defineSignedCookie"],
     "SignedTokenCodec": ["createSignedTokenCodec"],
     "TrustFence": ["createTrustFence", "createTrustFenceFromEnv"],
-    "UnixClientTransport": ["createUnixClientTransport"]
+    "UnixClientTransport": ["createUnixClientTransport"],
+    "UnixPeer": ["unixPeerOf"]
   },
   "stitchkit/oauth": {
     "AuthorizationCodeClient": ["createAuthorizationCodeClient"]
@@ -353,8 +363,8 @@
     "NavZone": ["useNavZone"]
   },
   "stitchkit/react/keyboard/testing": {
-    "KeyLayerStack": ["createKeyLayerStack"],
     "KeyboardTestBed": ["createKeyboardTestBed"],
+    "KeyLayerStack": ["createKeyLayerStack"],
     "NavZoneController": ["createNavZone"]
   },
   "stitchkit/realtime": {
@@ -428,8 +438,8 @@
     "LaunchdJobInspection": ["inspectLaunchdJob", "parseLaunchctlPrint"],
     "LaunchdReloadResult": ["reloadLaunchdJob"],
     "ManifestSignatureVerdict": ["verifyManifestSignature"],
-    "ProcNetUnixSocket": ["parseProcNetUnixListeningSockets"],
     "ProcessIdentityAdapter": ["createDefaultProcessIdentityAdapter"],
+    "ProcNetUnixSocket": ["parseProcNetUnixListeningSockets"],
     "RollbackArtifactResult": ["rollbackVersionedArtifact"],
     "SupervisedProcessVerification": ["verifySupervisedProcess"],
     "SystemdApplyResult": ["installAndStartSystemdUnit", "reloadSystemdUnit"],
@@ -441,18 +451,22 @@
   },
   "stitchkit/service-host/macos": {
     "BuildSignedDmgResult": ["buildSignedDmg"],
+    "BuiltMacosApp": ["buildMacosApp"],
     "CompileMacosLauncherResult": ["compileMacosLauncher"],
     "DeveloperIdIdentity": ["findDeveloperIds", "parseDeveloperIdsOutput"],
     "EnsureSignedBundleResult": ["ensureSignedBundle"],
     "ForgetRegistrationResult": ["forgetRegistration"],
     "ForgetStaleRegistrationsResult": ["forgetBuildTree", "forgetStaleRegistrations"],
     "GenerateAppIconIcnsResult": ["generateAppIconIcns"],
+    "InstalledMacosApp": ["installMacosApp"],
     "LsregisterBundleRecord": ["parseLsregisterDump"],
+    "MacosAppStatus": ["inspectMacosApp"],
     "MacosBundleHostAdapter": ["createDefaultMacosBundleHostAdapter"],
     "MacosBundleStagingRoot": ["resolveMacosBundleStagingRoot"],
     "MacosBundleSwapAdapter": ["createDefaultMacosBundleSwapAdapter"],
     "MacosCommandRunner": ["createDefaultMacosCommandRunner"],
     "MacosResponsibilityAdapter": ["createDefaultMacosResponsibilityAdapter"],
+    "MacosService": ["createMacosService"],
     "ParsedCodesignDetails": ["parseCodesignDetails"],
     "PsProcessEntry": ["parsePsPidPpidTable"],
     "ReplaceAppBundleResult": ["replaceAppBundle"],
@@ -461,6 +475,7 @@
     "SubtreeResponsibilityVerification": ["verifyProcessSubtreeResponsibility"],
     "VerifiedBundleSignature": ["verifySignedBundle"],
     "VerifiedDmgSignature": ["verifySignedDmg"],
+    "VerifiedPeerApp": ["verifyPeerApp"],
     "VerifyMultiComponentAppBundleResult": ["verifyMultiComponentAppBundle"]
   },
   "stitchkit/service-host/work": {
@@ -520,6 +535,7 @@
   },
   "stitchkit/testing": {
     "ManualClock": ["createManualClock"],
+    "OperationCoverage": ["checkOperationCoverage"],
     "SurfaceProbe": ["defineRealtimeProbe"],
     "SurfaceProbeDriver": ["createRealtimeProbeDriver"],
     "ToolSurfaceCheckReport": ["assertToolSurface", "checkToolSurface"],
@@ -538,6 +554,7 @@
     "MountableTool": ["collectTools"],
     "NonPortableFormat": ["findNonPortableFormats"],
     "RuntimeAsyncOperation": ["defineAsyncOperation"],
+    "RuntimeToolDefinitionWithoutOutput": ["createRuntimeToolFactory", "defineRuntimeTool"],
     "RuntimeToolDefinitionWithOutput": [
       "createRuntimeToolFactory",
       "defineDownloadTool",
@@ -546,7 +563,6 @@
       "defineViewFileTool",
       "defineWaitTool"
     ],
-    "RuntimeToolDefinitionWithoutOutput": ["createRuntimeToolFactory", "defineRuntimeTool"],
     "RuntimeToolFactory": ["createRuntimeToolFactory"],
     "ToolCallHooks": ["createToolLogger"],
     "ToolCatalogEntry": ["describeToolCatalog"],

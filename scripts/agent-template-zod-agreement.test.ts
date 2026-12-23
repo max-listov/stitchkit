@@ -35,6 +35,7 @@ const TREES: Record<string, string> = {
   'application template': 'packages/create-stitchkit/template/bun.lock',
   'agent template': 'packages/create-stitchkit/templates/agent/bun.lock',
   'telegram bot template': 'packages/create-stitchkit/templates/telegram-bot/bun.lock',
+  'local service template': 'packages/create-stitchkit/templates/local-service/bun.lock',
 };
 
 function resolvedZod(lockfile: string): string | undefined {

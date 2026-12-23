@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 2,
+  "kind": "application",
+  "identity": {
+    "slug": "stitchkit-local-service-starter",
+    "name": "StitchKit Local Service Starter",
+    "description": {
+      "en": "A service on the owner's machine that other programs call over a private socket."
+    }
+  },
+  "roles": [
+    {
+      "name": "service",
+      "workingDirectory": ".",
+      "commands": {
+        "development": {
+          "executable": "bun",
+          "args": ["--watch", "packages/core/src/cli.ts", "serve"]
+        },
+        "production": {
+          "executable": "dist/service",
+          "args": ["serve"]
+        }
+      },
+      "drainFloorMs": 1000
+    }
+  ],
+  "requires": [],
+  "release": {},
+  "env": {
+    "variables": [
+      { "name": "STATE_DIR", "shape": "string", "required": false, "secret": false },
+      {
+        "name": "LOG_LEVEL",
+        "shape": "enum",
+        "required": false,
+        "secret": false,
+        "members": ["debug", "info", "warn", "error"]
+      },
+      { "name": "LOG_FILE", "shape": "string", "required": false, "secret": false },
+      { "name": "OWNER_TEAM_ID", "shape": "string", "required": false, "secret": false }
+    ]
+  }
+}

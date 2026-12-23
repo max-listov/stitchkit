@@ -146,6 +146,8 @@ commit by anything but `prepare` is refused, never overwritten.
   `## Unreleased migration:` heading in its own `packages/create-stitchkit/UPGRADING.md`, then tag
   `create-stitchkit-vX.Y.Z`. CI checks the scaffolder version and publishes only
   `create-stitchkit`.
+- **stitchkit-macos:** Swift files and one function that names them; it depends on nothing, so no
+  framework release has to carry it. Its tag is `stitchkit-macos-vX.Y.Z`.
 - **stitchkit-tui:** declares `stitchkit` as a **peer** (`workspace:^`, and the same as a dev
   dependency for the workspace), so a project installs one framework, its own. `bun pm pack` freezes
   that spec into `^<core version>` at pack time, and pre-1.0 a caret holds one minor: **a core

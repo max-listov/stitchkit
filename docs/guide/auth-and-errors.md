@@ -592,7 +592,10 @@ core never models them (ADR 0002). But stitchkit itself emits a set of its own:
 `GRAMMY_WEBHOOK_NOT_ACCEPTING`, `SANDBOX_UNAVAILABLE`, `SANDBOX_INSUFFICIENT`,
 `SPILL_REFERENCE_UNKNOWN`, `HEADERS_TOO_LARGE`, `REQUEST_TOO_LARGE`,
 `CONTROL_API_BUSY`, `ROLE_NOT_ALLOWED`, `KEYS_MANAGE_REQUIRED`, `INIT_DENIED`,
-`INIT_TIMEOUT`, `CONSENT_PENDING`, `INTERNAL_SERVER_ERROR` — a set that grows in
+`INIT_TIMEOUT`, `CONSENT_PENDING`, `CLIENT_KEY_UNKNOWN`, `CLIENT_KEY_REVOKED`,
+`CLIENT_REVOKED`, `CLIENT_NOT_FOUND`, `CLIENTS_FULL`,
+`CLIENT_REQUEST_NOT_FOUND`, `CLIENT_REQUEST_CLOSED`, `REQUEST_ID_REUSED`,
+`COMMAND_RECEIPTS_FULL`, `CONFIRMATION_REQUIRED`, `INTERNAL_SERVER_ERROR` — a set that grows in
 ordinary releases, each addition named in the changelog. They are
 published as **`STITCH_ERROR_STATUS`** (the `code → status` map) and
 **`StitchErrorCode`** (its `keyof`), with **`isStitchErrorCode()`** (→ ADR 0026).

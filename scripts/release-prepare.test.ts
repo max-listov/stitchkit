@@ -81,7 +81,7 @@ describe('train arguments', () => {
     ]);
     for (const bad of ['core', 'core@', 'starter@0.1.0', '@0.1.0'])
       expect(() => parseTrainArguments([bad])).toThrow(
-        'Expected <core|tui|create-stitchkit>@X.Y.Z',
+        'Expected <core|tui|macos|create-stitchkit>@X.Y.Z',
       );
   });
 });

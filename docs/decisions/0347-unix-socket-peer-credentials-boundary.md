@@ -3,6 +3,7 @@ title: "ADR 0347: Unix socket peer credentials stay outside Bun.serve until the 
 description: Bun.serve({ unix }) exposes neither the accepted socket fd nor OS peer credentials, so stitchkit documents the trust boundary instead of shipping an unverified FFI HTTP parser or proxy.
 type: decision
 status: accepted
+amendedBy: ["0376"]
 created: 2026-12-04
 updated: 2026-12-04
 ---
@@ -26,7 +27,7 @@ Empirical verification on Bun 1.4.5 (`@types/bun` `serve.d.ts:1209` and live Uni
 StitchKit deliberately **does not** ship a custom HTTP/1.1 server, local proxy wrapper, or `bun:ffi` peer-credential shim around `Bun.serve({ unix })`:
 
 1. Shipping a competing HTTP/1.1 server over `Bun.listen` violates **I5** (do not replace the runtime's HTTP server) and **I6** (keep the core Fetch-clean).
-2. Shipping `bun:ffi` bindings over an undocumented `socket.fd` property with unverified macOS struct/ABI layouts violates **I12** and **I13** (never promise security verification across platforms where it is not proven).
+2. Shipping `bun:ffi` bindings over an undocumented `socket.fd` property with unverified macOS struct/ABI layouts violates **I12** and **I13** (never promise security verification across platforms where it is not proven). (amended by ADR 0376: `serveNode({ unix })` reads the peer's process ID through `bun:ffi` from a connection StitchKit accepted, and gives the connection to the runtime's own HTTP server)
 3. `extractReportedClient` (`stitchkit/server`, ADR 0346) explicitly marks every header-derived client identity `verified: false`, and `docs/guide/server.md` documents this boundary alongside concrete alternatives:
    - **Upstream runtime requirement:** Bun exposing verified Unix peer credentials (`uid`, `gid`, `pid`) directly on `server.requestIP(req)` or a dedicated `Bun.serve` Unix peer API.
    - **Desktop shell option today:** Applications that require verified caller PID and executable path today should terminate the Unix socket in their native desktop shell (for example Rust or Swift using `LOCAL_PEERPID` + `proc_pidpath` / `SO_PEERCRED` + `/proc/<pid>/exe`) and inject verified metadata over a private internal channel into the StitchKit handler.

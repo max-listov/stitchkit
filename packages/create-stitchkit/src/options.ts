@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
 /** The project shapes, in the order help lists them; the first is the default. */
-export const TemplateSchema = z.enum(['application', 'agent', 'telegram-bot']);
+export const TemplateSchema = z.enum([
+  'application',
+  'agent',
+  'telegram-bot',
+  'local-service',
+]);
 export type Template = z.infer<typeof TemplateSchema>;
 
 /** Isolated runnable examples layered over the application template. */

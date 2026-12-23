@@ -145,7 +145,7 @@ describe('queued release notes pass the release checks before the train', () => 
     });
   }
 
-  /** A tree of the three packages with `tui` carrying `files`; the others have nothing queued. */
+  /** A tree of the packages with `tui` carrying `files`; the others have nothing queued. */
   function tuiTree(files: Record<string, string>) {
     const tree: Record<string, string> = {
       'packages/core/package.json': '{\n  "name": "stitchkit",\n  "version": "0.9.0"\n}\n',
@@ -155,6 +155,9 @@ describe('queued release notes pass the release checks before the train', () => 
       'packages/create-stitchkit/CHANGELOG.md':
         '# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-11-21\n\n- old\n',
       'packages/tui/package.json': '{\n  "name": "stitchkit-tui",\n  "version": "0.4.7"\n}\n',
+      'packages/macos/package.json':
+        '{\n  "name": "stitchkit-macos",\n  "version": "0.1.0"\n}\n',
+      'packages/macos/CHANGELOG.md': '# Changelog\n\n## [Unreleased]\n',
       ...files,
     };
     return async (path: string) => tree[path];

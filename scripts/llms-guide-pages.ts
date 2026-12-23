@@ -167,6 +167,11 @@ export const GUIDE: Array<[file: string, title: string, desc: string]> = [
     'stitchkit/products and stitchkit/products/install — install, update and read products that release by one signed contract, on this machine or another: a plan with a digest, an outcome read back from the machine, and how a product releases',
   ],
   [
+    'local-service.md',
+    'Local services',
+    'a service on the owner’s machine that other programs call: clients with keys and policies, one execution for a repeated command, a journal of calls',
+  ],
+  [
     'upgrading.md',
     'Upgrading',
     'moving a project across stitchkit versions; how breaking changes are marked',

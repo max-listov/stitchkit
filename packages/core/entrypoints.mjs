@@ -199,6 +199,7 @@ export const ENTRYPOINTS = [
     source: 'src/entrypoints/products/install.ts',
     browser: false,
   },
+  { subpath: './local-service', source: 'src/entrypoints/local-service.ts', browser: false },
   { subpath: './service-host', source: 'src/entrypoints/service-host.ts', browser: false },
   {
     subpath: './service-host/macos',

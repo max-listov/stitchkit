@@ -27,6 +27,7 @@ struct Live {
             try await refusals(client.control)
             try await literals(client.control)
             try await streams(client.control, base)
+            try await feeds(client.control)
             try await limits(client.control, base, pausing: pausing)
             print("\(name): values, refusals and streams passed")
         }
@@ -257,6 +258,21 @@ struct Live {
         try await allClosed(base)
         for try await _ in follow("forever") { break }
         try await allClosed(base)
+    }
+
+    /// The state is followed across a service that stops and comes back having forgotten a lamp.
+    static func feeds(_ control: API.ControlService) async throws {
+        var seen: [String] = []
+        for try await lamps in control.followLamps(params: .init(floor: "1"), apply: { $0.on[$1.lamp] = $1.on }) {
+            let on = (lamps.state?.on ?? [:]).filter(\.value).keys.sorted().joined(separator: "+")
+            seen.append((lamps.isCurrent ? "" : "old ") + on)
+            if seen.count == 6 { break }
+        }
+        check(seen == ["desk+hall", "desk", "desk+hall", "old desk+hall", "", ""], "\(seen)")
+        guard case .server(let refused) = await failure({
+            for try await _ in control.followLamps(params: .init(floor: "closed"), apply: { _, _ in }) {}
+        }) else { fatalError("a feed that is refused") }
+        check(refused.code == .forbidden, "\(refused)")
     }
 
     static func connections(_ base: URL, _ socket: String) async throws {

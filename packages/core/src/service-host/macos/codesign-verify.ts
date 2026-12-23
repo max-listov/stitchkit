@@ -1,3 +1,4 @@
+import { isPositiveSafeInteger } from '../../internal/positive-integer';
 import { MacosCodesignError } from './codesign';
 import {
   CODESIGN_PATH,
@@ -57,7 +58,8 @@ export interface VerifiedCodeObjectSignature {
 
 /** Internal options accepted by {@link verifyDeveloperIdArtifact}. */
 export interface VerifyDeveloperIdArtifactOptions {
-  targetPath: string;
+  /** An absolute path, or the ID of a running process, which codesign checks in memory. */
+  targetPath: string | number;
   expectedIdentifier?: string;
   expectedTeamId?: string;
   requireHardenedRuntime: boolean;
@@ -156,9 +158,16 @@ function assertValidAuthorityChain(authorities: readonly string[]): void {
 export async function verifyDeveloperIdArtifact(
   options: VerifyDeveloperIdArtifactOptions,
 ): Promise<VerifiedCodeObjectSignature> {
-  if (!options.targetPath.startsWith('/') || /[\0\r\n]/.test(options.targetPath)) {
-    failVerify(`Invalid targetPath: ${JSON.stringify(options.targetPath)}`);
+  const { targetPath: target } = options;
+  if (
+    typeof target === 'number'
+      ? !isPositiveSafeInteger(target)
+      : !target.startsWith('/') || /[\0\r\n]/.test(target)
+  ) {
+    failVerify(`Invalid targetPath: ${JSON.stringify(target)}`);
   }
+  // codesign(1) reads a number as the ID of a process.
+  const targetPath = String(target);
   if (
     options.expectedIdentifier !== undefined &&
     !SAFE_REQUIREMENT_BUNDLE_ID_PATTERN.test(options.expectedIdentifier)
@@ -170,27 +179,23 @@ export async function verifyDeveloperIdArtifact(
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const cmdOpts = { timeoutMs: options.timeoutMs };
 
-  const displayResult = await runner.runCommand(
-    CODESIGN_PATH,
-    ['-dvvv', options.targetPath],
-    cmdOpts,
-  );
+  const displayResult = await runner.runCommand(CODESIGN_PATH, ['-dvvv', targetPath], cmdOpts);
   if (displayResult.exitCode !== 0) {
     failVerify(
-      `codesign -dvvv failed for ${options.targetPath} (exit ${displayResult.exitCode}): ${displayResult.stderr.trim()}`,
+      `codesign -dvvv failed for ${targetPath} (exit ${displayResult.exitCode}): ${displayResult.stderr.trim()}`,
     );
   }
 
   const details = parseCodesignDetails(displayResult.stderr);
   if (details.signature?.toLowerCase() === 'adhoc') {
-    failVerify(`Signed object ${options.targetPath} has an ad-hoc signature`);
+    failVerify(`Signed object ${targetPath} has an ad-hoc signature`);
   }
   if (
     options.expectedIdentifier !== undefined &&
     details.identifier !== options.expectedIdentifier
   ) {
     failVerify(
-      `Identifier mismatch for ${options.targetPath}: expected ${options.expectedIdentifier}, observed ${details.identifier ?? 'none'}`,
+      `Identifier mismatch for ${targetPath}: expected ${options.expectedIdentifier}, observed ${details.identifier ?? 'none'}`,
     );
   }
   if (
@@ -199,7 +204,7 @@ export async function verifyDeveloperIdArtifact(
     !TEAM_ID_PATTERN.test(details.teamIdentifier)
   ) {
     failVerify(
-      `Invalid or missing TeamIdentifier for ${options.targetPath}: ${details.teamIdentifier ?? 'none'}`,
+      `Invalid or missing TeamIdentifier for ${targetPath}: ${details.teamIdentifier ?? 'none'}`,
     );
   }
   if (
@@ -207,17 +212,15 @@ export async function verifyDeveloperIdArtifact(
     details.teamIdentifier !== options.expectedTeamId
   ) {
     failVerify(
-      `TeamIdentifier mismatch for ${options.targetPath}: expected ${options.expectedTeamId}, observed ${details.teamIdentifier}`,
+      `TeamIdentifier mismatch for ${targetPath}: expected ${options.expectedTeamId}, observed ${details.teamIdentifier}`,
     );
   }
   if (details.cdHash === null || !CDHASH_PATTERN.test(details.cdHash)) {
-    failVerify(
-      `Missing or malformed CDHash for ${options.targetPath}: ${details.cdHash ?? 'none'}`,
-    );
+    failVerify(`Missing or malformed CDHash for ${targetPath}: ${details.cdHash ?? 'none'}`);
   }
   assertValidAuthorityChain(details.authorities);
   if (options.requireHardenedRuntime && !details.hasHardenedRuntime) {
-    failVerify(`Signed object ${options.targetPath} is missing the hardened runtime flag`);
+    failVerify(`Signed object ${targetPath} is missing the hardened runtime flag`);
   }
 
   const verifyArgs = ['--verify'];
@@ -226,17 +229,17 @@ export async function verifyDeveloperIdArtifact(
     '--strict',
     '--verbose=2',
     `-R=${buildDeveloperIdRequirement(details.teamIdentifier, options.expectedIdentifier)}`,
-    options.targetPath,
+    targetPath,
   );
   const verifyResult = await runner.runCommand(CODESIGN_PATH, verifyArgs, cmdOpts);
   if (verifyResult.exitCode !== 0) {
     failVerify(
-      `codesign --verify failed for ${options.targetPath} (exit ${verifyResult.exitCode}): ${verifyResult.stderr.trim()}`,
+      `codesign --verify failed for ${targetPath} (exit ${verifyResult.exitCode}): ${verifyResult.stderr.trim()}`,
     );
   }
 
   return {
-    targetPath: options.targetPath,
+    targetPath,
     identifier: details.identifier,
     teamIdentifier: details.teamIdentifier,
     cdHash: details.cdHash,

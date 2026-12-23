@@ -54,6 +54,7 @@ export function suites(shards = CORE_SHARDS): readonly Suite[] {
       command: ['bun', '--filter', 'stitchkit', 'test', `--shard=${index + 1}/${shards}`],
     })),
     { name: 'stitchkit-tui', command: ['bun', '--filter', 'stitchkit-tui', 'test'] },
+    { name: 'stitchkit-macos', command: ['bun', '--filter', 'stitchkit-macos', 'test'] },
     { name: 'create-stitchkit', command: ['bun', '--filter', 'create-stitchkit', 'test'] },
     // Explicit files: `bun test scripts/` is a substring filter and also matches the starter
     // template's own `scripts/` tests, which run in their template lane. Through the same leak

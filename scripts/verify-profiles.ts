@@ -18,6 +18,7 @@ export const VERIFY_STEPS: readonly string[] = [
   'tui-packed-lane',
   'agent-template-lane',
   'telegram-bot-template-lane',
+  'local-service-template-lane',
   'generated-templates-lane',
   'starter-lane',
   'supervised-lane',
@@ -102,7 +103,12 @@ export async function releaseProfile(root: string): Promise<VerifyProfile> {
       : []),
     ...(lanes.tui ? ['tui-packed-lane'] : []),
     ...(lanes.starter
-      ? ['agent-template-lane', 'telegram-bot-template-lane', 'generated-templates-lane']
+      ? [
+          'agent-template-lane',
+          'telegram-bot-template-lane',
+          'local-service-template-lane',
+          'generated-templates-lane',
+        ]
       : []),
     ...lanes.starterModes.map((mode) => STARTER_MODE_STEPS[mode]),
     ...(lanes.supervised ? ['supervised-lane'] : []),

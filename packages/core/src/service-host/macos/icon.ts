@@ -3,11 +3,11 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { writeFileAtomic } from '../../internal/atomic-file';
 import { computeSha256Hex } from '../artifact-manifest';
+import { cornerOpacity, drawSvgWithAppKit, isBlankPicture } from './icon-raster';
 import {
   createDefaultMacosCommandRunner,
   ICONUTIL_PATH,
   type MacosCommandRunner,
-  QLMANAGE_PATH,
   SIPS_PATH,
 } from './runner';
 
@@ -51,6 +51,10 @@ export type MacosIconErrorCode =
   | 'INVALID_SOURCE'
   | 'UNSAFE_SVG'
   | 'COMMAND_FAILED'
+  /** The rasterizer filled the corners around the tile, so the icon would look too small. */
+  | 'OPAQUE_CORNERS'
+  /** The rasterizer drew nothing. */
+  | 'BLANK_PICTURE'
   | 'INVALID_ICNS';
 
 /** Structured error thrown by macOS `AppIcon.icns` validation and generation helpers. */
@@ -89,7 +93,10 @@ export type MacosIconSource = z.input<typeof MacosIconSourceSchema>;
 
 /** Options for {@link renderAppleSquircleSvg}. */
 export interface RenderAppleSquircleSvgOptions {
-  /** Safe inner SVG markup placed inside the 824×824 Apple squircle clip path. */
+  /**
+   * Safe inner SVG markup placed inside the 824×824 Apple squircle clip path. AppKit draws it only
+   * when its root has a `width` and a `height`.
+   */
   innerSvg?: string;
   /** Embedded raster image placed inside the 824×824 Apple squircle clip path. */
   embeddedImage?: {
@@ -105,8 +112,9 @@ export interface GenerateAppIconIcnsOptions {
   source: MacosIconSource;
   outputPath: string;
   /**
-   * Injectable SVG rasterizer producing a `sizePx × sizePx` PNG at `outPngPath`.
-   * Defaults to `/usr/bin/qlmanage` + `/usr/bin/sips`.
+   * Injectable SVG rasterizer producing a `sizePx × sizePx` PNG at `outPngPath`. It has to keep
+   * what is transparent. For framed SVG artwork it is called twice: for the artwork, then for the
+   * tile with the drawn artwork on it. Defaults to AppKit through `/usr/bin/osascript`.
    */
   rasterizeSvg?: (svg: string, sizePx: number, outPngPath: string) => Promise<void>;
   timeoutMs?: number;
@@ -325,72 +333,65 @@ export async function generateAppIconIcns(
     sizePx: number,
     outPngPath: string,
   ): Promise<void> => {
-    const svgPath = join(stagingDir, 'icon.svg');
-    const qlOutPath = join(stagingDir, 'icon.svg.png');
-    await writeFile(svgPath, svgDoc, 'utf8');
-    const qlResult = await runner.runCommand(
-      QLMANAGE_PATH,
-      ['-t', '-s', String(sizePx), '-o', stagingDir, svgPath],
-      cmdOpts,
-    );
-    if (qlResult.exitCode !== 0) {
+    const failure = await drawSvgWithAppKit({
+      svg: svgDoc,
+      sizePx,
+      outPngPath,
+      workDirectory: stagingDir,
+      runner,
+      ...(cmdOpts && { options: cmdOpts }),
+    });
+    if (failure !== undefined)
+      throw new MacosIconError('COMMAND_FAILED', `AppKit did not draw the SVG (${failure})`);
+  };
+  const rasterizeSvg = options.rasterizeSvg ?? defaultRasterizeSvg;
+  /** Draws a picture and refuses one that shows nothing. */
+  const draw = async (svgDoc: string, sizePx: number, path: string): Promise<Uint8Array> => {
+    await rasterizeSvg(svgDoc, sizePx, path);
+    const png = new Uint8Array(await readFile(path));
+    if (cornerOpacity(png) === undefined)
+      throw new MacosIconError('COMMAND_FAILED', 'The rasterizer did not write a PNG');
+    if (isBlankPicture(png))
+      throw new MacosIconError('BLANK_PICTURE', 'The rasterizer drew nothing from this SVG');
+    return png;
+  };
+  /** Puts the artwork on the tile and refuses a picture whose corners are not transparent. */
+  const drawTile = async (
+    embeddedImage: NonNullable<RenderAppleSquircleSvgOptions['embeddedImage']>,
+  ): Promise<void> => {
+    const tile = renderAppleSquircleSvg({
+      embeddedImage,
+      backgroundColor: source.backgroundColor,
+    });
+    const png = await draw(tile, APPLE_ICON_CANVAS_PX, masterPngPath);
+    if (cornerOpacity(png) !== 0) {
       throw new MacosIconError(
-        'COMMAND_FAILED',
-        `qlmanage failed to rasterize SVG (exit ${qlResult.exitCode}): ${qlResult.stderr.trim()}`,
-      );
-    }
-    const sipsResult = await runner.runCommand(
-      SIPS_PATH,
-      [
-        '-s',
-        'format',
-        'png',
-        '-z',
-        String(sizePx),
-        String(sizePx),
-        qlOutPath,
-        '--out',
-        outPngPath,
-      ],
-      cmdOpts,
-    );
-    if (sipsResult.exitCode !== 0) {
-      throw new MacosIconError(
-        'COMMAND_FAILED',
-        `sips failed to normalize rasterized SVG (exit ${sipsResult.exitCode}): ${sipsResult.stderr.trim()}`,
+        'OPAQUE_CORNERS',
+        'The rasterizer filled the space around the tile, which has to stay transparent',
       );
     }
   };
-  const rasterizeSvg = options.rasterizeSvg ?? defaultRasterizeSvg;
 
   try {
     if (source.kind === 'svg') {
       assertSafeSvg(source.svg);
-      const svgDoc = source.applySquircleFrame
-        ? renderAppleSquircleSvg({
-            innerSvg: source.svg,
-            backgroundColor: source.backgroundColor,
-          })
-        : source.svg;
-      await rasterizeSvg(svgDoc, APPLE_ICON_CANVAS_PX, masterPngPath);
+      if (source.applySquircleFrame) {
+        // Drawn by itself first: AppKit leaves an SVG inside an SVG out when the inner one has no
+        // width and height, and nothing says so.
+        const artwork = join(stagingDir, 'artwork.png');
+        const bytes = await draw(source.svg, APPLE_ICON_TILE_PX, artwork);
+        await drawTile({ mime: 'image/png', bytes });
+      } else {
+        await draw(source.svg, APPLE_ICON_CANVAS_PX, masterPngPath);
+      }
     } else if (source.kind === 'jpeg') {
       assertJpegMagic(source.bytes);
-      const svgDoc = renderAppleSquircleSvg({
-        embeddedImage: { mime: 'image/jpeg', bytes: source.bytes },
-        backgroundColor: source.backgroundColor,
-      });
-      await rasterizeSvg(svgDoc, APPLE_ICON_CANVAS_PX, masterPngPath);
+      await drawTile({ mime: 'image/jpeg', bytes: source.bytes });
     } else {
       assertPngMagic(source.bytes);
-      if (source.applySquircleFrame) {
-        const svgDoc = renderAppleSquircleSvg({
-          embeddedImage: { mime: 'image/png', bytes: source.bytes },
-          backgroundColor: source.backgroundColor,
-        });
-        await rasterizeSvg(svgDoc, APPLE_ICON_CANVAS_PX, masterPngPath);
-      } else {
-        await writeFile(masterPngPath, source.bytes);
-      }
+      if (source.applySquircleFrame)
+        await drawTile({ mime: 'image/png', bytes: source.bytes });
+      else await writeFile(masterPngPath, source.bytes);
     }
 
     await mkdir(iconsetDir, { recursive: true });

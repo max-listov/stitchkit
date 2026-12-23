@@ -17,6 +17,7 @@ export const CiPlanSchema = z
     targets: z.array(ReleaseTargetSchema),
     portable: z.boolean(),
     tui: z.boolean(),
+    macos: z.boolean(),
     starter: z.boolean(),
     supervised: z.boolean(),
     darwin: z.boolean(),
@@ -39,6 +40,7 @@ export const CiPlanSchema = z
     const fields: Array<keyof typeof expected> = [
       'portable',
       'tui',
+      'macos',
       'starter',
       'supervised',
       'darwin',
@@ -97,12 +99,15 @@ export function planCi(input: {
   if (release || global || input.event === 'schedule' || input.event === 'workflow_dispatch') {
     targets.add('core');
     targets.add('tui');
+    targets.add('macos');
     targets.add('create-stitchkit');
   } else {
     if (input.changedPaths.some((path) => path.startsWith('packages/core/')))
       targets.add('core');
     if (input.changedPaths.some((path) => path.startsWith('packages/tui/')))
       targets.add('tui');
+    if (input.changedPaths.some((path) => path.startsWith('packages/macos/')))
+      targets.add('macos');
     if (input.changedPaths.some((path) => path.startsWith('packages/create-stitchkit/')))
       targets.add('create-stitchkit');
   }

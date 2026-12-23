@@ -104,15 +104,13 @@ export const GUIDE_SLICES: GuideMap = {
   },
   'application-kernel.md': {
     primary: './application',
-    also: [
-      './application/grammy',
-      './application/opentelemetry',
-      './application/diagnostic-journal',
-      './application/directory-inbox',
-    ],
+    also: ['grammy', 'opentelemetry', 'diagnostic-journal', 'directory-inbox'].map(
+      (sub) => `./application/${sub}`,
+    ),
   },
   'sandbox.md': { primary: './agent-runtime/sandbox' },
   'products.md': { primary: './products/install', also: ['./products'] },
+  'local-service.md': { primary: './local-service' },
   'native-io.md': { primary: './process', also: ['./files', './files/packaging'] },
   'primitives.md': { primary: './primitives' },
   'application-migration-recipes.md': { primary: './application' },

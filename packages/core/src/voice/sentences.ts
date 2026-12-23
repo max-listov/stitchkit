@@ -12,7 +12,6 @@
 
 const TERMINAL = /[.!?…]/;
 const CLOSING = /["»”)]/;
-const ENDS_SENTENCE = /[.!?…]+["»”)]*$/;
 const OPENER = /^[\p{Lu}\p{N}"«“(—–-]/u;
 const NEXT_WORD = /^\s+(\S)/u;
 
@@ -53,9 +52,16 @@ function isBoundary(text: string, index: number, start: number): boolean {
   if (!TERMINAL.test(char) && !CLOSING.test(char)) return false;
   const following = text[index + 1] ?? '';
   if (TERMINAL.test(following) || CLOSING.test(following)) return false;
-  if (!ENDS_SENTENCE.test(text.slice(start, index + 1))) return false;
+  if (!endsSentence(text, index, start)) return false;
   const next = text.slice(index + 1, index + 64).match(NEXT_WORD);
   return next !== null && OPENER.test(next[1] ?? '');
+}
+
+/** A mark that ends a sentence stands at `index`, or before the closing signs that end there. */
+function endsSentence(text: string, index: number, start: number): boolean {
+  let at = index;
+  while (at > start && CLOSING.test(text[at] ?? '')) at -= 1;
+  return TERMINAL.test(text[at] ?? '');
 }
 
 /** The nearest fenced block at or after `from` as `[start, end)`; an unclosed one runs to the end. */

@@ -17,6 +17,7 @@ export function evidenceLanes(
   return {
     portable: core,
     tui: targets.includes('tui'),
+    macos: targets.includes('macos'),
     starter: core || starter,
     supervised: core || starter,
     darwin: core,

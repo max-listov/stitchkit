@@ -27,6 +27,7 @@ export const PUBLIC_CHANGELOG_STANDARD_SINCE: Readonly<Record<ReleaseTarget, str
   core: '0.138.1',
   'create-stitchkit': '0.9.7',
   tui: '0.5.13',
+  macos: '0.1.0',
 };
 
 /** Whether `version` of `target` is governed by the strict public changelog standard. */

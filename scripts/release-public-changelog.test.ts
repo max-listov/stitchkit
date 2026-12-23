@@ -60,6 +60,7 @@ describe('public changelog standard floors and shared StitchDevKit validation', 
       core: '0.138.1',
       'create-stitchkit': '0.9.7',
       tui: '0.5.13',
+      macos: '0.1.0',
     });
     expect(usesPublicChangelogStandard('core', '0.138.0')).toBe(false);
     expect(usesPublicChangelogStandard('core', '0.138.1')).toBe(true);

@@ -16,11 +16,13 @@ import {
   jwtVerify,
   SignJWT,
 } from 'jose';
+import { readBoundedText } from '../internal/bounded-body';
 import { assertTimerMs } from '../internal/deadline';
-import { isPositiveSafeInteger } from '../internal/positive-integer';
+import { isNonNegativeSafeInteger, isPositiveSafeInteger } from '../internal/positive-integer';
 import { secretsEqual } from '../internal/secret-equal';
 import { isRecord, transportResult } from '../internal/typed';
 import {
+  AppleEndpointRefusal,
   type AppleOidcClient,
   type AppleOidcClientConfig,
   AppleOidcError,
@@ -41,6 +43,13 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_CLIENT_SECRET_TTL_SECONDS = 300;
 /** Apple caps client-secret JWT lifetimes at 6 months (15 552 000 s = 180 days). */
 const MAX_APPLE_CLIENT_SECRET_TTL_SECONDS = 15_552_000;
+const DEFAULT_CLOCK_TOLERANCE_SECONDS = 60;
+const MAX_CLOCK_TOLERANCE_SECONDS = 300;
+const MAX_REFUSAL_BYTES = 8 * 1024;
+/** OAuth error codes (RFC 6749, section 5.2) are written in these characters. */
+const OAUTH_ERROR_CODE = /^[a-z_]{1,64}$/;
+/** Refusals of our own key and settings, not of what the person brought. */
+const OWN_FAULTS: readonly (string | undefined)[] = ['invalid_client', 'unauthorized_client'];
 const DEFAULT_ALLOWED_ALGORITHMS: readonly [string, ...string[]] = ['RS256'];
 const DEFAULT_SIGNING_ALGORITHM = 'ES256';
 
@@ -49,6 +58,7 @@ interface ResolvedAppleClientConfig {
   readonly issuer: string;
   readonly allowedAlgorithms: string[];
   readonly maxTokenAgeSeconds: number | undefined;
+  readonly clockToleranceSeconds: number;
   readonly tokenEndpoint: string;
   readonly revokeEndpoint: string;
   readonly timeoutMs: number;
@@ -152,6 +162,18 @@ function resolveAppleConfig(config: AppleOidcClientConfig): ResolvedAppleClientC
   ) {
     throw new AppleOidcError('MISCONFIGURED');
   }
+  const clockToleranceSeconds =
+    config.clockToleranceSeconds ?? DEFAULT_CLOCK_TOLERANCE_SECONDS;
+  if (
+    !isNonNegativeSafeInteger(clockToleranceSeconds) ||
+    clockToleranceSeconds > MAX_CLOCK_TOLERANCE_SECONDS
+  ) {
+    throw new AppleOidcError('MISCONFIGURED', {
+      cause: new RangeError(
+        `[stitchkit] AppleOidcClientConfig.clockToleranceSeconds must be an integer from 0 to ${MAX_CLOCK_TOLERANCE_SECONDS}`,
+      ),
+    });
+  }
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   try {
     assertTimerMs('AppleOidcClientConfig.timeoutMs', timeoutMs);
@@ -193,6 +215,7 @@ function resolveAppleConfig(config: AppleOidcClientConfig): ResolvedAppleClientC
     issuer,
     allowedAlgorithms,
     maxTokenAgeSeconds: config.maxTokenAgeSeconds,
+    clockToleranceSeconds,
     tokenEndpoint,
     revokeEndpoint,
     timeoutMs,
@@ -200,6 +223,23 @@ function resolveAppleConfig(config: AppleOidcClientConfig): ResolvedAppleClientC
     fetcher: config.fetch ?? ((input, init) => globalThis.fetch(input, init)),
     jwks,
   };
+}
+
+/** What Apple said when it refused; an answer that is not its JSON keeps its status. */
+async function readRefusal(
+  response: Response,
+  signal: AbortSignal,
+): Promise<AppleEndpointRefusal> {
+  let error: string | undefined;
+  try {
+    const read = await readBoundedText(response, { maxBytes: MAX_REFUSAL_BYTES, signal });
+    const body: unknown = read.kind === 'complete' ? JSON.parse(read.text) : undefined;
+    if (isRecord(body) && typeof body.error === 'string' && OAUTH_ERROR_CODE.test(body.error))
+      error = body.error;
+  } catch {
+    // A page of a proxy, or a body that broke off: the status is what is left.
+  }
+  return new AppleEndpointRefusal(response.status, error);
 }
 
 async function postAppleForm(
@@ -217,10 +257,12 @@ async function postAppleForm(
       signal: controller.signal,
     });
     if (!response.ok) {
+      const cause = await readRefusal(response, controller.signal);
+      if (cause.status === 429 || cause.status >= 500)
+        throw new AppleOidcError('UPSTREAM_UNAVAILABLE', { cause });
       throw new AppleOidcError(
-        response.status === 429 || response.status >= 500
-          ? 'UPSTREAM_UNAVAILABLE'
-          : 'INVALID_CREDENTIAL',
+        OWN_FAULTS.includes(cause.error) ? 'MISCONFIGURED' : 'INVALID_CREDENTIAL',
+        { cause },
       );
     }
     return response;
@@ -246,6 +288,7 @@ async function verifyAppleIdToken(
       issuer: resolved.issuer,
       audience: [...resolved.audiences],
       algorithms: resolved.allowedAlgorithms,
+      clockTolerance: resolved.clockToleranceSeconds,
       ...(resolved.maxTokenAgeSeconds !== undefined
         ? { maxTokenAge: resolved.maxTokenAgeSeconds }
         : {}),

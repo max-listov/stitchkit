@@ -266,7 +266,7 @@ export function parseTrainArguments(args: readonly string[]): ReleaseTrain['rele
     const known = ReleaseTargetSchema.safeParse(target);
     if (!known.success || version === undefined || version === '') {
       throw new Error(
-        `Expected <core|tui|create-stitchkit>@X.Y.Z, got ${JSON.stringify(argument)}`,
+        `Expected <core|tui|macos|create-stitchkit>@X.Y.Z, got ${JSON.stringify(argument)}`,
       );
     }
     return { target: known.data, version };

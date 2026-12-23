@@ -46,6 +46,19 @@ const RootManifestSchema = z.looseObject({
   devDependencies: z.record(z.string(), z.string()).optional(),
 });
 
+const MemberManifestSchema = z.looseObject({
+  dependencies: z.record(z.string(), z.string()).optional(),
+  devDependencies: z.record(z.string(), z.string()).optional(),
+});
+
+/** The manifests of the workspace members; every template keeps them in `packages/*`. */
+async function packageManifests(root: string): Promise<string[]> {
+  const members = await readdir(join(root, 'packages'), { withFileTypes: true });
+  return members
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(root, 'packages', entry.name, 'package.json'));
+}
+
 const ScaffolderManifestSchema = z.looseObject({
   version: z.string().min(1),
 });
@@ -77,6 +90,8 @@ async function readScaffolderVersion(): Promise<string> {
  * together, so an addition here fails until the manifest carries it too.
  */
 export const IGNORED_DIRECTORIES = new Set([
+  // What `macos/manage.ts` of the local-service template builds.
+  '.build.noindex',
   // The reference board's database, written by every local run of the template.
   '.data',
   '.devkit',
@@ -356,6 +371,26 @@ export async function scaffoldProject(
         2,
       )}\n`,
     );
+    // A workspace template links StitchKit from its packages too.
+    for (const file of isWorkspace ? await packageManifests(resolvedDestination) : []) {
+      const member = MemberManifestSchema.parse(JSON.parse(await readFile(file, 'utf8')));
+      await writeFile(
+        file,
+        `${JSON.stringify(
+          {
+            ...member,
+            ...(member.dependencies && {
+              dependencies: replaceLocalPackages(member.dependencies),
+            }),
+            ...(member.devDependencies && {
+              devDependencies: replaceLocalPackages(member.devDependencies),
+            }),
+          },
+          undefined,
+          2,
+        )}\n`,
+      );
+    }
     formatProject(resolvedDestination, options.formatter ?? defaultProjectFormatter());
   } catch (error) {
     if (!destinationExisted) {

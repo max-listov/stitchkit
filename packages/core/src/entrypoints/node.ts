@@ -13,6 +13,7 @@ export {
 export { SafeFetchError, type SafeFetchErrorReason } from '../internal/safe-fetch-error';
 export type { SafeFetchLookup } from '../internal/safe-fetch-policy';
 export { secretsEqual } from '../internal/secret-equal';
+export type { UnixPeer } from '../internal/unix-peer';
 export { createHandler } from '../server/create';
 export {
   createHttpRateLimitHook,
@@ -266,6 +267,7 @@ export type {
   ServiceDef,
   StitchLogger,
 } from '../server/types';
+export { unixPeerOf } from '../server/unix-accept';
 export {
   createUnixClientTransport,
   type UnixClientDeliveryState,
@@ -276,6 +278,7 @@ export {
   type UnixClientTransportErrorCode,
   type UnixResponseBodyMode,
 } from '../server/unix-client';
+export type { UnixListenConfig } from '../server/unix-listen';
 export {
   AppError,
   badRequest,

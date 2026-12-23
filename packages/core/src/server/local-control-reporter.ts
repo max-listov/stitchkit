@@ -2,7 +2,7 @@
  * Self-reported client attribution headers for local control sockets.
  *
  * Because `Bun.serve({ unix })` does not expose OS-verified peer credentials
- * (`SO_PEERCRED` / `LOCAL_PEERCRED`, → ADR 0347), every header-derived identity
+ * (`SO_PEERCRED` / `LOCAL_PEERCRED`, → ADR 0347, 0376), every header-derived identity
  * is explicitly tagged `verified: false` so UIs and call journals never confuse
  * a self-reported label with kernel-authenticated process identity.
  */

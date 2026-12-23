@@ -71,7 +71,7 @@ AI-agent tools, a CLI and a typed client. What it is and is not: [`docs/PRINCIPL
   reviewed edit, with a reason, to `packages/core/tests/fixtures/public-surface-budget.json`. → ADR 0199
 - Start a new entrypoint **evolving**; promotion to stable needs two independent consumers and an ADR.
   The maturity table in `docs/guide/getting-started.md` is the one place a level is declared. → ADR 0103, ADR 0198
-- Run full `bun run check` across every workspace package (`stitchkit`, `stitchkit-tui`, `create-stitchkit`,
+- Run full `bun run check` across every workspace package (`stitchkit`, `stitchkit-tui`, `stitchkit-macos`, `create-stitchkit`,
   `scripts`) as the final type check after editing `packages/core/src/contract/errors.ts`, public option
   schemas, or any shared public registry; a single-package typecheck misses exhaustive switches and callers
   across companion packages. → [gates](./docs/architecture/gates.md#verify-is-every-portable-gate-ci-runs)

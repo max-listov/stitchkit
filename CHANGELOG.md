@@ -15,6 +15,74 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+A service on the owner's machine gets clients, commands that run once, a journal, and the tools to run it as a signed Mac app.
+
+### ⚠️ Breaking changes
+
+**Who must act:** projects that keep an exhaustive `Record<StitchErrorCode, …>` map or import `QLMANAGE_PATH`. Nobody else.
+
+- `stitchkit`, `stitchkit/contract`, `stitchkit/server`, `stitchkit/handler` — `STITCH_ERROR_STATUS` has ten new codes for `stitchkit/local-service` ([migration](docs/guide/upgrading.md), [ADR 0375](docs/decisions/0375-a-local-service-keeps-clients-receipts-and-journal-in-its-own-database.md)).
+  ```ts
+  // Before: a map over every framework code
+  const map: Record<StitchErrorCode, string> = { /* … */ };
+  // After: add the new codes, or map a part and give the rest one code
+  const map: Partial<Record<StitchErrorCode, string>> = { /* … */ };
+  ```
+  **Affects:** `stitchkit` STITCH_ERROR_STATUS, StitchErrorCode; `stitchkit/contract` STITCH_ERROR_STATUS, StitchErrorCode; `stitchkit/server` STITCH_ERROR_STATUS, StitchErrorCode; `stitchkit/handler` STITCH_ERROR_STATUS, StitchErrorCode
+- `stitchkit/service-host/macos` — `QLMANAGE_PATH` is gone, because icons are drawn by AppKit now ([migration](docs/guide/upgrading.md)).
+  ```ts
+  // Before
+  import { QLMANAGE_PATH } from 'stitchkit/service-host/macos';
+  // After: a program that still runs it names the path itself
+  const QLMANAGE_PATH = '/usr/bin/qlmanage';
+  ```
+  **Affects:** `stitchkit/service-host/macos` QLMANAGE_PATH
+
+### Security
+
+- `stitchkit/voice` — `speakableText` no longer hangs on a short text with an unclosed Markdown link or image.
+  - Before, 64 characters took 8 seconds and each four more took four times as long, in every version since 0.95.2. Such a text can come from a model that repeats what it was given; a server that prepared it for speech stood still.
+  - `SentenceCutter` also takes one pass now, where a long text full of full stops took a second.
+  - Reported by F1Security Team HLML ([@HLMLSAMDO](https://github.com/HLMLSAMDO)).
+  - **Affects:** `stitchkit/voice` speakableText, SentenceCutter
+
+### Added
+
+- `stitchkit/local-service` — a service on the owner's machine gets clients, command receipts and a journal in its own SQLite database ([guide](docs/guide/local-service.md), [ADR 0375](docs/decisions/0375-a-local-service-keeps-clients-receipts-and-journal-in-its-own-database.md)).
+  - `createLocalClientStore`: a program connects and gets a key once; a policy that allows more waits for the owner, any other takes effect at once.
+  - `createCommandReceipts`: a command that a client repeats runs once. After a crash it is `rejected` when it was never sent and `unknown` when it was.
+  - `createActivityJournal`: who called what and how it ended, written before the call runs.
+  - `sendCommand`: the program's half of a command that runs once. A lost answer is asked for again with the same ID, and is `unknown` at worst, never a failure.
+  - `requireConfirmation`: a call that a person has to confirm first. `confirmInTerminal` of `stitchkit/cli` asks in the terminal.
+  - `keepServiceLogShort` and `onWake`: a log that launchd never cuts, and the end of a sleep.
+- `stitchkit/node` — `serveNode({ unix })` listens on a Unix socket, and `unixPeerOf(ctx)` names the process that sent a request ([guide](docs/guide/local-service.md#know-the-program-that-calls), [ADR 0376](docs/decisions/0376-the-runtime-parses-http-and-stitchkit-accepts-the-unix-connection.md)).
+  - The process is read from the kernel, on Bun under macOS and Linux. On Node it is `undefined`.
+- `stitchkit/service-host/macos` — build, install and run signed apps and services on a Mac ([guide](docs/guide/local-service.md#run-it-on-a-mac)).
+  - `buildMacosApp` makes an app from Swift sources or around a finished program; `installMacosApp` puts it in place and refuses a foreign one.
+  - `createMacosService` installs, restarts, stops, reads and removes a launchd service with one call each. It refuses the service of another checkout and another home directory, and restarts a process of an older build.
+  - `buildSwiftProgram` compiles a program that is no app from the same sources.
+  - `verifyPeerApp` checks that a running process is your app, by its signature and not by its name or file.
+  - Entries of `Info.plist` may be lists and dictionaries, such as `NSBonjourServices`.
+- `stitchkit/live` — a live feed keeps one state current over a contract stream, also on a Unix socket ([guide](docs/guide/live.md#live-feeds), [ADR 0377](docs/decisions/0377-a-live-feed-is-a-contract-stream-that-knows-its-place.md)).
+  - `liveFeedStream` declares it, `createLiveFeed` serves it and `followLiveFeed` reads it across breaks and restarts.
+  - Each reader may have a view of its own, and a new change can replace an unread one about the same thing.
+  - A generated Swift client gets the same reader: `client.home.followWatch(apply:)`.
+- `stitchkit/local-service` — `connectLocalService` connects a program with one call: typed clients, a key in a private file, and waiting while the service starts ([guide](docs/guide/local-service.md#connect-a-program)).
+- `stitchkit/testing` — `checkOperationCoverage` finds the operations an app does not call or a command line does not have ([guide](docs/guide/local-service.md#keep-the-app-and-the-contract-together)).
+- `stitchkit/server` — `generateSwiftSDK({ ownerCheck: true })` adds `StitchOwnerCheck.pass(reason:)`, which asks for Touch ID, Face ID or the password ([guide](docs/guide/server.md#swift-clients)).
+- `stitchkit/apple` — `clockToleranceSeconds` says how far this machine's clock may differ from Apple's: 60 seconds by default, at most 300.
+
+### Fixed
+
+- `stitchkit/apple` — a wrong Apple key is `MISCONFIGURED` and no longer looks like a bad code from the person who signs in.
+  - `invalid_client` and `unauthorized_client` are the two answers it covers. The `cause` of every refusal is an `AppleEndpointRefusal` with the status and Apple's own code, and without anything that was sent.
+  **Affects:** `stitchkit/apple` createAppleOidcClient(behaviour), AppleOidcError
+- `stitchkit/apple` — a valid sign-in is accepted when the server's clock is a few seconds behind Apple's.
+  **Affects:** `stitchkit/apple` createAppleOidcClient(behaviour)
+- `stitchkit/service-host/macos` — an app icon keeps the space around its tile transparent, so the app is no longer smaller than its neighbours in the Dock.
+  - `generateAppIconIcns` draws with AppKit and needs no other program. A rasterizer that fills the corners is refused with `OPAQUE_CORNERS`, and one that draws nothing with `BLANK_PICTURE`.
+  **Affects:** `stitchkit/service-host/macos` generateAppIconIcns(behaviour), MacosIconErrorCode
+
 ## [0.149.1] - 2026-12-23
 
 A product installs from a folder that holds only the files its machine needs.

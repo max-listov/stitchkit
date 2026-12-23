@@ -204,6 +204,7 @@ describe('starter migration markers on the real guide and across trains', () => 
         'packages/core/tests/fixtures/public-surface-producers.json': '{}\n',
         'packages/tui/package.json': `{"name":"stitchkit-tui","version":"${t}","dependencies":{"stitchkit":"workspace:^"}}`,
         'packages/tui/src/index.ts': `export const t = ${rev};\n`,
+        'packages/macos/package.json': '{"name":"stitchkit-macos","version":"0.1.0"}',
         'packages/create-stitchkit/package.json': `{"name":"create-stitchkit","version":"${s}"}`,
         'packages/create-stitchkit/template/index.ts': `export const s = ${rev};\n`,
         'CHANGELOG.md': log(c, c === '0.126.0' ? undefined : '0.126.0'),

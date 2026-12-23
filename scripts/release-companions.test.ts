@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 import {
   assertTrainCarriesItsCompanions,
   missingCompanions,
@@ -10,7 +11,7 @@ import {
   readFromReleaseTags,
   trainRequirements,
 } from './release-companions';
-import { ReleaseTrainSchema } from './release-train';
+import { RELEASE_TARGETS, ReleaseTrainSchema } from './release-train';
 
 const created: string[] = [];
 afterAll(async () => {
@@ -50,6 +51,26 @@ const train = (releases: { target: string; version: string }[]) =>
   ReleaseTrainSchema.parse({ schemaVersion: 1, releases });
 
 describe('a train carries the siblings whose published range would refuse it', () => {
+  test('a package is watched exactly when its manifest publishes the range of another', async () => {
+    const names = Object.values(RELEASE_TARGETS).map(({ packageName }) => packageName);
+    for (const info of Object.values(RELEASE_TARGETS)) {
+      const source = await Bun.file(
+        `${import.meta.dir}/../${info.directory}/package.json`,
+      ).text();
+      const { dependencies = {}, peerDependencies = {} } = z
+        .object({
+          dependencies: z.record(z.string(), z.string()).optional(),
+          peerDependencies: z.record(z.string(), z.string()).optional(),
+        })
+        .parse(JSON.parse(source));
+      const published = { ...dependencies, ...peerDependencies };
+      expect([info.packageName, names.some((name) => name in published)]).toEqual([
+        info.packageName,
+        info.publishesSiblingRange,
+      ]);
+    }
+  });
+
   test('core outside the range tui froze is refused, naming both packages and the range', async () => {
     await expect(
       assertTrainCarriesItsCompanions(

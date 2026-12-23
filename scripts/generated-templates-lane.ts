@@ -11,13 +11,29 @@
  * It resolves the published StitchKit the starter catalog names, so it runs in
  * the scaffolder's release profile, after that version is on the registry.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { z } from 'zod';
+import { readReleaseTrain } from './release-train';
 
 const root = resolve(import.meta.dir, '..');
 const cli = join(root, 'packages/create-stitchkit/src/cli.ts');
-const TEMPLATES = ['agent', 'telegram-bot'] as const;
+/** `needs` is the first StitchKit a template runs on, while that version may still be unpublished. */
+const TEMPLATES: readonly { name: string; needs?: string }[] = [
+  { name: 'agent' },
+  { name: 'telegram-bot' },
+  { name: 'local-service', needs: '0.150.0' },
+];
+
+/** The range the scaffolder writes into a project, from the starter's catalog. */
+async function catalogRange(): Promise<string> {
+  const manifest: unknown = JSON.parse(
+    await readFile(join(root, 'packages/create-stitchkit/template/package.json'), 'utf8'),
+  );
+  return z.object({ catalog: z.object({ stitchkit: z.string() }) }).parse(manifest).catalog
+    .stitchkit;
+}
 
 async function run(command: string[], cwd: string): Promise<void> {
   const child = Bun.spawn(command, { cwd, stdout: 'inherit', stderr: 'inherit' });
@@ -27,7 +43,16 @@ async function run(command: string[], cwd: string): Promise<void> {
 
 const parent = await mkdtemp(join(tmpdir(), 'stitchkit-generated-'));
 try {
-  for (const template of TEMPLATES) {
+  const range = await catalogRange();
+  const { releases } = await readReleaseTrain(root);
+  for (const { name: template, needs } of TEMPLATES) {
+    if (needs && Bun.semver.order(range.replace(/^[^\d]*/, ''), needs) < 0) {
+      const why = `${template} needs StitchKit ${needs}, and the starter catalog names ${range}`;
+      // Between trains this is the ordinary order: the framework first, the starter after it.
+      if (releases.some(({ target }) => target === 'create-stitchkit')) throw new Error(why);
+      console.log(`[generated-templates-lane] ${why}: not checked until the catalog moves`);
+      continue;
+    }
     const destination = join(parent, `generated-${template}`);
     const started = performance.now();
     await run(['bun', cli, destination, '--template', template], parent);

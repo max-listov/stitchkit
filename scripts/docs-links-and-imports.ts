@@ -118,6 +118,9 @@ export function listRepositoryDocFiles(rootDir: string): string[] {
     'packages/tui/CHANGELOG.md',
     'packages/tui/UPGRADING.md',
     'packages/tui/README.md',
+    'packages/macos/CHANGELOG.md',
+    'packages/macos/UPGRADING.md',
+    'packages/macos/README.md',
   ];
   const files: string[] = [];
   for (const rel of topLevel) {

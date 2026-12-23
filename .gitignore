@@ -71,3 +71,6 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Bun writes this beside the working directory while compiling an executable.
 *.bun-build
+
+# What the Mac commands of the local-service template build.
+.build.noindex/

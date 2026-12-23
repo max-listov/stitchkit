@@ -25,6 +25,7 @@ import {
 } from './release-derived';
 import {
   assertLockfileWorkspaceVersions,
+  lockedWorkspaceVersion,
   manifestVersion,
   WORKSPACE_PACKAGE_DIRS,
 } from './release-lockfile';
@@ -185,6 +186,9 @@ export async function validateReleaseTag(
   const lock = await read('bun.lock');
   const manifests: Record<string, string> = {};
   for (const directory of WORKSPACE_PACKAGE_DIRS) {
+    // A release from before a package existed is checked too, and its lockfile does not name it.
+    if (directory !== plan.packageDir && lockedWorkspaceVersion(lock, directory) === null)
+      continue;
     manifests[directory] = manifestVersion(await read(`${directory}/package.json`), directory);
   }
   assertLockfileWorkspaceVersions(lock, manifests);

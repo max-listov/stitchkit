@@ -491,6 +491,11 @@
       "types": "./dist/entrypoints/products/install.d.ts",
       "import": "./dist/entrypoints/products/install.js",
       "default": "./dist/entrypoints/products/install.js"
+    },
+    "./local-service": {
+      "types": "./dist/entrypoints/local-service.d.ts",
+      "import": "./dist/entrypoints/local-service.js",
+      "default": "./dist/entrypoints/local-service.js"
     }
   },
   "publishConfig": {
@@ -507,7 +512,7 @@
     "dev": "bun run build:entrypoints -- --watch",
     "prepack": "bun scripts/generate-native-assets.ts --require-all && bun ../../scripts/sync-package-readme.ts && bun ../../scripts/gen-llms.ts && bun run build && bun scripts/generate-native-assets.ts --verify-manifest",
     "test": "bun ../../scripts/test-leak-gate.ts --tmpdir -- bun test",
-    "smoke:node": "node scripts/node-smoke.mjs",
+    "smoke:node": "node scripts/node-smoke.mjs && node scripts/node-smoke-local-service.mjs",
     "smoke:next-ssr": "node scripts/next-ssr-retry-smoke.mjs",
     "consumer-lane": "bun ../../scripts/test-leak-gate.ts -- bun scripts/consumer-lane/run.mjs",
     "bench:mcp-preparation": "bun scripts/benchmark-mcp-preparation.ts",

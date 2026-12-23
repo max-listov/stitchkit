@@ -23,6 +23,7 @@ export function expectedCiEvidence(plan: CiPlan, phase: CiEvidencePhase) {
     portable: plan.portable,
     'portable-lanes': plan.portable,
     tui: plan.tui,
+    macos: plan.macos,
     'starter-package': plan.starter,
     'darwin-native': plan.darwin,
     'darwin-contained-files': plan.darwin,

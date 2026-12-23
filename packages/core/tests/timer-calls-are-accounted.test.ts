@@ -188,6 +188,19 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'internal/with-exclusive-lock.ts': { calls: 1, delays: 'a capped retry pause' },
   'live/watch-client.ts': { calls: 1, delays: `holdMs: ${RULE}` },
   'live/watch-fanout-open.ts': { calls: 1, delays: `openTimeoutMs: ${RULE}` },
+  'live/feed-client.ts': { calls: 1, delays: 'retry by BackoffPolicySchema' },
+  'local-service/connect.ts': { calls: 1, delays: 'a constant retry policy' },
+  'local-service/send-command.ts': { calls: 1, delays: 'a constant retry policy' },
+  'local-service/service-log.ts': { calls: 1, delays: `checkEveryMs: ${RULE}` },
+  'local-service/wake.ts': { calls: 1, delays: `checkEveryMs: ${RULE}` },
+  'server/swift/runtime-feed.ts': {
+    calls: 1,
+    delays: 'Swift text, not a timer of this package',
+  },
+  'local-service/change-wait.ts': {
+    calls: 1,
+    delays: `waitForDecision timeoutMs: ${RULE}, or less when the request expires first`,
+  },
   'observability/bounded-sink.ts': { calls: 1, delays: `drain timeoutMs: ${RULE}` },
   'observability/event-loop-delay.ts': {
     calls: 4,
@@ -247,6 +260,8 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   },
   'server/unix-client-bun.ts': { calls: 1, delays: `headersTimeoutMs: ${RULE}` },
   'server/unix-client-node.ts': { calls: 1, delays: `headersTimeoutMs: ${RULE}` },
+  'service-host/macos/app-install.ts': { calls: 1, delays: 'a constant pause between reads' },
+  'service-host/macos/service.ts': { calls: 1, delays: 'a constant pause between questions' },
   'service-host/config-reloader-source.ts': { calls: 1, delays: `pollIntervalMs: ${RULE}` },
   'service-host/host-adapter.ts': {
     calls: 2,

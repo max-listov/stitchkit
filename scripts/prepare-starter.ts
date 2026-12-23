@@ -11,6 +11,10 @@ const telegramBotTemplateRoot = resolve(
   repositoryRoot,
   'packages/create-stitchkit/templates/telegram-bot',
 );
+const localServiceTemplateRoot = resolve(
+  repositoryRoot,
+  'packages/create-stitchkit/templates/local-service',
+);
 
 // The DEV WORKSPACE keeps the example under its pre-scaffold name
 // (`_env.example` — the scaffolder renames it to `.env.example` in generated
@@ -72,3 +76,4 @@ for (const templateCore of templateCoreLinks) {
 await run(['bun', 'run', 'db:generate'], templateRoot, { ...Bun.env, ...environment });
 await installFrozen(agentTemplateRoot);
 await installFrozen(telegramBotTemplateRoot);
+await installFrozen(localServiceTemplateRoot);

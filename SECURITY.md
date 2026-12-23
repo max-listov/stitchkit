@@ -2,12 +2,7 @@
 
 ## Supported versions
 
-stitchkit is pre-1.0. Security fixes land on the latest `0.1.x` release only.
-
-| Version | Supported |
-|---------|-----------|
-| `0.1.x` | yes       |
-| `< 0.1` | no        |
+stitchkit is pre-1.0. Security fixes land in the next release; earlier versions get none.
 
 ## Reporting a vulnerability
 
@@ -21,7 +16,7 @@ Report it privately, by either:
 
 Please include:
 
-- the affected version and entrypoint (`stitchkit`, `/server`, `/tools`, `/react`),
+- the affected version and entrypoint, such as `stitchkit/server`,
 - a description of the issue and its impact,
 - a minimal reproduction if possible.
 

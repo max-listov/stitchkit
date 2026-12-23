@@ -257,8 +257,8 @@ describe('createAppleOidcClient (stitchkit/apple)', () => {
       false,
     );
 
-    // maxTokenAgeSeconds rejects stale iat even when exp is still valid.
-    const oldIat = Math.floor(Date.now() / 1000) - 610;
+    // maxTokenAgeSeconds rejects stale iat even when exp is still valid, past the clock tolerance.
+    const oldIat = Math.floor(Date.now() / 1000) - 670;
     const staleToken = await new SignJWT({ sub: '001234.abcdef' })
       .setProtectedHeader({ alg: 'RS256', kid: 'apple-key-1' })
       .setIssuer('https://appleid.apple.com')

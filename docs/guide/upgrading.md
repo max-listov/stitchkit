@@ -1,5 +1,35 @@
 # Upgrading stitchkit
 
+## Unreleased migration: local-service-error-codes
+
+**Who must act:** applications with an exhaustive `Record<StitchErrorCode, …>` map (`satisfies Record<StitchErrorCode, …>` or `defineErrors(..., { exhaustive: true })`). Nobody else.
+
+`stitchkit/local-service` refuses calls with ten codes of its own, and they are in `STITCH_ERROR_STATUS` like every other framework code ([ADR 0375](../decisions/0375-a-local-service-keeps-clients-receipts-and-journal-in-its-own-database.md)). Add them to the map, or use a partial `ErrorCodeMapping` with `unmappedCode`:
+
+```ts
+CLIENT_KEY_UNKNOWN: 'unauthorized',
+CLIENT_KEY_REVOKED: 'unauthorized',
+CLIENT_REVOKED: 'conflict',
+CLIENT_NOT_FOUND: 'not_found',
+CLIENTS_FULL: 'conflict',
+CLIENT_REQUEST_NOT_FOUND: 'not_found',
+CLIENT_REQUEST_CLOSED: 'conflict',
+REQUEST_ID_REUSED: 'conflict',
+COMMAND_RECEIPTS_FULL: 'rate_limited',
+CONFIRMATION_REQUIRED: 'conflict',
+```
+
+The right-hand side is your own vocabulary.
+
+## Unreleased migration: macos-icon-appkit
+
+**Who must act:** projects that import `QLMANAGE_PATH`, or pass their own `rasterizeSvg` to `generateAppIconIcns`. Nobody else.
+
+Icons are drawn by AppKit, which keeps what is transparent.
+
+1. Write `/usr/bin/qlmanage` yourself if a program of yours still runs it.
+2. Remove a `rasterizeSvg` that was there only to keep the corners transparent. One that fills them is now refused with `OPAQUE_CORNERS`. For framed SVG artwork it is called twice: at 824 pixels for the artwork, then at 1024 for the tile.
+
 ## Released migration: 0.149.0
 
 ### swift-client-services

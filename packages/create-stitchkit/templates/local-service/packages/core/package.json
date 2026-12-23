@@ -1,0 +1,12 @@
+{
+  "name": "@app/core",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@app/shared": "workspace:*",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "srvx": "^1.0.10",
+    "stitchkit": "link:../../../../../core",
+    "zod": "4.6.7"
+  }
+}

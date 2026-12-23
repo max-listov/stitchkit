@@ -27,6 +27,26 @@ export {
   type WireTopic,
 } from '../live/events';
 export {
+  createLiveFeed,
+  type LiveFeed,
+  type LiveFeedConfig,
+  type LiveFeedReaderView,
+} from '../live/feed';
+export {
+  type FollowLiveFeedConfig,
+  followLiveFeed,
+  LiveFeedBrokenError,
+  type LiveFeedReader,
+  type LiveFeedView,
+} from '../live/feed-client';
+export {
+  type LiveFeedItem,
+  type LiveFeedSnapshotReason,
+  LiveFeedSnapshotReasonSchema,
+  type LiveFeedStreamOptions,
+  liveFeedStream,
+} from '../live/feed-contract';
+export {
   createWatchClient,
   type RealtimeClientLike,
   type TypedWatchClient,
