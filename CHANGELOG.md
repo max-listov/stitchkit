@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.150.1] - 2026-12-23
+
 A signed command line program can be a Mac service without an app, Apple's check of an app is one call, and slow answers are no longer cut off.
 
 ### Added

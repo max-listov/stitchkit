@@ -1,6 +1,6 @@
 {
   "name": "stitchkit-macos",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Swift source for a Mac app in the menu bar: how its panel opens and closes, and how the app quits",
   "license": "MIT",
   "author": "Max Listov <maxlistov@gmail.com>",
