@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-23
+
 Start a service on the owner's machine that other programs call over a private socket.
 
 ### Added
